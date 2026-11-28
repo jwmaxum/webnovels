@@ -18,6 +18,7 @@ import { growthApi,measurementEnabled } from './growth-api.mjs';
 import {observeOperation} from './beta-operations.mjs';
 import {pointsTestEnabled} from './points-test-api.mjs';
 import {adultConfirmationApi,adultSelfAttestationEnabled} from './adult-confirmation-api.mjs';
+import {walletAuthApi} from './wallet-auth-api.mjs';
 const WORK_FIELDS = 'id,title,author,author_id,genre,tags,description,cover_image,view_count,like_count,created_at,status,is_top_recommended,is_popular_work,is_new_work,content_type,is_completed,rating,ai_usage_type,published_at';
 const EPISODE_FIELDS = 'id,work_id,episode_number,title,is_free,is_ad_free,author_comment,status,scheduled_at,access_policy,view_count,created_at';
 const READER_FIELDS = 'id,auth_user_id,username,nickname,status,is_adult_verified,adult_verified_at,points';
@@ -220,6 +221,9 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       }
       if (path === '/api/v2/adult-confirmation') {
         return reply(await adultConfirmationApi({ request, env, actor, db, readBody, fail }));
+      }
+      if (path === '/api/v2/wallets' || path.startsWith('/api/v2/wallets/') || path.startsWith('/api/v2/auth/wallet/')) {
+        return reply(await walletAuthApi({ request, env, actor, db, readBody, fail, fetchImpl, base, serviceHeaders }));
       }
       if (path === '/api/v2/auth/readiness' && request.method === 'GET') {
         if (env.AUTH_ONBOARDING_ENABLED !== 'true') fail(503, 'ONBOARDING_NOT_ACTIVATED');

@@ -31,6 +31,18 @@
     IDENTITY_ATTEMPT_INVALID: '유효한 인증 시도를 찾지 못했습니다. 새 인증을 시작해주세요.',
     TEST_IDENTITY_NOT_ACCEPTED: 'TEST 인증은 실제 작가 가입에 사용할 수 없습니다.',
     AUTHOR_IDENTITY_ATTRIBUTES_REQUIRED: '본인확인에 필요한 정보를 제공받지 못했습니다. 고객지원에 문의해주세요.',
+    INVALID_WALLET_ID: '유효한 지갑 식별자가 아닙니다.',
+    INVALID_WALLET_ADDRESS: '유효한 EVM(0x...), Tron(T...), Solana 지갑 주소가 아닙니다.',
+    INVALID_WALLET_SIGNATURE: '지갑 서명 검증에 실패했습니다. 서명 계정을 확인해주세요.',
+    INVALID_WALLET_VERIFICATION: '지갑 서명 요청 정보가 올바르지 않습니다.',
+    WALLET_AUTH_NOT_ACTIVATED: '지갑 인증 기능이 아직 활성화되지 않았습니다.',
+    WALLET_NOT_LINKED: '회원 계정에 먼저 연결·매칭되지 않은 지갑입니다. 이메일 로그인 후 내 정보에서 지갑을 먼저 연결해주세요.',
+    WALLET_ALREADY_LINKED_OTHER: '이미 다른 회원 계정에 매칭되어 있는 지갑 주소입니다.',
+    WALLET_CHALLENGE_EXPIRED: '서명 요청이 만료되었거나 이미 사용되었습니다. 다시 시도해주세요.',
+    WALLET_CHALLENGE_MISMATCH: '요청한 지갑 주소와 서명 챌린지가 일치하지 않습니다.',
+    WALLET_LIMIT_REACHED: '계정당 최대 6개의 활성 지갑만 연결할 수 있습니다.',
+    WALLET_NOT_FOUND: '연결된 지갑 정보를 찾을 수 없습니다.',
+    WALLET_PROVIDER_NOT_FOUND: '브라우저 지갑 확장프로그램을 찾지 못했습니다.',
     ADULT_AGE_UNDER_19: '만 19세 미만은 19+ 작품을 열람할 수 없습니다.',
     INVALID_ADULT_CONFIRMATION: '생년월일(YYYY-MM-DD)과 성인 이용 확인 항목을 정확히 입력해주세요.',
     ADULT_CONFIRMATION_NOT_ACTIVATED: '성인 확인 기능을 사용할 수 없습니다. 운영 설정을 확인해주세요.'
@@ -66,6 +78,7 @@
     window.SettlementReadiness?.reset();window.AdminPayoutsTest?.reset();window.AdminPayoutProviderTest?.reset();
     window.ReaderLibrary?.reset();
     window.ContinueReading?.reset();
+    window.WebNovelsWallet?.reset?.();
     if(window.WEBNOVELS_CONFIG?.readerServiceEnabled)window.ReaderPreferencesManager?.reset();
     keys.forEach(k => localStorage.removeItem(k));
     if (typeof isAdminLoggedIn !== 'undefined') isAdminLoggedIn = false;
@@ -92,6 +105,7 @@
     if (typeof updateMemberHeader === 'function') updateMemberHeader(user);
     if(value.reader&&window.WEBNOVELS_CONFIG?.readerServiceEnabled)
       window.ReaderPreferencesManager?.syncRemote(value.userId);
+    window.WebNovelsWallet?.refreshWallets?.();
     return value;
   }
   function providerError(e) {
@@ -147,6 +161,31 @@
       if (scope === 'global') await sdk().signOut({ scope: 'local' });
       throw providerError(e);
     }
+  }
+  async function loginWithWallet({ challengeId, chain, address, signature }) {
+    if (authMutation) throw error('AUTH_IN_PROGRESS', 409);
+    await window.CreatorDraftEditor?.beforeAccountChange();
+    clear();
+    authMutation = true;
+    try {
+      const signedOut = await sdk().signOut({ scope: 'local' });
+      if (signedOut.error) throw providerError(signedOut.error);
+      const res = await fetch('/api/v2/auth/wallet/verify', {
+        method: 'POST',
+        credentials: 'omit',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ challengeId, chain, address, signature })
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw error(body.error, res.status, body.requestId || res.headers.get('X-Request-ID'));
+      if (typeof body?.tokenHash !== 'string' || !body.tokenHash) throw error('AUTH_UNAVAILABLE', 503);
+      const { error: otpErr } = await sdk().verifyOtp({
+        token_hash: body.tokenHash,
+        type: body.type || 'magiclink'
+      });
+      if (otpErr) throw providerError(otpErr);
+      return await validate();
+    } finally { authMutation = false; }
   }
   async function login(email, password) {
     if (authMutation) throw error('AUTH_IN_PROGRESS',409);
@@ -250,6 +289,6 @@
     })().catch(e => { clear(); window.showToast?.(messages.AUTH_UNAVAILABLE || '인증 서비스를 사용할 수 없습니다.'); });
     return initFlight;
   }
-  window.WebNovelsAuth = { init, api, login, logout, signup, complete, completeReaderSignup, reset, changePassword, validate,
+  window.WebNovelsAuth = { init, api, login, loginWithWallet, logout, signup, complete, completeReaderSignup, reset, changePassword, validate,
     getActor: () => actor, message: e => e?.message || '인증 요청에 실패했습니다. 잠시 후 다시 시도해주세요.' };
 })();
