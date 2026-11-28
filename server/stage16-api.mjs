@@ -4,6 +4,7 @@ import {webtoonEnabled,projectWebtoon} from './webtoon-api.mjs';
 import { DISTRIBUTION_HOSTS, normalizeExternalLinks } from './creator-distribution-api.mjs';
 import { adminWorkflowEnabled } from './admin-workflow-api.mjs';
 import { attachReaderTranslations, readerLocale, readerMetadataLocalizationEnabled } from './reader-catalog-localization.mjs';
+import { adultSelfAttestationEnabled } from './adult-confirmation-api.mjs';
 
 const BIGINT = /^[1-9]\d{0,18}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,10 +32,12 @@ export function validReadingPosition(position,panel=false) {
   return object(position)&&Object.keys(position).length===3&&Object.keys(position).every(k=>['versionId',key,'offset'].includes(k))&&UUID.test(position.versionId||'')&&
     Number.isInteger(position[key])&&position[key]>=0&&position[key]<=999999&&Number.isFinite(position.offset)&&position.offset>=0&&position.offset<=1;
 }
-function visibleWork(work,webtoon=false) {
+function visibleWork(work,webtoon=false,allowAdult=false) {
+  const genres=Array.isArray(work?.genre)?work.genre:[work?.genre];
+  const ratingOk=(['ALL','AGE_15'].includes(work?.rating)&&!genres.some(value=>['성인','19세 이상'].includes(value)))
+    ||(allowAdult&&['ALL','AGE_15','AGE_19'].includes(work?.rating));
   return object(work) && validId(work.id) && publicStates.has(work.status) &&
-    ['ALL','AGE_15'].includes(work.rating) && (work.content_type==='NOVEL'||(webtoon&&work.content_type==='WEBTOON')) &&
-    !(Array.isArray(work.genre)?work.genre:[work.genre]).some(value=>['성인','19세 이상'].includes(value));
+    ratingOk && (work.content_type==='NOVEL'||(webtoon&&work.content_type==='WEBTOON'));
 }
 function visibleEpisode(episode, workId) {
   return object(episode) && validId(episode.id) && validId(episode.work_id) &&
@@ -51,8 +54,8 @@ function publicDistribution(value) {
   catch { links=[]; }
   return {mode:'NON_EXCLUSIVE',externalLinks:links.map(url=>({label:DISTRIBUTION_HOSTS[new URL(url).hostname],url}))};
 }
-export function projectWork(work, fail, detail=false, webtoon=false) {
-  if (!visibleWork(work,webtoon)) fail(503,'CATALOG_UNAVAILABLE');
+export function projectWork(work, fail, detail=false, webtoon=false, allowAdult=false) {
+  if (!visibleWork(work,webtoon,allowAdult)) fail(503,'CATALOG_UNAVAILABLE');
   const result=pick(work,fields);
   result.ranking_readers=Number.isSafeInteger(work.ranking_readers)&&work.ranking_readers>=5?work.ranking_readers:null;
   result.distribution=publicDistribution(work.distribution);
@@ -92,7 +95,7 @@ function cursorShape(cursor) {
     typeof cursor.asOf==='string' && Number.isFinite(Date.parse(cursor.asOf)) && validId(cursor.id) &&
     typeof cursor.key==='string' && /^-?\d{1,20}(?:\.\d{1,6})?$/.test(cursor.key);
 }
-export async function stage16Catalog({url,env,db,fail}) {
+export async function stage16Catalog({url,env,actor,db,fail}) {
   if(!discoveryEnabled(env))fail(503,'READER_DISCOVERY_NOT_ACTIVATED');
   const action=url.searchParams.get('action');
   if(!Object.hasOwn(actions,action))fail(400,'INVALID_ACTION');
@@ -130,7 +133,10 @@ export async function stage16Catalog({url,env,db,fail}) {
     if(data.sort==='views')data.sort='popular';
   }
   const localizedSearch=action==='list'&&Boolean(data.q)&&readerMetadataLocalizationEnabled(env,locale);
-  const filter=await fingerprint({action,...data,...(locale==='ko'?{}:{locale,localizedSearch})});
+  const adultMode=adultSelfAttestationEnabled(env)&&!localizedSearch;
+  const who=adultMode&&typeof actor==='function'?await actor(false):null;
+  const allowAdult=adultMode&&Boolean(who?.userId);
+  const filter=await fingerprint({action,...data,...(locale==='ko'?{}:{locale,localizedSearch}),...(allowAdult?{user:who.userId}:{})});
   if(['list','episodes'].includes(action)) {
     const limit=url.searchParams.get('limit')||'24';
     if(!/^[1-9]\d?$/.test(limit)||Number(limit)>50)fail(400,'INVALID_LIMIT');
@@ -144,7 +150,9 @@ export async function stage16Catalog({url,env,db,fail}) {
   }
   const result=localizedSearch
     ?await rpc('reader_catalog_localized_search',{p_locale:locale,p_query:data,p_webtoon:webtoon})
-    :await rpc(webtoon?'stage18_catalog':'stage16_catalog',{p_action:action,p_query:data});
+    :adultMode
+      ?await rpc('stage38_catalog',{p_user:who?.userId||null,p_action:action,p_query:data})
+      :await rpc(webtoon?'stage18_catalog':'stage16_catalog',{p_action:action,p_query:data});
   if(result?.error)fail([400,404].includes(result.status)?result.status:503,result.error);
   if(!object(result))fail(503,'CATALOG_UNAVAILABLE');
   if(action==='home') {
@@ -154,7 +162,7 @@ export async function stage16Catalog({url,env,db,fail}) {
     for(const key of ['recommended','popular','new','completed',...(webtoon?['webtoons']:[])]) {
       if(key==='recommended'&&displayReady){sections[key]=[];continue;}
       if(!Array.isArray(result.sections[key])||result.sections[key].length>8)fail(503,'CATALOG_UNAVAILABLE');
-      sections[key]=result.sections[key].map(work=>projectWork(work,fail,false,webtoon));
+      sections[key]=result.sections[key].map(work=>projectWork(work,fail,false,webtoon,allowAdult));
     }
     if(displayReady){
       const display=await db('rpc/site_display_public',{}, {method:'POST',body:{p_data:{offset:0,type:'ALL'}}});
@@ -176,7 +184,7 @@ export async function stage16Catalog({url,env,db,fail}) {
     return {sections,ranking:rank(result.ranking,fail)};
   }
   if(action==='work') {
-    const work=projectWork(result.work,fail,true,webtoon);
+    const work=projectWork(result.work,fail,true,webtoon,allowAdult);
     await translate([work]);
     return {work};
   }
@@ -198,7 +206,7 @@ export async function stage16Catalog({url,env,db,fail}) {
     if(!cursorShape(cursor))fail(503,'CATALOG_UNAVAILABLE');
     nextCursor=encode(cursor);
   }
-  const items=result[key].map(value=>action==='list'?projectWork(value,fail,false,webtoon):projectEpisode(value,data.workId,fail));
+  const items=result[key].map(value=>action==='list'?projectWork(value,fail,false,webtoon,allowAdult):projectEpisode(value,data.workId,fail));
   if(action==='list')await translate(items);
   else await translate([],items);
   return {[key]:items,nextCursor,...(ranking?{ranking}:{})};

@@ -93,6 +93,40 @@
           finally{if(current())body.setAttribute('aria-busy','false');}
         };
       }
+      const minorDetails=node(section,'details');minorDetails.className='admin-minor-edits';
+      node(minorDetails,'summary','소폭 수정 자동 반영 감사 이력 (5% 이하·작가의 말)');
+      const minorBody=node(minorDetails,'div');
+      node(minorBody,'p','이력을 열면 최근 자동 반영된 소폭 수정 전후 스냅샷을 조회합니다.');
+      let minorLoaded=false;
+      minorDetails.ontoggle=async()=>{
+        if(!minorDetails.open||minorLoaded||!current())return;
+        minorLoaded=true;
+        minorBody.replaceChildren();
+        const loading=node(minorBody,'p','소폭 수정 이력을 불러오는 중입니다.');loading.setAttribute('role','status');
+        try{
+          const minor=await api('publication-minor-edits');if(!current())return;
+          minorBody.replaceChildren();
+          const edits=Array.isArray(minor?.minorEdits)?minor.minorEdits:[];
+          if(!edits.length){node(minorBody,'p','기록된 소폭 수정 이력이 없습니다.');return;}
+          for(const entry of edits){
+            const item=node(minorBody,'article');item.className='workflow-card';
+            const bps=entry.changeRatioBps??entry.changeBps;
+            const rate=typeof bps==='number'?(bps/100).toFixed(2)+'%':'0.00%';
+            node(item,'h4',`${entry.workTitle||'작품'} · ${entry.episodeNumber||'?'}화 · 변경률 ${rate}`);
+            node(item,'p',`작가: ${entry.authorName||entry.userId||'-'} · 시각: ${entry.createdAt||'-'}`);
+            const before=entry.beforeSnapshot||{},after=entry.afterSnapshot||{};
+            const beforeContent=before.content??entry.beforeContent??'',afterContent=after.content??entry.afterContent??'';
+            const beforeComment=before.authorComment??entry.beforeAuthorComment??'',afterComment=after.authorComment??entry.afterAuthorComment??'';
+            const diffWrap=node(item,'details');node(diffWrap,'summary','수정 전/후 스냅샷 보기');
+            node(diffWrap,'h5','수정 전 본문');node(diffWrap,'pre',beforeContent);
+            node(diffWrap,'h5','수정 후 본문');node(diffWrap,'pre',afterContent);
+            if(beforeComment!==afterComment){
+              node(diffWrap,'p','수정 전 작가의 말: '+(beforeComment||'없음'));
+              node(diffWrap,'p','수정 후 작가의 말: '+(afterComment||'없음'));
+            }
+          }
+        }catch{minorLoaded=false;if(current()){minorBody.replaceChildren();node(minorBody,'p','소폭 수정 이력을 불러오지 못했습니다.');}}
+      };
     }catch{if(current()){status.textContent='검토 목록을 불러오지 못했습니다. 연결 상태와 권한을 확인한 뒤 다시 시도해주세요.';const retry=node(section,'button','검토 목록 다시 불러오기');retry.type='button';retry.className='btn btn-outline';retry.onclick=()=>{if(current()){section.replaceChildren();section.hidden=true;return render(root,valid);}};}}
     finally{if(current())section.setAttribute('aria-busy','false');}
   }

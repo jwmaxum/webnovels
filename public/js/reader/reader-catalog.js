@@ -35,7 +35,11 @@
       else params.set(key, String(value));
     }
     if (['en', 'ja', 'zh-Hans', 'ar'].includes(locale)) params.set('locale', locale);
-    const response = await fetch('/api/v2/catalog?' + params.toString(), { credentials: 'omit', cache: 'no-store' });
+    const path = '/api/v2/catalog?' + params.toString();
+    if (window.WEBNOVELS_CONFIG?.adultSelfAttestationEnabled === true && window.WebNovelsAuth?.getActor()) {
+      return window.WebNovelsAuth.api(path);
+    }
+    const response = await fetch(path, { credentials: 'omit', cache: 'no-store' });
     const result = await response.json();
     if (!response.ok) {
       const error = Error(result.error || 'CATALOG_UNAVAILABLE');

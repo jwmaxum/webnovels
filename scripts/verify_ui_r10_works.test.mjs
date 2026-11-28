@@ -47,15 +47,14 @@ test('registration retains title/type-only creation and explains the native thre
   assert.deepEqual(JSON.parse(app.calls[1].options.body),{title:'새 작품'});assert.match(app.calls[1].options.headers['Idempotency-Key'],/^[0-9a-f-]{36}$/);
 });
 
-test('first-work form blocks the domestic settlement route and submits either exempt route',async()=>{
-  for(const choice of ['NO_SETTLEMENT','FOREIGN']){
+test('first-work form unblocks domestic settlement route with guidance and submits all valid routes',async()=>{
+  for(const choice of ['DOMESTIC_SETTLEMENT','NO_SETTLEMENT','FOREIGN']){
     const app=fixture({path:'/creator/works/new',responses:[{required:true},{work:work()}]});await app.ui.loadFromRoute();
     const select=app.field('cwFirstWorkPath'),form=app.field('cwCreateForm'),button=form.querySelector('button[type="submit"]');
     app.field('cwTitle').value='첫 작품';
-    select.value='DOMESTIC_SETTLEMENT';select.onchange();
-    assert.equal(button.disabled,true);assert.equal(app.field('cwPassNotice').hidden,false);
-    await form.onsubmit({target:form,preventDefault(){}});assert.equal(app.calls.length,1);
-    select.value=choice;select.onchange();assert.equal(button.disabled,false);
+    select.value=choice;select.onchange();
+    assert.equal(button.disabled,false);
+    assert.equal(app.field('cwPassNotice').hidden,choice!=='DOMESTIC_SETTLEMENT');
     await form.onsubmit({target:form,preventDefault(){}});
     assert.deepEqual(JSON.parse(app.calls[1].options.body),{title:'첫 작품',firstWorkPath:choice});
     assert.deepEqual(app.navigations,['/creator/works/'+id+'/settings']);

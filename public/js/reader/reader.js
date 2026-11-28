@@ -1486,6 +1486,16 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
       if(Array.isArray(response.episode?.translationLocales))translationLocales=response.episode.translationLocales;
     } catch (error) {
       if(valid()&&error?.code==='LIVE_COMMERCE_ROUTE_REQUIRED'&&window.LiveCommerce?.active()){switchWebNovelsView('view-wallet',null,false);if(shouldPushState)history.pushState({},'', '/read/'+encodeURIComponent(workId)+'/'+encodeURIComponent(epNum));return window.LiveCommerce.render(document.getElementById('liveCommerceReader'),{workId:String(workId),episodeNumber:epNum,isCurrent:()=>window.currentActiveView==='view-wallet'});}
+      if (valid() && error?.code === 'ADULT_VERIFICATION_REQUIRED') {
+        chapterStatus('만 19세 이상 성인 확인이 필요한 회차입니다.', false, true);
+        if (window.WEBNOVELS_CONFIG?.adultSelfAttestationEnabled === true && !window.WebNovelsAuth?.getActor()) {
+          showToast(t('만 19세 이상 성인 확인을 위해 로그인해주세요.'));
+          openModal('modalAuth');
+        } else {
+          openModal('modalPassAdultVerify');
+        }
+        return;
+      }
       console.warn('[Secure Content Load]', error);
     }
   } else if (window.WebNovelsAdmin?.fetchEpisodeContentSecure) {
@@ -2368,7 +2378,50 @@ function updateMemberHeader(user) {
 // 5. PASS Adult Verification
 // ----------------------------------------------------
 async function handlePassAdultVerify() {
-  showToast('본인인증 서비스 연동 준비 중입니다. 인증이 완료되기 전에는 성인 콘텐츠를 열람할 수 없습니다.');
+  if (window.WEBNOVELS_CONFIG?.adultSelfAttestationEnabled !== true) {
+    showToast('본인인증 서비스 연동 준비 중입니다. 인증이 완료되기 전에는 성인 콘텐츠를 열람할 수 없습니다.');
+    return;
+  }
+  const statusEl = document.getElementById('adultSelfStatus');
+  const setStatus = msg => { if (statusEl) statusEl.textContent = msg; };
+  if (!window.WebNovelsAuth?.getActor()) {
+    closeAllModals();
+    showToast(t('만 19세 이상 성인 확인을 위해 로그인해주세요.'));
+    openModal('modalAuth');
+    return;
+  }
+  const birthDate = (document.getElementById('adultBirthDateInput')?.value || '').trim();
+  const checked = !!document.getElementById('adultSelfConfirmCheck')?.checked;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate) || !checked) {
+    const msg = '생년월일을 입력하고 만 19세 이상 성인 이용에 동의해주세요.';
+    setStatus(msg);
+    showToast(t(msg));
+    return;
+  }
+  const btn = document.getElementById('adultSelfSubmitBtn');
+  if (btn) btn.disabled = true;
+  setStatus('성인 확인을 처리 중입니다...');
+  try {
+    const result = await window.WebNovelsAuth.api('/api/v2/adult-confirmation', {
+      method: 'POST',
+      body: JSON.stringify({ birthDate, confirmed: true, policyVersion: 'adult-self-v1' })
+    });
+    if (result?.confirmed) {
+      setStatus('만 19세 이상 성인 확인이 완료되었습니다.');
+      showToast(t('성인 확인이 완료되었습니다. 모든 19+ 작품을 열람할 수 있습니다.'));
+      closeAllModals();
+      await window.refreshReaderCatalog?.(true);
+      if (window.currentActiveView === 'view-reader' && typeof window.resolveRoute === 'function') {
+        window.resolveRoute(window.location.pathname, false);
+      }
+    }
+  } catch (error) {
+    const msg = error?.message || '성인 확인을 처리하지 못했습니다. 다시 시도해주세요.';
+    setStatus(msg);
+    showToast(msg);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 // ----------------------------------------------------

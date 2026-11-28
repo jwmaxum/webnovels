@@ -30,7 +30,10 @@
     IDENTITY_ATTEMPT_EXPIRED: '인증 유효시간이 지났습니다. 새 인증을 시작해주세요.',
     IDENTITY_ATTEMPT_INVALID: '유효한 인증 시도를 찾지 못했습니다. 새 인증을 시작해주세요.',
     TEST_IDENTITY_NOT_ACCEPTED: 'TEST 인증은 실제 작가 가입에 사용할 수 없습니다.',
-    AUTHOR_IDENTITY_ATTRIBUTES_REQUIRED: '본인확인에 필요한 정보를 제공받지 못했습니다. 고객지원에 문의해주세요.'
+    AUTHOR_IDENTITY_ATTRIBUTES_REQUIRED: '본인확인에 필요한 정보를 제공받지 못했습니다. 고객지원에 문의해주세요.',
+    ADULT_AGE_UNDER_19: '만 19세 미만은 19+ 작품을 열람할 수 없습니다.',
+    INVALID_ADULT_CONFIRMATION: '생년월일(YYYY-MM-DD)과 성인 이용 확인 항목을 정확히 입력해주세요.',
+    ADULT_CONFIRMATION_NOT_ACTIVATED: '성인 확인 기능을 사용할 수 없습니다. 운영 설정을 확인해주세요.'
   };
   function error(code, status, requestId) { return Object.assign(new Error(messages[code] || '인증 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해주세요.'), { code, status, requestId }); }
   function sdk() {

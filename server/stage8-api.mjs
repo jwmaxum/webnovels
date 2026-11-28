@@ -15,7 +15,7 @@ export async function stage8Api({request,env,actor,db,readBody,fail}) {
     if (request.method!=='GET') fail(405,'METHOD_NOT_ALLOWED');
     if (env.AUTHOR_PUBLISH_ENABLED!=='true' || env.READER_SERVICE_ENABLED!=='true')
       fail(503,'READER_SERVICE_NOT_ACTIVATED');
-    if (url.searchParams.has('action')) return stage16Catalog({url,env,db,fail});
+    if (url.searchParams.has('action')) return stage16Catalog({url,env,actor,db,fail});
     if ([...url.searchParams.keys()].length) fail(400,'INVALID_QUERY');
     const catalog=await db('rpc/stage8_catalog',{});
     if(!Array.isArray(catalog?.works)||!Array.isArray(catalog?.episodes))fail(503,'CATALOG_UNAVAILABLE');

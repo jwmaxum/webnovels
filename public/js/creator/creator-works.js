@@ -112,8 +112,8 @@
       <select id="cwFirstWorkPath" class="form-control" aria-describedby="cwFirstWorkHelp cwPassNotice" required ${saved?.firstWorkPath?'disabled':''}>
         <option value="">등록 유형을 선택해주세요</option>${options(Object.entries(firstWorkPaths),saved?.firstWorkPath)}
       </select>
-      <p id="cwFirstWorkHelp">정산을 원하지 않는 작가와 외국인 작가는 바로 등록할 수 있습니다.</p>
-      <p id="cwPassNotice" role="status" hidden>${message({code:'FIRST_WORK_PASS_REQUIRED'})}</p>`:'';
+      <p id="cwFirstWorkHelp">국내 정산 예정·비정산·외국인 작가 모두 첫 작품을 바로 등록할 수 있습니다. (정산 계좌·세무 심사는 추후 정산 단계에서 진행)</p>
+      <p id="cwPassNotice" role="status" hidden>국내 정산 예정 작가로 바로 등록할 수 있습니다. 첫 회차 발행 후 수익 정산 신청 시 본인·계좌 확인을 진행합니다.</p>`:'';
     root().innerHTML=`<button type="button" class="btn btn-ghost" id="cwBack">← 내 작품</button><h3>새 작품 시작하기</h3>${registrationSteps(1)}
       <p>작품마다 웹소설 또는 웹툰을 선택할 수 있습니다. 같은 작가 계정으로 두 종류를 모두 등록할 수 있으며, 기존 작품의 발행 이력과 관계없이 새 작품을 시작할 수 있습니다.</p>
       <form id="cwCreateForm">${pathControl}<label for="cwTitle">작품명</label><input id="cwTitle" class="form-control" maxlength="200" required value="${e(saved?.title||'')}" ${saved?'readonly':''}>
@@ -126,8 +126,8 @@
     if(path){
       const notice=root().querySelector('#cwPassNotice'),button=form.querySelector('button[type="submit"]');
       path.onchange=()=>{
-        const requiresPass=path.value==='DOMESTIC_SETTLEMENT';
-        notice.hidden=!requiresPass;button.disabled=busy||requiresPass;
+        const domestic=path.value==='DOMESTIC_SETTLEMENT';
+        notice.hidden=!domestic;button.disabled=busy;
       };
       path.onchange();
     }
@@ -148,7 +148,7 @@
     event.preventDefault();if(busy)return;
     const title=document.getElementById('cwTitle'),button=event.target.querySelector('button[type="submit"]');
     const path=document.getElementById('cwFirstWorkPath');
-    if(!title.value.trim()||path&&(!Object.hasOwn(firstWorkPaths,path.value)||path.value==='DOMESTIC_SETTLEMENT'))return;
+    if(!title.value.trim()||path&&!Object.hasOwn(firstWorkPaths,path.value))return;
     busy=true;button.disabled=true;title.readOnly=true;const type=document.getElementById('cwType');if(type)type.disabled=true;if(path)path.disabled=true;
     const user=actor()?.userId,seq=epoch;
     try {const result=await create(title.value,path?.value);if(validRequest(seq,user))navigate('/creator/works/'+result.work.id+'/settings');}

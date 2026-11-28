@@ -55,7 +55,7 @@
     info.append(message('span', () => work.genre ? localGenre(work.genre) : t(kind), 'cdg-card-tag'), title,
       message('p', () => work.author === '작가 정보 없음' ? t(work.author) : work.author, 'text-muted small'),
       message('p', () => [t(kind), t(work.isCompleted ? '완결' : work.status === 'PAUSED' ? '휴재' : '연재 중'),
-        t(work.rating === 'AGE_15' ? '15세 이상' : '전체이용가'),
+        t(work.rating === 'AGE_19' ? '19세 이상' : work.rating === 'AGE_15' ? '15세 이상' : '전체이용가'),
         t(work.episodeCount === 1 ? '공개 1화' : '공개 {count}화', { count: work.episodeCount })].join(' · '), 'small'));
     if (popular && Number.isInteger(work.rankingReaders) && work.rankingReaders >= 5)
       info.append(message('p', () => t('최근 7일 독자 {count}명', { count: work.rankingReaders }), 'small'));

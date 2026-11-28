@@ -1905,11 +1905,20 @@
           <button class="btn btn-icon btn-ghost modal-close"><i data-lucide="x"></i></button>
         </div>
         <div class="modal-body">
-          <p class="text-muted mb-4" data-i18n="static.adultVerificationIntro">19+ 작품을 읽으려면 PASS/KCP 본인인증을 먼저 완료해야 합니다.</p>
-          <button class="btn btn-primary btn-lg w-full" onclick="closeAllModals(); handlePassAdultVerify();">
-            <i data-lucide="smartphone"></i> <span data-i18n="static.startPass">PASS 인증 시작</span>
+          <p class="text-muted mb-4" id="adultSelfIntro">만 19세 이상 본인 확인 후 모든 19+ 웹소설·웹툰을 열람할 수 있습니다. (무료 회원 지원 · 생년월일 및 연령 확인)</p>
+          <div class="form-group mb-3">
+            <label for="adultBirthDateInput">생년월일</label>
+            <input type="date" id="adultBirthDateInput" class="form-control" min="1900-01-01" max="2099-12-31" required>
+          </div>
+          <label class="checkbox-label mb-4" style="display:flex;gap:8px;align-items:flex-start;cursor:pointer;">
+            <input type="checkbox" id="adultSelfConfirmCheck">
+            <span>본인은 만 19세 이상 성인임을 확인하며, 성인 전용 콘텐츠 열람에 동의합니다.</span>
+          </label>
+          <p id="adultSelfStatus" class="text-muted small mb-3" role="status"></p>
+          <button type="button" class="btn btn-primary btn-lg w-full" id="adultSelfSubmitBtn" onclick="handlePassAdultVerify();">
+            <i data-lucide="shield-check"></i> <span>만 19세 이상 성인 확인 완료</span>
           </button>
-          <button class="btn btn-ghost w-full mt-3" onclick="closeAllModals(); switchWebNovelsView('view-mypage');" data-i18n="static.manageVerification">내 서재에서 인증 관리</button>
+          <button type="button" class="btn btn-ghost w-full mt-3" onclick="closeAllModals(); switchWebNovelsView('view-mypage');" data-i18n="static.manageVerification">내 서재에서 인증 관리</button>
         </div>
       </div>
     </div>
@@ -2549,22 +2558,22 @@
   <script src="/js/core/reader-i18n.js?v=20261106mlar"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=126"></script>
-  <script src="/js/core/role-modules.js?v=20261106firstwork"></script>
+  <script src="/js/core/role-modules.js?v=20261128s38"></script>
   <script src="/js/core/router.js?v=20261106mlar"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
   <script src="/js/reader/reader-content.js?v=20261106mlar"></script>
-  <script src="/js/reader/reader-catalog.js?v=20261106mlar"></script>
+  <script src="/js/reader/reader-catalog.js?v=20261128s38"></script>
   <script src="/js/reader/reader-display.js?v=20261106mlar"></script>
   <script src="/js/reader/reader-rewards-test.js?v=20261102op06"></script>
   <script src="/js/shared/live-commerce.js?v=20261104op15"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261106mlar"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261128s38"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261106ml01"></script>
   <script src="/js/reader/reader-position.js?v=20261106ml01"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
-  <script src="/js/reader/reader.js?v=20261106mlar"></script>
+  <script src="/js/reader/reader.js?v=20261128s38"></script>
   <script src="/js/reader/reader-hub.js?v=116"></script>
   <script src="/js/reader/growth-studio.js?v=122"></script>
   <script src="/js/reader/continue-reading.js?v=20261106ml01"></script>

@@ -17,6 +17,7 @@ import { paidEpisodeApi } from './paid-episode-api.mjs';
 import { growthApi,measurementEnabled } from './growth-api.mjs';
 import {observeOperation} from './beta-operations.mjs';
 import {pointsTestEnabled} from './points-test-api.mjs';
+import {adultConfirmationApi,adultSelfAttestationEnabled} from './adult-confirmation-api.mjs';
 const WORK_FIELDS = 'id,title,author,author_id,genre,tags,description,cover_image,view_count,like_count,created_at,status,is_top_recommended,is_popular_work,is_new_work,content_type,is_completed,rating,ai_usage_type,published_at';
 const EPISODE_FIELDS = 'id,work_id,episode_number,title,is_free,is_ad_free,author_comment,status,scheduled_at,access_policy,view_count,created_at';
 const READER_FIELDS = 'id,auth_user_id,username,nickname,status,is_adult_verified,adult_verified_at,points';
@@ -217,6 +218,9 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       if (path === '/api/v2/creator/novel-translations') {
         return reply(await creatorNovelTranslation({request,url,env,db,actor:await actor(),readBody,fail,fetchImpl}));
       }
+      if (path === '/api/v2/adult-confirmation') {
+        return reply(await adultConfirmationApi({ request, env, actor, db, readBody, fail }));
+      }
       if (path === '/api/v2/auth/readiness' && request.method === 'GET') {
         if (env.AUTH_ONBOARDING_ENABLED !== 'true') fail(503, 'ONBOARDING_NOT_ACTIVATED');
         if (await db('rpc/authoring_signup_ready', {}) !== true) fail(503, 'ONBOARDING_NOT_ACTIVATED');
@@ -252,6 +256,13 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
         fail(410, 'LEGACY_API_CLOSED');
       let match = path.match(/^\/api\/v2\/episodes\/(\d+)\/content$/);
       if (match && request.method === 'GET') {
+        if (adultSelfAttestationEnabled(env) && (newSerials || discoveryEnabled(env))) {
+          const who = await actor(false);
+          const result = publicContent(await db('rpc/stage38_episode_content', {}, {
+            method: 'POST', body: { p_user: who?.userId || null, p_episode_id: validId(match[1]) }
+          }), fail, env);
+          return reply(newSerials ? await withNovelTranslation({ result, url, env, db, fail }) : result);
+        }
         if (newSerials) {
           await actor(false);
           const result=publicContent(await db('rpc/stage18_episode_content', {}, {
