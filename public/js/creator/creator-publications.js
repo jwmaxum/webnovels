@@ -280,7 +280,7 @@
     if (mode === 'SCHEDULED' && !previewOnly && !review) { document.querySelector('input[name="publicationMode"][value="NOW"]').checked = false; scheduled.checked = true; $('publicationScheduleFields').hidden = false; $('publicationCommit').textContent = '예약 발행'; }
     $('publicationRights').checked = false;
     bindWorkSettings(turn, user); checklist();
-    message(previewOnly ? previewMessage : review ? '소설 본문 5% 이하 소폭 수정이나 작가의 말 수정은 즉시 반영·이력 저장되며, 제목·5% 초과 변경·웹툰 수정은 관리자 검토 후 반영됩니다.' : '권리를 확인하고 바로 발행하거나 예약하세요. 본문 확인은 작성 화면의 미리보기를 이용할 수 있습니다.');
+    message(previewOnly ? previewMessage : review ? '소설 본문 5% 이하 소폭 수정이나 작가의 말 수정은 즉시 반영·이력 저장되며, 제목·5% 초과 변경·웹툰 수정은 관리자 검토를 요청하며 승인 전까지 기존 공개본을 유지합니다.' : '권리를 확인하고 바로 발행하거나 예약하세요. 본문 확인은 작성 화면의 미리보기를 이용할 수 있습니다.');
   }
   async function publish() {
     if (busy || !work || !context || lastResult) return;
