@@ -20,6 +20,7 @@ import {pointsTestEnabled} from './points-test-api.mjs';
 import {adultConfirmationApi,adultSelfAttestationEnabled} from './adult-confirmation-api.mjs';
 import {walletAuthApi} from './wallet-auth-api.mjs';
 import {cryptoCommerceApi} from './crypto-commerce-api.mjs';
+import { episodeEntitlementApi, episodeEntitlementsEnabled, entitledEpisodeContent } from './episode-entitlement-api.mjs';
 const WORK_FIELDS = 'id,title,author,author_id,genre,tags,description,cover_image,view_count,like_count,created_at,status,is_top_recommended,is_popular_work,is_new_work,content_type,is_completed,rating,ai_usage_type,published_at';
 const EPISODE_FIELDS = 'id,work_id,episode_number,title,is_free,is_ad_free,author_comment,status,scheduled_at,access_policy,view_count,created_at';
 const READER_FIELDS = 'id,auth_user_id,username,nickname,status,is_adult_verified,adult_verified_at,points';
@@ -229,6 +230,11 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       if (path.startsWith('/api/v2/crypto/') || path === '/api/v2/admin/crypto/unmatched') {
         return reply(await cryptoCommerceApi({ request, env, actor, db, readBody, fail, fetchImpl, now }));
       }
+      if (path.startsWith('/api/v2/entitlements/')) {
+        const result = await episodeEntitlementApi({ request, env, actor, db, readBody, fail });
+        if (result instanceof Response) { result.headers.set('X-Request-ID', requestId); return result; }
+        return reply(result);
+      }
       if (path === '/api/v2/auth/readiness' && request.method === 'GET') {
         if (env.AUTH_ONBOARDING_ENABLED !== 'true') fail(503, 'ONBOARDING_NOT_ACTIVATED');
         if (await db('rpc/authoring_signup_ready', {}) !== true) fail(503, 'ONBOARDING_NOT_ACTIVATED');
@@ -264,6 +270,17 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
         fail(410, 'LEGACY_API_CLOSED');
       let match = path.match(/^\/api\/v2\/episodes\/(\d+)\/content$/);
       if (match && request.method === 'GET') {
+        if (episodeEntitlementsEnabled(env)) {
+          const who = await actor(false);
+          const result = await entitledEpisodeContent({
+            result: await db('rpc/stage41_episode_content', {}, {
+              method: 'POST', body: { p_user: who?.userId || null, p_episode_id: validId(match[1]) }
+            }),
+            url, env, db, fail, newSerials
+          });
+          if (result instanceof Response) { result.headers.set('X-Request-ID', requestId); return result; }
+          return reply(result);
+        }
         if (adultSelfAttestationEnabled(env) && (newSerials || discoveryEnabled(env))) {
           const who = await actor(false);
           const result = publicContent(await db('rpc/stage38_episode_content', {}, {

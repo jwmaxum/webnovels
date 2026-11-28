@@ -8,6 +8,7 @@
   function cleanup() { window._readerScrollCleanup?.(); window._readerScrollCleanup = null; }
   function reset() {
     generation++; comments++; cleanup();window.ReaderWebtoon?.reset(); current = null;
+    window.ReaderUnlockSheet?.reset?.();
     window._currentReadingWorkId = null; window._currentReadingEpNum = null;
     window._currentContentVersionId = null; window._paragraphComment = null; window._filterParagraphIndex = null;
     for (const id of ['readerBody', 'readerWebtoonViewer', 'readerCommentsList', 'readerAuthorComment', 'readerProgressStatus'])

@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { onRequestGet as publicConfig } from '../functions/api/public-config.js';
+import { createSecureApi } from '../server/secure-api.mjs';
+
+const uid = '11111111-1111-4111-8111-111111111111';
+const baseEnv = {
+  P0_API_ENABLED: 'true',
+  READER_SERVICE_ENABLED: 'true',
+  EPISODE_ENTITLEMENTS_ENABLED: 'true',
+  NEXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co',
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_example',
+  SUPABASE_URL: 'https://example.supabase.co',
+  SUPABASE_SECRET_KEY: 'sb_secret_test'
+};
+
+test('public-config exposes episodeEntitlementsEnabled strictly when EPISODE_ENTITLEMENTS_ENABLED, P0_API_ENABLED and READER_SERVICE_ENABLED are true', async () => {
+  for (const missing of ['EPISODE_ENTITLEMENTS_ENABLED', 'P0_API_ENABLED', 'READER_SERVICE_ENABLED', null]) {
+    const env = { ...baseEnv };
+    if (missing) delete env[missing];
+    const res = publicConfig({ request: new Request('https://app.test/api/public-config.js'), env });
+    assert.equal(res.status, 200);
+    const ctx = { window: {} };
+    vm.runInNewContext(await res.text(), ctx);
+    assert.equal(ctx.window.WEBNOVELS_CONFIG.episodeEntitlementsEnabled, missing === null);
+  }
+});
+
+test('entitlement API gates disabled state, enforces origin & UUID idempotency, preserves 402/403 structured payloads, and unlocks episode content', async () => {
+  let unlocked = false;
+  const rpcCalls = [];
+
+  const api = createSecureApi({
+    fetchImpl: async (input, init = {}) => {
+      const url = new URL(String(input));
+      const path = url.pathname;
+      const body = init.body ? JSON.parse(init.body) : null;
+
+      if (path === '/auth/v1/user') return Response.json({ id: uid, email_confirmed_at: '2026-09-23' });
+      if (path.endsWith('/p0_migration_status')) return Response.json([{ phase: 'locked' }]);
+      if (path.endsWith('/readers')) return Response.json([{ id: 1, auth_user_id: uid, status: 'ACTIVE' }]);
+      if (path.endsWith('/authors')) return Response.json([{ id: 7, auth_user_id: uid, status: 'APPROVED' }]);
+      if (path.endsWith('/admin_users')) return Response.json([]);
+
+      if (path.endsWith('/rpc/stage41_episode_quote')) {
+        rpcCalls.push({ fn: 'quote', body });
+        return Response.json({
+          workId: '10', episodeId: '103', episodeNumber: 3, balance: 500, freeEpisode: false,
+          accessGranted: unlocked, rental: { eligible: true, pricePoints: 50, durationHours: 72 },
+          own: { eligible: true, pricePoints: 100, upgradeFromRental: false, upgradeDiscountPoints: 0, finalPoints: 100 },
+          wuf: { enabled: true, eligible: true, cooldownHours: 72 }, bundles: []
+        });
+      }
+      if (path.endsWith('/rpc/stage41_unlock_episode')) {
+        rpcCalls.push({ fn: 'unlock', body });
+        if (body.p_data.mode === 'OWN' && body.p_data.episodeId === '999') {
+          return Response.json({ error: 'INSUFFICIENT_POINTS', status: 402, requiredPoints: 100, balance: 20 });
+        }
+        unlocked = true;
+        return Response.json({ unlocked: true, mode: body.p_data.mode, pointsSpent: 50, balance: 450 });
+      }
+      if (path.endsWith('/rpc/stage41_episode_content')) {
+        rpcCalls.push({ fn: 'content', body });
+        if (!unlocked) {
+          return Response.json({ error: 'EPISODE_LOCKED', status: 403, quote: { workId: '10', episodeId: '103', accessGranted: false } });
+        }
+        return Response.json({
+          episode: {
+            id: '103', work_id: '10', episode_number: 3, title: '3화', status: 'PUBLISHED',
+            is_free: false, access_policy: 'PAID', versionId: '22222222-2222-4222-8222-222222222222',
+            content: '유료 회차 해금 본문입니다.', author_comment: '감사합니다', image_urls: [], contentType: 'NOVEL'
+          },
+          entitlement: { grantType: 'RENTAL_72H' }
+        });
+      }
+      if (path.endsWith('/rpc/stage41_set_work_pricing')) {
+        rpcCalls.push({ fn: 'policy', body });
+        return Response.json({ workId: '10', policy: body.p_data });
+      }
+      return Response.json({});
+    }
+  });
+
+  // 1. Flag disabled returns 503
+  const disabledRes = await api(new Request('https://app.test/api/v2/entitlements/quote?workId=10&episodeNumber=3'), {
+    ...baseEnv, EPISODE_ENTITLEMENTS_ENABLED: 'false'
+  });
+  assert.equal(disabledRes.status, 503);
+  assert.equal((await disabledRes.json()).error, 'EPISODE_ENTITLEMENTS_NOT_ACTIVATED');
+
+  // 2. Locked paid episode content returns 403 EPISODE_LOCKED + inline quote payload
+  const lockedContent = await api(new Request('https://app.test/api/v2/episodes/103/content'), baseEnv);
+  assert.equal(lockedContent.status, 403);
+  const lockedBody = await lockedContent.json();
+  assert.equal(lockedBody.error, 'EPISODE_LOCKED');
+  assert.equal(lockedBody.quote.episodeId, '103');
+
+  // 3. Cross-origin POST unlock rejected
+  const crossOrigin = await api(new Request('https://app.test/api/v2/entitlements/unlock', {
+    method: 'POST',
+    headers: { Origin: 'https://evil.test', Authorization: 'Bearer a.b.c', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ episodeId: '103', mode: 'RENTAL_72H', idempotencyKey: '33333333-3333-4333-8333-333333333333' })
+  }), baseEnv);
+  assert.equal(crossOrigin.status, 403);
+
+  // 4. Insufficient points preserves 402 + requiredPoints & balance
+  const lowPts = await api(new Request('https://app.test/api/v2/entitlements/unlock', {
+    method: 'POST',
+    headers: { Origin: 'https://app.test', Authorization: 'Bearer a.b.c', 'Content-Type': 'application/json', 'Idempotency-Key': '33333333-3333-4333-8333-333333333333' },
+    body: JSON.stringify({ workId: '10', episodeId: '999', mode: 'OWN' })
+  }), baseEnv);
+  assert.equal(lowPts.status, 402);
+  const lowBody = await lowPts.json();
+  assert.equal(lowBody.error, 'INSUFFICIENT_POINTS');
+  assert.equal(lowBody.requiredPoints, 100);
+  assert.equal(lowBody.balance, 20);
+
+  // 5. Rental unlock succeeds -> episode content now returns PAID content + entitlement
+  const unlockRes = await api(new Request('https://app.test/api/v2/entitlements/unlock', {
+    method: 'POST',
+    headers: { Origin: 'https://app.test', Authorization: 'Bearer a.b.c', 'Content-Type': 'application/json', 'Idempotency-Key': '44444444-4444-4444-8444-444444444444' },
+    body: JSON.stringify({ workId: '10', episodeId: '103', mode: 'RENTAL_72H' })
+  }), baseEnv);
+  assert.equal(unlockRes.status, 200);
+  assert.equal((await unlockRes.json()).balance, 450);
+
+  const unlockedContent = await api(new Request('https://app.test/api/v2/episodes/103/content', {
+    headers: { Authorization: 'Bearer a.b.c' }
+  }), baseEnv);
+  assert.equal(unlockedContent.status, 200);
+  const epBody = await unlockedContent.json();
+  assert.equal(epBody.episode.content, '유료 회차 해금 본문입니다.');
+  assert.equal(epBody.entitlement.grantType, 'RENTAL_72H');
+
+  // 6. Author pricing policy POST passes validated config
+  const polRes = await api(new Request('https://app.test/api/v2/entitlements/policy', {
+    method: 'POST',
+    headers: { Origin: 'https://app.test', Authorization: 'Bearer a.b.c', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ workId: '10', freeEpisodeCount: 2, ownPricePoints: 100, rentalPricePoints: 50, wufEnabled: true })
+  }), baseEnv);
+  assert.equal(polRes.status, 200);
+  assert.equal(rpcCalls.some(c => c.fn === 'policy'), true);
+});

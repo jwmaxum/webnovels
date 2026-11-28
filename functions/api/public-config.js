@@ -13,6 +13,7 @@ import {novelTranslationEnabled} from '../../server/novel-translation-api.mjs';
 import {adultSelfAttestationEnabled} from '../../server/adult-confirmation-api.mjs';
 import {walletAuthEnabled} from '../../server/wallet-auth-api.mjs';
 import {cryptoCommerceEnabled} from '../../server/crypto-commerce-api.mjs';
+import {episodeEntitlementsEnabled} from '../../server/episode-entitlement-api.mjs';
 // Cloudflare Pages runtime bindings; never serialize context.env.
 export function onRequestGet({ env }) {
   const url = env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL;
@@ -47,5 +48,6 @@ export function onRequestGet({ env }) {
   config.adultSelfAttestationEnabled = adultSelfAttestationEnabled(env);
   config.walletAuthEnabled = walletAuthEnabled(env);
   config.cryptoCommerceEnabled = cryptoCommerceEnabled(env);
+  config.episodeEntitlementsEnabled = episodeEntitlementsEnabled(env);
   return new Response('window.WEBNOVELS_CONFIG = Object.freeze(' + JSON.stringify(config).replace(/</g, '\\u003c') + ');', { headers });
 }

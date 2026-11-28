@@ -45,7 +45,7 @@ test('index.html has unique Stage 39 Web3 UI IDs, hidden default gates, and bump
   ]) {
     assert.ok(ids.includes(id), `Missing #${id}`);
   }
-  for (const file of ['auth-session.js?v=20261128s40', 'wallet-connect.js?v=20261128s39', 'auth-ui.js?v=20261128s39']) {
+  for (const file of ['auth-session.js?v=20261128s41', 'wallet-connect.js?v=20261128s39', 'auth-ui.js?v=20261128s39']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });

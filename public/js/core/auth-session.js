@@ -57,9 +57,20 @@
     ORDER_LIMIT_REACHED: '대기 주문 한도(5건)에 도달했습니다.',
     ADULT_AGE_UNDER_19: '만 19세 미만은 19+ 작품을 열람할 수 없습니다.',
     INVALID_ADULT_CONFIRMATION: '생년월일(YYYY-MM-DD)과 성인 이용 확인 항목을 정확히 입력해주세요.',
-    ADULT_CONFIRMATION_NOT_ACTIVATED: '성인 확인 기능을 사용할 수 없습니다. 운영 설정을 확인해주세요.'
+    ADULT_CONFIRMATION_NOT_ACTIVATED: '성인 확인 기능을 사용할 수 없습니다. 운영 설정을 확인해주세요.',
+    EPISODE_ENTITLEMENTS_NOT_ACTIVATED: '회차 대여·소장·기다무 열람 기능이 아직 활성화되지 않았습니다.',
+    EPISODE_LOCKED: '유료 회차입니다. 대여, 소장 또는 기다리면 무료로 열람을 잠금 해제해주세요.',
+    INSUFFICIENT_POINTS: '보유 포인트가 부족합니다. 지갑에서 포인트를 충전해주세요.',
+    WUF_COOLDOWN_ACTIVE: '기다리면 무료 대기 시간이 아직 남아 있습니다.',
+    WUF_EXCLUDED_LATEST: '최신 회차는 기다리면 무료 대상에서 제외됩니다.',
+    WUF_DISABLED: '이 작품은 기다리면 무료가 비활성화되어 있습니다.',
+    ALREADY_OWNED: '이미 영구 소장 중인 회차입니다.',
+    ALREADY_ACCESSIBLE: '이미 열람 가능한 회차입니다.',
+    BUNDLE_NO_ELIGIBLE_EPISODES: '묶음 구매 가능한 미보유 회차가 없습니다.',
+    INVALID_ENTITLEMENT_REQUEST: '유효하지 않은 열람/언락 요청입니다.',
+    INVALID_IDEMPOTENCY_KEY: '요청 멱등성 키(UUID)가 올바르지 않습니다.'
   };
-  function error(code, status, requestId) { return Object.assign(new Error(messages[code] || '인증 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해주세요.'), { code, status, requestId }); }
+  function error(code, status, requestId, detail) { return Object.assign(new Error(messages[code] || '인증 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해주세요.'), { code, status, requestId, ...(detail ? { detail } : {}) }); }
   function sdk() {
     if (!initSupabaseAdmin() || !supabaseClient?.auth) throw error('AUTH_UNAVAILABLE',503);
     return supabaseClient.auth;
@@ -92,6 +103,7 @@
     window.ContinueReading?.reset();
     window.WebNovelsWallet?.reset?.();
     window.CryptoWalletTopup?.reset?.();
+    window.ReaderUnlockSheet?.reset?.();
     if(window.WEBNOVELS_CONFIG?.readerServiceEnabled)window.ReaderPreferencesManager?.reset();
     keys.forEach(k => localStorage.removeItem(k));
     if (typeof isAdminLoggedIn !== 'undefined') isAdminLoggedIn = false;
@@ -157,7 +169,7 @@
     if (!response.ok) {
       if (response.status===401 || (response.status===403 &&
         ['ACCOUNT_INACTIVE','EMAIL_CONFIRMATION_REQUIRED','ACCOUNT_NOT_LINKED','INVALID_SESSION'].includes(body.error))) clear();
-      throw error(body.error,response.status,body.requestId || response.headers.get('X-Request-ID'));
+      throw error(body.error,response.status,body.requestId || response.headers.get('X-Request-ID'), body);
     }
     return body;
   }

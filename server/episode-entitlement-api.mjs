@@ -1,0 +1,190 @@
+import '../public/js/shared/manuscript-document.js';
+import { projectWebtoon, webtoonEnabled } from './webtoon-api.mjs';
+import { withNovelTranslation } from './novel-translation-api.mjs';
+
+const BIGINT_RE = /^[1-9]\d{0,18}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EPISODE_FIELDS = [
+  'id', 'work_id', 'episode_number', 'title', 'status', 'view_count',
+  'is_free', 'is_ad_free', 'access_policy', 'scheduled_at', 'published_at', 'versionId'
+];
+const POLICY_FIELDS = [
+  'workId', 'freeEpisodeCount', 'ownPricePoints', 'rentalPricePoints', 'rentalDurationHours',
+  'wufEnabled', 'wufCooldownHours', 'wufExcludeLatestCount',
+  'bundle5DiscountBps', 'bundle10DiscountBps', 'bundleAllDiscountBps'
+];
+
+export function episodeEntitlementsEnabled(env = {}) {
+  return env?.EPISODE_ENTITLEMENTS_ENABLED === 'true'
+    && env?.P0_API_ENABLED === 'true'
+    && env?.READER_SERVICE_ENABLED === 'true';
+}
+
+function validBigint(value) {
+  return typeof value === 'string' && BIGINT_RE.test(value) && BigInt(value) <= 9223372036854775807n;
+}
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    }
+  });
+}
+
+function assertAllowedKeys(body, allowed, fail) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+  if (Object.keys(body).some(k => !allowed.includes(k))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+}
+
+function projectEntitledEpisode(episode, env, fail) {
+  if (!episode || typeof episode !== 'object'
+    || !validBigint(episode.id) || !validBigint(episode.work_id)
+    || !Number.isInteger(episode.episode_number) || episode.episode_number < 1
+    || !UUID_RE.test(episode.versionId || '')
+    || typeof episode.content !== 'string' || !Array.isArray(episode.image_urls)) {
+    fail(503, 'CONTENT_UNAVAILABLE');
+  }
+  const base = Object.fromEntries(EPISODE_FIELDS.filter(k => k in episode).map(k => [k, episode[k]]));
+  return {
+    ...base,
+    content: episode.content,
+    ...(globalThis.ManuscriptDocument.valid(episode.contentDocument, episode.content)
+      ? { contentDocument: episode.contentDocument }
+      : {}),
+    ...(webtoonEnabled(env) && episode.contentType === 'WEBTOON'
+      ? { contentType: 'WEBTOON', webtoon: projectWebtoon(episode.webtoon, episode.id, episode.versionId, fail) }
+      : {}),
+    author_comment: typeof episode.author_comment === 'string' ? episode.author_comment : '',
+    image_urls: episode.image_urls
+  };
+}
+
+export async function entitledEpisodeContent({ result, url, env, db, fail, newSerials = false }) {
+  if (!result || typeof result !== 'object') fail(503, 'CONTENT_UNAVAILABLE');
+  if (result.error === 'EPISODE_LOCKED') {
+    return jsonResponse({ error: 'EPISODE_LOCKED', quote: result.quote || null }, 403);
+  }
+  if (result.error) {
+    fail([400, 401, 403, 404, 409].includes(result.status) ? result.status : 503, result.error);
+  }
+  const projected = {
+    success: true,
+    episode: projectEntitledEpisode(result.episode, env, fail),
+    ...(result.entitlement ? { entitlement: result.entitlement } : {})
+  };
+  return newSerials ? await withNovelTranslation({ result: projected, url, env, db, fail }) : projected;
+}
+
+export async function episodeEntitlementApi({ request, env, actor, db, readBody, fail }) {
+  if (!episodeEntitlementsEnabled(env)) fail(503, 'EPISODE_ENTITLEMENTS_NOT_ACTIVATED');
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const rpc = (name, body) => db('rpc/' + name, {}, { method: 'POST', body });
+
+  if (path === '/api/v2/entitlements/quote') {
+    if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
+    const keys = [...url.searchParams.keys()];
+    if (keys.some(k => !['workId', 'episodeId', 'episodeNumber'].includes(k) || url.searchParams.getAll(k).length !== 1)) {
+      fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    }
+    const workId = url.searchParams.get('workId');
+    const episodeId = url.searchParams.get('episodeId');
+    const epNumRaw = url.searchParams.get('episodeNumber');
+    let episodeNumber = null;
+    if (epNumRaw !== null) {
+      if (!/^[1-9]\d{0,6}$/.test(epNumRaw)) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+      episodeNumber = Number(epNumRaw);
+    }
+    if (episodeId !== null) {
+      if (!validBigint(episodeId)) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+      if (workId !== null && !validBigint(workId)) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    } else if (!validBigint(workId) || episodeNumber === null) {
+      fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    }
+    const who = await actor(false);
+    const res = await rpc('stage41_episode_quote', {
+      p_user: who?.userId || null,
+      p_work_id: workId || null,
+      p_episode_id: episodeId || null,
+      p_episode_number: episodeNumber
+    });
+    if (res?.error) fail([400, 401, 403, 404, 409].includes(res.status) ? res.status : 503, res.error);
+    if (!res || typeof res !== 'object') fail(503, 'DATABASE_UNAVAILABLE');
+    return res;
+  }
+
+  if (request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
+  if ([...url.searchParams.keys()].length) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+  if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
+  const who = await actor();
+  const body = await readBody(request);
+
+  if (path === '/api/v2/entitlements/unlock') {
+    assertAllowedKeys(body, ['workId', 'episodeId', 'mode', 'bundleKind', 'bundleGrantType', 'idempotencyKey'], fail);
+    const hdrKey = request.headers.get('Idempotency-Key');
+    const idem = hdrKey || body.idempotencyKey;
+    if (hdrKey && body.idempotencyKey && hdrKey.toLowerCase() !== String(body.idempotencyKey).toLowerCase()) {
+      fail(400, 'INVALID_IDEMPOTENCY_KEY');
+    }
+    if (typeof idem !== 'string' || !UUID_RE.test(idem)) fail(400, 'INVALID_IDEMPOTENCY_KEY');
+    if (!validBigint(String(body.episodeId || ''))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    if (body.workId !== undefined && !validBigint(String(body.workId))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    if (!['RENTAL_72H', 'OWN', 'WUF_72H', 'BUNDLE'].includes(body.mode)) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    if (body.mode === 'BUNDLE') {
+      if (!['BUNDLE_5', 'BUNDLE_10', 'BUNDLE_ALL'].includes(body.bundleKind)
+        || !['RENTAL_72H', 'OWN'].includes(body.bundleGrantType)) {
+        fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+      }
+    } else if (body.bundleKind !== undefined || body.bundleGrantType !== undefined) {
+      fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    }
+
+    const payload = {
+      ...(body.workId !== undefined ? { workId: String(body.workId) } : {}),
+      episodeId: String(body.episodeId),
+      mode: body.mode,
+      ...(body.mode === 'BUNDLE' ? { bundleKind: body.bundleKind, bundleGrantType: body.bundleGrantType } : {}),
+      idempotencyKey: idem.toLowerCase()
+    };
+    const res = await rpc('stage41_unlock_episode', { p_user: who.userId, p_data: payload });
+    if (!res || typeof res !== 'object') fail(503, 'DATABASE_UNAVAILABLE');
+    if (res.error) {
+      const status = [400, 401, 402, 403, 404, 409, 429].includes(res.status) ? res.status : 503;
+      if (['INSUFFICIENT_POINTS', 'WUF_COOLDOWN_ACTIVE', 'WUF_EXCLUDED_LATEST', 'WUF_DISABLED', 'ALREADY_OWNED', 'ALREADY_ACCESSIBLE', 'BUNDLE_NO_ELIGIBLE_EPISODES'].includes(res.error)) {
+        return jsonResponse(res, status);
+      }
+      fail(status, res.error);
+    }
+    return res;
+  }
+
+  if (path === '/api/v2/entitlements/policy') {
+    assertAllowedKeys(body, POLICY_FIELDS, fail);
+    if (!validBigint(String(body.workId || ''))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    const policy = {};
+    for (const k of ['freeEpisodeCount', 'ownPricePoints', 'rentalPricePoints', 'rentalDurationHours', 'wufCooldownHours', 'wufExcludeLatestCount', 'bundle5DiscountBps', 'bundle10DiscountBps', 'bundleAllDiscountBps']) {
+      if (body[k] !== undefined) {
+        if (!Number.isInteger(body[k]) || body[k] < 0) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+        policy[k] = body[k];
+      }
+    }
+    if (body.wufEnabled !== undefined) {
+      if (typeof body.wufEnabled !== 'boolean') fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+      policy.wufEnabled = body.wufEnabled;
+    }
+    const res = await rpc('stage41_set_work_pricing', {
+      p_actor: who.userId,
+      p_work_id: String(body.workId),
+      p_data: policy
+    });
+    if (res?.error) fail([400, 401, 403, 404, 409].includes(res.status) ? res.status : 503, res.error);
+    if (!res || typeof res !== 'object') fail(503, 'DATABASE_UNAVAILABLE');
+    return res;
+  }
+
+  fail(404, 'NOT_FOUND');
+}
