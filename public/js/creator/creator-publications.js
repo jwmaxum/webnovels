@@ -2,7 +2,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const actor = () => window.WebNovelsAuth?.getActor();
-  let work = null, context = null, epoch = 0, lastResult = null, busy = false, previewOnly = false, focusedEpisodeId = null;
+  let work = null, context = null, epoch = 0, lastResult = null, busy = false, previewOnly = false, focusedEpisodeId = null, recurringNextSlots = [];
+  const studioV2 = () => window.WEBNOVELS_CONFIG?.creatorStudioV2Enabled === true;
   const editingPublished = value => value?.hasPublicationHistory === true || !!value?.episodeId && value.hasPublicationHistory !== false;
   const canPublish = () => window.WEBNOVELS_CONFIG?.authorPublishEnabled === true && actor()?.author?.status === 'APPROVED' && actor()?.authorWorkspaceReady !== true;
   const previewNotice = '저장본 미리보기는 사용할 수 있습니다. 공개 발행은 서비스 연결 준비 중이며 현재 원고는 비공개로 보존됩니다.';
@@ -280,7 +281,65 @@
     if (mode === 'SCHEDULED' && !previewOnly && !review) { document.querySelector('input[name="publicationMode"][value="NOW"]').checked = false; scheduled.checked = true; $('publicationScheduleFields').hidden = false; $('publicationCommit').textContent = '예약 발행'; }
     $('publicationRights').checked = false;
     bindWorkSettings(turn, user); checklist();
+    if (studioV2() && !previewOnly && !review) await loadRecurring(turn, user).catch(() => { });
+    else if ($('publicationRecurringBox')) $('publicationRecurringBox').hidden = true;
     message(previewOnly ? previewMessage : review ? '소설 본문 5% 이하 소폭 수정이나 작가의 말 수정은 즉시 반영·이력 저장되며, 제목·5% 초과 변경·웹툰 수정은 관리자 검토를 요청하며 승인 전까지 기존 공개본을 유지합니다.' : '권리를 확인하고 바로 발행하거나 예약하세요. 본문 확인은 작성 화면의 미리보기를 이용할 수 있습니다.');
+  }
+  function updateRecurringUi(res) {
+    recurringNextSlots = Array.isArray(res?.nextSlots) ? res.nextSlots : [];
+    const sch = res?.schedule;
+    const days = new Set(Array.isArray(sch?.weekdays) ? sch.weekdays.map(Number) : []);
+    for (let d = 0; d < 7; d++) {
+      const cb = $('recurringDay' + d);
+      if (cb) cb.checked = days.has(d);
+    }
+    if (sch?.publishTimeHm && $('publicationRecurringTime')) $('publicationRecurringTime').value = sch.publishTimeHm;
+    if (sch?.displayTimezone && $('publicationTimezone')) $('publicationTimezone').value = sch.displayTimezone;
+    if ($('publicationRecurringStatus')) {
+      $('publicationRecurringStatus').textContent = recurringNextSlots.length
+        ? '다음 예정 슬롯: ' + localValue(recurringNextSlots[0], $('publicationTimezone')?.value || 'Asia/Seoul').replace('T', ' ')
+        : '저장된 요일 반복 규칙이 없거나 활성 슬롯이 없습니다.';
+    }
+  }
+  async function loadRecurring(turn, user) {
+    const box = $('publicationRecurringBox');
+    if (!box) return;
+    if (!studioV2() || !work?.id || previewOnly) { box.hidden = true; return; }
+    box.hidden = false;
+    const res = await window.WebNovelsAuth.api('/api/v2/creator/studio/recurring-schedule?workId=' + encodeURIComponent(work.id));
+    assertOpen(turn, user);
+    updateRecurringUi(res);
+  }
+  async function saveRecurring() {
+    if (!studioV2() || !work?.id) return;
+    const turn = epoch, user = actor()?.userId;
+    const weekdays = [];
+    for (let d = 0; d < 7; d++) if ($('recurringDay' + d)?.checked) weekdays.push(d);
+    if (!weekdays.length) {
+      if ($('publicationRecurringStatus')) $('publicationRecurringStatus').textContent = '반복 요일을 최소 1개 이상 선택해주세요.';
+      return;
+    }
+    const res = await window.WebNovelsAuth.api('/api/v2/creator/studio/recurring-schedule', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'set',
+        workId: String(work.id),
+        enabled: true,
+        weekdays,
+        publishTimeHm: $('publicationRecurringTime')?.value || '21:00',
+        displayTimezone: $('publicationTimezone')?.value || 'Asia/Seoul'
+      })
+    });
+    assertOpen(turn, user);
+    updateRecurringUi(res);
+  }
+  function fillNextRecurringSlot() {
+    if (!recurringNextSlots.length || !$('publicationDueAt')) return;
+    const zone = $('publicationTimezone')?.value || 'Asia/Seoul';
+    $('publicationDueAt').value = localValue(recurringNextSlots[0], zone);
+    if ($('publicationRecurringStatus')) {
+      $('publicationRecurringStatus').textContent = '다음 예약 시각을 입력했습니다: ' + $('publicationDueAt').value.replace('T', ' ');
+    }
   }
   async function publish() {
     if (busy || !work || !context || lastResult) return;
@@ -328,7 +387,9 @@
     } finally { if (turn === epoch) { busy = false; $('publicationCommit').disabled = false; $('publicationRetry').disabled = false; refreshAvailability(); } }
   }
   function reset() {
-    window.ReaderWebtoon?.destroy($('publicationPreviewBody')); epoch++; work = null; context = null; lastResult = null; busy = false;
+    window.ReaderWebtoon?.destroy($('publicationPreviewBody')); epoch++; work = null; context = null; lastResult = null; busy = false; recurringNextSlots = [];
+    if ($('publicationRecurringBox')) $('publicationRecurringBox').hidden = true;
+    if ($('publicationRecurringStatus')) $('publicationRecurringStatus').textContent = '';
     $('publicationPreview').hidden = true;
     if ($('publicationWorkSettings')) { $('publicationWorkSettings').hidden = true; $('publicationWorkSettings').onclick = null; }
     for (const id of ['publicationList', 'publicationPreviewBody', 'publicationPreviewComment', 'publicationSummary', 'publicationMessage', 'publicationChecklist', 'publicationRetrySummary']) $(id)?.replaceChildren();
@@ -359,6 +420,8 @@
       if (!lastResult) return; try { const id = work.id; window.closeModal('modalCreatorPublication'); await window.CreatorDraftEditor.startNext(id); }
       catch (e) { message(errorText(e)); }
     };
+    if ($('btnSaveRecurringSchedule')) $('btnSaveRecurringSchedule').onclick = () => saveRecurring().catch(e => { if ($('publicationRecurringStatus')) $('publicationRecurringStatus').textContent = errorText(e); });
+    if ($('btnFillNextRecurringSlot')) $('btnFillNextRecurringSlot').onclick = fillNextRecurringSlot;
   }
   window.CreatorPublications = { open, reset, refreshAvailability };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

@@ -7,6 +7,7 @@
  let epoch=0,context=null,assets=[],files=new Map(),running=new Map(),previewDispose=null;
  const thumbnails=new Map(),thumbnailRequests=new Map(),previews=new Map();
  const enabled=()=>window.WEBNOVELS_CONFIG?.webtoonServiceEnabled===true;
+ const studioV2=()=>window.WEBNOVELS_CONFIG?.creatorStudioV2Enabled===true;
  const editor=()=>window.CreatorDraftEditor;
  const same=c=>{const draft=editor()?.getFileContext();return context===c&&c.userId===actor()&&draft?.id===c.id&&draft.userId===c.userId&&String(draft.workId)===String(c.workId);};
  const busy=c=>!!c&&(c.batch||running.size>0);
@@ -24,6 +25,26 @@
   selected.splice(next<0?selected.length:next,0,id);
   if(selected.length>100||assets.filter(a=>selected.includes(a.id)).reduce((n,a)=>n+a.bytes,0)>134217728){message('회차는 이미지 100개, 원본 합계 128 MiB까지 등록할 수 있습니다.');return;}
   set({...m,assetIds:selected,thumbnailAssetId:m.thumbnailAssetId||id});
+ }
+ function replaceAssetInManifest(oldId,newId){
+  const m=manifest(),ids=[...m.assetIds],at=ids.indexOf(oldId);
+  if(at<0){attach(newId);return;}
+  ids[at]=newId;
+  set({...m,assetIds:ids,thumbnailAssetId:m.thumbnailAssetId===oldId?newId:m.thumbnailAssetId});
+ }
+ async function replaceCut(targetAssetId,file){
+  const c=context;if(!c||c.readOnly||!same(c))return;
+  if(!c.loaded||busy(c)){message('현재 이미지 목록·업로드 처리가 끝난 뒤 교체해주세요.');return;}
+  if(!file||!['image/jpeg','image/png'].includes(file.type)||file.size>8388608){message('JPEG/PNG 파일을 각각 8 MiB 이하로 선택해주세요.');return;}
+  const included=assets.filter(a=>manifest().assetIds.includes(a.id));
+  const oldAsset=assets.find(a=>a.id===targetAssetId);
+  const netBytes=included.reduce((n,a)=>n+(a.bytes||0),0)-(oldAsset?.bytes||0)+file.size;
+  if(netBytes>134217728){message('원본 합계는 회차당 128 MiB까지입니다.');return;}
+  const newId=crypto.randomUUID();
+  files.set(newId,file);cacheThumbnail(newId,file);
+  assets.push({id:newId,name:file.name,bytes:file.size,state:'LOCAL',uiFailed:false});
+  draw();
+  return process(c,newId,false,targetAssetId);
  }
  function move(from,to){if(!context||context.readOnly||!same(context)||busy(context))return;const m=manifest(),ids=[...m.assetIds];if(!Number.isInteger(from)||from<0||from>=ids.length||to<0||to>=ids.length)return;ids.splice(to,0,ids.splice(from,1)[0]);set({...m,assetIds:ids});}
  function button(label,fn,disabled=false){const owner=context,b=node('button',label);b.type='button';b.className='btn btn-outline btn-sm studio-webtoon-controls';b.disabled=disabled;b.onclick=()=>Promise.resolve().then(()=>{if(b.disabled||owner&&!same(owner))return;return fn();}).catch(e=>{if(!owner||same(owner))message(error(e));});return b;}
@@ -49,6 +70,7 @@
     row.draggable=!locked;row.ondragstart=e=>e.dataTransfer.setData('text/plain',asset.id);row.ondragover=e=>e.preventDefault();row.ondrop=e=>{e.preventDefault();if(!locked){const from=manifest().assetIds.indexOf(e.dataTransfer.getData('text/plain'));if(from>=0)move(from,index);}};
     row.append(button('위로',()=>move(index,index-1),locked||index===0),button('아래로',()=>move(index,index+1),locked||index===m.assetIds.length-1),
      button('대표 이미지',()=>{if(!busy(c))set({...manifest(),thumbnailAssetId:asset.id});},locked),button('회차에서 제외',()=>{if(busy(c))return;const next=manifest().assetIds.filter(id=>id!==asset.id);set({...manifest(),assetIds:next,thumbnailAssetId:manifest().thumbnailAssetId===asset.id?next[0]||null:manifest().thumbnailAssetId});},locked));
+    if(studioV2())row.append(button('컷 교체',()=>{const input=node('input');input.type='file';input.accept='image/jpeg,image/png';input.onchange=()=>{const file=input.files?.[0];if(file)replaceCut(asset.id,file).catch(e=>{if(same(c))message(error(e));});};input.click();},locked));
    }else if(asset.state==='READY')row.append(button('회차에 추가',()=>{if(!busy(c))attach(asset.id);},locked));
    if(['LOCAL','PREPARED'].includes(asset.state)&&(asset.uiFailed||asset.state==='PREPARED'&&!files.has(asset.id)))row.append(button(files.has(asset.id)?'업로드 재시도':'같은 원본 선택',()=>{
     if(files.has(asset.id))return process(c,asset.id);
@@ -63,7 +85,7 @@
   }
   window.CreatorPublications?.refreshAvailability?.();
  }
- async function process(c,id,batch=false){
+ async function process(c,id,batch=false,replaceTargetId=null){
   if(!same(c)||c.readOnly||running.size>0||c.batch&&!batch)return;let asset=assets.find(a=>a.id===id);if(!asset||asset.state==='CANCELLED')return;
   const token=Symbol('upload');running.set(id,token);asset.uiFailed=false;asset.uiErrorMessage='';draw();
   try{
@@ -78,7 +100,7 @@
     if(!same(c)||asset.cancelRequested||asset.state==='CANCELLED')return;Object.assign(asset,result.asset);draw();
     if(asset.state==='FAILED'||!['READY','CANCELLED'].includes(asset.state)&&asset.state===before.state&&asset.cursor===before.cursor){message('이미지 처리가 완료되지 않았습니다. 잠시 후 이어서 처리를 눌러주세요.');break;}
    }
-   if(same(c)&&!asset.cancelRequested&&asset.state==='READY'){files.delete(id);attach(id);message('이미지 처리가 완료되었습니다. 순서를 확인하고 원고를 저장하세요.');}
+   if(same(c)&&!asset.cancelRequested&&asset.state==='READY'){files.delete(id);if(replaceTargetId)replaceAssetInManifest(replaceTargetId,id);else attach(id);message(replaceTargetId?'선택한 컷을 새 이미지로 교체했습니다. 순서를 확인하고 원고를 저장하세요.':'이미지 처리가 완료되었습니다. 순서를 확인하고 원고를 저장하세요.');}
   }catch(e){if(same(c)&&!asset.cancelRequested&&asset.state!=='CANCELLED'){asset.uiFailed=true;asset.uiErrorMessage=asset.name+' · '+error(e);}throw e;}
   finally{if(same(c)&&running.get(id)===token){running.delete(id);draw();}}
  }
@@ -154,5 +176,5 @@
   }catch(e){stop();throw e;}
  }
  function focusUpload(){const root=$('creatorWebtoon');root?.scrollIntoView?.({block:'start'});const input=root?.querySelector?.('input[type="file"]');if(input&&!input.disabled){input.focus();input.click();}else{const text='작품을 선택하고 이미지 업로드 연결 상태를 확인해주세요.';message(text);window.showToast?.(text);}}
- window.CreatorWebtoon={empty,mount,reset,renderPreview,move,select,focusUpload,hasPending:()=>!!context&&(context.batch||files.size>0||running.size>0)};
+ window.CreatorWebtoon={empty,mount,reset,renderPreview,move,select,replaceCut,focusUpload,hasPending:()=>!!context&&(context.batch||files.size>0||running.size>0)};
 })();

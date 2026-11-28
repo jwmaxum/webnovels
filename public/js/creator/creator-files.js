@@ -5,6 +5,37 @@
  const errors={PUBLICATION_REVIEW_PENDING:'표지 변경 검토를 접수했습니다. 승인 전까지 기존 표지를 유지합니다. 승인 후 같은 항목에서 결과를 확인해주세요.',DOCX_CHECKSUM_INVALID:'DOCX 파일의 체크섬이 일치하지 않습니다. 원본에서 다시 저장해주세요.',DOCX_ARCHIVE_INVALID:'DOCX 압축 구조가 손상되었거나 지원하지 않는 압축 형식입니다.',DOCX_SIGNATURE_INVALID:'DOCX 확장자와 실제 파일 형식이 일치하지 않습니다.',DOCX_PACKAGE_INVALID:'Word 본문 또는 문서 형식 정보가 없습니다.',DOCX_XML_INVALID:'DOCX 내부 문서가 손상되었습니다.',DOCX_BODY_MISSING:'지원하는 Word 문서 본문을 찾지 못했습니다.',IMAGE_INVALID:'유효한 PNG 또는 JPEG 이미지가 아닙니다.',IMAGE_PIXEL_LIMIT:'이미지는 1,200만 픽셀, 가로·세로 각 8,192픽셀까지 지원합니다.',STORAGE_UPLOAD_FAILED:'파일 업로드에 실패했습니다. 원본과 기존 표지는 유지됩니다. 같은 항목에서 재시도해주세요.',EXPORT_TOO_LARGE:'묶음 내보내기는 총 본문 500만 자·2,000개까지 지원합니다. 원고를 개별 내보내기 해주세요.',IMPORT_CANCELLED:'취소된 가져오기 요청입니다. 다시 가져오려면 파일을 새로 선택해주세요.',ALREADY_COMMITTED:'이미 저장된 파일입니다. 원고 목록에서 결과를 확인해주세요.',SESSION_CHANGED:'계정이 변경되어 작업을 중단했습니다.',FILE_TOO_LARGE:'파일 용량이 제한을 초과했습니다.',TEXT_TOO_LONG:'원고는 200,000자까지 가져올 수 있습니다.',TEXT_ENCODING_INVALID:'문자 인코딩을 확인해주세요.',TEXT_BINARY_OR_INVALID:'텍스트로 읽을 수 없는 문자가 있습니다.',DOCX_EXPANSION_LIMIT:'DOCX 압축 해제 한도를 초과했습니다.',DOCX_ACTIVE_CONTENT:'매크로·실행 요소가 있는 문서는 지원하지 않습니다.',WORK_CONFLICT:'작품이 변경되었습니다. 최신 설정을 확인해주세요. 기존 표지는 유지됩니다.',AUTHOR_FILES_NOT_ACTIVATED:'파일 저장 기능이 아직 활성화되지 않았습니다.',IMAGE_PROCESSOR_NOT_CONFIGURED:'표지 처리 서비스가 아직 연결되지 않았습니다.',EDIT_CHANGED_DURING_IMPORT:'미리보기 이후 원고가 변경되었습니다. 원고를 다시 확인해주세요.'};
  Object.assign(errors,{FILE_TYPE_UNSUPPORTED:'TXT·DOCX·HWPX 원고를 지원합니다. HWP 파일은 한글에서 HWPX 또는 TXT로 저장해주세요.',HWPX_SIGNATURE_INVALID:'HWPX 확장자와 실제 파일 형식이 일치하지 않습니다.',HWPX_ARCHIVE_INVALID:'HWPX 압축 구조가 손상되었거나 지원하지 않는 형식입니다.',HWPX_CHECKSUM_INVALID:'HWPX 파일이 손상되었습니다. 원본에서 다시 저장해주세요.',HWPX_PACKAGE_INVALID:'HWPX 본문 구역이나 문서 구조를 확인할 수 없습니다.',HWPX_XML_INVALID:'HWPX 내부 문서가 손상되었습니다.',HWPX_NAMESPACE_UNSUPPORTED:'지원하는 HWPX 문서 구조가 아닙니다. TXT 또는 DOCX로 저장하여 가져와주세요.',HWPX_SECTION_COUNT_MISMATCH:'HWPX 구역 수가 본문과 일치하지 않습니다. 원본에서 다시 저장해주세요.',HWPX_EXTERNAL_REFERENCE:'외부 파일을 참조하는 HWPX 본문은 가져올 수 없습니다.',HWPX_EXPANSION_LIMIT:'HWPX 압축 해제 한도를 초과했습니다.',HWPX_ACTIVE_CONTENT:'스크립트·실행 요소가 있는 HWPX는 지원하지 않습니다. TXT 또는 DOCX로 저장하여 가져와주세요.',HWPX_ENCRYPTED_DOCUMENT:'암호화된 HWPX는 지원하지 않습니다. 한글에서 암호를 해제한 사본을 저장해주세요.'});
  const warnings={FORMATTING_IGNORED:'글꼴·서식 제외: 평문으로 가져옵니다',UNSUPPORTED_BLOCK_IGNORED:'지원하지 않는 문서 블록 제외',ENCODING_CONFIRM_REQUIRED:'UTF-8로 읽히지 않아 EUC-KR 후보를 표시합니다. 인코딩을 확인해주세요.',TABLE_IGNORED:'표 내용 제외',IMAGE_IGNORED:'이미지 제외',FOOTNOTE_IGNORED:'각주/미주 제외',COMMENT_IGNORED:'주석 제외',EXTERNAL_REFERENCES_IGNORED:'외부 링크/리소스 연결 제외',HEADER_FOOTER_IGNORED:'머리글/바닥글 제외',EMBEDDED_CONTENT_IGNORED:'삽입 문서 제외',DELETED_TEXT_IGNORED:'삭제된 변경 추적 내용 제외',FIELD_CODE_IGNORED:'필드 코드 제외'};
+ const OMNIBUS_HEADING_RE=/^(?:#{1,3}\s*)?(?:제\s*\d{1,4}\s*(?:화|장|편|부|회)(?:\s*[:.\-·]?\s*.*)?|\d{1,4}\s*화(?:\s*[:.\-·]?\s*.*)?|프롤로그(?:\s*[:.\-·].*)?|에필로그(?:\s*[:.\-·].*)?|외전(?:\s*\d+)?(?:\s*[:.\-·].*)?|작가의\s*말.*|(?:Chapter|Episode|Prologue|Epilogue)\s+\d{0,4}(?:[:.\-·\s].*)?)$/i;
+ const OMNIBUS_SEP_RE=/^\s*(?:\*{3,}|-{3,}|={3,}|~{3,}|◆{2,})\s*$/;
+ function splitOmnibusText(text,{mode='auto',targetChars=4500,maxChapters=50}={}){
+  const normalized=String(text??'').replace(/\r\n?/g,'\n').trim();if(!normalized)throw Error('OMNIBUS_SPLIT_EMPTY');
+  const lines=normalized.split('\n');
+  const byHead=()=>{const out=[];let cur=null;const pre=[];for(const l of lines){const tr=l.trim();if(tr&&tr.length<=120&&OMNIBUS_HEADING_RE.test(tr)){if(cur)out.push(cur);cur={title:tr.replace(/^#{1,3}\s*/,'').trim().slice(0,200),body:[]};}else if(cur)cur.body.push(l);else if(tr)pre.push(l);}if(cur)out.push(cur);if(out.length&&pre.length)out.unshift({title:'프롤로그',body:pre});return out.map((c,i)=>({title:c.title||`${i+1}화`,content:c.body.join('\n').trim()})).filter(c=>c.content);};
+  const bySep=()=>{const secs=[[]];for(const l of lines){if(OMNIBUS_SEP_RE.test(l)){if(secs.at(-1).some(x=>x.trim()))secs.push([]);}else secs.at(-1).push(l);}return secs.map(s=>s.join('\n').trim()).filter(Boolean).map((txt,i)=>{const ls=txt.split('\n'),f=ls[0]?.trim()||'';const hasT=ls.length>1&&f.length>0&&f.length<=80&&OMNIBUS_HEADING_RE.test(f);return {title:hasT?f.replace(/^#{1,3}\s*/,'').trim().slice(0,200):`${i+1}화`,content:(hasT?ls.slice(1).join('\n'):txt).trim()||txt};});};
+  const byLen=()=>{const target=Math.max(500,Math.min(50000,Math.floor(Number(targetChars)||4500))),paras=normalized.split(/\n{2,}/).map(p=>p.trim()).filter(Boolean),out=[];let buf=[],len=0;for(const p of paras){if(len>0&&len+p.length+2>target){out.push(buf.join('\n\n'));buf=[p];len=p.length;}else{buf.push(p);len+=(buf.length>1?2:0)+p.length;}}if(buf.length)out.push(buf.join('\n\n'));return out.map((c,i)=>({title:`${i+1}화`,content:c}));};
+  let list=[];
+  if(mode==='heading')list=byHead();else if(mode==='separator')list=bySep();else if(mode==='length')list=byLen();
+  else{const h=byHead();if(h.length>=2)list=h;else{const s=bySep();list=s.length>=2?s:byLen();}}
+  return list.slice(0,Math.max(1,Math.min(100,maxChapters))).map((c,i)=>({index:i+1,title:c.title,content:c.content}));
+ }
+ async function splitOmnibusJob(job,options={}){
+  if(!work||queue.running)throw Error('IMPORT_IN_PROGRESS');
+  if(!job||job.kind!=='import'||job.locked||job.state!=='READY'||!job.preview)throw Error('OMNIBUS_SPLIT_EMPTY');
+  const chapters=splitOmnibusText(job.preview,options);
+  if(chapters.length<2){$('creatorFilesMessage').textContent='2화 이상으로 분할할 화수 구분이나 충분한 분량을 찾지 못했습니다.';return [];}
+  const turn=epoch,user=work.userId,batchId=crypto.randomUUID(),base=job.filename.replace(/\.[^.]+$/,''),enc=new TextEncoder();
+  const nextJobs=[];
+  for(const [idx,ch] of chapters.entries()){
+   assertOpen(turn,user);
+   const reqId=crypto.randomUUID(),draftId=crypto.randomUUID(),name=`${base}_${String(idx+1).padStart(2,'0')}.txt`,bytes=enc.encode(ch.content);
+   const item={key:user+':'+reqId,userId:user,workId:job.workId,requestId:reqId,batchId,draftId,kind:'import',filename:name,title:ch.title,order:idx,state:'READY',locked:false,confirmed:false,encoding:'utf-8',warnings:job.warnings||[],preview:ch.content,bytes,payload:{filename:name,bytes:creatorFileBase64(bytes),draftId,title:ch.title,content:ch.content,order:idx,batchId}};
+   await queue.persist(item);nextJobs.push(item);
+  }
+  assertOpen(turn,user);
+  const at=jobs.indexOf(job);if(at>=0)jobs.splice(at,1,...nextJobs);else jobs.push(...nextJobs);
+  $('creatorFilesMessage').textContent=`합본 원고를 ${nextJobs.length}개 회차 초안으로 분할했습니다. 각 항목을 확인한 뒤 저장해주세요.`;
+  render();return nextJobs;
+ }
  function message(e){const text=errors[e.code||e.message]||('처리 실패: '+(e.code||e.message||'다시 시도해주세요.'));$('creatorFilesMessage').textContent=text;if(!$('modalCreatorFiles')?.classList?.contains('active'))window.showToast?.(text);}
  const safe=fn=>(...args)=>Promise.resolve().then(()=>fn(...args)).catch(message);
  async function api(action,args={}){return window.WebNovelsAuth.api('/api/v2/creator/files'+(action?'/'+action:'')+(args.id?'/'+args.id:'')+'?workId='+args.workId,
@@ -60,6 +91,9 @@
       await window.CreatorDraftEditor.replaceFromFile({title:job.title,content:job.preview,authorComment:''},editorContext);
       editorContext=window.CreatorDraftEditor.getFileContext();$('creatorFilesMessage').textContent='현재 원고를 백업하고 변경했습니다. 원본 파일은 가져오기 목록에 보존됩니다.';
     }));
+    if(window.WEBNOVELS_CONFIG?.creatorStudioV2Enabled===true&&job.state==='READY'&&!job.locked&&job.preview){
+     row.append(button('합본 자동 분할',()=>splitOmnibusJob(job)));
+    }
    }
    if(job.state!=='COMMITTED'&&job.state!=='CANCELLED'){
     row.append(button('이 파일 저장·재시도',()=>queue.run([job])));row.append(button('취소',()=>queue.cancel(job)));
@@ -109,5 +143,5 @@
   $('creatorCoverSave').onclick=safe(saveCover);for(const id of ['creatorCoverZoom','creatorCoverX','creatorCoverY'])$(id).oninput=drawCover;
   $('creatorExportAll').onclick=safe(exportAll);$('creatorExportList').onclick=safe(exportItems);$('creatorExportCurrent').onclick=safe(exportCurrent);$('btnCreatorFiles').onclick=safe(()=>{const c=window.CreatorDraftEditor.getFileContext();if(!c)throw Error('작품을 먼저 선택해주세요.');return open(c.workId);});
  }
- window.CreatorFiles={open:safe(open),reset};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+ window.CreatorFiles={open:safe(open),reset,splitOmnibus:safe(splitOmnibusJob)};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

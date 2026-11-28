@@ -795,6 +795,37 @@
                 <p id="creatorPublicationNotice" class="text-muted small" role="status"></p>
                 <div class="studio-editor-layout">
                 <details id="draftCopyDetails" class="studio-fold studio-draft-library"><summary>저장한 원고</summary><p class="text-muted small">현재 작성본을 한곳에서 확인하세요. 이전 원고와 복구 사본은 펼쳐서 확인할 수 있습니다.</p><button type="button" id="btnDraftRefresh" class="btn btn-outline btn-sm">목록 새로고침</button><div id="draftCopies" class="draft-copy-list"></div></details>
+                <details id="creatorLorebookPanel" class="studio-fold studio-lorebook-panel" hidden>
+                  <summary>작품 설정집 (Lorebook)</summary>
+                  <p class="text-muted small">등장인물·지명·설정·연표와 번역 용어집 대상을 작품별로 관리합니다.</p>
+                  <div class="lorebook-toolbar">
+                    <select id="lorebookCategoryFilter" aria-label="설정집 분류 필터">
+                      <option value="">전체 분류</option>
+                      <option value="CHARACTER">등장인물</option>
+                      <option value="PLACE">지명·장소</option>
+                      <option value="TERM">설정·용어</option>
+                      <option value="TIMELINE">연표·사건</option>
+                    </select>
+                    <input type="search" id="lorebookSearchInput" placeholder="설정·별칭·태그 검색" aria-label="설정집 검색">
+                    <button type="button" id="btnLorebookReload" class="btn btn-outline btn-sm">새로고침</button>
+                  </div>
+                  <p id="lorebookStatus" class="text-muted small" role="status" aria-live="polite"></p>
+                  <div id="lorebookEntryList" class="lorebook-entry-list"></div>
+                  <div class="lorebook-editor-form">
+                    <select id="lorebookCategoryInput" aria-label="설정 분류 선택">
+                      <option value="CHARACTER">등장인물</option>
+                      <option value="PLACE">지명·장소</option>
+                      <option value="TERM">설정·용어</option>
+                      <option value="TIMELINE">연표·사건</option>
+                    </select>
+                    <input type="text" id="lorebookTitleInput" maxlength="120" placeholder="설정 제목 / 이름" aria-label="설정 제목">
+                    <input type="text" id="lorebookAliasesInput" maxlength="200" placeholder="별칭 (쉼표로 구분)" aria-label="설정 별칭">
+                    <textarea id="lorebookSummaryInput" rows="3" maxlength="2000" placeholder="상세 설정 설명" aria-label="상세 설정 설명"></textarea>
+                    <label><input type="checkbox" id="lorebookGlossaryCheck"> 다국어 번역 용어집 포함</label>
+                    <button type="button" id="btnLorebookSave" class="btn btn-primary btn-sm">설정 저장</button>
+                    <button type="button" id="btnLorebookClearEdit" class="btn btn-outline btn-sm" hidden>새 항목 입력</button>
+                  </div>
+                </details>
                 <div class="studio-manuscript">
                 <p id="creatorDraftError" role="alert"></p>
                 <div id="draftConflict" hidden role="alert">
@@ -2696,6 +2727,22 @@
             <label>예약 시각 <input id="publicationDueAt" type="datetime-local" aria-describedby="publicationScheduleHelp"></label>
             <p id="publicationScheduleHelp" class="text-muted small">현재보다 2분 넘게 뒤부터 1년 이내로 예약할 수 있습니다. 입력 시간을 고려해 5분 이상 여유를 두고, 선택한 표시 시간대 기준으로 입력하세요.</p>
             <label>표시 시간대 <select id="publicationTimezone"><option value="Asia/Seoul">한국 시간 (UTC+9)</option><option value="UTC">UTC</option></select></label>
+            <section id="publicationRecurringBox" class="publication-recurring-box" hidden aria-label="요일 반복 연재 규칙">
+              <p class="small"><strong>요일 반복 예약</strong> · 연재 요일과 시각을 저장하면 기존 예약과 겹치지 않는 다음 슬롯을 자동으로 채울 수 있습니다.</p>
+              <div class="recurring-weekday-group" role="group" aria-label="반복 요일 선택">
+                <label><input type="checkbox" id="recurringDay0" data-recurring-day="0"> 일</label>
+                <label><input type="checkbox" id="recurringDay1" data-recurring-day="1"> 월</label>
+                <label><input type="checkbox" id="recurringDay2" data-recurring-day="2"> 화</label>
+                <label><input type="checkbox" id="recurringDay3" data-recurring-day="3"> 수</label>
+                <label><input type="checkbox" id="recurringDay4" data-recurring-day="4"> 목</label>
+                <label><input type="checkbox" id="recurringDay5" data-recurring-day="5"> 금</label>
+                <label><input type="checkbox" id="recurringDay6" data-recurring-day="6"> 토</label>
+              </div>
+              <label>반복 시각 <input type="time" id="publicationRecurringTime" value="21:00"></label>
+              <button type="button" id="btnSaveRecurringSchedule" class="btn btn-outline btn-sm">반복 규칙 저장</button>
+              <button type="button" id="btnFillNextRecurringSlot" class="btn btn-outline btn-sm">다음 슬롯 자동 채우기</button>
+              <p id="publicationRecurringStatus" class="text-muted small" role="status" aria-live="polite"></p>
+            </section>
           </div>
           <label class="publication-rights"><input type="checkbox" id="publicationRights"> 이 원고의 게시 권리가 있으며 작품 정보·등급·AI 표기를 확인했습니다.</label>
           <button type="button" id="publicationCommit" class="btn btn-primary">선택한 버전 게시</button>
@@ -2727,7 +2774,7 @@
   <script src="/supabase-public-config.js?v=20261103op13"></script>
   <script src="/api/public-config.js"></script>
   <script src="/supabase-admin.js?v=20261106recovery2"></script>
-  <script src="/js/core/auth-session.js?v=20261128s41"></script>
+  <script src="/js/core/auth-session.js?v=20261128s42"></script>
   <script src="/js/core/author-enrollment.js?v=135"></script>
   <script src="/js/core/account-access.js?v=20261031r6"></script>
   <script src="/js/core/appeals.js?v=117"></script>

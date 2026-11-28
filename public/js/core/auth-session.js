@@ -68,7 +68,13 @@
     ALREADY_ACCESSIBLE: '이미 열람 가능한 회차입니다.',
     BUNDLE_NO_ELIGIBLE_EPISODES: '묶음 구매 가능한 미보유 회차가 없습니다.',
     INVALID_ENTITLEMENT_REQUEST: '유효하지 않은 열람/언락 요청입니다.',
-    INVALID_IDEMPOTENCY_KEY: '요청 멱등성 키(UUID)가 올바르지 않습니다.'
+    INVALID_IDEMPOTENCY_KEY: '요청 멱등성 키(UUID)가 올바르지 않습니다.',
+    CREATOR_STUDIO_V2_NOT_ACTIVATED: '작가 스튜디오 2.0 기능이 아직 활성화되지 않았습니다.',
+    LOREBOOK_NOT_FOUND: '작품 설정집 항목을 찾을 수 없습니다.',
+    LOREBOOK_LIMIT_REACHED: '작품당 설정집 항목은 최대 500개까지 등록할 수 있습니다.',
+    INVALID_LOREBOOK_ENTRY: '설정집 분류와 제목·설명 형식을 확인해주세요.',
+    INVALID_RECURRING_SCHEDULE: '반복 연재 요일과 시각(HH:MM)을 확인해주세요.',
+    OMNIBUS_SPLIT_EMPTY: '분할할 원고 본문이 비어 있습니다.'
   };
   function error(code, status, requestId, detail) { return Object.assign(new Error(messages[code] || '인증 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해주세요.'), { code, status, requestId, ...(detail ? { detail } : {}) }); }
   function sdk() {

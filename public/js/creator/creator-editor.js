@@ -3,8 +3,10 @@
   'use strict';
   const $=id=>document.getElementById(id), fields={title:'newEpTitle',content:'newEpContent',authorComment:'newEpAuthorComment'};
   const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let timer,remoteTimer,maxTimer,deadlineContext=null,dirtySince=null,composing=false,epoch=0,copiesRevision=0,selected=null,works=[];
+  let timer,remoteTimer,maxTimer,deadlineContext=null,dirtySince=null,composing=false,epoch=0,copiesRevision=0,selected=null,works=[],lorebookEntries=[],editingLorebookId=null,lorebookRevision=0;
   const workDrafts=new Map();
+  const lorebookCategories={CHARACTER:'등장인물',PLACE:'지명·장소',TERM:'설정·용어',TIMELINE:'연표·사건'};
+  const studioV2=()=>window.WEBNOVELS_CONFIG?.creatorStudioV2Enabled===true;
   const actor=()=>window.WebNovelsAuth?.getActor(), toast=m=>window.showToast?.(m);
   function error(e) {
     const message=(e.code||e.message)==='DRAFT_COMPOSING'?'한글 입력을 마친 뒤 저장·미리보기를 다시 실행해주세요.':e.code==='AUTHOR_DRAFTS_NOT_ACTIVATED'?'서버 원고 저장 기능이 아직 활성화되지 않았습니다.':e.code==='DRAFT_CONFLICT'?'다른 곳에서 수정한 원고가 있습니다. 양쪽 내용을 비교해주세요.':'저장 또는 불러오기에 실패했습니다. 원고를 다운로드하고 다시 시도해주세요.';
@@ -145,7 +147,98 @@
     workDrafts.set(user+':'+workId,c.id);
     form(c.snapshot,c.lifecycle!=='ACTIVE'||work.moderation_state!=='CLEAR'||!!work.trashed_at);
     history.replaceState(null,'','/creator/episodes?work='+workId+'&draft='+c.id);status(c);
-    $('creatorDraftError').textContent='';if(record||c.seq>0)schedule(c);await listCopies(c);$('newEpTitle')?.focus();
+    $('creatorDraftError').textContent='';if(record||c.seq>0)schedule(c);await listCopies(c);if(studioV2())await loadLorebook(workId).catch(()=>{});$('newEpTitle')?.focus();
+  }
+  function clearLorebookUi(){
+    lorebookRevision++;lorebookEntries=[];editingLorebookId=null;
+    const panel=$('creatorLorebookPanel');if(panel)panel.hidden=!studioV2();
+    if($('lorebookEntryList'))$('lorebookEntryList').replaceChildren();
+    if($('lorebookStatus'))$('lorebookStatus').textContent='';
+    if($('lorebookTitleInput'))$('lorebookTitleInput').value='';
+    if($('lorebookAliasesInput'))$('lorebookAliasesInput').value='';
+    if($('lorebookSummaryInput'))$('lorebookSummaryInput').value='';
+    if($('lorebookGlossaryCheck'))$('lorebookGlossaryCheck').checked=false;
+    if($('btnLorebookClearEdit'))$('btnLorebookClearEdit').hidden=true;
+  }
+  function renderLorebook(){
+    const list=$('lorebookEntryList');if(!list)return;
+    list.replaceChildren();
+    if(!lorebookEntries.length){const empty=document.createElement('p');empty.textContent='등록된 설정집 항목이 없습니다.';list.append(empty);return;}
+    for(const entry of lorebookEntries){
+      const card=document.createElement('article');card.className='lorebook-entry-card';
+      const title=document.createElement('strong');title.textContent=`[${lorebookCategories[entry.category]||entry.category}] ${entry.title}`;
+      card.append(title);
+      if(entry.aliases?.length){const al=document.createElement('p');al.textContent='별칭: '+entry.aliases.join(', ');card.append(al);}
+      if(entry.summary){const sum=document.createElement('p');sum.textContent=entry.summary;card.append(sum);}
+      if(entry.isGlossaryTerm){const gl=document.createElement('span');gl.textContent='번역 용어집 포함';card.append(gl);}
+      const editBtn=document.createElement('button');editBtn.type='button';editBtn.className='btn btn-outline btn-sm';editBtn.textContent='수정';
+      editBtn.onclick=()=>{
+        editingLorebookId=entry.id;
+        if($('lorebookCategoryInput'))$('lorebookCategoryInput').value=entry.category;
+        if($('lorebookTitleInput'))$('lorebookTitleInput').value=entry.title;
+        if($('lorebookAliasesInput'))$('lorebookAliasesInput').value=(entry.aliases||[]).join(', ');
+        if($('lorebookSummaryInput'))$('lorebookSummaryInput').value=entry.summary||'';
+        if($('lorebookGlossaryCheck'))$('lorebookGlossaryCheck').checked=!!entry.isGlossaryTerm;
+        if($('btnLorebookClearEdit'))$('btnLorebookClearEdit').hidden=false;
+      };
+      const delBtn=document.createElement('button');delBtn.type='button';delBtn.className='btn btn-outline btn-sm';delBtn.textContent='삭제';
+      delBtn.onclick=safe(()=>deleteLorebookEntry(entry.id));
+      card.append(editBtn,delBtn);
+      list.append(card);
+    }
+  }
+  async function loadLorebook(workId=engine.current?.workId){
+    const panel=$('creatorLorebookPanel');
+    if(!studioV2()||!workId){if(panel)panel.hidden=true;return [];}
+    if(panel)panel.hidden=false;
+    const req=++lorebookRevision,user=actor()?.userId;if(!user)return [];
+    const params=new URLSearchParams({workId:String(workId)});
+    const cat=$('lorebookCategoryFilter')?.value;if(cat)params.set('category',cat);
+    const q=$('lorebookSearchInput')?.value?.trim();if(q)params.set('q',q);
+    if($('lorebookStatus'))$('lorebookStatus').textContent='설정집을 불러오는 중입니다...';
+    const res=await window.WebNovelsAuth.api('/api/v2/creator/studio/lorebook?'+params.toString());
+    if(req!==lorebookRevision||actor()?.userId!==user)return [];
+    lorebookEntries=Array.isArray(res.entries)?res.entries:[];
+    if($('lorebookStatus'))$('lorebookStatus').textContent=`총 ${lorebookEntries.length}개 설정 항목`;
+    renderLorebook();
+    return lorebookEntries;
+  }
+  async function saveLorebookEntry(){
+    if(!studioV2())return null;
+    const workId=engine.current?.workId,user=actor()?.userId;
+    if(!workId||!user)throw Error('작품을 먼저 선택해주세요.');
+    const title=$('lorebookTitleInput')?.value?.trim()||'';
+    if(!title){if($('lorebookStatus'))$('lorebookStatus').textContent='설정 제목을 입력해주세요.';return null;}
+    const aliases=($('lorebookAliasesInput')?.value||'').split(',').map(s=>s.trim()).filter(Boolean).slice(0,10);
+    const payload={
+      action:'upsert',workId:String(workId),
+      ...(editingLorebookId?{id:editingLorebookId}:{}),
+      category:$('lorebookCategoryInput')?.value||'CHARACTER',
+      title,aliases,
+      summary:$('lorebookSummaryInput')?.value||'',
+      isGlossaryTerm:Boolean($('lorebookGlossaryCheck')?.checked)
+    };
+    const res=await window.WebNovelsAuth.api('/api/v2/creator/studio/lorebook',{method:'POST',body:JSON.stringify(payload)});
+    if(actor()?.userId!==user)return null;
+    editingLorebookId=null;
+    if($('lorebookTitleInput'))$('lorebookTitleInput').value='';
+    if($('lorebookAliasesInput'))$('lorebookAliasesInput').value='';
+    if($('lorebookSummaryInput'))$('lorebookSummaryInput').value='';
+    if($('lorebookGlossaryCheck'))$('lorebookGlossaryCheck').checked=false;
+    if($('btnLorebookClearEdit'))$('btnLorebookClearEdit').hidden=true;
+    await loadLorebook(workId);
+    if($('lorebookStatus'))$('lorebookStatus').textContent='설정을 저장했습니다.';
+    return res.entry;
+  }
+  async function deleteLorebookEntry(id){
+    if(!studioV2()||!id)return null;
+    const workId=engine.current?.workId,user=actor()?.userId;
+    if(!workId||!user)return null;
+    await window.WebNovelsAuth.api('/api/v2/creator/studio/lorebook',{method:'POST',body:JSON.stringify({action:'delete',workId:String(workId),id})});
+    if(actor()?.userId!==user)return null;
+    if(editingLorebookId===id)editingLorebookId=null;
+    await loadLorebook(workId);
+    return {deleted:true,id};
   }
   async function listCopies(c=engine.current) {
     const request=++copiesRevision;
@@ -285,7 +378,7 @@
     window.openModal?.('modalDraftDiff');
   }
   async function beforeAccountChange(){stop();await engine.checkpoint();if(engine.current&&engine.current.seq>engine.current.serverSeq)toast('서버 미동기 원고는 이 기기에 보존됩니다. 같은 계정으로 로그인해 기기 사본을 복구해주세요.');}
-  function onAuthLost(){stop();composing=false;epoch++;const c=engine.detach();workDrafts.clear();works=[];selected=null;form({},true);
+  function onAuthLost(){stop();composing=false;epoch++;const c=engine.detach();workDrafts.clear();works=[];selected=null;form({},true);clearLorebookUi();
     window.CreatorFiles?.reset();window.CreatorWebtoon?.reset();
     window.CreatorPublications?.reset();
     for(const id of ['newEpWorkSelect','draftCopies','diffVersionList','diffSectionsContainer','diffPreviewHeader','draftIdentity','creatorDraftError','creatorDraftChecklist'])if($(id))$(id).replaceChildren();
@@ -317,6 +410,11 @@
     bind('btnFormatIndent',()=>transform('indent'));bind('btnFormatDialogue',()=>transform('dialogue'));bind('btnFormatClean',()=>transform('clean'));
     bind('btnDraftUndo',async()=>{if(engine.current?.undo){await engine.replace(engine.current.undo,'before-undo');form(engine.current.snapshot);schedule();}});
     bind('btnConflictCompare',openDiffModal);for(const [id,keep]of [['btnConflictLocal',true],['btnConflictRemote',false]])bind(id,async()=>{await engine.resolve(keep);form(engine.current.snapshot);status(engine.current);});
+    clearLorebookUi();
+    $('lorebookCategoryFilter')?.addEventListener?.('change',safe(()=>loadLorebook()));
+    $('btnLorebookReload')?.addEventListener?.('click',safe(()=>loadLorebook()));
+    $('btnLorebookSave')?.addEventListener?.('click',safe(()=>saveLorebookEntry()));
+    $('btnLorebookClearEdit')?.addEventListener?.('click',()=>{editingLorebookId=null;if($('lorebookTitleInput'))$('lorebookTitleInput').value='';if($('lorebookAliasesInput'))$('lorebookAliasesInput').value='';if($('lorebookSummaryInput'))$('lorebookSummaryInput').value='';if($('lorebookGlossaryCheck'))$('lorebookGlossaryCheck').checked=false;if($('btnLorebookClearEdit'))$('btnLorebookClearEdit').hidden=true;});
     const focusMode=enabled=>{const panel=$('creatorTab-new-ep');if(!panel)return;enabled?panel.classList.add('draft-focus'):panel.classList.remove('draft-focus');const button=$('btnDraftFocus');if(button){button.textContent=enabled?'기본 화면으로':'집중 편집';button.setAttribute('aria-pressed',String(enabled));}};
     bind('btnDraftFocus',()=>{focusMode(!$('creatorTab-new-ep').classList.contains('draft-focus'));window.CreatorRichEditor?.focus();});
     document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&engine.current){e.preventDefault();if(!e.isComposing)safe(save)();}if(e.key==='Escape')focusMode(false);});
@@ -333,6 +431,8 @@
       const c=engine.current;if(composing)throw Error('DRAFT_COMPOSING');if(!c||c.id!==expected.id||c.seq!==expected.seq||c.userId!==expected.userId||c.workId!==expected.workId)throw Error('EDIT_CHANGED_DURING_IMPORT');
       if(c.snapshot.webtoon)throw Error('WEBTOON_IMAGE_EDITOR_REQUIRED');stop();await engine.replace(snapshot,'before-file-import');if(engine.current!==c)throw Error('SESSION_CHANGED');form(c.snapshot);schedule(c);
     },
-    checkpoint:()=>{window.CreatorRecovery?.reset();window.CreatorWebtoon?.reset();stop();composing=false;epoch++;engine.cancelLoads();selected=null;window.closeModal?.('modalDraftDiff');return safe(()=>engine.checkpoint())();},clearCurrentDraft:async()=>{throw Error('발행된 원고도 보존합니다. 새 원고를 시작해주세요.');}};
+    checkpoint:()=>{clearLorebookUi();window.CreatorRecovery?.reset();window.CreatorWebtoon?.reset();stop();composing=false;epoch++;engine.cancelLoads();selected=null;window.closeModal?.('modalDraftDiff');return safe(()=>engine.checkpoint())();},
+    loadLorebook:safe(loadLorebook),saveLorebookEntry:safe(saveLorebookEntry),deleteLorebookEntry:safe(deleteLorebookEntry),
+    clearCurrentDraft:async()=>{throw Error('발행된 원고도 보존합니다. 새 원고를 시작해주세요.');}};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialize);else initialize();
 })();

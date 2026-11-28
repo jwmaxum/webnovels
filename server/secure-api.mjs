@@ -21,6 +21,7 @@ import {adultConfirmationApi,adultSelfAttestationEnabled} from './adult-confirma
 import {walletAuthApi} from './wallet-auth-api.mjs';
 import {cryptoCommerceApi} from './crypto-commerce-api.mjs';
 import { episodeEntitlementApi, episodeEntitlementsEnabled, entitledEpisodeContent } from './episode-entitlement-api.mjs';
+import { creatorStudioApi } from './creator-studio-api.mjs';
 const WORK_FIELDS = 'id,title,author,author_id,genre,tags,description,cover_image,view_count,like_count,created_at,status,is_top_recommended,is_popular_work,is_new_work,content_type,is_completed,rating,ai_usage_type,published_at';
 const EPISODE_FIELDS = 'id,work_id,episode_number,title,is_free,is_ad_free,author_comment,status,scheduled_at,access_policy,view_count,created_at';
 const READER_FIELDS = 'id,auth_user_id,username,nickname,status,is_adult_verified,adult_verified_at,points';
@@ -214,6 +215,9 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       }
       if (path === '/api/v2/creator/drafts' || path.startsWith('/api/v2/creator/drafts/')) {
         return reply(await creatorDraftApi({ request, env, actor, db, readBody, fail }));
+      }
+      if (path.startsWith('/api/v2/creator/studio/')) {
+        return reply(await creatorStudioApi({ request, env, actor, db, readBody, fail, now }));
       }
       if (path === '/api/v2/creator/works' || path.startsWith('/api/v2/creator/works/')) {
         return reply(await creatorWorkApi({ request, env, actor, db, readBody, fail }));
