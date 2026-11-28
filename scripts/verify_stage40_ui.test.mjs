@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFile } from 'node:fs/promises';
+import { parse } from 'parse5';
+
+const read = p => readFile(new URL('../' + p, import.meta.url), 'utf8');
+const [html, topupSrc] = await Promise.all([
+  read('public/index.html'),
+  read('public/js/reader/crypto-wallet-topup.js')
+]);
+
+class Element {
+  constructor(tag = 'div') {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.attrs = {};
+    this._text = '';
+    this.value = '';
+    this.hidden = false;
+    this.disabled = false;
+    this.selected = false;
+  }
+  set textContent(v) { this._text = String(v ?? ''); this.children = []; }
+  get textContent() { return this._text + this.children.map(c => c.textContent).join(''); }
+  set innerHTML(_) { throw Error('XSS check: crypto top-up UI must not use innerHTML'); }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this._text = ''; this.children = [...children]; }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k] ?? null; }
+}
+
+test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, and cache-busted scripts', () => {
+  const errors = [];
+  const dom = parse(html, { onParseError: e => errors.push(e) });
+  assert.deepEqual(errors, []);
+
+  const nodes = [];
+  const walk = n => { if (n.tagName) nodes.push(n); for (const c of n.childNodes || []) walk(c); };
+  walk(dom);
+  const attr = (n, k) => n?.attrs?.find(a => a.name === k)?.value;
+  const ids = nodes.map(n => attr(n, 'id')).filter(Boolean);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.includes('cryptoTopupPanel'));
+  assert.ok(nodes.some(n => attr(n, 'data-crypto-commerce-entry') !== undefined));
+
+  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261128s40', 'auth-session.js?v=20261128s40']) {
+    assert.ok(html.includes(file), `Missing ${file}`);
+  }
+});
+
+test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies txHash, and resets cleanly', async () => {
+  const root = new Element('div');
+  const created = [];
+  const verified = [];
+  let balance = 0;
+
+  const findById = (node, id) => {
+    if (node.id === id) return node;
+    for (const c of node.children || []) { const f = findById(c, id); if (f) return f; }
+    return null;
+  };
+
+  const ctx = {
+    Number, String, console,
+    WEBNOVELS_CONFIG: { cryptoCommerceEnabled: false },
+    document: { createElement: t => new Element(t) },
+    WebNovelsAuth: {
+      getActor: () => ({ userId: 'u1' }),
+      message: e => e?.message || '오류',
+      api: async (path, opts) => {
+        if (path === '/api/v2/crypto/summary') return { balance, linkedWallets: [{ chain: 'TRON', addressDisplay: 'TWallet111' }], recentOrders: [], recentLedger: [] };
+        if (path === '/api/v2/crypto/orders') {
+          created.push(JSON.parse(opts.body));
+          return { order: { id: 'ord-1', currency: 'TRX', network: 'TRON', expectedAmountDecimal: '40', treasuryAddress: 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM', totalPoints: 10000, status: 'PENDING', quotedAtKst: '2026-11-28T18:00:00+09:00' } };
+        }
+        if (path === '/api/v2/crypto/orders/verify') {
+          verified.push(JSON.parse(opts.body));
+          balance = 10000;
+          return { status: 'CREDITED', pointsCredited: 10000, balance: 10000 };
+        }
+        return {};
+      }
+    },
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        quotedAtKst: '2026-11-28T18:00:00+09:00',
+        prices: { TRX: 250, SOL: 280000, AVAX: 40000, BNB: 800000, USDT: 1400, USDC: 1400 },
+        tiers: [{ code: 'KRW_10000', krwAmount: 10000, totalPoints: 10000, recommended: true, label: '10,000원 기본 추천 (10,000P)' }],
+        assets: [{ code: 'TRX_TRON', currency: 'TRX', chain: 'TRON', network: 'TRON', decimals: 6, label: '<img onerror=1>TRX', treasuryAddress: 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM' }]
+      })
+    })
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(topupSrc, ctx);
+
+  // Disabled gate hides panel
+  await ctx.CryptoWalletTopup.render(root);
+  assert.equal(root.hidden, true);
+
+  // Enabled renders quotes and supports order -> txHash verify flow
+  ctx.WEBNOVELS_CONFIG.cryptoCommerceEnabled = true;
+  await ctx.CryptoWalletTopup.render(root);
+  assert.equal(root.hidden, false);
+  assert.match(root.textContent, /2026-11-28T18:00:00\+09:00/);
+  assert.match(root.textContent, /<img onerror=1>TRX/);
+
+  await findById(root, 'cryptoCreateOrderBtn').onclick();
+  assert.equal(created.length, 1);
+
+  findById(root, 'cryptoPendingOrderSelect').value = 'ord-1';
+  findById(root, 'cryptoTxHashInput').value = 'd'.repeat(64);
+  await findById(root, 'cryptoVerifyTxBtn').onclick();
+  assert.equal(verified.length, 1);
+  assert.match(root.textContent, /10,000P/);
+
+  ctx.CryptoWalletTopup.reset();
+  assert.equal(root.hidden, true);
+  assert.equal(root.children.length, 0);
+});

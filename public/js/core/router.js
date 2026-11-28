@@ -15,6 +15,7 @@ function syncReaderNavigation(viewId = window.currentActiveView, search = window
   document.body?.setAttribute?.('data-active-view', viewId || 'view-home');
   window.ReaderI18n?.syncDocumentLanguage?.(viewId);
   document.querySelectorAll('[data-live-commerce-entry]').forEach(link=>{link.hidden=window.WEBNOVELS_CONFIG?.liveCommerceEnabled!==true;});
+  document.querySelectorAll('[data-crypto-commerce-entry]').forEach(link=>{link.hidden=window.WEBNOVELS_CONFIG?.cryptoCommerceEnabled!==true;});
   document.querySelectorAll('[data-points-test-entry]').forEach(link=>{link.hidden=window.WEBNOVELS_CONFIG?.pointsTestEnabled!==true;});
   const params = new URLSearchParams(search || '');
   const selected = viewId === 'view-home' ? 'home' : viewId === 'view-recommendations' ? 'recommendations' : viewId === 'view-mypage' ? 'library' :
@@ -286,7 +287,7 @@ function resolveRoute(pathname, isInitial = false) {
     return;
   }
 
-  if(parts[0]==='wallet'){switchWebNovelsView('view-wallet',null,false);window.LiveCommerce?.render(document.getElementById('liveCommerceReader'),{isCurrent:()=>window.currentActiveView==='view-wallet'});return;}
+  if(parts[0]==='wallet'){switchWebNovelsView('view-wallet',null,false);window.LiveCommerce?.render(document.getElementById('liveCommerceReader'),{isCurrent:()=>window.currentActiveView==='view-wallet'});window.CryptoWalletTopup?.render?.(document.getElementById('cryptoTopupPanel'),{isCurrent:()=>window.currentActiveView==='view-wallet'});return;}
 
   // 3. 작품 상세 경로 (/works/:id)
   if (parts[0] === 'works') {

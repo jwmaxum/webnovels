@@ -13,9 +13,10 @@ test('Pages .js config URL returns only public fields, not SPA HTML or bindings'
   const source = await response.text(); assert.ok(!source.includes(env.SUPABASE_SECRET_KEY));
   const context = { window: {} }; vm.runInNewContext(source, context);
   assert.deepEqual(Object.keys(context.window.WEBNOVELS_CONFIG).sort(),
-    ['adRewardsTestEnabled', 'adminOperationsEnabled', 'adminRecoveryReviewEnabled', 'adminRoleChangesEnabled', 'adminWorkflowEnabled', 'adultSelfAttestationEnabled', 'authorFilesEnabled', 'authorOperationsEnabled', 'authorPublishEnabled', 'authorRecoveryEnabled', 'authorRichTextEnabled', 'chargingTestEnabled', 'freeBetaEnabled', 'growthMeasurementEnabled', 'growthServiceEnabled', 'liveCommerceEnabled', 'manualPayoutWorkflowEnabled', 'novelTranslationPilotEnabled', 'pointsTestEnabled', 'publicationChangeReviewEnabled', 'readerDiscoveryEnabled', 'readerServiceEnabled', 'settlementReadinessEnabled', 'settlementsTestEnabled', 'supabaseAnonKey', 'supabaseUrl', 'walletAuthEnabled', 'webtoonServiceEnabled']);
+    ['adRewardsTestEnabled', 'adminOperationsEnabled', 'adminRecoveryReviewEnabled', 'adminRoleChangesEnabled', 'adminWorkflowEnabled', 'adultSelfAttestationEnabled', 'authorFilesEnabled', 'authorOperationsEnabled', 'authorPublishEnabled', 'authorRecoveryEnabled', 'authorRichTextEnabled', 'chargingTestEnabled', 'cryptoCommerceEnabled', 'freeBetaEnabled', 'growthMeasurementEnabled', 'growthServiceEnabled', 'liveCommerceEnabled', 'manualPayoutWorkflowEnabled', 'novelTranslationPilotEnabled', 'pointsTestEnabled', 'publicationChangeReviewEnabled', 'readerDiscoveryEnabled', 'readerServiceEnabled', 'settlementReadinessEnabled', 'settlementsTestEnabled', 'supabaseAnonKey', 'supabaseUrl', 'walletAuthEnabled', 'webtoonServiceEnabled']);
   assert.equal(context.window.WEBNOVELS_CONFIG.adultSelfAttestationEnabled, false);
   assert.equal(context.window.WEBNOVELS_CONFIG.walletAuthEnabled, false);
+  assert.equal(context.window.WEBNOVELS_CONFIG.cryptoCommerceEnabled, false);
   assert.equal(context.window.WEBNOVELS_CONFIG.manualPayoutWorkflowEnabled, false);
   assert.equal(context.window.WEBNOVELS_CONFIG.novelTranslationPilotEnabled, false);
   assert.equal(context.window.WEBNOVELS_CONFIG.freeBetaEnabled, false);

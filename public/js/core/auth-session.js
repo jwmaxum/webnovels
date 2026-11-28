@@ -43,6 +43,18 @@
     WALLET_LIMIT_REACHED: '계정당 최대 6개의 활성 지갑만 연결할 수 있습니다.',
     WALLET_NOT_FOUND: '연결된 지갑 정보를 찾을 수 없습니다.',
     WALLET_PROVIDER_NOT_FOUND: '브라우저 지갑 확장프로그램을 찾지 못했습니다.',
+    CRYPTO_COMMERCE_NOT_ACTIVATED: '암호화폐 충전 기능이 아직 활성화되지 않았습니다.',
+    MEMBER_WALLET_REQUIRED: '선택한 체인의 회원 지갑을 먼저 연결·매칭해주세요.',
+    PRICE_ORACLE_UNAVAILABLE: '실시간 코인 시세를 조회하지 못했습니다. 잠시 후 다시 시도해주세요.',
+    CHAIN_RPC_UNAVAILABLE: '블록체인 네트워크 노드에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.',
+    TX_NOT_FOUND: '온체인 트랜잭션을 찾지 못했습니다.',
+    TX_FAILED: '실패한 트랜잭션은 처리할 수 없습니다.',
+    TX_CONFIRMATIONS_PENDING: '블록 컨펌이 부족합니다. 잠시 후 다시 시도해주세요.',
+    TX_HASH_ALREADY_USED: '이미 사용된 트랜잭션 해시입니다.',
+    TREASURY_MISMATCH: '공식 수취 지갑 주소와 일치하지 않습니다.',
+    DEPOSIT_AMOUNT_UNDERPAID: '입금 수량이 주문 금액보다 부족합니다.',
+    ORDER_EXPIRED: '주문이 만료되었습니다. 새 주문을 생성해주세요.',
+    ORDER_LIMIT_REACHED: '대기 주문 한도(5건)에 도달했습니다.',
     ADULT_AGE_UNDER_19: '만 19세 미만은 19+ 작품을 열람할 수 없습니다.',
     INVALID_ADULT_CONFIRMATION: '생년월일(YYYY-MM-DD)과 성인 이용 확인 항목을 정확히 입력해주세요.',
     ADULT_CONFIRMATION_NOT_ACTIVATED: '성인 확인 기능을 사용할 수 없습니다. 운영 설정을 확인해주세요.'
@@ -79,6 +91,7 @@
     window.ReaderLibrary?.reset();
     window.ContinueReading?.reset();
     window.WebNovelsWallet?.reset?.();
+    window.CryptoWalletTopup?.reset?.();
     if(window.WEBNOVELS_CONFIG?.readerServiceEnabled)window.ReaderPreferencesManager?.reset();
     keys.forEach(k => localStorage.removeItem(k));
     if (typeof isAdminLoggedIn !== 'undefined') isAdminLoggedIn = false;

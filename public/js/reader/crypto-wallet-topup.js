@@ -1,0 +1,233 @@
+// Stage 40: No-PG KST live-quote crypto top-up & on-chain deposit verification UI.
+(function () {
+  'use strict';
+
+  let generation = 0;
+  let activeRoot = null;
+
+  const enabled = () => window.WEBNOVELS_CONFIG?.cryptoCommerceEnabled === true;
+
+  const ERROR_MESSAGES = {
+    CRYPTO_COMMERCE_NOT_ACTIVATED: '암호화폐 충전 기능이 아직 활성화되지 않았습니다.',
+    MEMBER_WALLET_REQUIRED: '선택한 체인의 회원 지갑을 먼저 연결·매칭해주세요. (내 서재 → Web3 지갑 연결)',
+    PRICE_ORACLE_UNAVAILABLE: 'UTC+9 실시간 코인 시세를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.',
+    CHAIN_RPC_UNAVAILABLE: '블록체인 네트워크 노드에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.',
+    TX_NOT_FOUND: '블록체인에서 해당 트랜잭션을 찾지 못했습니다. 전송 확정 후 다시 확인해주세요.',
+    TX_FAILED: '실패(Reverted)된 온체인 트랜잭션은 포인트 지급이 불가능합니다.',
+    TX_CONFIRMATIONS_PENDING: '블록 컨펌이 아직 부족합니다. 잠시 후 다시 확인해주세요.',
+    TX_HASH_ALREADY_USED: '이미 포인트 지급 또는 검토에 등록된 트랜잭션 해시입니다.',
+    TREASURY_MISMATCH: '수취 지갑 주소가 공식 입금 지갑과 일치하지 않습니다.',
+    DEPOSIT_AMOUNT_UNDERPAID: '입금 수량이 주문 금액보다 부족합니다.',
+    ORDER_EXPIRED: '시세 고정 유효시간(15분)이 만료되었습니다. 새 주문을 생성해주세요.',
+    ORDER_LIMIT_REACHED: '진행 중인 대기 주문이 최대(5건)에 도달했습니다.'
+  };
+
+  function el(parent, tag, text, className) {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = String(text);
+    if (className) node.className = className;
+    parent.append(node);
+    return node;
+  }
+
+  function errorText(err) {
+    return ERROR_MESSAGES[err?.code] || window.WebNovelsAuth?.message?.(err) || err?.message || '요청을 처리하지 못했습니다.';
+  }
+
+  function reset() {
+    generation++;
+    if (activeRoot) {
+      activeRoot.replaceChildren();
+      activeRoot.hidden = true;
+    }
+  }
+
+  function formatUnitsApprox(krwAmount, price, decimals) {
+    if (!price || price <= 0) return '—';
+    const raw = krwAmount / price;
+    return raw.toFixed(Math.min(6, Math.max(2, decimals === 6 ? 4 : 6)));
+  }
+
+  async function render(root, { isCurrent = () => true } = {}) {
+    reset();
+    if (!root) return;
+    if (!enabled()) {
+      root.hidden = true;
+      return;
+    }
+    activeRoot = root;
+    root.hidden = false;
+    const seq = generation;
+    const owner = window.WebNovelsAuth?.getActor()?.userId || null;
+    const valid = () => seq === generation && enabled() && isCurrent();
+
+    root.replaceChildren();
+    const wrap = el(root, 'section', null, 'crypto-topup-section');
+    el(wrap, 'h2', '코인 포인트 충전 (No-PG · UTC+9 시세 반영)');
+    const status = el(wrap, 'p', '실시간 코인 시세(KST)를 불러오는 중입니다.', 'text-muted small');
+    status.setAttribute('role', 'status');
+
+    if (!owner) {
+      el(wrap, 'p', '회원 지갑 연결 및 포인트 충전을 위해 먼저 로그인해주세요.');
+      return;
+    }
+
+    let quotes;
+    let summary;
+    try {
+      const qRes = await fetch('/api/v2/crypto/quotes', { credentials: 'omit', cache: 'no-store' });
+      quotes = await qRes.json();
+      if (!qRes.ok) throw Object.assign(Error(quotes.error || 'PRICE_ORACLE_UNAVAILABLE'), { code: quotes.error });
+      summary = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
+    } catch (err) {
+      if (valid()) status.textContent = errorText(err);
+      return;
+    }
+    if (!valid()) return;
+
+    status.textContent = `시세 기준(KST): ${quotes.quotedAtKst}`;
+    let selectedTier = (quotes.tiers.find(t => t.recommended) || quotes.tiers[0]).code;
+    let selectedAsset = quotes.assets[0].code;
+    let busy = false;
+
+    const balCard = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
+    const balValue = el(balCard, 'strong', `현재 보유 포인트: ${Number(summary.balance || 0).toLocaleString('ko-KR')}P`);
+
+    const controls = el(wrap, 'div', null, 'mb-3');
+    el(controls, 'label', '충전 금액 티어 선택', 'small');
+    const tierSelect = el(controls, 'select', null, 'form-control mb-2');
+    tierSelect.id = 'cryptoTierSelect';
+    for (const t of quotes.tiers) {
+      const opt = el(tierSelect, 'option', t.label);
+      opt.value = t.code;
+      if (t.code === selectedTier) opt.selected = true;
+    }
+
+    el(controls, 'label', '결제 코인 및 네트워크 선택 (TRX·SOL·AVAX·BNB·USDT·USDC)', 'small');
+    const assetSelect = el(controls, 'select', null, 'form-control mb-2');
+    assetSelect.id = 'cryptoAssetSelect';
+    for (const a of quotes.assets) {
+      const opt = el(assetSelect, 'option', `${a.label} · 1 ${a.currency} = ₩${Number(quotes.prices[a.currency] || 0).toLocaleString('ko-KR')}`);
+      opt.value = a.code;
+      if (a.code === selectedAsset) opt.selected = true;
+    }
+
+    const preview = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
+    const previewAmount = el(preview, 'p', '');
+    const previewTreasury = el(preview, 'p', '', 'small text-muted');
+    const previewWallet = el(preview, 'p', '', 'small');
+
+    const updatePreview = () => {
+      const tier = quotes.tiers.find(t => t.code === tierSelect.value) || quotes.tiers[0];
+      const asset = quotes.assets.find(a => a.code === assetSelect.value) || quotes.assets[0];
+      const price = quotes.prices[asset.currency];
+      const linked = (summary.linkedWallets || []).filter(w => w.chain === asset.chain);
+      previewAmount.textContent = `예상 입금 수량: 약 ${formatUnitsApprox(tier.krwAmount, price, asset.decimals)} ${asset.currency} (${tier.totalPoints.toLocaleString('ko-KR')}P 지급)`;
+      previewTreasury.textContent = `수취 지갑(${asset.network}): ${asset.treasuryAddress}`;
+      previewWallet.textContent = linked.length
+        ? `매칭된 내 발신 지갑(${asset.chain}): ${linked.map(w => w.addressDisplay).join(', ')}`
+        : `⚠️ ${asset.chain} 체인의 연결된 회원 지갑이 없습니다. 내 서재에서 지갑을 먼저 연결해주세요.`;
+    };
+    tierSelect.onchange = updatePreview;
+    assetSelect.onchange = updatePreview;
+    updatePreview();
+
+    const actionFeedback = el(wrap, 'p', '', 'small');
+    actionFeedback.setAttribute('role', 'status');
+
+    const createBtn = el(wrap, 'button', '시세 고정 충전 주문 생성 (15분 유효)', 'btn btn-primary mb-3');
+    createBtn.type = 'button';
+    createBtn.id = 'cryptoCreateOrderBtn';
+
+    const verifyBox = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
+    el(verifyBox, 'h3', '입금 트랜잭션(txHash) 온체인 검증', 'small');
+    const orderSelect = el(verifyBox, 'select', null, 'form-control mb-2');
+    orderSelect.id = 'cryptoPendingOrderSelect';
+    const txInput = el(verifyBox, 'input', null, 'form-control mb-2');
+    txInput.id = 'cryptoTxHashInput';
+    txInput.type = 'text';
+    txInput.placeholder = '전송 완료된 txHash를 입력하세요';
+    const verifyBtn = el(verifyBox, 'button', '입금 확인 및 포인트 지급', 'btn btn-outline');
+    verifyBtn.type = 'button';
+    verifyBtn.id = 'cryptoVerifyTxBtn';
+
+    const ordersList = el(wrap, 'div', null, 'mt-3');
+
+    const renderOrders = () => {
+      ordersList.replaceChildren();
+      orderSelect.replaceChildren();
+      const orders = summary.recentOrders || [];
+      const pending = orders.filter(o => o.status === 'PENDING');
+      for (const o of pending) {
+        const opt = el(orderSelect, 'option', `${o.expectedAmountDecimal} ${o.currency} (${o.network}) → ${o.totalPoints.toLocaleString('ko-KR')}P`);
+        opt.value = o.id;
+      }
+      verifyBtn.disabled = !pending.length;
+      if (!orders.length) {
+        el(ordersList, 'p', '생성된 코인 충전 주문이 없습니다.', 'text-muted small');
+        return;
+      }
+      el(ordersList, 'h3', '최근 코인 충전 주문 내역', 'small');
+      for (const o of orders.slice(0, 10)) {
+        el(ordersList, 'p', `${o.quotedAtKst} · ${o.expectedAmountDecimal} ${o.currency} (${o.network}) · ${o.totalPoints}P · 상태: ${o.status}`, 'small');
+      }
+    };
+    renderOrders();
+
+    createBtn.onclick = async () => {
+      if (!valid() || busy) return;
+      busy = true;
+      createBtn.disabled = true;
+      actionFeedback.textContent = 'KST 시세를 고정하여 주문을 생성 중입니다...';
+      try {
+        const res = await window.WebNovelsAuth.api('/api/v2/crypto/orders', {
+          method: 'POST',
+          body: JSON.stringify({ tierCode: tierSelect.value, assetCode: assetSelect.value })
+        });
+        if (!valid()) return;
+        summary.recentOrders = [res.order, ...(summary.recentOrders || [])];
+        renderOrders();
+        actionFeedback.textContent = `주문이 생성되었습니다. ${res.order.expectedAmountDecimal} ${res.order.currency}를 ${res.order.treasuryAddress}로 전송한 뒤 txHash를 검증하세요.`;
+      } catch (err) {
+        if (valid()) actionFeedback.textContent = errorText(err);
+      } finally {
+        busy = false;
+        if (valid()) createBtn.disabled = false;
+      }
+    };
+
+    verifyBtn.onclick = async () => {
+      if (!valid() || busy) return;
+      const orderId = orderSelect.value;
+      const txHash = txInput.value.trim();
+      if (!orderId || txHash.length < 16) {
+        actionFeedback.textContent = '대기 중인 주문과 유효한 txHash를 입력해주세요.';
+        return;
+      }
+      busy = true;
+      verifyBtn.disabled = true;
+      actionFeedback.textContent = '블록체인 입금 내역과 발신 지갑을 검증하는 중입니다...';
+      try {
+        const res = await window.WebNovelsAuth.api('/api/v2/crypto/orders/verify', {
+          method: 'POST',
+          body: JSON.stringify({ orderId, txHash })
+        });
+        if (!valid()) return;
+        summary = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
+        if (!valid()) return;
+        balValue.textContent = `현재 보유 포인트: ${Number(summary.balance || 0).toLocaleString('ko-KR')}P`;
+        renderOrders();
+        actionFeedback.textContent = res.status === 'CREDITED'
+          ? `입금 확인 완료: ${Number(res.pointsCredited || 0).toLocaleString('ko-KR')}P가 지급되었습니다.`
+          : '발신 지갑이 회원 연결 지갑과 달라 관리자 미매칭 검토 대기열에 접수되었습니다.';
+      } catch (err) {
+        if (valid()) actionFeedback.textContent = errorText(err);
+      } finally {
+        busy = false;
+        if (valid()) renderOrders();
+      }
+    };
+  }
+
+  window.CryptoWalletTopup = { render, reset };
+})();

@@ -45,7 +45,7 @@ test('index.html has unique Stage 39 Web3 UI IDs, hidden default gates, and bump
   ]) {
     assert.ok(ids.includes(id), `Missing #${id}`);
   }
-  for (const file of ['auth-session.js?v=20261128s39', 'wallet-connect.js?v=20261128s39', 'auth-ui.js?v=20261128s39']) {
+  for (const file of ['auth-session.js?v=20261128s40', 'wallet-connect.js?v=20261128s39', 'auth-ui.js?v=20261128s39']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });
@@ -62,7 +62,7 @@ test('wallet-connect.js handles EVM, Tron, and Solana linking & login without in
   const ctx = {
     TextEncoder, URLSearchParams, console,
     WEBNOVELS_CONFIG: { walletAuthEnabled: true },
-    document: { getElementById: get, createElement: t => new Element(t), addEventListener() {} },
+    document: { getElementById: get, createElement: t => new Element(t), addEventListener() { } },
     WebNovelsAuth: {
       getActor: () => ({ userId: 'u1', reader: { status: 'ACTIVE' } }),
       message: e => e?.message || '오류',
@@ -88,7 +88,7 @@ test('wallet-connect.js handles EVM, Tron, and Solana linking & login without in
       request: async ({ method, params }) => method === 'eth_requestAccounts' ? ['0x1b2F836E623A87144C3dC22b0bd94344eC9CbDdA'] : (assert.equal(params[0], 'SIGN_LINK_MSG'), '0xevmsig')
     },
     tronLink: {
-      request: async () => {},
+      request: async () => { },
       tronWeb: { defaultAddress: { base58: 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM' }, trx: { signMessageV2: async msg => '0xtronsig:' + msg } }
     },
     solana: {
@@ -96,8 +96,8 @@ test('wallet-connect.js handles EVM, Tron, and Solana linking & login without in
       signMessage: async () => new Uint8Array(64).fill(0xab)
     },
     showToast: m => toasts.push(m),
-    closeAllModals() {},
-    openAccountHome: async () => {}
+    closeAllModals() { },
+    openAccountHome: async () => { }
   };
   ctx.window = ctx;
   vm.createContext(ctx);
@@ -131,7 +131,7 @@ test('auth-session.js loginWithWallet signs out local, exchanges wallet proof vi
   const ctx = {
     console, URLSearchParams, location: { origin: 'https://app.test' },
     localStorage: { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
-    setTimeout() {}, updateMemberHeader() {},
+    setTimeout() { }, updateMemberHeader() { },
     initSupabaseAdmin: () => true,
     supabaseClient: {
       auth: {
