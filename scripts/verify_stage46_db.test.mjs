@@ -1,0 +1,209 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { setup, admin, reader, limited } from './fixtures/stage17-db.mjs';
+
+let db;
+const j = JSON.stringify;
+const uid = () => crypto.randomUUID();
+const query = async (sql, args = []) => (await db.query(sql, args)).rows[0]?.result;
+
+let workId;
+let episodeId;
+let orderId;
+const txHash = '0xabc123def4567890abc123def4567890abc123def4567890abc123def4567890';
+const currentKstYm = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 7);
+
+before(async () => {
+  ({ db } = await setup());
+  for (const name of [
+    '015_webtoon',
+    '021_manuscript_documents',
+    '022_publication_change_review',
+    '029_publication_change_work_scope',
+    '034_first_work_registration',
+    '035_stage38_free_adult_and_minor_edits'
+  ]) {
+    await db.exec(await readFile(new URL(`../database/authoring/${name}.sql`, import.meta.url), 'utf8'));
+  }
+  for (const name of [
+    '029_member_wallets_and_web3_auth',
+    '030_crypto_oracle_and_deposit_points',
+    '031_episode_entitlements_rental_wuf_bundles',
+    '032_crypto_krw_settlement_ledger_and_tax',
+    '033_admin_cms_unification_and_policies'
+  ]) {
+    await db.exec(await readFile(new URL(`../database/launch/${name}.sql`, import.meta.url), 'utf8'));
+  }
+
+  await db.query("update auth.users set email='admin@example.test' where id=$1", [admin]);
+  await db.query("update auth.users set email='reader@example.test' where id=$1", [reader]);
+
+  const created = await query("select public.creator_works($1,'create',null,$2,$3) result", [admin, j({ title: 'Stage 46 점프 테스트작' }), uid()]);
+  workId = created.work.id;
+  episodeId = (await db.query("insert into public.episodes(work_id,episode_number,title,status,is_free,access_policy) values($1,1,'프롤로그','PUBLISHED',true,'FREE') returning id", [workId])).rows[0].id;
+
+  // Seed wallet, crypto order, unmatched deposit, and settlement statement
+  const ch = await query('select public.member_wallet_challenge($1,$2,$3,$4,$5,$6,$7,300) result', [
+    reader, 'LINK', 'TRON', 'TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL', 'app.test', 'b'.repeat(32), 'Link TRON wallet message body 123456'
+  ]);
+  await query('select public.member_wallet_consume_link($1,$2,$3,$4,$5,$6,$7) result', [
+    reader, ch.challengeId, 'TRON', 'TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL', 'TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL', 'TRON', 'tronlink'
+  ]);
+  const order = await query('select public.crypto_create_order($1,$2) result', [
+    reader, j({
+      tierCode: 'KRW_10000', krwAmount: 10000, basePoints: 10000, bonusPoints: 0, totalPoints: 10000,
+      assetCode: 'TRX_TRON', currency: 'TRX', chain: 'TRON', network: 'TRON',
+      treasuryAddress: 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM', quotedKrwPrice: 300,
+      quotedAt: new Date().toISOString(), quotedAtKst: '2026-11-29T12:00:00+09:00',
+      priceSource: 'upbit', expectedUnits: '33333333', expectedAmountDecimal: '33.333333', decimals: 6
+    })
+  ]);
+  assert.ok(order?.order?.id, 'Expected seeded crypto order: ' + JSON.stringify(order));
+  orderId = order.order.id;
+
+  await query('select public.crypto_verify_deposit($1,$2) result', [
+    reader, j({
+      orderId, txHash, fromAddress: 'TUnmatchedFromAddr111111111111111111',
+      toAddress: 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM', receivedUnits: '33333333', confirmations: 20
+    })
+  ]);
+
+  const adminAuthorId = (await db.query('select id from public.authors where auth_user_id=$1', [admin])).rows[0].id;
+  await query('select public.stage45_reconcile_ledger($1,$2) result', [
+    admin, j({
+      authorId: adminAuthorId, periodYm: currentKstYm, sourceLedger: 'CRYPTO_ENTITLEMENTS',
+      expectedPoints: 50000, recordedPoints: 0, deltaKrw: 25000, reasonRef: 'STAGE46-FINANCE-SEED', idempotencyKey: uid()
+    })
+  ]);
+  await query('select public.stage45_generate_statement($1,$2,$3,$4) result', [admin, currentKstYm, uid(), null]);
+});
+
+after(async () => {
+  await db?.close();
+});
+
+test('explicit grants deny anon/authenticated direct table and RPC access', async () => {
+  const roleRun = async (role, fn) => {
+    await db.exec('set role ' + role);
+    try { return await fn(); }
+    finally { await db.exec('reset role'); }
+  };
+  for (const role of ['anon', 'authenticated']) {
+    await roleRun(role, async () => {
+      for (const tbl of ['authoring.platform_notices', 'authoring.platform_policies', 'authoring.platform_cms_audit']) {
+        await assert.rejects(db.query(`select * from ${tbl}`), /permission denied/);
+      }
+      await assert.rejects(db.query('select public.stage46_admin_jump($1,$2)', [admin, '10']), /permission denied/);
+      await assert.rejects(db.query('select public.stage46_admin_notices($1,$2,$3)', [admin, 'list', '{}']), /permission denied/);
+      await assert.rejects(db.query('select public.stage46_admin_policies($1,$2,$3)', [admin, 'list', '{}']), /permission denied/);
+      await assert.rejects(db.query('select public.stage46_public_notices_and_policies($1,$2)', ['notices', 10]), /permission denied/);
+      await assert.rejects(db.query('select public.stage46_admin_crypto_finance_overview($1)', [admin]), /permission denied/);
+    });
+  }
+});
+
+test('notices CMS enforces RBAC, rejects XSS/bad length, preserves append-only audit, and exposes published items only', async () => {
+  // Non-admin reader is blocked
+  const nonAdmin = await query('select public.stage46_admin_notices($1,$2,$3) result', [reader, 'list', '{}']);
+  assert.equal(nonAdmin.error, 'ADMIN_FORBIDDEN');
+
+  // limited SUB_ADMIN (CONTENT_REVIEW only) cannot create notices (requires CURATION_WRITE or SUPER_ADMIN)
+  const deniedCreate = await query('select public.stage46_admin_notices($1,$2,$3) result', [
+    limited, 'create', j({ category: 'GENERAL', title: '무단 공지', body: '본문입니다.', reason: '테스트 사유' })
+  ]);
+  assert.equal(deniedCreate.error, 'ADMIN_FORBIDDEN');
+
+  // Angle bracket XSS rejected
+  const xss = await query('select public.stage46_admin_notices($1,$2,$3) result', [
+    admin, 'create', j({ category: 'GENERAL', title: '<script>x</script>', body: '정상 본문', reason: '사유 3자이상' })
+  ]);
+  assert.equal(xss.error, 'INVALID_NOTICE');
+
+  // Create draft notice (not publicly visible yet)
+  const created = await query('select public.stage46_admin_notices($1,$2,$3) result', [
+    admin, 'create', j({ category: 'MAINTENANCE', title: '정기 점검 안내', body: '새벽 2시 점검 예정입니다.', isPinned: true, reason: '초안 작성' })
+  ]);
+  assert.equal(created.saved, true);
+  assert.equal(created.notice.status, 'DRAFT');
+
+  const pubBefore = await query("select public.stage46_public_notices_and_policies('notices',10) result");
+  assert.equal(pubBefore.items.length, 0);
+
+  // Publish notice -> visible in public feed without created_by/updated_by UUIDs
+  const pubRes = await query('select public.stage46_admin_notices($1,$2,$3) result', [
+    admin, 'publish', j({ id: created.notice.id, reason: '정식 공지 게시' })
+  ]);
+  assert.equal(pubRes.notice.status, 'PUBLISHED');
+
+  const pubAfter = await query("select public.stage46_public_notices_and_policies('notices',10) result");
+  assert.equal(pubAfter.items.length, 1);
+  assert.equal(pubAfter.items[0].title, '정기 점검 안내');
+  assert.equal(pubAfter.items[0].createdBy, undefined);
+
+  // Archive notice -> hidden from public feed; audit log remains append-only
+  await query('select public.stage46_admin_notices($1,$2,$3) result', [
+    admin, 'archive', j({ id: created.notice.id, reason: '점검 종료' })
+  ]);
+  const pubArchived = await query("select public.stage46_public_notices_and_policies('notices',10) result");
+  assert.equal(pubArchived.items.length, 0);
+  await assert.rejects(db.query('delete from authoring.platform_cms_audit where entity_id=$1', [created.notice.id]), /append-only/);
+});
+
+test('policies CMS enforces SUPER_ADMIN authority and archives prior published version on publish', async () => {
+  const denied = await query('select public.stage46_admin_policies($1,$2,$3) result', [
+    limited, 'create', j({ policyType: 'TERMS', versionLabel: 'v1.0', title: '약관 v1', body: '약관 본문 최소 열글자 이상입니다.', reason: '초안 등록' })
+  ]);
+  assert.equal(denied.error, 'ADMIN_FORBIDDEN');
+
+  const p1 = await query('select public.stage46_admin_policies($1,$2,$3) result', [
+    admin, 'create', j({ policyType: 'TERMS', versionLabel: '2026.11-v1', title: '이용약관 v1', body: '제1조 목적 본 약관은 서비스 이용에 관한 사항을 규정합니다.', reason: '최초 약관 작성' })
+  ]);
+  const p2 = await query('select public.stage46_admin_policies($1,$2,$3) result', [
+    admin, 'create', j({ policyType: 'TERMS', versionLabel: '2026.11-v2', title: '이용약관 v2', body: '제1조 목적 본 약관은 개정된 서비스 이용 조건을 규정합니다.', reason: '개정 약관 작성' })
+  ]);
+  await query('select public.stage46_admin_policies($1,$2,$3) result', [admin, 'publish', j({ id: p1.policy.id, reason: 'v1 발행' })]);
+  await query('select public.stage46_admin_policies($1,$2,$3) result', [admin, 'publish', j({ id: p2.policy.id, reason: 'v2 개정 발행' })]);
+
+  const pub = await query("select public.stage46_public_notices_and_policies('policies',10) result");
+  assert.equal(pub.items.length, 1);
+  assert.equal(pub.items[0].versionLabel, '2026.11-v2');
+  const all = await query("select public.stage46_admin_policies($1,'list','{}') result", [admin]);
+  const oldRow = all.policies.find(r => r.id === p1.policy.id);
+  assert.equal(oldRow.status, 'ARCHIVED');
+});
+
+test('stage46_admin_jump resolves works, episodes, members, crypto tx/orders, and settlements while enforcing RBAC', async () => {
+  const workMatch = await query('select public.stage46_admin_jump($1,$2) result', [admin, 'work:' + workId]);
+  assert.ok(workMatch.matches.some(m => m.kind === 'WORK' && m.href === `/admin/content?tab=works&workId=${workId}`));
+
+  const epMatch = await query('select public.stage46_admin_jump($1,$2) result', [admin, 'ep:' + episodeId]);
+  assert.ok(epMatch.matches.some(m => m.kind === 'EPISODE' && m.href === `/admin/content?tab=episodes&episodeId=${episodeId}`));
+
+  const txMatch = await query('select public.stage46_admin_jump($1,$2) result', [admin, txHash.slice(0, 16)]);
+  assert.ok(txMatch.matches.some(m => m.kind === 'UNMATCHED_DEPOSIT' && m.href === '/admin/finance?tab=reconciliation'));
+
+  const orderMatch = await query('select public.stage46_admin_jump($1,$2) result', [admin, orderId]);
+  assert.ok(orderMatch.matches.some(m => m.kind === 'CRYPTO_ORDER' && m.href === '/admin/finance?tab=payments'));
+
+  const stmtMatch = await query('select public.stage46_admin_jump($1,$2) result', [admin, currentKstYm]);
+  assert.ok(stmtMatch.matches.some(m => m.kind === 'SETTLEMENT_STATEMENT' && m.href === '/admin/finance?tab=payouts'));
+
+  // limited SUB_ADMIN (CONTENT_REVIEW only) cannot see SUPER_ADMIN finance/orders/txHash results
+  const limitedTx = await query('select public.stage46_admin_jump($1,$2) result', [limited, txHash.slice(0, 16)]);
+  assert.equal(limitedTx.matches.some(m => ['CRYPTO_ORDER', 'UNMATCHED_DEPOSIT', 'MEMBER_WALLET'].includes(m.kind)), false);
+});
+
+test('stage46_admin_crypto_finance_overview returns full summary for SUPER_ADMIN and denies SUB_ADMIN', async () => {
+  const denied = await query('select public.stage46_admin_crypto_finance_overview($1) result', [limited]);
+  assert.equal(denied.error, 'ADMIN_FORBIDDEN');
+
+  const overview = await query('select public.stage46_admin_crypto_finance_overview($1) result', [admin]);
+  assert.equal(overview.ready, true);
+  assert.equal(overview.unmatchedPendingCount, 1);
+  assert.equal(overview.unmatchedDeposits[0].txHash, txHash);
+  assert.ok(overview.recentOrders.some(o => o.id === orderId));
+  assert.ok(overview.linkedWalletsByChain.some(w => w.chain === 'TRON' && w.activeCount >= 1));
+  assert.ok(overview.recentStatements.some(s => s.periodYm === currentKstYm));
+  assert.ok(overview.recentReconciliations.some(r => r.reasonRef === 'STAGE46-FINANCE-SEED'));
+});

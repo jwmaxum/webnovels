@@ -1,0 +1,176 @@
+import { fetchKstCryptoQuotes, TREASURY_WALLETS, CRYPTO_TOPUP_TIERS } from './crypto-oracle.mjs';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NOTICE_ACTIONS = new Set(['list', 'create', 'update', 'publish', 'archive']);
+const POLICY_ACTIONS = new Set(['list', 'create', 'update', 'publish', 'archive']);
+const NOTICE_CATEGORIES = new Set(['GENERAL', 'MAINTENANCE', 'EVENT', 'POLICY']);
+const POLICY_TYPES = new Set(['TERMS', 'PRIVACY', 'REFUND', 'SETTLEMENT', 'YOUTH']);
+const VERSION_RE = /^[A-Za-z0-9._-]{1,32}$/;
+
+export function adminCmsV2Enabled(env = {}) {
+  return env?.ADMIN_CMS_V2_ENABLED === 'true'
+    && env?.ADMIN_OPERATIONS_ENABLED === 'true'
+    && env?.P0_API_ENABLED === 'true';
+}
+
+function unwrapRpc(result, fail) {
+  if (result?.error) {
+    fail([400, 401, 403, 404, 409, 429, 503].includes(result.status) ? result.status : 503, result.error);
+  }
+  if (!result || typeof result !== 'object') fail(503, 'DATABASE_UNAVAILABLE');
+  return result;
+}
+
+function assertAllowedKeys(body, allowed, fail) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, 'INVALID_REQUEST');
+  if (Object.keys(body).some(k => !allowed.includes(k))) fail(400, 'FIELD_NOT_ALLOWED');
+}
+
+function validCleanText(value, min, max, multiline = false) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (trimmed.length < min || trimmed.length > max) return false;
+  if (value.includes('<') || value.includes('>')) return false;
+  const check = multiline ? value.replace(/[\r\n\t]/g, '') : value;
+  return !/[\x00-\x1f\x7f]/.test(check);
+}
+
+function testIsolationSnapshot(env = {}) {
+  const testFlags = {
+    pointsTestEnabled: env.POINTS_TEST_ENABLED === 'true' || env.MONETIZATION_SANDBOX_ENABLED === 'true',
+    chargingTestEnabled: env.CHARGING_TEST_ENABLED === 'true',
+    adRewardsTestEnabled: env.AD_REWARDS_TEST_ENABLED === 'true',
+    settlementsTestEnabled: env.SETTLEMENTS_TEST_ENABLED === 'true',
+    monetizationEnvironment: String(env.MONETIZATION_ENVIRONMENT || 'NONE')
+  };
+  return {
+    isolatedRoute: '/admin/settings?tab=tools',
+    liveFinanceProtected: true,
+    activeTestFlags: testFlags
+  };
+}
+
+export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, fetchImpl = fetch, now = () => Date.now() }) {
+  if (!adminCmsV2Enabled(env)) fail(503, 'ADMIN_CMS_V2_NOT_ACTIVATED');
+
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const rpc = async (name, body) => unwrapRpc(await db('rpc/' + name, {}, { method: 'POST', body }), fail);
+
+  if (path === '/api/v2/notices') {
+    if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
+    for (const key of url.searchParams.keys()) {
+      if (!['kind', 'limit'].includes(key)) fail(400, 'INVALID_QUERY');
+    }
+    const kind = (url.searchParams.get('kind') || 'notices').trim().toLowerCase();
+    if (!['notices', 'policies'].includes(kind)) fail(400, 'INVALID_QUERY');
+    const rawLimit = url.searchParams.get('limit');
+    let limit = 20;
+    if (rawLimit !== null) {
+      if (!/^[1-9]\d{0,1}$/.test(rawLimit)) fail(400, 'INVALID_QUERY');
+      limit = Math.min(50, Math.max(1, Number(rawLimit)));
+    }
+    return rpc('stage46_public_notices_and_policies', { p_kind: kind, p_limit: limit });
+  }
+
+  if ([...url.searchParams.keys()].length) fail(400, 'INVALID_QUERY');
+  const who = await actor();
+  if (!who?.admin?.is_active) fail(403, 'ADMIN_FORBIDDEN');
+
+  if (path === '/api/v2/admin/cms/jump') {
+    if (request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
+    if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
+    const body = await readBody(request);
+    assertAllowedKeys(body, ['query'], fail);
+    if (!validCleanText(body.query, 1, 160, false)) fail(400, 'INVALID_JUMP_QUERY');
+    return rpc('stage46_admin_jump', { p_admin: who.userId, p_query: body.query.trim() });
+  }
+
+  if (path === '/api/v2/admin/cms/crypto-finance') {
+    if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
+    const overview = await rpc('stage46_admin_crypto_finance_overview', { p_admin: who.userId });
+    let quotes = null;
+    let oracleStatus = { available: true };
+    try {
+      quotes = await fetchKstCryptoQuotes({ fetchImpl, env, now });
+    } catch (err) {
+      oracleStatus = { available: false, error: err?.code || 'PRICE_ORACLE_UNAVAILABLE' };
+    }
+    return {
+      ...overview,
+      quotes,
+      oracleStatus,
+      treasuryWallets: TREASURY_WALLETS,
+      topupTiers: CRYPTO_TOPUP_TIERS,
+      testIsolation: testIsolationSnapshot(env)
+    };
+  }
+
+  if (path === '/api/v2/admin/cms/notices') {
+    if (request.method === 'GET') {
+      return rpc('stage46_admin_notices', { p_admin: who.userId, p_action: 'list', p_data: {} });
+    }
+    if (request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
+    if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
+    const body = await readBody(request);
+    assertAllowedKeys(body, ['action', 'id', 'category', 'title', 'body', 'isPinned', 'reason'], fail);
+    const action = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';
+    if (!NOTICE_ACTIONS.has(action) || action === 'list') fail(400, 'INVALID_NOTICE');
+    if (!validCleanText(body.reason, 3, 500, false)) fail(400, 'INVALID_NOTICE');
+    const payload = { reason: body.reason.trim() };
+    if (action !== 'create') {
+      if (typeof body.id !== 'string' || !UUID_RE.test(body.id)) fail(400, 'INVALID_NOTICE');
+      payload.id = body.id;
+    }
+    if (action === 'create' || action === 'update') {
+      if (!NOTICE_CATEGORIES.has(body.category)
+        || !validCleanText(body.title, 2, 120, false)
+        || !validCleanText(body.body, 2, 20000, true)
+        || (body.isPinned !== undefined && typeof body.isPinned !== 'boolean')) {
+        fail(400, 'INVALID_NOTICE');
+      }
+      payload.category = body.category;
+      payload.title = body.title.trim();
+      payload.body = body.body.trim();
+      payload.isPinned = body.isPinned === true;
+    }
+    return rpc('stage46_admin_notices', { p_admin: who.userId, p_action: action, p_data: payload });
+  }
+
+  if (path === '/api/v2/admin/cms/policies') {
+    if (request.method === 'GET') {
+      return rpc('stage46_admin_policies', { p_admin: who.userId, p_action: 'list', p_data: {} });
+    }
+    if (request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
+    if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
+    const body = await readBody(request);
+    assertAllowedKeys(body, ['action', 'id', 'policyType', 'versionLabel', 'title', 'body', 'effectiveAt', 'reason'], fail);
+    const action = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';
+    if (!POLICY_ACTIONS.has(action) || action === 'list') fail(400, 'INVALID_POLICY');
+    if (!validCleanText(body.reason, 3, 500, false)) fail(400, 'INVALID_POLICY');
+    const payload = { reason: body.reason.trim() };
+    if (action !== 'create') {
+      if (typeof body.id !== 'string' || !UUID_RE.test(body.id)) fail(400, 'INVALID_POLICY');
+      payload.id = body.id;
+    }
+    if (action === 'create' || action === 'update') {
+      if (!POLICY_TYPES.has(body.policyType)
+        || typeof body.versionLabel !== 'string' || !VERSION_RE.test(body.versionLabel.trim())
+        || !validCleanText(body.title, 2, 120, false)
+        || !validCleanText(body.body, 10, 100000, true)) {
+        fail(400, 'INVALID_POLICY');
+      }
+      if (body.effectiveAt !== undefined && body.effectiveAt !== null && body.effectiveAt !== '') {
+        if (typeof body.effectiveAt !== 'string' || !Number.isFinite(Date.parse(body.effectiveAt))) fail(400, 'INVALID_POLICY');
+        payload.effectiveAt = new Date(body.effectiveAt).toISOString();
+      }
+      payload.policyType = body.policyType;
+      payload.versionLabel = body.versionLabel.trim();
+      payload.title = body.title.trim();
+      payload.body = body.body.trim();
+    }
+    return rpc('stage46_admin_policies', { p_admin: who.userId, p_action: action, p_data: payload });
+  }
+
+  fail(404, 'NOT_FOUND');
+}

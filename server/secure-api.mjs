@@ -25,6 +25,7 @@ import { creatorStudioApi } from './creator-studio-api.mjs';
 import { readerExperienceV2Api } from './reader-experience-v2-api.mjs';
 import { creatorAnalyticsApi } from './creator-analytics-api.mjs';
 import { settlementLedgerApi } from './settlement-ledger-api.mjs';
+import { adminCmsV2Api } from './admin-cms-v2-api.mjs';
 const WORK_FIELDS = 'id,title,author,author_id,genre,tags,description,cover_image,view_count,like_count,created_at,status,is_top_recommended,is_popular_work,is_new_work,content_type,is_completed,rating,ai_usage_type,published_at';
 const EPISODE_FIELDS = 'id,work_id,episode_number,title,is_free,is_ad_free,author_comment,status,scheduled_at,access_policy,view_count,created_at';
 const READER_FIELDS = 'id,auth_user_id,username,nickname,status,is_adult_verified,adult_verified_at,points';
@@ -215,6 +216,8 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       }
       if (path === '/api/v2/admin/operations')
         return reply(await stage9Api({request,env,actor,db,readBody,fail}));
+      if (path === '/api/v2/notices' || path.startsWith('/api/v2/admin/cms/'))
+        return reply(await adminCmsV2Api({ request, env, actor, db, readBody, fail, fetchImpl, now }));
       if (path === '/api/v2/appeals')
         return reply(await stage9AppealApi({request,env,actor,db,readBody,fail}));
       if (path === '/api/v2/creator/publications' || path.startsWith('/api/v2/creator/publications/')) {

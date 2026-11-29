@@ -43,7 +43,10 @@ function bindWebNovelsEvents() {
 
   // Header login button
   document.getElementById('btnHeaderLogin')?.addEventListener('click', () => {
-    if (typeof openModal === 'function') openModal('modalAuth');
+    window.WebNovelsWallet?.syncUI?.();
+    if (!document.getElementById('modalAuth')?.classList?.contains('active') && typeof openModal === 'function') {
+      openModal('modalAuth');
+    }
   });
 
   document.getElementById('btnSearchOpen')?.addEventListener('click', () => {
@@ -141,7 +144,8 @@ function bindWebNovelsEvents() {
 
   document.getElementById('authForm-login')?.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (typeof handleMemberLogin === 'function') handleMemberLogin();
+    if (typeof window.submitMemberLoginForm === 'function') window.submitMemberLoginForm(event);
+    else if (typeof handleMemberLogin === 'function') handleMemberLogin();
   });
 
   document.getElementById('authForm-signup')?.addEventListener('submit', (event) => {
@@ -422,18 +426,17 @@ window.toggleAdultContentMode = function() {
  * 3. 전체 애플리케이션 초기화 엔진 (initWebNovelsApp)
  */
 async function initWebNovelsApp() {
+  try {
+    bindWebNovelsEvents();
+  } catch (e) {
+    console.error('[bindWebNovelsEvents Error]', e);
+  }
   await window.WebNovelsAuth.init();
   try {
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
       window.lucide.createIcons();
     }
   } catch (e) {}
-
-  try {
-    bindWebNovelsEvents();
-  } catch (e) {
-    console.error('[bindWebNovelsEvents Error]', e);
-  }
 
   // Account portals enter immediately; legacy public routes still need the catalog.
   const initialRoute = typeof initRouteHandler === 'function'

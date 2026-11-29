@@ -13,8 +13,22 @@
     ['CONTENT_REVIEW','콘텐츠 검수'],['COMMENT_REPORT','댓글 신고 처리'],
     ['CONTENT_MODERATE','노출 제한'],['CURATION_WRITE','큐레이션'],['AUDIT_READ','처리 기록'],
     ['ACCOUNT_MODERATE','계정 정지·복구']];
-  let page='dashboard',kind='reader',source='CONTENT_REVIEW',turn=0,route=null,sourceExplicit=false;
+  let page='dashboard',kind='reader',source='CONTENT_REVIEW',turn=0,route=null,sourceExplicit=false,cryptoFinanceLoader=null;
   const own=()=>actor()?.admin?.is_active===false?null:actor()?.admin;
+  function ensureAdminCryptoFinance(){
+    if(window.AdminCryptoFinance)return Promise.resolve(true);
+    if(cryptoFinanceLoader)return cryptoFinanceLoader;
+    if(typeof document==='undefined'||typeof document.createElement!=='function')return Promise.resolve(false);
+    cryptoFinanceLoader=new Promise(resolve=>{
+      const s=document.createElement('script');
+      s.src='/js/admin/admin-crypto-finance.js?v=20261129s46';
+      s.async=false;
+      s.onload=()=>resolve(true);
+      s.onerror=()=>{cryptoFinanceLoader=null;resolve(false);};
+      document.head?.appendChild?.(s);
+    });
+    return cryptoFinanceLoader;
+  }
   const can=permission=>own()?.role==='SUPER_ADMIN'||own()?.permissions?.includes(permission);
   const canRead=key=>key==='virtual-accounts'?own()?.role==='SUPER_ADMIN':
     key==='recovery'?(window.AdminRecovery?.active()&&(can('CASE_READ')||can('CONTENT_REVIEW'))):
@@ -87,14 +101,23 @@
     if(identity)identity.textContent=`${own()?.nickname||'관리자'} · ${own()?.role==='SUPER_ADMIN'?'최고 관리자':'업무 관리자'}`;
     const form=document.getElementById('adminGlobalSearch'),input=document.getElementById('adminGlobalSearchInput'),results=document.getElementById('adminGlobalSearchResults');
     if(results){results.replaceChildren();results.hidden=true;}
-    if(form&&input&&results)form.onsubmit=event=>{
+    if(form&&input&&results)form.onsubmit=async event=>{
       event.preventDefault();results.replaceChildren();results.hidden=false;
-      const query=input.value.trim().slice(0,80).toLocaleLowerCase('ko-KR');
+      const rawQuery=input.value.trim().slice(0,80);
+      const query=rawQuery.toLocaleLowerCase('ko-KR');
       if(!query){el(results,'p','찾을 메뉴나 업무명을 입력해 주세요.');return;}
       let count=0;
       for(const section of groups())for(const item of section.tabs){
         if(!(section.label+' '+item.label).toLocaleLowerCase('ko-KR').includes(query))continue;
         link(results,section.label+' › '+item.label,item.href);count++;
+      }
+      if(window.WEBNOVELS_CONFIG?.adminCmsV2Enabled===true){
+        try{
+          const jumpData=await window.WebNovelsAuth.api('/api/v2/admin/cms/jump',{method:'POST',body:JSON.stringify({query:rawQuery})});
+          for(const match of jumpData?.matches||[]){
+            link(results,`[${match.kind}] ${match.label} (${match.detail})`,match.href);count++;
+          }
+        }catch{}
       }
       if(!count)el(results,'p','일치하는 메뉴가 없습니다. 회원·작품 검색은 각 업무 화면에서 이용해 주세요.');
     };
@@ -135,6 +158,16 @@
       }
       if(!allowed()){root().replaceChildren();message('이 화면을 볼 권한이 없습니다.');return;}
       const offset=Number(route.params.offset||0);
+      if(page==='content-pages'&&window.WEBNOVELS_CONFIG?.adminCmsV2Enabled===true&&window.AdminDisplay?.renderPages){
+        root().replaceChildren();await window.AdminDisplay.renderPages(root(),{isCurrent});return;
+      }
+      if(['payments','refunds','reconciliation'].includes(page)&&window.WEBNOVELS_CONFIG?.adminCmsV2Enabled===true){
+        const loaded=await ensureAdminCryptoFinance();
+        if(!isCurrent())return;
+        if(loaded&&window.AdminCryptoFinance){
+          root().replaceChildren();await window.AdminCryptoFinance.render(root(),{tab:page,isCurrent,onNavigate:openRoute});return;
+        }
+      }
       if(['payments','refunds','reconciliation'].includes(page)&&window.AdminTopups){
         root().replaceChildren();await window.AdminTopups.render(root(),{tab:page,isCurrent});return;
       }
@@ -159,7 +192,17 @@
           '/admin/inbox?tab=support','문의·운영 현황 열기');return;
       }
       if(page==='beta-operations'){await window.AdminBetaOperations.render(root(),{isCurrent});return;}
-      if(page==='virtual-accounts'){await window.VirtualAccounts.render(root());return;}
+      if(page==='virtual-accounts'){
+        if(window.WEBNOVELS_CONFIG?.adminCmsV2Enabled===true){
+          root().replaceChildren();
+          const note=el(root(),'aside',null,'co-panel');
+          el(note,'strong','TEST 샌드박스 전용 영역 — LIVE 온체인/정산 원장과 완전 격리');
+          el(note,'p','이 메뉴의 시험 계좌/포인트/결제 도구는 LIVE 운영 원장에 반영되지 않습니다.','small text-muted');
+          const host=el(root(),'div');
+          await window.VirtualAccounts.render(host);return;
+        }
+        await window.VirtualAccounts.render(root());return;
+      }
       if(page==='recovery'){await window.AdminRecovery.render(root(),{offset,isCurrent});return;}
       if(page==='curation'&&window.AdminDisplay){await window.AdminDisplay.render(root(),{isCurrent});return;}
       if(page==='accounts'&&window.AdminMembers){
@@ -315,6 +358,7 @@
     window.AdminWorkflow?.reset();
     window.AdminMembers?.leave();
     window.AdminDisplay?.leave();
+    window.AdminCryptoFinance?.leave?.();
     window.AdminPointsTest?.leave();
     window.AdminTopups?.leave();
     window.AdminRewardsTest?.leave();
@@ -353,12 +397,20 @@
     if(!active())return legacySwitch?.(tab,shouldPushState);
     return openRoute(typeof tab==='string'&&tab.startsWith('/')?tab:'/admin/'+tab,shouldPushState);
   }
+  async function jump(query){
+    const q=String(query||'').trim();
+    const input=document.getElementById('adminGlobalSearchInput'),form=document.getElementById('adminGlobalSearch');
+    if(input)input.value=q;
+    if(form?.onsubmit)return form.onsubmit({preventDefault(){}});
+    return null;
+  }
   const legacySwitch=window.switchAdminSubTab,legacyDashboard=window.loadAdminDashboard;
   window.switchAdminSubTab=(tab,shouldPush)=>navigate(tab,shouldPush);
   window.loadAdminDashboard=()=>active()?openRoute(/^\/admin(?:\/|$)/.test(location.pathname)?location.pathname+(location.search||''):'/admin',false):legacyDashboard?.();
-  window.AdminOperations=Object.freeze({active,api,navigate,openRoute,refresh:render,reset(){turn++;route=null;clearModules();
+  window.AdminOperations=Object.freeze({active,api,navigate,openRoute,jump,refresh:render,reset(){turn++;route=null;clearModules();
     window.AdminMembers?.reset();
     window.AdminDisplay?.reset();
+    window.AdminCryptoFinance?.reset?.();
     window.AdminPointsTest?.reset();
     window.AdminTopups?.reset();
     window.AdminRewardsTest?.reset();

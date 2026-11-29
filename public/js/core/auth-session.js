@@ -93,7 +93,14 @@
     INVALID_STATEMENT_PERIOD: '정산 기준월(YYYY-MM)을 확인해주세요.',
     INVALID_TAX_PROFILE: '세무 구분과 정산 수령 방식을 확인해주세요.',
     INVALID_PAYOUT_STATE: '현재 정산 명세서 상태에서는 요청을 처리할 수 없습니다.',
-    INVALID_RECONCILIATION: '소급 대사 입력 값이 올바르지 않습니다.'
+    INVALID_RECONCILIATION: '소급 대사 입력 값이 올바르지 않습니다.',
+    ADMIN_CMS_V2_NOT_ACTIVATED: '통합 관리자 CMS 2.0 기능이 아직 활성화되지 않았습니다.',
+    INVALID_JUMP_QUERY: '검색할 식별자(작품·회차·회원·주문·트랜잭션·정산 ID)를 확인해주세요.',
+    JUMP_TARGET_NOT_FOUND: '일치하는 운영 대상을 찾지 못했습니다.',
+    INVALID_NOTICE: '공지사항 제목·본문·분류 또는 변경 사유를 확인해주세요.',
+    NOTICE_NOT_FOUND: '요청한 공지사항을 찾을 수 없습니다.',
+    INVALID_POLICY: '정책 유형·버전·제목·본문 또는 변경 사유를 확인해주세요.',
+    POLICY_NOT_FOUND: '요청한 정책 문서를 찾을 수 없습니다.'
   };
   function error(code, status, requestId, detail) { return Object.assign(new Error(messages[code] || '인증 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해주세요.'), { code, status, requestId, ...(detail ? { detail } : {}) }); }
   function sdk() {
@@ -111,6 +118,7 @@
     window.CreatorOperations?.reset();
     window.CreatorDashboard?.reset();
     window.AdminOperations?.reset();
+    window.AdminCryptoFinance?.reset?.();
     window.WebNovelsAppeals?.reset();
     window.ReaderHub?.reset();
     window.GrowthStudio?.reset();
@@ -193,12 +201,15 @@
       if (epoch !== generation) throw error('INVALID_SESSION', 401);
       response = await send();
     }
-    const body = response.ok && options.responseType === 'blob' ? await response.blob() : await response.json();
+    const body = response.ok && options.responseType === 'blob'
+      ? await response.blob()
+      : await response.json().catch(() => ({}));
     if (epoch !== generation) throw error('INVALID_SESSION', 401);
     if (!response.ok) {
+      const code = body?.error || (response.status === 401 ? 'INVALID_SESSION' : 'AUTH_UNAVAILABLE');
       if (response.status === 401 || (response.status === 403 &&
-        ['ACCOUNT_INACTIVE', 'EMAIL_CONFIRMATION_REQUIRED', 'ACCOUNT_NOT_LINKED', 'INVALID_SESSION'].includes(body.error))) clear();
-      throw error(body.error, response.status, body.requestId || response.headers.get('X-Request-ID'), body);
+        ['ACCOUNT_INACTIVE', 'EMAIL_CONFIRMATION_REQUIRED', 'ACCOUNT_NOT_LINKED', 'INVALID_SESSION'].includes(code))) clear();
+      throw error(code, response.status, body?.requestId || response.headers.get('X-Request-ID'), body);
     }
     return body;
   }

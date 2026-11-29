@@ -131,6 +131,9 @@
       if(typeof onLegacyManage==='function'){
         el(account,'p','기존 회원 목록에서 연결·복구 상태와 권한별 계정 조치를 확인합니다.','members-hint');
         const tools=el(account,'div',null,'members-actions');button(tools,'계정 지원 도구',()=>{if(current())return onLegacyManage();});
+        if(window.WEBNOVELS_CONFIG?.adminCmsV2Enabled===true&&typeof window.AdminOperations?.jump==='function'){
+          button(tools,'통합 관제 식별자 점프(입금·정산·지갑)',()=>{if(current())return window.AdminOperations.jump((author?'author:':'reader:')+id);});
+        }
       }
       if(capabilities.canEditPublic===true&&actor()?.admin?.role==='SUPER_ADMIN')edit(account,member,kind,{current,state,inputs,selectMember});
       if(author){

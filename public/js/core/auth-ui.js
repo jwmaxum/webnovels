@@ -129,4 +129,64 @@ window.handleAdminLogoutProcess = async function() { return window.handleMemberL
     try { await window.WebNovelsAuth.reset(email); showToast(t('가입된 이메일이라면 재설정 메일을 받으실 수 있습니다.')); }
     catch(error) { showToast(t(window.WebNovelsAuth.message(error))); }
   };
+
+  let loginSubmitting = false;
+  window.submitMemberLoginForm = async function(event) {
+    event?.preventDefault?.();
+    if (loginSubmitting) return;
+    const status = document.getElementById('authLoginStatus');
+    const form = document.getElementById('authForm-login');
+    const submitBtn = form?.querySelector?.('button[type="submit"]');
+    const emailInput = document.getElementById('loginEmail');
+    const passwordInput = document.getElementById('loginPassword');
+    const email = String(emailInput?.value || '').trim();
+    const password = String(passwordInput?.value || '');
+    const setLoginStatus = (msg, isError = false) => {
+      if (!status) return;
+      status.removeAttribute?.('data-i18n');
+      status.textContent = msg || '';
+      status.hidden = !msg;
+      status.classList?.toggle?.('auth-form-error', Boolean(msg && isError));
+    };
+    if (!email || !password) {
+      setLoginStatus('이메일과 비밀번호를 입력해주세요.', true);
+      window.showToast?.(t('이메일과 비밀번호를 입력해주세요.'));
+      return;
+    }
+    loginSubmitting = true;
+    if (submitBtn) submitBtn.disabled = true;
+    form?.setAttribute?.('aria-busy', 'true');
+    setLoginStatus('로그인 정보를 확인하고 있습니다...', false);
+    try {
+      const actor = await window.WebNovelsAuth.login(email, password);
+      setLoginStatus('', false);
+      window.closeAllModals?.();
+      await window.openAccountHome?.();
+      if (window.WebNovelsAuth.getActor() === actor) window.showToast?.(t('로그인되었습니다.'));
+    } catch (error) {
+      const msg = t(window.WebNovelsAuth?.message?.(error) || error?.message || '인증 요청에 실패했습니다. 잠시 후 다시 시도해주세요.');
+      setLoginStatus(msg, true);
+      window.showToast?.(msg);
+      if (error?.code === 'ACCOUNT_NOT_LINKED') window.showAuthOnboarding?.();
+    } finally {
+      loginSubmitting = false;
+      if (submitBtn) submitBtn.disabled = false;
+      form?.setAttribute?.('aria-busy', 'false');
+    }
+  };
+
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('click', event => {
+      const loginBtn = event.target?.closest?.('#btnHeaderLogin');
+      if (!loginBtn) return;
+      event.preventDefault?.();
+      window.WebNovelsWallet?.syncUI?.();
+      window.openModal?.('modalAuth');
+    });
+    document.addEventListener('submit', event => {
+      if (event.target?.id === 'authForm-login') {
+        window.submitMemberLoginForm(event);
+      }
+    });
+  }
 })();

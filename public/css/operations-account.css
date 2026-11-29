@@ -67,6 +67,8 @@
 :is(#modalAuth, #modalAdminLogin, #modalAuthCompletion) [role="alert"] { color: var(--text-error); }
 #modalAuthCompletion .auth-form-status:not(:empty) { padding: 12px; border-radius: 8px; background: var(--bg-subtle); line-height: 1.7; }
 #modalAuthCompletion .auth-form-status.auth-form-error { color: var(--text-error); background: var(--color-error-bg); }
+#modalAuth #authLoginStatus:not(:empty) { padding: 12px; border-radius: 8px; background: var(--bg-subtle); line-height: 1.7; margin-bottom: 12px; }
+#modalAuth #authLoginStatus.auth-form-error { color: var(--text-error); background: var(--color-error-bg); }
 #modalEditProfile .modal-dialog { padding: 0; max-height: calc(100dvh - 32px); overflow-y: auto; border: 1px solid var(--border-default); background: var(--bg-elevated); border-radius: 12px; box-shadow: none; }
 #modalEditProfile :is(.modal-header, .modal-body) { padding: 24px; }
 #modalEditProfile .modal-header h3 { color: var(--text-strong); font-size: 22px; line-height: 1.5; }

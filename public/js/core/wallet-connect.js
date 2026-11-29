@@ -251,8 +251,9 @@
     syncUI();
   }
 
-  if (typeof document !== 'undefined' && document.addEventListener) {
-    document.addEventListener('DOMContentLoaded', () => { syncUI(); });
+  if (typeof document !== 'undefined') {
+    if (document.readyState && document.readyState !== 'loading') syncUI();
+    else if (document.addEventListener) document.addEventListener('DOMContentLoaded', () => { syncUI(); });
   }
 
   window.WebNovelsWallet = {

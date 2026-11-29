@@ -194,5 +194,84 @@
       }
     }
   }
-  window.AdminDisplay=Object.freeze({active,render,leave,reset});
+  async function renderPages(root,{isCurrent=()=>true}={}){
+    if(owner!==actor()?.userId){reset();owner=actor()?.userId||null;}else leave();
+    const turn=generation,user=actor()?.userId,hasRead=()=>!!user&&!!actor()?.admin&&actor().admin.is_active!==false&&(actor().admin.role==='SUPER_ADMIN'||actor().admin.permissions?.includes('OPERATIONS_READ')||actor().admin.permissions?.includes('CONTENT_METADATA_READ')||actor().admin.permissions?.includes('CURATION_WRITE'));
+    const current=()=>turn===generation&&actor()?.userId===user&&hasRead()&&isCurrent()&&root.isConnected!==false;
+    root.replaceChildren();dispose=()=>root.replaceChildren();
+    if(!hasRead()){status(root,'공지·정책 CMS를 볼 권한이 없습니다.');return;}
+    const section=el(root,'section',null,'admin-display');section.setAttribute('aria-label','공지·정책 CMS');
+    el(section,'h3','공지사항 · 이용약관 · 정책 CMS');
+    const feedback=status(section,'공지·정책 문서를 불러오는 중입니다…');
+    const reload=()=>renderPages(root,{isCurrent});
+    let busy=false;
+    const post=async (endpoint,payload)=>{
+      if(busy||!current())return;
+      busy=true;feedback.textContent='변경 사항을 저장하는 중입니다…';
+      try{
+        await window.WebNovelsAuth.api('/api/v2/admin/cms/'+endpoint,{method:'POST',body:JSON.stringify(payload)});
+        if(current())await reload();
+      }catch(err){if(current())feedback.textContent=window.WebNovelsAuth?.message?.(err)||err?.message||'요청을 처리하지 못했습니다.';}
+      finally{busy=false;}
+    };
+    try{
+      const [noticeRes,policyRes]=await Promise.all([
+        window.WebNovelsAuth.api('/api/v2/admin/cms/notices'),
+        window.WebNovelsAuth.api('/api/v2/admin/cms/policies')
+      ]);
+      if(!current())return;
+      feedback.textContent='모든 공지·정책 본문은 일반 텍스트로 저장되며 감사 이력이 보존됩니다.';
+      const canNotice=actor()?.admin?.role==='SUPER_ADMIN'||actor()?.admin?.permissions?.includes('CURATION_WRITE');
+      const canPolicy=actor()?.admin?.role==='SUPER_ADMIN';
+
+      const nBox=el(section,'section',null,'display-panel');
+      el(nBox,'h4',`공지사항 (${(noticeRes.notices||[]).length}건)`);
+      if(canNotice){
+        const form=el(nBox,'form',null,'display-form');
+        const cat=select(form,'분류',[['GENERAL','일반 공지'],['MAINTENANCE','점검 안내'],['EVENT','이벤트'],['POLICY','정책 변경']],'GENERAL',()=>{});
+        const title=field(form,'공지 제목 (2~120자)','text','',120);title.required=true;
+        const body=field(form,'공지 본문 (일반 텍스트)','textarea','',20000);body.required=true;
+        const pinned={value:false};check(form,'상단 고정',false,v=>{pinned.value=v;});
+        const reason=field(form,'등록 사유 (3~500자)','text','',500);reason.required=true;
+        const createBtn=button(form,'공지 초안 등록',null,true);createBtn.type='submit';
+        form.onsubmit=event=>{event.preventDefault();post('notices',{action:'create',category:cat.value,title:title.value,body:body.value,isPinned:pinned.value,reason:reason.value});};
+      }
+      for(const item of noticeRes.notices||[]){
+        const card=el(nBox,'article',null,'display-work');
+        el(card,'strong',`[${item.status}] ${item.category} · ${item.title}${item.isPinned?' (고정)':''}`);
+        el(card,'p',item.body,'display-notice');
+        if(canNotice){
+          const acts=el(card,'div',null,'display-actions');
+          if(item.status!=='PUBLISHED')button(acts,'공지 발행',()=>{const r=window.prompt?.('공지 발행 사유 (3~500자):');if(r&&r.trim().length>=3)post('notices',{action:'publish',id:item.id,reason:r.trim()});},true);
+          if(item.status!=='ARCHIVED')button(acts,'보관(비공개)',()=>{const r=window.prompt?.('공지 보관 사유 (3~500자):');if(r&&r.trim().length>=3)post('notices',{action:'archive',id:item.id,reason:r.trim()});});
+        }
+      }
+
+      const pBox=el(section,'section',null,'display-panel');
+      el(pBox,'h4',`정책 문서 버전 관리 (${(policyRes.policies||[]).length}건)`);
+      if(canPolicy){
+        const pForm=el(pBox,'form',null,'display-form');
+        const pType=select(pForm,'정책 유형',[['TERMS','이용약관'],['PRIVACY','개인정보처리방침'],['REFUND','환불정책'],['SETTLEMENT','정산정책'],['YOUTH','청소년보호정책']],'TERMS',()=>{});
+        const ver=field(pForm,'버전 (예: 2026.11-v2)','text','2026.11-v1',32);ver.required=true;
+        const pTitle=field(pForm,'정책 제목 (2~120자)','text','',120);pTitle.required=true;
+        const pBody=field(pForm,'정책 본문 (10자 이상 일반 텍스트)','textarea','',100000);pBody.required=true;
+        const pReason=field(pForm,'제정/개정 사유 (3~500자)','text','',500);pReason.required=true;
+        const pBtn=button(pForm,'정책 초안 등록',null,true);pBtn.type='submit';
+        pForm.onsubmit=event=>{event.preventDefault();post('policies',{action:'create',policyType:pType.value,versionLabel:ver.value,title:pTitle.value,body:pBody.value,reason:pReason.value});};
+      }
+      for(const item of policyRes.policies||[]){
+        const card=el(pBox,'article',null,'display-work');
+        el(card,'strong',`[${item.status}] ${item.policyType} (${item.versionLabel}) · ${item.title}`);
+        el(card,'p',item.body,'display-notice');
+        if(canPolicy){
+          const acts=el(card,'div',null,'display-actions');
+          if(item.status!=='PUBLISHED')button(acts,'정책 발행(기존본 자동보관)',()=>{const r=window.prompt?.('정책 발행 사유 (3~500자):');if(r&&r.trim().length>=3)post('policies',{action:'publish',id:item.id,reason:r.trim()});},true);
+          if(item.status!=='ARCHIVED')button(acts,'정책 보관',()=>{const r=window.prompt?.('정책 보관 사유 (3~500자):');if(r&&r.trim().length>=3)post('policies',{action:'archive',id:item.id,reason:r.trim()});});
+        }
+      }
+    }catch(err){
+      if(current()){feedback.textContent=window.WebNovelsAuth?.message?.(err)||err?.message||'공지·정책 CMS 조회 실패';button(section,'다시 불러오기',reload);}
+    }
+  }
+  window.AdminDisplay=Object.freeze({active,render,renderPages,leave,reset});
 })();

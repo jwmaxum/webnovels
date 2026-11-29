@@ -1,0 +1,253 @@
+/* Stage 46: Unified Admin Crypto Deposit, Live Quotes, Unmatched Queue & OP-16 Settlement Overview (zero innerHTML). */
+(function () {
+  'use strict';
+
+  let generation = 0;
+  let activeRoot = null;
+
+  const actor = () => window.WebNovelsAuth?.getActor?.();
+  const enabled = () => window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true;
+  const isSuperAdmin = () => actor()?.admin?.is_active !== false && actor()?.admin?.role === 'SUPER_ADMIN';
+
+  function el(parent, tag, text, className) {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = String(text);
+    if (className) node.className = className;
+    if (parent) parent.append(node);
+    return node;
+  }
+
+  function btn(parent, label, onClick, primary = false) {
+    const node = el(parent, 'button', label, primary ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm');
+    node.type = 'button';
+    node.onclick = onClick;
+    return node;
+  }
+
+  function formatKrw(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? '₩' + n.toLocaleString('ko-KR') : '₩0';
+  }
+
+  function formatTime(value) {
+    const ms = Date.parse(value || '');
+    if (!Number.isFinite(ms)) return '-';
+    try {
+      return new Date(ms).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' });
+    } catch {
+      return String(value);
+    }
+  }
+
+  function leave() {
+    generation++;
+    if (activeRoot) activeRoot.replaceChildren();
+  }
+
+  function reset() {
+    leave();
+    activeRoot = null;
+  }
+
+  function renderIsolationBanner(wrap, isolation) {
+    const banner = el(wrap, 'aside', null, 'co-panel admin-isolation-banner');
+    banner.setAttribute('aria-label', 'LIVE 및 TEST 환경 격리 안내');
+    el(banner, 'strong', 'LIVE 금융/정산 보호 · TEST 샌드박스 격리 원칙');
+    const flags = isolation?.activeTestFlags || {};
+    const activeNames = [
+      flags.pointsTestEnabled ? '포인트 TEST' : null,
+      flags.chargingTestEnabled ? '충전 TEST' : null,
+      flags.adRewardsTestEnabled ? '보상형광고 TEST' : null,
+      flags.settlementsTestEnabled ? '정산 TEST' : null
+    ].filter(Boolean);
+    const summaryText = activeNames.length
+      ? `활성 TEST 플래그(${activeNames.join(', ')})는 [설정 › 제한된 시험 도구]에만 격리되며, 본 LIVE 온체인/정산 원장에 절대 합산되지 않습니다.`
+      : '모든 TEST 모드가 비활성 상태이며, 본 LIVE 온체인/정산 관제는 독립된 원장만 조회합니다.';
+    el(banner, 'p', summaryText, 'small text-muted');
+  }
+
+  function renderQuotesAndTreasuries(wrap, data) {
+    const sec = el(wrap, 'section', null, 'co-panel');
+    el(sec, 'h4', '1. UTC+9(KST) 실시간 코인 시세 및 3대 수취 지갑');
+    const treasuries = data.treasuryWallets || {};
+    const tList = el(sec, 'dl', null, 'members-values');
+    for (const [chain, addr] of [['TRON (TRX/TRC-20)', treasuries.TRON], ['SOLANA (SOL/SPL)', treasuries.SOLANA], ['EVM (AVAX/BNB/ETH)', treasuries.EVM]]) {
+      el(tList, 'dt', chain);
+      el(tList, 'dd', addr || '미설정');
+    }
+    if (data.quotes?.prices) {
+      el(sec, 'p', `시세 기준(KST): ${data.quotes.quotedAtKst || '-'}`, 'small text-muted');
+      const tableWrap = el(sec, 'div', null, 'cms-table-wrap');
+      const table = el(tableWrap, 'table', null, 'members-table');
+      const thead = el(el(table, 'thead'), 'tr');
+      for (const h of ['통화', '원화 단가(KRW)', '출처']) el(thead, 'th', h).scope = 'col';
+      const tbody = el(table, 'tbody');
+      for (const cur of ['TRX', 'SOL', 'AVAX', 'BNB', 'USDT', 'USDC']) {
+        const tr = el(tbody, 'tr');
+        el(tr, 'td', cur);
+        el(tr, 'td', formatKrw(data.quotes.prices[cur]));
+        el(tr, 'td', data.quotes.sources?.[cur] || 'oracle');
+      }
+    } else {
+      el(sec, 'p', `실시간 시세 조회 대기 중 (${data.oracleStatus?.error || 'PRICE_ORACLE_UNAVAILABLE'})`, 'small text-muted');
+    }
+  }
+
+  function renderOrders(wrap, data) {
+    const sec = el(wrap, 'section', null, 'co-panel');
+    el(sec, 'h4', '2. 온체인 입금 주문 현황');
+    const summary = Array.isArray(data.ordersByStatus) ? data.ordersByStatus : [];
+    if (summary.length) {
+      const list = el(sec, 'dl', null, 'members-values');
+      for (const row of summary) {
+        el(list, 'dt', `${row.status} (${row.count}건)`);
+        el(list, 'dd', formatKrw(row.krwTotal));
+      }
+    } else {
+      el(sec, 'p', '집계된 온체인 입금 주문이 없습니다.', 'small text-muted');
+    }
+    const orders = Array.isArray(data.recentOrders) ? data.recentOrders : [];
+    if (!orders.length) return;
+    const tableWrap = el(sec, 'div', null, 'cms-table-wrap');
+    const table = el(tableWrap, 'table', null, 'members-table');
+    const thead = el(el(table, 'thead'), 'tr');
+    for (const h of ['주문 ID', '티어 / 포인트', '네트워크 / 수량', '상태', '생성 시각']) el(thead, 'th', h).scope = 'col';
+    const tbody = el(table, 'tbody');
+    for (const o of orders) {
+      const tr = el(tbody, 'tr');
+      el(tr, 'td', o.id);
+      el(tr, 'td', `${formatKrw(o.krwAmount)} (${Number(o.totalPoints || 0).toLocaleString('ko-KR')}P)`);
+      el(tr, 'td', `${o.network} · ${o.expectedAmountDecimal} ${o.currency}`);
+      el(tr, 'td', o.status);
+      el(tr, 'td', formatTime(o.createdAt));
+    }
+  }
+
+  function renderUnmatched(wrap, data, { isActive, reload, statusEl }) {
+    const sec = el(wrap, 'section', null, 'co-panel');
+    el(sec, 'h4', `3. 미매칭 입금 예외 관제함 (대기 ${Number(data.unmatchedPendingCount || 0)}건)`);
+    const rows = Array.isArray(data.unmatchedDeposits) ? data.unmatchedDeposits : [];
+    if (!rows.length) {
+      el(sec, 'p', '검토가 필요한 미매칭 입금이 없습니다.', 'small text-muted');
+      return;
+    }
+    for (const item of rows) {
+      const card = el(sec, 'article', null, 'co-panel');
+      el(card, 'p', `[${item.status}] ${item.currency} (${item.network}) · tx: ${item.txHash}`);
+      el(card, 'p', `송신지: ${item.fromAddress} · 수량(units): ${item.receivedUnits} · 사유: ${item.reason}`, 'small text-muted');
+      if (item.status === 'PENDING_REVIEW') {
+        const actions = el(card, 'div', null, 'members-actions');
+        const resolve = async (decision) => {
+          if (!isActive()) return;
+          const noteInput = window.prompt?.(`미매칭 입금 ${decision === 'APPROVE' ? '승인(포인트 지급)' : '반려'} 사유 (3~500자):`);
+          if (!noteInput || noteInput.trim().length < 3) return;
+          statusEl.textContent = '미매칭 입금 결정을 처리하는 중입니다…';
+          try {
+            await window.WebNovelsAuth.api('/api/v2/admin/crypto/unmatched', {
+              method: 'POST',
+              body: JSON.stringify({ unmatchedId: item.id, decision, note: noteInput.trim() })
+            });
+            if (!isActive()) return;
+            await reload();
+          } catch (err) {
+            if (isActive()) statusEl.textContent = window.WebNovelsAuth?.message?.(err) || err?.message || '처리 실패';
+          }
+        };
+        btn(actions, '수동 승인(지급)', () => resolve('APPROVE'), true);
+        btn(actions, '반려', () => resolve('REJECT'), false);
+      }
+    }
+  }
+
+  function renderSettlements(wrap, data, onNavigate) {
+    const sec = el(wrap, 'section', null, 'co-panel');
+    el(sec, 'h4', '4. OP-16 정산 명세서 및 소급 대사 현황');
+    const summary = Array.isArray(data.settlementsByStatus) ? data.settlementsByStatus : [];
+    if (summary.length) {
+      const list = el(sec, 'dl', null, 'members-values');
+      for (const row of summary) {
+        el(list, 'dt', `${row.status} (${row.count}건)`);
+        el(list, 'dd', formatKrw(row.netPayableKrw));
+      }
+    } else {
+      el(sec, 'p', '집계된 정산 명세서가 없습니다.', 'small text-muted');
+    }
+    const stmts = Array.isArray(data.recentStatements) ? data.recentStatements : [];
+    if (stmts.length) {
+      const tableWrap = el(sec, 'div', null, 'cms-table-wrap');
+      const table = el(tableWrap, 'table', null, 'members-table');
+      const thead = el(el(table, 'thead'), 'tr');
+      for (const h of ['작가', '기준월', '수령 방식/통화', '실지급액', '상태', '지급 참조']) el(thead, 'th', h).scope = 'col';
+      const tbody = el(table, 'tbody');
+      for (const s of stmts) {
+        const tr = el(tbody, 'tr');
+        el(tr, 'td', `${s.authorPenName || s.authorId}`);
+        el(tr, 'td', s.periodYm);
+        el(tr, 'td', `${s.payoutMethod} · ${s.payoutCurrency}`);
+        el(tr, 'td', formatKrw(s.netPayableKrw));
+        el(tr, 'td', s.status);
+        el(tr, 'td', s.payoutRef || '-');
+      }
+    }
+    const recons = Array.isArray(data.recentReconciliations) ? data.recentReconciliations : [];
+    if (recons.length) {
+      el(sec, 'h5', `최근 소급 대사 기록 (${recons.length}건)`);
+      for (const r of recons.slice(0, 10)) {
+        el(sec, 'p', `${r.periodYm} · 작가 #${r.authorId} · ${r.sourceLedger} · 차액 ${formatKrw(r.deltaKrw)} · ${r.reasonRef}`, 'small');
+      }
+    }
+    if (typeof onNavigate === 'function') {
+      btn(sec, '작가 정산 승인/지급 화면으로 이동', () => onNavigate('/admin/finance?tab=payouts'), false);
+    }
+  }
+
+  async function render(root, { tab = 'payments', isCurrent = () => true, onNavigate } = {}) {
+    leave();
+    if (!root) return;
+    activeRoot = root;
+    const turn = ++generation;
+    const userId = actor()?.userId;
+    const valid = () => turn === generation && actor()?.userId === userId && isCurrent() && root.isConnected !== false;
+
+    root.replaceChildren();
+    if (!enabled()) {
+      el(root, 'p', '통합 금융/크립토 관제가 아직 활성화되지 않았습니다.');
+      return;
+    }
+    if (!isSuperAdmin()) {
+      el(root, 'p', '최고 관리자(SUPER_ADMIN)만 온체인 입금 및 정산 원장을 조회할 수 있습니다.');
+      return;
+    }
+
+    const wrap = el(root, 'section', null, 'admin-crypto-finance');
+    el(wrap, 'h3', tab === 'reconciliation' ? '온체인 미매칭 입금·원장 대사 관제' : tab === 'refunds' ? '크립토/포인트 환불·예외 관제' : '온체인 입금·실시간 시세 관제');
+    const statusEl = el(wrap, 'p', '온체인 입금·시세·정산 원장 현황을 불러오는 중입니다…', 'text-muted small');
+    statusEl.setAttribute('role', 'status');
+
+    const reload = () => render(root, { tab, isCurrent, onNavigate });
+    try {
+      const data = await window.WebNovelsAuth.api('/api/v2/admin/cms/crypto-finance');
+      if (!valid()) return;
+      statusEl.textContent = 'LIVE 온체인 입금 및 OP-16 정산 원장을 실시간 조회했습니다.';
+      renderIsolationBanner(wrap, data.testIsolation);
+      if (tab === 'reconciliation') {
+        renderUnmatched(wrap, data, { isActive: valid, reload, statusEl });
+        renderSettlements(wrap, data, onNavigate);
+        renderQuotesAndTreasuries(wrap, data);
+      } else {
+        renderQuotesAndTreasuries(wrap, data);
+        renderOrders(wrap, data);
+        renderUnmatched(wrap, data, { isActive: valid, reload, statusEl });
+        renderSettlements(wrap, data, onNavigate);
+      }
+      btn(wrap, '관제 현황 새로고침', reload, false);
+    } catch (err) {
+      if (valid()) {
+        statusEl.textContent = window.WebNovelsAuth?.message?.(err) || err?.message || '금융 관제 정보를 불러오지 못했습니다.';
+        btn(wrap, '다시 불러오기', reload, false);
+      }
+    }
+  }
+
+  window.AdminCryptoFinance = Object.freeze({ enabled, render, leave, reset });
+})();

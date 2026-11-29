@@ -24,6 +24,16 @@
 // Logout is shared: public/js/core/auth-ui.js.
 
 // ---- 관리자 대시보드 KPI 로더는 하단(Line 2100대) 마스터 구현체(window.loadDashboardKPIs)로 일원화됨 ----
+function isLegacyAdminRetired() {
+  return window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true
+    || window.WEBNOVELS_CONFIG?.adminOperationsEnabled === true
+    || !!window.WebNovelsAuth?.getActor?.()?.accountServiceReady;
+}
+function guardLegacyAdminAction() {
+  if (!isLegacyAdminRetired()) return false;
+  if (typeof showToast === 'function') showToast('구형 관리자 콘솔 변경 작업은 종료되었습니다. 통합 관리자 CMS(/admin)를 이용해 주세요.');
+  return true;
+}
 
 async function loadAdminDashboard() {
   await window.loadDashboardKPIs();
@@ -1066,6 +1076,7 @@ function hasLooseMatch(haystack, query) {
 
 // 신규 서브 관리자 생성 (Supabase 연동)
 window.handleCreateSubAdminSubmit = async function() {
+  if (guardLegacyAdminAction()) return;
   const newId = document.getElementById('newSubAdminId')?.value.trim();
   const newPw = document.getElementById('newSubAdminPw')?.value.trim();
   const newName = document.getElementById('newSubAdminName')?.value.trim();
@@ -1100,6 +1111,7 @@ window.handleCreateSubAdminSubmit = async function() {
 
 // 서브 관리자 삭제
 window.handleDeleteSubAdmin = async function(id, nickname) {
+  if (guardLegacyAdminAction()) return;
   if (!confirm(`서브 관리자 "${nickname}"을 삭제하시겠습니까?`)) return;
 
   const result = window.WebNovelsAdmin ? await window.WebNovelsAdmin.deleteSubAdmin(id) : null;
@@ -1173,6 +1185,7 @@ window.toggleAllSubAdminPerms = function(checked) {
 // 권한 수정 사항 DB 저장 핸들러
 window.handleSaveSubAdminPerms = async function(event) {
   if (event) event.preventDefault();
+  if (guardLegacyAdminAction()) return;
   const subAdminId = window._editingSubAdminId;
   if (!subAdminId) {
     showToast('선택된 서브 관리자가 없습니다.');
@@ -1239,6 +1252,7 @@ window.openChangePwModal = function(id, nickname) {
 
 // 시스템 설정 저장
 window.handleSaveSystemConfig = async function() {
+  if (guardLegacyAdminAction()) return;
   const config = {
     toss_client_key: document.getElementById('cfgTossClientKey')?.value,
     toss_secret_key: document.getElementById('cfgTossSecretKey')?.value,
@@ -1446,6 +1460,7 @@ window.loadAdminContentReviews = async function(isManualRefresh = false) {
 };
 
 window.handleReviewAction = async function(reviewId, status, workTitle = '작품') {
+  if (guardLegacyAdminAction()) return;
   let rejectReason = null;
   if (status === 'REJECTED') {
     rejectReason = prompt(`[${workTitle}] 반려 사유를 입력해주세요:`, '연재 기준 규격 미충족');
@@ -1541,6 +1556,7 @@ window.loadAdminReports = async function(isManualRefresh = false) {
 };
 
 window.handleReportAction = async function(reportId, action) {
+  if (guardLegacyAdminAction()) return;
   if (!confirm(`해당 신고 건에 대해 '${action}' 조치를 적용하시겠습니까?`)) return;
 
   if (window.WebNovelsAdmin?.resolveReportInDB) {
@@ -1599,6 +1615,7 @@ window.loadAdminAuditLogs = async function() {
 // [Global Window Namespace Exports for Admin]
 // ============================================================
 if (typeof window !== 'undefined') {
+  window.isLegacyAdminRetired = isLegacyAdminRetired;
   window.switchAdminSubTab = switchAdminSubTab;
   window.loadDashboardKPIs = loadDashboardKPIs;
   window.toggleWorkCalendarView = toggleWorkCalendarView;

@@ -1,0 +1,183 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFile } from 'node:fs/promises';
+import { onRequestGet as publicConfig } from '../functions/api/public-config.js';
+import { createSecureApi } from '../server/secure-api.mjs';
+
+const adminUid = '11111111-1111-4111-8111-111111111111';
+const noticeId = '22222222-2222-4222-8222-222222222222';
+const policyId = '33333333-3333-4333-8333-333333333333';
+
+const baseEnv = {
+  P0_API_ENABLED: 'true',
+  ADMIN_OPERATIONS_ENABLED: 'true',
+  ADMIN_CMS_V2_ENABLED: 'true',
+  POINTS_TEST_ENABLED: 'true',
+  NEXT_PUBLIC_SUPABASE_URL: 'https://example.supabase.co',
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: 'sb_publishable_example',
+  SUPABASE_URL: 'https://example.supabase.co',
+  SUPABASE_SECRET_KEY: 'sb_secret_test'
+};
+
+function makeFetch({ adminRole = 'SUPER_ADMIN', isActive = true, rpcHandler, oracleOk = true } = {}) {
+  return async (url, init) => {
+    const parsed = new URL(url);
+    if (parsed.hostname === 'api.upbit.com') {
+      if (!oracleOk) return new Response('down', { status: 503 });
+      return Response.json([
+        { market: 'KRW-TRX', trade_price: 310 },
+        { market: 'KRW-SOL', trade_price: 250000 },
+        { market: 'KRW-AVAX', trade_price: 42000 },
+        { market: 'KRW-USDT', trade_price: 1400 },
+        { market: 'KRW-USDC', trade_price: 1400 }
+      ]);
+    }
+    if (parsed.hostname === 'api.coingecko.com') {
+      if (!oracleOk) return new Response('down', { status: 503 });
+      return Response.json({ binancecoin: { krw: 880000 }, tron: { krw: 310 }, solana: { krw: 250000 }, 'avalanche-2': { krw: 42000 }, tether: { krw: 1400 }, 'usd-coin': { krw: 1400 } });
+    }
+    if (parsed.pathname === '/rest/v1/p0_migration_status') {
+      return Response.json([{ version: 'p0-20260921', phase: 'locked' }]);
+    }
+    if (parsed.pathname === '/auth/v1/user') {
+      return Response.json({ id: adminUid, email_confirmed_at: '2026-01-01T00:00:00Z', is_anonymous: false });
+    }
+    if (parsed.pathname === '/rest/v1/readers') {
+      return Response.json([]);
+    }
+    if (parsed.pathname === '/rest/v1/authors') {
+      return Response.json([]);
+    }
+    if (parsed.pathname === '/rest/v1/admin_users') {
+      return Response.json(adminRole ? [{ id: adminUid, auth_user_id: adminUid, username: 'adm', nickname: '관리자', role: adminRole, permissions: [], is_active: isActive }] : []);
+    }
+    if (parsed.pathname.startsWith('/rest/v1/rpc/')) {
+      const body = init?.body ? JSON.parse(init.body) : {};
+      return rpcHandler(parsed.pathname.replace('/rest/v1/rpc/', ''), body);
+    }
+    return Response.json({ error: 'UNEXPECTED_' + parsed.pathname }, { status: 500 });
+  };
+}
+
+const jsonReq = (path, { method = 'GET', origin = 'https://app.test', auth = true, body } = {}) => new Request(
+  'https://app.test' + path,
+  {
+    method,
+    headers: {
+      ...(auth ? { Authorization: 'Bearer h.p.s' } : {}),
+      ...(method === 'POST' ? { 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) } : {})
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+  }
+);
+
+test('admin-cms-v2-api.mjs contains zero node:* imports and fails closed when disabled', async () => {
+  const src = await readFile(new URL('../server/admin-cms-v2-api.mjs', import.meta.url), 'utf8');
+  assert.equal(/from\s+['"]node:/.test(src), false);
+
+  for (const missing of ['ADMIN_CMS_V2_ENABLED', 'ADMIN_OPERATIONS_ENABLED', 'P0_API_ENABLED', null]) {
+    const env = { ...baseEnv };
+    if (missing) delete env[missing];
+    const res = publicConfig({ request: new Request('https://app.test/api/public-config.js'), env });
+    const ctx = { window: {} };
+    vm.runInNewContext(await res.text(), ctx);
+    assert.equal(ctx.window.WEBNOVELS_CONFIG.adminCmsV2Enabled, missing === null);
+  }
+
+  const handler = createSecureApi({ fetchImpl: makeFetch({ rpcHandler: () => Response.json({}) }) });
+  const offRes = await handler(jsonReq('/api/v2/notices', { auth: false }), { ...baseEnv, ADMIN_CMS_V2_ENABLED: 'false' });
+  assert.equal(offRes.status, 503);
+  assert.equal((await offRes.json()).error, 'ADMIN_CMS_V2_NOT_ACTIVATED');
+});
+
+test('public notices endpoint allows GET notices/policies and rejects bad queries/methods', async () => {
+  const handler = createSecureApi({
+    fetchImpl: makeFetch({
+      rpcHandler: (rpc, body) => {
+        assert.equal(rpc, 'stage46_public_notices_and_policies');
+        return Response.json({ kind: body.p_kind, items: [{ id: noticeId, title: '공지' }] });
+      }
+    })
+  });
+  const okRes = await handler(jsonReq('/api/v2/notices?kind=notices&limit=5', { auth: false }), baseEnv);
+  assert.equal(okRes.status, 200);
+  assert.equal((await okRes.json()).items.length, 1);
+
+  const badQuery = await handler(jsonReq('/api/v2/notices?foo=bar', { auth: false }), baseEnv);
+  assert.equal(badQuery.status, 400);
+
+  const badMethod = await handler(jsonReq('/api/v2/notices', { method: 'POST', auth: false, body: {} }), baseEnv);
+  assert.equal(badMethod.status, 405);
+});
+
+test('admin CMS jump, crypto-finance, notices, and policies enforce auth, Origin, and strict allowlists', async () => {
+  const calls = [];
+  const handler = createSecureApi({
+    fetchImpl: makeFetch({
+      rpcHandler: (rpc, body) => {
+        calls.push({ rpc, body });
+        if (rpc === 'stage46_admin_jump') return Response.json({ query: body.p_query, matches: [{ kind: 'WORK', id: '1', href: '/admin/content?tab=works&workId=1' }] });
+        if (rpc === 'stage46_admin_crypto_finance_overview') return Response.json({ ready: true, unmatchedPendingCount: 0, recentOrders: [], unmatchedDeposits: [], linkedWalletsByChain: [], settlementsByStatus: [], recentStatements: [], recentReconciliations: [] });
+        if (rpc === 'stage46_admin_notices') return Response.json({ ready: true, saved: body.p_action !== 'list', notices: [] });
+        if (rpc === 'stage46_admin_policies') return Response.json({ ready: true, saved: body.p_action !== 'list', policies: [] });
+        return Response.json({});
+      }
+    })
+  });
+
+  // Missing Origin on POST rejected
+  const noOrigin = await handler(jsonReq('/api/v2/admin/cms/jump', { method: 'POST', origin: '', body: { query: '10' } }), baseEnv);
+  assert.equal(noOrigin.status, 403);
+
+  // Unknown field on jump rejected
+  const extraField = await handler(jsonReq('/api/v2/admin/cms/jump', { method: 'POST', body: { query: '10', extra: 1 } }), baseEnv);
+  assert.equal(extraField.status, 400);
+  assert.equal((await extraField.json()).error, 'FIELD_NOT_ALLOWED');
+
+  // Valid jump succeeds
+  const jumpOk = await handler(jsonReq('/api/v2/admin/cms/jump', { method: 'POST', body: { query: 'work:1' } }), baseEnv);
+  assert.equal(jumpOk.status, 200);
+  assert.equal((await jumpOk.json()).matches[0].kind, 'WORK');
+
+  // Crypto finance overview returns quotes, treasuries, and testIsolation flags
+  const financeRes = await handler(jsonReq('/api/v2/admin/cms/crypto-finance'), baseEnv);
+  assert.equal(financeRes.status, 200);
+  const financeBody = await financeRes.json();
+  assert.equal(financeBody.oracleStatus.available, true);
+  assert.equal(financeBody.quotes.prices.BNB, 880000);
+  assert.equal(financeBody.testIsolation.activeTestFlags.pointsTestEnabled, true);
+  assert.equal(financeBody.testIsolation.isolatedRoute, '/admin/settings?tab=tools');
+
+  // Notice publish validates UUID and reason
+  const pubOk = await handler(jsonReq('/api/v2/admin/cms/notices', { method: 'POST', body: { action: 'publish', id: noticeId, reason: '정기 점검 게시' } }), baseEnv);
+  assert.equal(pubOk.status, 200);
+
+  // Policy create validates versionLabel and body length
+  const badPolicy = await handler(jsonReq('/api/v2/admin/cms/policies', { method: 'POST', body: { action: 'create', policyType: 'TERMS', versionLabel: 'bad version!', title: '제목', body: '짧은본문입니다열자넘음', reason: '사유' } }), baseEnv);
+  assert.equal(badPolicy.status, 400);
+
+  const goodPolicy = await handler(jsonReq('/api/v2/admin/cms/policies', { method: 'POST', body: { action: 'publish', id: policyId, reason: '개정 발행' } }), baseEnv);
+  assert.equal(goodPolicy.status, 200);
+
+  // Non-admin user denied
+  const nonAdminHandler = createSecureApi({ fetchImpl: makeFetch({ adminRole: null, rpcHandler: () => Response.json({}) }) });
+  const denied = await nonAdminHandler(jsonReq('/api/v2/admin/cms/crypto-finance'), baseEnv);
+  assert.equal(denied.status, 403);
+});
+
+test('crypto-finance overview degrades gracefully when external quote oracle is unavailable', async () => {
+  const handler = createSecureApi({
+    fetchImpl: makeFetch({
+      oracleOk: false,
+      rpcHandler: () => Response.json({ ready: true, unmatchedPendingCount: 2, recentOrders: [], unmatchedDeposits: [], linkedWalletsByChain: [], settlementsByStatus: [], recentStatements: [], recentReconciliations: [] })
+    })
+  });
+  const res = await handler(jsonReq('/api/v2/admin/cms/crypto-finance'), baseEnv);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.ready, true);
+  assert.equal(body.unmatchedPendingCount, 2);
+  assert.equal(body.oracleStatus.available, false);
+  assert.equal(body.quotes, null);
+});
