@@ -9,7 +9,10 @@
   const defaultTitle = document.title || 'WebNovels - 웹소설 연재 플랫폼';
   const defaultDescription = document.querySelector('meta[name="description"]')?.content || 'WebNovels에서 공개된 무료 웹소설을 읽고 연재하세요.';
   const allowed = new Set(['q', 'genre', 'status', 'rating', 'epRange', 'tag', 'sort', 'type', 'cursor']);
+  const v2Allowed = new Set(['excludeTag', 'weekday', 'newBooster']);
+  const WEEKDAY_LABELS = { '0': '일', '1': '월', '2': '화', '3': '수', '4': '목', '5': '금', '6': '토' };
   const active = () => window.ReaderCatalog?.active() === true;
+  const v2Active = () => window.WEBNOVELS_CONFIG?.readerExperienceV2Enabled === true;
   const node = (tag, text, cls) => { const el = document.createElement(tag); if (text != null) el.textContent = text; if (cls) el.className = cls; return el; };
   const t = (source, params = {}) => window.ReaderI18n?.t(source, params) ?? source.replace(/\{(\w+)\}/g, (_, key) => params[key] ?? '');
   const localized = (el, label, attribute) => {
@@ -57,6 +60,8 @@
       message('p', () => [t(kind), t(work.isCompleted ? '완결' : work.status === 'PAUSED' ? '휴재' : '연재 중'),
         t(work.rating === 'AGE_19' ? '19세 이상' : work.rating === 'AGE_15' ? '15세 이상' : '전체이용가'),
         t(work.episodeCount === 1 ? '공개 1화' : '공개 {count}화', { count: work.episodeCount })].join(' · '), 'small'));
+    if (work.isNewBooster === true)
+      info.append(message('span', '신작 14일', 'cdg-card-tag cdg-card-badge-new'));
     if (popular && Number.isInteger(work.rankingReaders) && work.rankingReaders >= 5)
       info.append(message('p', () => t('최근 7일 독자 {count}명', { count: work.rankingReaders }), 'small'));
     else info.append(message('p', () => t('최근 공개 {date}', { date: date(work.lastPublishedAt) }), 'small text-muted'));
@@ -69,12 +74,19 @@
   }
   function parse(search) {
     const source = new URLSearchParams(search), result = new URLSearchParams();
-    for (const [key, value] of source) if (allowed.has(key) && value && (key === 'tag' || !result.has(key))) result.append(key, value);
+    const useV2 = v2Active();
+    for (const [key, value] of source) {
+      if (!value) continue;
+      if (allowed.has(key) && (key === 'tag' || !result.has(key))) result.append(key, value);
+      else if (useV2 && v2Allowed.has(key) && (key === 'excludeTag' || !result.has(key))) result.append(key, value);
+    }
     return result;
   }
   function configure() {
     if ($('discoverySearchForm')) $('discoverySearchForm').hidden = false;
     if ($('discoveryNewSort')) $('discoveryNewSort').hidden = false;
+    if ($('discoverV2Filters')) $('discoverV2Filters').hidden = !v2Active();
+    if ($('discoveryNewBoosterSort')) $('discoveryNewBoosterSort').hidden = !v2Active();
     localized($('homePopularHeading'), '최근 7일 많이 읽은 작품');
     const popular = $('selectDiscoverSort')?.querySelector('option[value="popular"]');
     localized(popular, '최근 7일 독자순');
@@ -95,8 +107,12 @@
     }
   }
   function values(params) {
-    const result = Object.fromEntries(params); delete result.tag;
+    const result = Object.fromEntries(params); delete result.tag; delete result.excludeTag;
     const tags = [...new Set(params.getAll('tag'))].sort(); if (tags.length) result.tag = tags;
+    if (v2Active()) {
+      const excludeTags = [...new Set(params.getAll('excludeTag'))].sort();
+      if (excludeTags.length) result.excludeTag = excludeTags;
+    }
     return result;
   }
   function path(params) { const query = params.toString(); return '/discover' + (query ? '?' + query : ''); }
@@ -108,7 +124,7 @@
     const el = $('discoverActiveFilters'); if (!el) return;
     el.replaceChildren(message('span', currentQuery.get('type') === 'WEBTOON' ? '웹툰' : '웹소설', 'discovery-type-summary'));
     const labels = { q: '검색', genre: '장르', status: '상태', rating: '등급', epRange: '회차', sort: '정렬' };
-    const names = { ONGOING: '연재 중', COMPLETED: '완결', ALL_AGES: '전체이용가', AGE_15: '15세 이상', AGE_19: '19세 이상', latest: '최신 공개순', new: '첫 공개순', popular: '최근 7일 독자순', views: '최근 7일 독자순', episodes: '회차 많은순' };
+    const names = { ONGOING: '연재 중', COMPLETED: '완결', ALL_AGES: '전체이용가', AGE_15: '15세 이상', AGE_19: '19세 이상', latest: '최신 공개순', new: '첫 공개순', popular: '최근 7일 독자순', views: '최근 7일 독자순', episodes: '회차 많은순', new_booster: '신작 14일 부스터' };
     for (const key of Object.keys(labels)) {
       const value = currentQuery.get(key);
       if (!value || value === 'ALL' || (key === 'sort' && value === 'latest')) continue;
@@ -121,6 +137,23 @@
       const label = () => [...control].find(item => item.dataset.discoverTag === tag)?.textContent || '#' + tag;
       const remove = button(() => label() + ' ×', () => toggleTag(tag));
       remove.classList.add('discovery-condition'); localized(remove, () => t('{label} 조건 해제', { label: label() }), 'aria-label'); el.append(remove);
+    }
+    if (v2Active()) {
+      for (const exTag of [...new Set(currentQuery.getAll('excludeTag'))].sort()) {
+        const control = $('discoverExcludeTagBar')?.querySelectorAll('[data-exclude-tag]') || [];
+        const tagName = [...control].find(item => item.dataset.excludeTag === exTag)?.textContent || '#' + exTag;
+        const remove = button(() => `제외: ${tagName} ×`, () => toggleExcludeTag(exTag));
+        remove.classList.add('discovery-condition'); el.append(remove);
+      }
+      const weekday = currentQuery.get('weekday');
+      if (weekday && WEEKDAY_LABELS[weekday]) {
+        const remove = button(() => `요일: ${WEEKDAY_LABELS[weekday]}요일 ×`, () => setWeekday('ALL'));
+        remove.classList.add('discovery-condition'); el.append(remove);
+      }
+      if (currentQuery.get('newBooster') === '1' || currentQuery.get('newBooster') === 'true') {
+        const remove = button(() => '신작 14일 부스터 ×', () => toggleNewBooster());
+        remove.classList.add('discovery-condition'); el.append(remove);
+      }
     }
   }
   function syncControls() {
@@ -136,6 +169,23 @@
       const selected = currentQuery.getAll('tag').includes(el.dataset.discoverTag);
       el.classList.toggle('active', selected); el.setAttribute('aria-pressed', String(selected));
     }
+    if (v2Active()) {
+      for (const el of $('discoverExcludeTagBar')?.querySelectorAll('[data-exclude-tag]') || []) {
+        const selected = currentQuery.getAll('excludeTag').includes(el.dataset.excludeTag);
+        el.classList.toggle('active', selected); el.setAttribute('aria-pressed', String(selected));
+      }
+      const activeDay = currentQuery.get('weekday') ?? 'ALL';
+      for (const el of $('discoverWeekdayBar')?.querySelectorAll('[data-weekday]') || []) {
+        const selected = el.dataset.weekday === activeDay;
+        el.classList.toggle('active', selected); el.setAttribute('aria-pressed', String(selected));
+      }
+      const boosterBtn = $('btnDiscoverNewBooster');
+      if (boosterBtn) {
+        const boosterOn = currentQuery.get('newBooster') === '1' || currentQuery.get('newBooster') === 'true';
+        boosterBtn.classList.toggle('active', boosterOn);
+        boosterBtn.setAttribute('aria-pressed', String(boosterOn));
+      }
+    }
     localized($('activeTagsCounter'), () => t('선택된 태그: {count}개', { count: currentQuery.getAll('tag').length }));
     if ($('selectDiscoverSort')) $('selectDiscoverSort').value = currentQuery.get('sort') || 'latest';
     if ($('discoverQuery')) $('discoverQuery').value = currentQuery.get('q') || '';
@@ -144,16 +194,47 @@
     if ($('inputSearchMobile')) $('inputSearchMobile').value = currentQuery.get('q') || '';
     summaries(); window.syncReaderNavigation?.();
   }
+  async function discoverV2(query) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) {
+      if (value == null || value === '' || value === 'ALL') continue;
+      if (Array.isArray(value)) value.forEach(item => params.append(key, item));
+      else params.set(key, String(value));
+    }
+    const endpoint = '/api/v2/reader/discover-v2?' + params.toString();
+    const res = window.WebNovelsAuth?.getActor?.()
+      ? await window.WebNovelsAuth.api(endpoint)
+      : await fetch(endpoint, { credentials: 'omit', cache: 'no-store' }).then(async r => {
+          const b = await r.json().catch(() => ({}));
+          if (!r.ok) { const err = Error(b.error || 'DISCOVER_V2_UNAVAILABLE'); err.code = b.error; err.status = r.status; throw err; }
+          return b;
+        });
+    const localeKey = window.ReaderI18n?.locale?.() || 'ko';
+    const mapper = window.ReaderCatalog?.mapWork;
+    const works = (Array.isArray(res?.works) ? res.works : []).map(row => {
+      const mapped = mapper ? mapper(row, localeKey) : { ...row, id: String(row.id) };
+      if (row.isNewBooster === true) mapped.isNewBooster = true;
+      if (Array.isArray(row.weekdays)) mapped.weekdays = row.weekdays;
+      return mapped;
+    });
+    return { works, nextCursor: null, ranking: { periodDays: 7, minSample: 5, asOf: res?.asOf } };
+  }
   async function discover(search = window.location.search) {
     configure();
     const request = ++listRequest;
     currentQuery = parse(search); syncControls();
     const query = values(currentQuery), el = $('discoverWorksGrid');
+    const useV2 = v2Active() && (
+      (Array.isArray(query.excludeTag) && query.excludeTag.length > 0) ||
+      (query.weekday != null && query.weekday !== '' && query.weekday !== 'ALL') ||
+      query.newBooster === '1' || query.newBooster === 'true' ||
+      query.sort === 'new_booster'
+    );
     status(el, '공개 작품을 찾고 있습니다.'); el?.setAttribute('aria-busy', 'true'); $('discoverPager')?.replaceChildren();
     localized($('discoverResultsCount'), '검색 중');
     localized($('discoverQueryStatus'), '검색 중입니다.');
     try {
-      const result = await window.ReaderCatalog.list(query);
+      const result = useV2 ? await discoverV2(query) : await window.ReaderCatalog.list(query);
       if (request !== listRequest) return;
       cards(el, result.works, query.sort === 'popular' || query.sort === 'views');
       if (!result.works.length) {
@@ -185,6 +266,21 @@
     const tags = new Set(currentQuery.getAll('tag')); tags.has(tag) ? tags.delete(tag) : tags.add(tag);
     const params = new URLSearchParams(currentQuery); params.delete('tag'); params.delete('cursor');
     [...tags].sort().forEach(item => params.append('tag', item)); window.navigateTo(path(params));
+  }
+  function toggleExcludeTag(tag) {
+    if (!v2Active()) return;
+    const ex = new Set(currentQuery.getAll('excludeTag')); ex.has(tag) ? ex.delete(tag) : ex.add(tag);
+    const params = new URLSearchParams(currentQuery); params.delete('excludeTag'); params.delete('cursor');
+    [...ex].sort().forEach(item => params.append('excludeTag', item)); window.navigateTo(path(params));
+  }
+  function setWeekday(day) {
+    if (!v2Active()) return;
+    filter('weekday', day == null || day === '' || day === 'ALL' ? '' : String(day));
+  }
+  function toggleNewBooster() {
+    if (!v2Active()) return;
+    const activeNow = currentQuery.get('newBooster') === '1' || currentQuery.get('newBooster') === 'true';
+    filter('newBooster', activeNow ? '' : '1');
   }
   async function home() {
     configure();
@@ -478,6 +574,9 @@
     }
     if ($('modalSearch')?.classList.contains('active')) search($('globalSearchInput')?.value || '');
   });
-  window.ReaderDiscovery = Object.freeze({ active, home, discover, detail, genre, search, filter, toggleTag, leave, parse, values, path,
+  window.toggleDiscoverExcludeTag = tag => toggleExcludeTag(tag);
+  window.setDiscoverWeekday = day => setWeekday(day);
+  window.toggleDiscoverNewBooster = () => toggleNewBooster();
+  window.ReaderDiscovery = Object.freeze({ active, home, discover, detail, genre, search, filter, toggleTag, toggleExcludeTag, setWeekday, toggleNewBooster, leave, parse, values, path,
     reset: () => window.navigateTo('/discover?type=' + (currentQuery.get('type') === 'WEBTOON' ? 'WEBTOON' : 'NOVEL')), submit: event => { event?.preventDefault(); filter('q', $('discoverQuery')?.value.trim() || ''); } });
 })();

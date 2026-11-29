@@ -74,7 +74,14 @@
     LOREBOOK_LIMIT_REACHED: '작품당 설정집 항목은 최대 500개까지 등록할 수 있습니다.',
     INVALID_LOREBOOK_ENTRY: '설정집 분류와 제목·설명 형식을 확인해주세요.',
     INVALID_RECURRING_SCHEDULE: '반복 연재 요일과 시각(HH:MM)을 확인해주세요.',
-    OMNIBUS_SPLIT_EMPTY: '분할할 원고 본문이 비어 있습니다.'
+    OMNIBUS_SPLIT_EMPTY: '분할할 원고 본문이 비어 있습니다.',
+    READER_EXPERIENCE_V2_NOT_ACTIVATED: '독자 탐색·알림 V2 기능이 아직 활성화되지 않았습니다.',
+    NOTIFICATION_NOT_FOUND: '요청한 알림을 찾을 수 없습니다.',
+    INVALID_NOTIFICATION: '알림 요청 형식이 올바르지 않습니다.',
+    COMMENT_NOT_FOUND: '댓글을 찾을 수 없습니다.',
+    INVALID_COMMENT_ID: '유효한 댓글 식별자가 아닙니다.',
+    INVALID_SPOILER_REQUEST: '스포일러 표시 요청 형식이 올바르지 않습니다.',
+    INVALID_WEEKDAY: '유효한 연재 요일(일~토)을 선택해주세요.'
   };
   function error(code, status, requestId, detail) { return Object.assign(new Error(messages[code] || '인증 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해주세요.'), { code, status, requestId, ...(detail ? { detail } : {}) }); }
   function sdk() {
@@ -110,6 +117,7 @@
     window.WebNovelsWallet?.reset?.();
     window.CryptoWalletTopup?.reset?.();
     window.ReaderUnlockSheet?.reset?.();
+    window.ReaderNotifications?.reset?.();
     if(window.WEBNOVELS_CONFIG?.readerServiceEnabled)window.ReaderPreferencesManager?.reset();
     keys.forEach(k => localStorage.removeItem(k));
     if (typeof isAdminLoggedIn !== 'undefined') isAdminLoggedIn = false;
@@ -137,6 +145,7 @@
     if(value.reader&&window.WEBNOVELS_CONFIG?.readerServiceEnabled)
       window.ReaderPreferencesManager?.syncRemote(value.userId);
     window.WebNovelsWallet?.refreshWallets?.();
+    window.ReaderNotifications?.syncVisibility?.();
     return value;
   }
   function providerError(e) {

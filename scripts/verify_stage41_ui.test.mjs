@@ -67,7 +67,7 @@ test('index.html mounts #readerUnlockSheet inside #view-reader and loads reader-
   const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261128s41');
   assert.ok(readerIdx >= 0 && sheetIdx === readerIdx + 1);
   assert.ok(html.includes('/js/reader/reader-position.js?v=20261128s41'));
-  assert.ok(html.includes('/js/core/auth-session.js?v=20261128s42'));
+  assert.ok(html.includes('/js/core/auth-session.js?v=20261129s43'));
 });
 
 test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlock options safely when enabled, reuses idempotency key on retry, and reloads content in place', async () => {
@@ -96,7 +96,7 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
     history: { pushState(_s, _t, p) { pushedPaths.push(p); } },
     switchWebNovelsView(view) { ctx.currentActiveView = view; },
     navigateTo(path) { navigated.push(path); },
-    openModal() {},
+    openModal() { },
     document: {
       getElementById: get,
       createElement: t => new Element(t),
@@ -118,7 +118,7 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
     ReaderPosition: {
       restore(_el, pos, vid) { restoredPos = { pos, vid }; }
     },
-    ReaderPreferencesManager: { apply() {} },
+    ReaderPreferencesManager: { apply() { } },
     ReaderSession: {
       begin(w, e) { return { workId: w, episodeNumber: e }; },
       valid: () => true,

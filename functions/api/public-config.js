@@ -15,6 +15,7 @@ import {walletAuthEnabled} from '../../server/wallet-auth-api.mjs';
 import {cryptoCommerceEnabled} from '../../server/crypto-commerce-api.mjs';
 import {episodeEntitlementsEnabled} from '../../server/episode-entitlement-api.mjs';
 import {creatorStudioV2Enabled} from '../../server/creator-studio-api.mjs';
+import {readerExperienceV2Enabled} from '../../server/reader-experience-v2-api.mjs';
 // Cloudflare Pages runtime bindings; never serialize context.env.
 export function onRequestGet({ env }) {
   const url = env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL;
@@ -51,5 +52,6 @@ export function onRequestGet({ env }) {
   config.cryptoCommerceEnabled = cryptoCommerceEnabled(env);
   config.episodeEntitlementsEnabled = episodeEntitlementsEnabled(env);
   config.creatorStudioV2Enabled = creatorStudioV2Enabled(env);
+  config.readerExperienceV2Enabled = readerExperienceV2Enabled(env);
   return new Response('window.WEBNOVELS_CONFIG = Object.freeze(' + JSON.stringify(config).replace(/</g, '\\u003c') + ');', { headers });
 }

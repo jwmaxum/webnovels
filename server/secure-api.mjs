@@ -22,6 +22,7 @@ import {walletAuthApi} from './wallet-auth-api.mjs';
 import {cryptoCommerceApi} from './crypto-commerce-api.mjs';
 import { episodeEntitlementApi, episodeEntitlementsEnabled, entitledEpisodeContent } from './episode-entitlement-api.mjs';
 import { creatorStudioApi } from './creator-studio-api.mjs';
+import { readerExperienceV2Api } from './reader-experience-v2-api.mjs';
 const WORK_FIELDS = 'id,title,author,author_id,genre,tags,description,cover_image,view_count,like_count,created_at,status,is_top_recommended,is_popular_work,is_new_work,content_type,is_completed,rating,ai_usage_type,published_at';
 const EPISODE_FIELDS = 'id,work_id,episode_number,title,is_free,is_ad_free,author_comment,status,scheduled_at,access_policy,view_count,created_at';
 const READER_FIELDS = 'id,auth_user_id,username,nickname,status,is_adult_verified,adult_verified_at,points';
@@ -191,6 +192,9 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       if(path.startsWith('/api/v2/creator/webtoon')||path.startsWith('/api/v2/webtoon/images/')){
         const result=await webtoonApi({request,env,actor,db,fetchImpl,base,serviceHeaders,fail});
         return result instanceof Response?result:reply(result);
+      }
+      if (path === '/api/v2/reader/discover-v2' || path === '/api/v2/reader/notifications' || path === '/api/v2/reader/comments/spoilers') {
+        return reply(await readerExperienceV2Api({ request, env, actor, db, readBody, fail }));
       }
       if (path === '/api/v2/catalog' || path === '/api/v2/reader/hub' ||
           path === '/api/v2/creator/operations') {

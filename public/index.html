@@ -198,6 +198,19 @@
                 <option value="ar" lang="ar" dir="rtl">العربية</option>
               </select>
             </div>
+            <div class="reader-notifications-wrap" style="position:relative;">
+              <button type="button" class="btn btn-outline btn-sm" id="readerNotificationsBell" aria-expanded="false" aria-controls="readerNotificationsPanel" aria-label="알림함 열기" hidden>
+                알림 <span class="badge" id="readerNotificationsUnread" hidden>0</span>
+              </button>
+              <section id="readerNotificationsPanel" class="card glass-panel reader-notifications-panel" aria-label="독자 알림함" hidden>
+                <div class="flex-between mb-2">
+                  <strong>인앱 알림함</strong>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnNotificationsMarkAll">모두 읽음</button>
+                </div>
+                <p id="readerNotificationsStatus" class="text-muted small" role="status" aria-live="polite"></p>
+                <div id="readerNotificationsList" class="reader-notifications-list"></div>
+              </section>
+            </div>
             <div class="user-profile-menu" id="userProfileMenu">
               <button class="btn btn-primary btn-sm" id="btnHeaderLogin" data-i18n="static.login">로그인</button>
             </div>
@@ -494,13 +507,46 @@
                   <button type="button" class="filter-tag-pill" data-discover-tag="game" onclick="toggleDiscoverTag('game')" data-i18n="static.tagGame">#게임빙의</button>
                 </div>
               </div>
+
+              <!-- Stage 43 Precision Filters (Hidden unless READER_EXPERIENCE_V2_ENABLED=true) -->
+              <div class="filter-row filter-v2-row" id="discoverV2Filters" hidden>
+                <div class="filter-group">
+                  <span class="filter-label">제외 태그</span>
+                  <div class="filter-tag-chips-wrap" id="discoverExcludeTagBar" aria-label="제외 태그 필터">
+                    <button type="button" class="filter-tag-pill" data-exclude-tag="regression" onclick="toggleDiscoverExcludeTag('regression')">-#회귀</button>
+                    <button type="button" class="filter-tag-pill" data-exclude-tag="possession" onclick="toggleDiscoverExcludeTag('possession')">-#빙의</button>
+                    <button type="button" class="filter-tag-pill" data-exclude-tag="reincarnation" onclick="toggleDiscoverExcludeTag('reincarnation')">-#환생</button>
+                    <button type="button" class="filter-tag-pill" data-exclude-tag="romance" onclick="toggleDiscoverExcludeTag('romance')">-#로맨스</button>
+                    <button type="button" class="filter-tag-pill" data-exclude-tag="martial-arts" onclick="toggleDiscoverExcludeTag('martial-arts')">-#무협</button>
+                    <button type="button" class="filter-tag-pill" data-exclude-tag="modern-fantasy" onclick="toggleDiscoverExcludeTag('modern-fantasy')">-#현대판타지</button>
+                    <button type="button" class="filter-tag-pill" data-exclude-tag="horror" onclick="toggleDiscoverExcludeTag('horror')">-#공포</button>
+                    <button type="button" class="filter-tag-pill" data-exclude-tag="revenge" onclick="toggleDiscoverExcludeTag('revenge')">-#복수</button>
+                  </div>
+                </div>
+                <div class="filter-group">
+                  <span class="filter-label">요일별 연재표</span>
+                  <div class="filter-segmented" id="discoverWeekdayBar" aria-label="요일 연재 필터">
+                    <button type="button" class="filter-chip active" data-weekday="ALL" onclick="setDiscoverWeekday('ALL')">전체</button>
+                    <button type="button" class="filter-chip" data-weekday="1" onclick="setDiscoverWeekday('1')">월</button>
+                    <button type="button" class="filter-chip" data-weekday="2" onclick="setDiscoverWeekday('2')">화</button>
+                    <button type="button" class="filter-chip" data-weekday="3" onclick="setDiscoverWeekday('3')">수</button>
+                    <button type="button" class="filter-chip" data-weekday="4" onclick="setDiscoverWeekday('4')">목</button>
+                    <button type="button" class="filter-chip" data-weekday="5" onclick="setDiscoverWeekday('5')">금</button>
+                    <button type="button" class="filter-chip" data-weekday="6" onclick="setDiscoverWeekday('6')">토</button>
+                    <button type="button" class="filter-chip" data-weekday="0" onclick="setDiscoverWeekday('0')">일</button>
+                  </div>
+                </div>
+                <div class="filter-group">
+                  <button type="button" class="filter-chip" id="btnDiscoverNewBooster" aria-pressed="false" onclick="toggleDiscoverNewBooster()">신작 14일 부스터</button>
+                </div>
+              </div>
             </div>
           </details>
 
           <div class="discovery-results-toolbar">
             <p class="results-counter" id="discoverResultsCount" role="status" aria-live="polite">공개 작품을 찾고 있습니다.</p>
             <div class="discovery-sort"><label for="selectDiscoverSort" data-i18n="static.sort">정렬</label><select id="selectDiscoverSort" class="filter-sort-select" onchange="setDiscoverSortOrder(this.value)">
-              <option value="latest" data-i18n="static.sortRecentlyPublished">최신 공개순</option><option value="new" id="discoveryNewSort" hidden data-i18n="static.sortNewSeries">첫 공개순 (신작)</option><option value="popular" data-i18n="static.sortPopularWeek">최근 7일 독자순</option><option value="views" hidden data-i18n="static.sortPopularWeek">최근 7일 독자순</option><option value="episodes" data-i18n="static.sortEpisodeCount">회차 많은순</option>
+              <option value="latest" data-i18n="static.sortRecentlyPublished">최신 공개순</option><option value="new" id="discoveryNewSort" hidden data-i18n="static.sortNewSeries">첫 공개순 (신작)</option><option value="new_booster" id="discoveryNewBoosterSort" hidden>신작 14일 부스터</option><option value="popular" data-i18n="static.sortPopularWeek">최근 7일 독자순</option><option value="views" hidden data-i18n="static.sortPopularWeek">최근 7일 독자순</option><option value="episodes" data-i18n="static.sortEpisodeCount">회차 많은순</option>
             </select></div>
           </div>
 
@@ -2622,13 +2668,14 @@
   <script src="/js/reader/crypto-wallet-topup.js?v=20261128s40"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261128s38"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261129s43"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261106ml01"></script>
   <script src="/js/reader/reader-position.js?v=20261128s41"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
   <script src="/js/reader/reader.js?v=20261128s38"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261128s41"></script>
   <script src="/js/reader/reader-hub.js?v=116"></script>
+  <script src="/js/reader/reader-notifications.js?v=20261129s43"></script>
   <script src="/js/reader/growth-studio.js?v=122"></script>
   <script src="/js/reader/continue-reading.js?v=20261106ml01"></script>
   <div class="modal-backdrop" id="modalCreatorFiles" role="dialog" aria-modal="true" aria-labelledby="creatorFilesWorkTitle" hidden>
@@ -2774,7 +2821,7 @@
   <script src="/supabase-public-config.js?v=20261103op13"></script>
   <script src="/api/public-config.js"></script>
   <script src="/supabase-admin.js?v=20261106recovery2"></script>
-  <script src="/js/core/auth-session.js?v=20261128s42"></script>
+  <script src="/js/core/auth-session.js?v=20261129s43"></script>
   <script src="/js/core/author-enrollment.js?v=135"></script>
   <script src="/js/core/account-access.js?v=20261031r6"></script>
   <script src="/js/core/appeals.js?v=117"></script>

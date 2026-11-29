@@ -309,9 +309,12 @@ function bindWebNovelsEvents() {
     if (typeof switchWebNovelsView === 'function') switchWebNovelsView('view-home');
   });
 
-  // Ad Unlock Events
+  // Legacy simulated ad unlock retired; direct readers to unified /read unlock sheet or /wallet.
   document.getElementById('btnWatchAdSubmit')?.addEventListener('click', () => {
-    if (typeof startAdSimulation === 'function') startAdSimulation();
+    if (typeof showToast === 'function') {
+      showToast('시뮬레이션 광고 잠금 해제는 종료되었습니다. 회차 열람 시트에서 대여·소장·기다리면 무료를 이용해주세요.');
+    }
+    if (typeof closeModal === 'function') closeModal('modalAdUnlock');
   });
 
   // PASS Adult Verify
