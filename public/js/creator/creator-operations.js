@@ -2,10 +2,13 @@
 (function(){
   'use strict';
   const active=()=>window.WEBNOVELS_CONFIG?.authorOperationsEnabled===true;
+  const analyticsV2=()=>window.WEBNOVELS_CONFIG?.creatorAnalyticsV2Enabled===true;
+  const CHANNEL_LABELS={HOME:'홈',DISCOVER:'탐색',RANKING:'랭킹',NEW_BOOSTER:'신작 14일 부스터',SEARCH:'검색',SHARE:'공유 링크',NOTIFICATION:'알림함',EXTERNAL:'외부 유입',DIRECT:'직접 접속'};
   const actor=()=>window.WebNovelsAuth?.getActor();
   const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const text=(parent,tag,value)=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;};
   let turn=0;
+  let analyticsTurn=0;
   let publishedPreviewDispose=null;
   function clearPublishedPreview(){publishedPreviewDispose?.();publishedPreviewDispose=null;}
   const readCount=value=>typeof value==='string'&&/^(0|[1-9]\d{0,18})$/.test(value)?BigInt(value).toLocaleString('ko-KR'):'확인 필요';
@@ -265,6 +268,12 @@
         text(stat,'p',`최근 30일 고유 독자 ${stats.sample}명 · 관심 ${stats.favorites}건 · 댓글 ${stats.comments}건`);
         for(const row of stats.recentEpisodes||[])text(stat,'p',`${row.episode_number}화 · ${row.readers==null?'표본 부족':'고유 독자 '+row.readers+'명'}`);
       }
+      if(analyticsV2()){
+        const panel=document.createElement('section');panel.className='co-panel';panel.id='coAnalyticsV2';
+        root.querySelector('#coStats')?.after?.(panel);
+        if(!panel.parentElement)root.append(panel);
+        void analytics(panel,workId,30);
+      }
       const inbox=root.querySelector('#coNotices');
       if(!notices.notices?.length)text(inbox,'p','확인할 알림이 없습니다.');
       for(const notice of notices.notices||[]){
@@ -285,5 +294,75 @@
         '통계 또는 댓글을 불러오지 못했습니다.';
     }
   }
-  window.CreatorOperations=Object.freeze({active,api,home,episodes,serial,reactions,reset(){turn++;clearPublishedPreview();}});
+  async function analytics(container,workId,periodDays=30){
+    if(!container||!analyticsV2())return;
+    const seq=++analyticsTurn,user=actor()?.userId;
+    if(!user||actor()?.author?.status!=='APPROVED'){container.textContent='작가 권한이 필요합니다.';return;}
+    const valid=()=>seq===analyticsTurn&&actor()?.userId===user&&container.isConnected!==false;
+    container.textContent='애널리틱스 2.0 지표를 불러오는 중입니다…';
+    try{
+      const qs=new URLSearchParams({workId:String(workId),periodDays:String(periodDays)});
+      const data=await window.WebNovelsAuth.api('/api/v2/creator/analytics/work?'+qs.toString());
+      if(!valid())return;
+      container.replaceChildren();
+      text(container,'h4',`애널리틱스 2.0 (${data.periodDays||periodDays}일)`);
+      const periodBar=document.createElement('div');periodBar.className='studio-work-actions';
+      for(const d of [7,14,30,90]){
+        const b=text(periodBar,'button',`${d}일`);b.type='button';
+        b.className=d===periodDays?'btn btn-primary btn-sm':'btn btn-outline btn-sm';
+        b.onclick=()=>analytics(container,workId,d);
+      }
+      container.append(periodBar);
+
+      const s=data.summary||{};
+      const readersTxt=s.state==='INSUFFICIENT'?'표본 부족 (<5명)':s.state==='EMPTY'?'0명':`${Number(s.uniqueReaders||0)}명`;
+      const conv=data.conversions||{};
+      text(container,'p',`고유 독자: ${readersTxt} · 관심 ${Number(s.favoritesCount||0)}건 · 구독 ${Number(s.subscribersCount||0)}명 · 댓글 ${Number(s.commentsCount||0)}건`);
+      text(container,'p',`총 포인트 수익 ${Number(conv.totalPointsRevenue||0).toLocaleString('ko-KR')}P · 유료 전환율 ${conv.paidConversionRatePct==null?'표본 부족':conv.paidConversionRatePct+'%'} · 크립토 충전 구매자 ${Number(conv.cryptoFundedBuyers||0)}명`);
+      text(container,'p',`전환 상세: 72h 대여 ${Number(conv.rental72hCount||0)}건(${Number(conv.rental72hPoints||0)}P) · 단건 소장 ${Number(conv.ownSingleCount||0)}건(${Number(conv.ownSinglePoints||0)}P) · 업그레이드 ${Number(conv.upgradeOwnCount||0)}건(${Number(conv.upgradeOwnPoints||0)}P) · 묶음 ${Number(conv.bundleOrderCount||0)}건(${Number(conv.bundlePaidPoints||0)}P) · 기다무 ${Number(conv.wufClaimCount||0)}건`);
+
+      text(container,'h5','회차별 연독률 퍼널');
+      const fTable=document.createElement('table');fTable.className='studio-episode-table';
+      const fHead=document.createElement('thead'),fHr=document.createElement('tr');
+      for(const col of ['회차','열람 독자','완독률','다음 화 연독률','이탈률'])text(fHr,'th',col);
+      fHead.append(fHr);
+      const fBody=document.createElement('tbody');
+      const funnel=Array.isArray(data.funnel)?data.funnel:[];
+      if(!funnel.length){const r=document.createElement('tr');text(r,'td','공개 회차가 없습니다.').colSpan=5;fBody.append(r);}
+      for(const row of funnel){
+        const r=document.createElement('tr');
+        text(r,'td',`${row.episodeNumber}화 · ${row.title||''}`);
+        if(row.suppressed){
+          text(r,'td','표본 부족 (<5명)');text(r,'td','-');text(r,'td','-');text(r,'td','-');
+        }else{
+          text(r,'td',`${row.openReaders}명`);
+          text(r,'td',row.completionRatePct==null?'-':`${row.completionRatePct}%`);
+          text(r,'td',row.nextEpisodeRetentionPct==null?'-':`${row.nextEpisodeRetentionPct}%`);
+          text(r,'td',row.dropOffPct==null?'-':`${row.dropOffPct}%`);
+        }
+        fBody.append(r);
+      }
+      fTable.append(fHead,fBody);container.append(fTable);
+
+      text(container,'h5','유입 경로');
+      const rTable=document.createElement('table');rTable.className='studio-episode-table';
+      const rHead=document.createElement('thead'),rHr=document.createElement('tr');
+      for(const col of ['채널','방문수','비중'])text(rHr,'th',col);
+      rHead.append(rHr);
+      const rBody=document.createElement('tbody');
+      const channels=Array.isArray(data.referrals?.channels)?data.referrals.channels:[];
+      if(!channels.length){const r=document.createElement('tr');text(r,'td','집계된 유입 기록이 없습니다.').colSpan=3;rBody.append(r);}
+      for(const ch of channels){
+        const r=document.createElement('tr');
+        text(r,'td',CHANNEL_LABELS[ch.channel]||ch.channel);
+        text(r,'td',`${Number(ch.visits||0)}건`);
+        text(r,'td',`${Number(ch.sharePct||0)}%`);
+        rBody.append(r);
+      }
+      rTable.append(rHead,rBody);container.append(rTable);
+    }catch(error){
+      if(valid())container.textContent='애널리틱스를 불러오지 못했습니다. '+reportError(error);
+    }
+  }
+  window.CreatorOperations=Object.freeze({active,api,home,episodes,serial,reactions,analytics,reset(){turn++;analyticsTurn++;clearPublishedPreview();}});
 })();

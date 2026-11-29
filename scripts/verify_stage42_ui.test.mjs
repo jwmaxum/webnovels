@@ -38,7 +38,7 @@ test('index.html exposes Stage 42 lorebook & recurring schedule controls with un
   ]) {
     assert.ok(ids.includes(id), `Missing #${id}`);
   }
-  assert.ok(html.includes('/js/core/auth-session.js?v=20261129s43'));
+  assert.ok(html.includes('/js/core/auth-session.js?v=20261129s44'));
 });
 
 test('creator-files.js splitOmnibus splits omnibus manuscript into sequential unconfirmed draft import jobs safely', async () => {
@@ -50,7 +50,7 @@ test('creator-files.js splitOmnibus splits omnibus manuscript into sequential un
       tag, tagName: tag.toUpperCase(), children: [], value: '', textContent: '', disabled: false, checked: false,
       style: {}, append(...xs) { this.children.push(...xs); },
       replaceChildren() { this.children = []; this.textContent = ''; },
-      setAttribute() {}, click() {}, getContext: () => ({ clearRect() {}, fillRect() {}, drawImage() {} })
+      setAttribute() { }, click() { }, getContext: () => ({ clearRect() { }, fillRect() { }, drawImage() { } })
     };
   }
   const get = id => { if (!elements.has(id)) elements.set(id, el()); return elements.get(id); };
@@ -58,7 +58,7 @@ test('creator-files.js splitOmnibus splits omnibus manuscript into sequential un
     WEBNOVELS_CONFIG: { authorFilesEnabled: true, creatorStudioV2Enabled: true },
     fflate, DOMParser, TextDecoder, TextEncoder, btoa, Blob, URL, Uint8Array,
     crypto: { randomUUID: () => `uuid-${++seq}` },
-    setTimeout() {}, openModal() {}, closeModal() {}, confirm: () => true,
+    setTimeout() { }, openModal() { }, closeModal() { }, confirm: () => true,
     document: { readyState: 'complete', getElementById: get, createElement: el, createTextNode: t => ({ textContent: t }), querySelectorAll: () => [] },
     DraftStore: {
       saveFileJob: async j => saved.set(j.key, structuredClone(j)),
@@ -113,14 +113,14 @@ test('creator-webtoon.js replaceCut replaces target panel asset in-place while p
   const ctx = {
     console, Blob, AbortSignal, setTimeout, clearTimeout,
     crypto: { randomUUID: () => `new-cut-${++seq}` },
-    URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
+    URL: { createObjectURL: () => 'blob:x', revokeObjectURL() { } },
     document: { createElement: makeEl, getElementById: id => nodes.findLast(n => n.id === id) || null },
     WEBNOVELS_CONFIG: { webtoonServiceEnabled: true, creatorStudioV2Enabled: true },
     CreatorDraftEditor: {
       getFileContext: () => JSON.parse(JSON.stringify(draft)),
       editWebtoon: m => { draft.snapshot.webtoon = JSON.parse(JSON.stringify(m)); }
     },
-    CreatorPublications: { refreshAvailability() {} },
+    CreatorPublications: { refreshAvailability() { } },
     WebNovelsAuth: {
       getActor: () => ({ userId: 'u1' }),
       api: async (path, opts) => {
@@ -145,10 +145,10 @@ test('creator-editor.js lorebook and creator-publications.js recurring schedule 
   const el = (tag = 'div') => {
     const n = {
       tag, tagName: tag.toUpperCase(), children: [], attrs: {}, style: {}, value: '', textContent: '', hidden: false, disabled: false, checked: false,
-      classList: { add() {}, remove() {}, contains: () => false },
+      classList: { add() { }, remove() { }, contains: () => false },
       setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; },
       append(...xs) { this.children.push(...xs); }, replaceChildren(...xs) { this._t = ''; this.children = xs; },
-      addEventListener(k, fn) { this['on' + k] = fn; }, focus() {}, scrollIntoView() {}
+      addEventListener(k, fn) { this['on' + k] = fn; }, focus() { }, scrollIntoView() { }
     };
     return n;
   };
@@ -160,17 +160,17 @@ test('creator-editor.js lorebook and creator-publications.js recurring schedule 
     document: {
       readyState: 'complete', hidden: false, documentElement: el('html'),
       getElementById: get, createElement: el, createTextNode: t => ({ textContent: t }),
-      addEventListener() {}, querySelectorAll: () => [], querySelector: () => null
+      addEventListener() { }, querySelectorAll: () => [], querySelector: () => null
     },
-    addEventListener() {},
+    addEventListener() { },
     crypto: { randomUUID: () => '11111111-1111-4111-8111-111111111111' },
-    setTimeout() {}, clearTimeout() {},
+    setTimeout() { }, clearTimeout() { },
     DraftEngine: class {
       constructor() { this.contexts = new Map(); this.current = { userId: 'u1', workId: '10', id: 'd1', revision: '1', seq: 1, serverSeq: 1, lifecycle: 'ACTIVE', snapshot: { title: 't', content: 'c', authorComment: '' } }; }
-      checkpoint() {} cancelLoads() {} detach() { return null; }
+      checkpoint() { } cancelLoads() { } detach() { return null; }
     },
     DraftStore: { heads: async () => [], history: async () => [], legacy: async () => [] },
-    showToast() {}, openModal() {}, closeModal() {},
+    showToast() { }, openModal() { }, closeModal() { },
     WebNovelsAuth: {
       getActor: () => ({ userId: 'u1', author: { id: '1', status: 'APPROVED' } }),
       api: async (path, opts) => {
@@ -206,10 +206,10 @@ test('creator-editor.js lorebook and creator-publications.js recurring schedule 
   const pubElems = new Map();
   const pel = (tag = 'div') => ({
     tag, tagName: tag.toUpperCase(), children: [], value: '', textContent: '', hidden: false, disabled: false, checked: false,
-    classList: { add() {}, remove() {}, contains: () => false },
-    setAttribute() {}, getAttribute: () => null,
+    classList: { add() { }, remove() { }, contains: () => false },
+    setAttribute() { }, getAttribute: () => null,
     append(...xs) { this.children.push(...xs); }, replaceChildren(...xs) { this.children = xs; },
-    addEventListener() {}
+    addEventListener() { }
   });
   const pget = id => { if (!pubElems.has(id)) pubElems.set(id, pel()); return pubElems.get(id); };
   const pubCalls = [];
@@ -217,21 +217,21 @@ test('creator-editor.js lorebook and creator-publications.js recurring schedule 
   const pubCtx = {
     URL, URLSearchParams, Map, Set, Date, Math, Number, Promise, console,
     WEBNOVELS_CONFIG: { creatorStudioV2Enabled: true, authorPublishEnabled: true },
-    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    sessionStorage: { getItem: () => null, setItem() { }, removeItem() { } },
     crypto: { randomUUID: () => '22222222-2222-4222-8222-222222222222' },
     document: {
       readyState: 'complete', getElementById: pget, createElement: pel, createTextNode: t => ({ textContent: t }),
       querySelectorAll: sel => sel.includes('publicationMode') ? pubRadios : [],
       querySelector: sel => pubRadios.find(r => r.value === (sel.includes('SCHEDULED') ? 'SCHEDULED' : 'NOW')) || null
     },
-    openModal() {}, closeModal() {}, showToast() {},
+    openModal() { }, closeModal() { }, showToast() { },
     CreatorDraftEditor: {
       getUiState: () => ({ hasDraft: true, readOnly: false, conflict: false, composing: false, pendingImages: false, editingPublished: false }),
       getFileContext: () => ({ userId: 'u1', workId: '10', id: 'd1', revision: '1', seq: 1, episodeId: null, hasPublicationHistory: false, snapshot: { title: '제목', content: '본문', authorComment: '' } }),
       preparePublication: async () => ({ userId: 'u1', workId: '10', id: 'd1', revision: '1', seq: 1, episodeId: null, hasPublicationHistory: false, snapshot: { title: '제목', content: '본문', authorComment: '' } })
     },
     CreatorReadiness: { publicationItems: () => [], render: () => '' },
-    ReaderContent: { render() {} },
+    ReaderContent: { render() { } },
     WebNovelsAuth: {
       getActor: () => ({ userId: 'u1', author: { id: '1', status: 'APPROVED' } }),
       api: async (path, opts) => {

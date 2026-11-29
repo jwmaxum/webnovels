@@ -4,6 +4,8 @@
   const ids=['creatorHomeContent','creatorEarningsContent','creatorProfileContent'];
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const beta=()=>window.WEBNOVELS_CONFIG?.freeBetaEnabled===true;
+  const analyticsV2=()=>window.WEBNOVELS_CONFIG?.creatorAnalyticsV2Enabled===true;
+  const CHANNEL_LABELS={HOME:'홈',DISCOVER:'탐색',RANKING:'랭킹',NEW_BOOSTER:'신작 14일 부스터',SEARCH:'검색',SHARE:'공유 링크',NOTIFICATION:'알림함',EXTERNAL:'외부 유입',DIRECT:'직접 접속'};
   const active=()=>{
     const actor=window.WebNovelsAuth?.getActor();
     // The public beta actor does not carry the private-workspace readiness marker.
@@ -22,6 +24,54 @@
     return {root,valid:()=>seq===generation&&active()&&window.WebNovelsAuth.getActor().userId===user};
   }
   function failed(state,e,retry){if(!state.valid())return;state.root.innerHTML='<p role="alert">'+esc(message(e))+'</p><button type="button" class="btn btn-outline">다시 조회</button>';state.root.querySelector('button').onclick=retry;}
+  function mk(tag,txt,cls){const el=document.createElement(tag);if(txt!=null)el.textContent=String(txt);if(cls)el.className=cls;return el;}
+  async function renderAnalyticsOverview(state,periodDays=30){
+    if(!analyticsV2()||!state?.valid()||typeof document?.createElement!=='function')return;
+    let host=state.root.querySelector?.('#creatorAnalyticsOverview');
+    if(!host){host=mk('section',null,'creator-analytics-overview');host.id='creatorAnalyticsOverview';state.root.append(host);}
+    host.replaceChildren(mk('h3','애널리틱스 2.0 요약'),mk('p','기간 통계를 불러오는 중입니다…','text-muted'));
+    try{
+      const data=await window.WebNovelsAuth.api('/api/v2/creator/analytics/overview?periodDays='+encodeURIComponent(periodDays));
+      if(!state.valid())return;
+      const bar=mk('div',null,'author-dashboard-actions');
+      for(const d of [7,14,30,90]){
+        const b=mk('button',`${d}일`,d===periodDays?'btn btn-primary btn-sm':'btn btn-outline btn-sm');
+        b.type='button';
+        b.onclick=()=>renderAnalyticsOverview(state,d);
+        bar.append(b);
+      }
+      const kpis=mk('div',null,'author-dashboard-stats');
+      const cards=[
+        ['총 포인트 수익',Number(data.totalPointsRevenue||0).toLocaleString('ko-KR')+'P'],
+        ['묶음 구매',Number(data.totalBundleOrders||0).toLocaleString('ko-KR')+'건'],
+        ['기다무 열람',Number(data.totalWufClaims||0).toLocaleString('ko-KR')+'건'],
+        ['주요 유입 경로',data.topChannel?(CHANNEL_LABELS[data.topChannel]||data.topChannel):'집계 없음']
+      ];
+      for(const [label,val] of cards){const c=mk('div',null,'author-stat');c.append(mk('span',label),mk('strong',val));kpis.append(c);}
+      const tableWrap=mk('div',null,'author-table-scroll');
+      const table=mk('table',null,'author-earnings-table');
+      const thead=mk('thead'),hr=mk('tr');
+      for(const col of ['작품','고유 독자','관심','포인트 수익','묶음/기다무'])hr.append(mk('th',col));
+      thead.append(hr);
+      const tbody=mk('tbody');
+      const works=Array.isArray(data.works)?data.works:[];
+      if(!works.length){const r=mk('tr'),td=mk('td','등록된 작품이 없습니다.');td.colSpan=5;r.append(td);tbody.append(r);}
+      for(const w of works){
+        const r=mk('tr');
+        const tdTitle=mk('td');
+        const wBtn=mk('button',w.title||'제목 없음','btn btn-outline btn-sm');wBtn.type='button';
+        wBtn.onclick=()=>window.CreatorWorks?.navigate?.('/creator/works/'+w.workId);
+        tdTitle.append(wBtn);
+        const readersLabel=w.privacySuppressed?'표본 부족 (<5명)':Number(w.uniqueReaders||0).toLocaleString('ko-KR')+'명';
+        r.append(tdTitle,mk('td',readersLabel),mk('td',Number(w.favoritesCount||0)+'건'),mk('td',Number(w.totalPointsRevenue||0).toLocaleString('ko-KR')+'P'),mk('td',`${Number(w.bundleOrderCount||0)} / ${Number(w.wufClaimCount||0)}`));
+        tbody.append(r);
+      }
+      table.append(thead,tbody);tableWrap.append(table);
+      host.replaceChildren(mk('h3',`애널리틱스 2.0 (${data.periodDays||periodDays}일)`),bar,kpis,tableWrap);
+    }catch(e){
+      if(state.valid())host.replaceChildren(mk('h3','애널리틱스 2.0 요약'),mk('p',message(e),'text-muted'));
+    }
+  }
   async function home(){
     const state=begin(ids[0]);if(!state)return;
     try{
@@ -36,6 +86,7 @@
       state.root.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>window.switchCreatorTab(b.dataset.go));
       state.root.querySelectorAll('[data-work]').forEach(b=>b.onclick=()=>window.CreatorWorks.navigate('/creator/works/'+b.dataset.work));
       window.GrowthStudio?.creator(state.root,data.recentWorks);
+      if(analyticsV2())await renderAnalyticsOverview(state,30);
     }catch(e){failed(state,e,home);}
   }
   async function earnings(month='',page=0,legacy=false){

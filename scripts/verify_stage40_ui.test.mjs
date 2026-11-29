@@ -44,7 +44,7 @@ test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, 
   assert.ok(ids.includes('cryptoTopupPanel'));
   assert.ok(nodes.some(n => attr(n, 'data-crypto-commerce-entry') !== undefined));
 
-  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261128s40', 'auth-session.js?v=20261129s43']) {
+  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261128s40', 'auth-session.js?v=20261129s44']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });
