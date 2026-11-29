@@ -24,7 +24,8 @@ export async function accountApi(request,env,{fetchImpl=fetch,topupsProviderTran
   const me=path==='/api/v2/me'&&env.P0_API_ENABLED!=='true';
   const workspace=env.P0_API_ENABLED!=='true'&&/^\/api\/v2\/creator\/(works|drafts)(\/|$)/.test(path);
   const dashboard=path==='/api/v2/creator/dashboard';
-  const settlement=/^\/api\/v2\/(?:creator\/settlement(?:\/|$)|admin\/settlements\/identity(?:\/|$))/.test(path);
+  const ledgerV2=path==='/api/v2/creator/settlement/tax-profile'||path==='/api/v2/creator/settlement/statements';
+  const settlement=!ledgerV2&&/^\/api\/v2\/(?:creator\/settlement(?:\/|$)|admin\/settlements\/identity(?:\/|$))/.test(path);
   const pointsTest=['/api/v2/points-test','/api/v2/admin/points-test'].includes(path);
   const topupsTest=['/api/v2/topups-test','/api/v2/admin/topups-test'].includes(path);
   const adRewardsCallback=path==='/api/v2/ad-rewards-test/callback';

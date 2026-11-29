@@ -6,6 +6,7 @@ import {projectPointContent,pointPanel} from './points-test-api.mjs';
 import {operationSchemas,operationReads,operationErrors,projectOperation,operationReadiness} from './live-commerce-operations.mjs';
 import {allocationSchemas,allocationReads,allocationErrors,projectAllocation} from './live-commerce-allocations.mjs';
 export {liveCommerceEnabled};
+export {settlementLedgerV2Enabled} from './settlement-ledger-api.mjs';
 const uuid=z.string().uuid(),id=z.string().regex(/^[1-9]\d{0,17}$/),hash=z.string().regex(/^[a-f0-9]{64}$/),requestId=z.uuidv4(),password=z.string().min(1).max(256),money=z.number().int().min(0).max(1000000000),ref=z.string().trim().regex(/^[A-Za-z0-9_.:/-]{3,80}$/),offset=z.number().int().min(0).max(100000).default(0);
 const evidence={documentId:uuid,image:z.object({mime:z.enum(['image/png','image/jpeg']),data:z.string().max(204800)}).strict(),policyHash:hash,policyVersion:ref,bankReference:ref,bankAccountId:ref,confirmed:z.literal(true)};
 const schemas={reader:{state:z.object({offset}),episodes:z.object({workId:id,offset}),order:z.object({requestId,destinationHash:hash}),quote:z.object({episodeId:id}),purchase:z.object({quoteId:uuid,requestId}),content:z.object({episodeId:id}),panel:z.object({episodeId:id,versionId:uuid,panelId:uuid,format:z.enum(['png','webp'])})},

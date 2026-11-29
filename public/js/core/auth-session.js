@@ -84,7 +84,16 @@
     INVALID_WEEKDAY: '유효한 연재 요일(일~토)을 선택해주세요.',
     CREATOR_ANALYTICS_V2_NOT_ACTIVATED: '작가 애널리틱스 2.0 기능이 아직 활성화되지 않았습니다.',
     INVALID_ANALYTICS_QUERY: '애널리틱스 조회 기간(7/14/30/90일) 또는 회차 범위가 올바르지 않습니다.',
-    INVALID_REFERRAL: '유입 경로 기록 형식이 올바르지 않습니다.'
+    INVALID_REFERRAL: '유입 경로 기록 형식이 올바르지 않습니다.',
+    SETTLEMENT_LEDGER_V2_NOT_ACTIVATED: '정산 원장 2.0 기능이 아직 활성화되지 않았습니다.',
+    MINIMUM_PAYOUT_NOT_MET: '실지급 예정액이 최소 출금 기준(10,000원) 미만입니다.',
+    PAYOUT_WALLET_REQUIRED: '크립토 정산 시 본인 명의로 연결된 활성 지갑과 호환 통화를 선택해주세요.',
+    PAYOUT_REF_ALREADY_USED: '이미 사용된 지급 참조번호입니다.',
+    STATEMENT_NOT_FOUND: '정산 명세서를 찾을 수 없습니다.',
+    INVALID_STATEMENT_PERIOD: '정산 기준월(YYYY-MM)을 확인해주세요.',
+    INVALID_TAX_PROFILE: '세무 구분과 정산 수령 방식을 확인해주세요.',
+    INVALID_PAYOUT_STATE: '현재 정산 명세서 상태에서는 요청을 처리할 수 없습니다.',
+    INVALID_RECONCILIATION: '소급 대사 입력 값이 올바르지 않습니다.'
   };
   function error(code, status, requestId, detail) { return Object.assign(new Error(messages[code] || '인증 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해주세요.'), { code, status, requestId, ...(detail ? { detail } : {}) }); }
   function sdk() {

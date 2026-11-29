@@ -71,7 +71,7 @@ class Element {
   getAttribute(k) { return this.attributes[k] ?? null; }
   removeAttribute(k) { delete this.attributes[k]; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
-  click() { (this.listeners.click || []).forEach(fn => fn({ preventDefault() {} })); if (this.onclick) this.onclick(); }
+  click() { (this.listeners.click || []).forEach(fn => fn({ preventDefault() { } })); if (this.onclick) this.onclick(); }
   focus() { this.focused = true; }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   querySelectorAll(sel) {
@@ -130,7 +130,7 @@ test('index.html mounts Stage 43 DOM slots with unique IDs, hidden defaults, and
 
   assert.ok(html.includes('/js/reader/reader-discovery.js?v=20261129s43'));
   assert.ok(html.includes('/js/reader/reader-notifications.js?v=20261129s43'));
-  assert.ok(html.includes('/js/core/auth-session.js?v=20261129s44'));
+  assert.ok(html.includes('/js/core/auth-session.js?v=20261129s45'));
   assert.ok(html.includes('/app.js?v=20261031r6'), 'Must preserve R6 app.js cache query');
   assert.equal(authSessionSrc.includes('ReaderNotifications?.reset?.()'), true);
 });
@@ -145,10 +145,10 @@ test('public/app.js removes startAdSimulation hook and notifies non-simulated un
 
   const ctx = {
     window: null,
-    addEventListener() {},
+    addEventListener() { },
     document: {
       readyState: 'loading',
-      addEventListener() {},
+      addEventListener() { },
       getElementById: get,
       querySelectorAll: () => []
     },
@@ -183,7 +183,7 @@ test('reader-discovery.js uses /api/v2/reader/discover-v2 when v2 filters active
 
   const ctx = {
     URL, URLSearchParams, Date, Math, Set, Map,
-    setTimeout, clearTimeout, clearInterval() {},
+    setTimeout, clearTimeout, clearInterval() { },
     WEBNOVELS_CONFIG: { readerDiscoveryEnabled: true, readerServiceEnabled: true, readerExperienceV2Enabled: true },
     location: new URL('https://app.test/discover?excludeTag=revenge&weekday=1&newBooster=1'),
     history: { pushState: (_s, _t, p) => { ctx.location = new URL(p, ctx.location); } },
