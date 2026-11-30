@@ -1,6 +1,6 @@
 import '../public/js/shared/manuscript-document.js';
 import { projectWebtoon, webtoonEnabled } from './webtoon-api.mjs';
-import { withNovelTranslation } from './novel-translation-api.mjs';
+import { novelTranslationV2Enabled, withNovelTranslation } from './novel-translation-api.mjs';
 
 const BIGINT_RE = /^[1-9]\d{0,18}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -76,7 +76,7 @@ export async function entitledEpisodeContent({ result, url, env, db, fail, newSe
     episode: projectEntitledEpisode(result.episode, env, fail),
     ...(result.entitlement ? { entitlement: result.entitlement } : {})
   };
-  return newSerials ? await withNovelTranslation({ result: projected, url, env, db, fail }) : projected;
+  return (newSerials || novelTranslationV2Enabled(env)) ? await withNovelTranslation({ result: projected, url, env, db, fail }) : projected;
 }
 
 export async function episodeEntitlementApi({ request, env, actor, db, readBody, fail }) {

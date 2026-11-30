@@ -106,7 +106,10 @@
     PENDING_SETTLEMENT_EXISTS: '승인 대기 또는 지급 진행 중인 정산 명세서가 있어 탈퇴를 진행할 수 없습니다.',
     WITHDRAWAL_NOT_PENDING: '취소할 수 있는 탈퇴 유예 요청이 없습니다.',
     INVALID_WITHDRAWAL_REQUEST: '탈퇴 사유 코드와 입력 길이를 확인해주세요.',
-    KEY_ROTATION_NOT_READY: '암호화 키 회전 환경변수(마스터 키 및 다중 버전 키링)가 아직 준비되지 않았습니다.'
+    KEY_ROTATION_NOT_READY: '암호화 키 회전 환경변수(마스터 키 및 다중 버전 키링)가 아직 준비되지 않았습니다.',
+    GLOSSARY_SYNC_EMPTY: '설정집에서 용어집(Glossary)으로 체크된 항목이 없습니다. 최소 1개 이상 지정해주세요.',
+    GRAND_OPEN_GATE_NOT_ACTIVATED: '그랜드 오픈 인수 게이트 기능이 아직 활성화되지 않았습니다.',
+    INVALID_GATE_EVIDENCE: '인수 게이트 항목, 상태, 증빙 참조 또는 온체인 트랜잭션 해시 형식을 확인해주세요.'
   };
   function error(code, status, requestId, detail) { return Object.assign(new Error(messages[code] || '인증 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해주세요.'), { code, status, requestId, ...(detail ? { detail } : {}) }); }
   function sdk() {

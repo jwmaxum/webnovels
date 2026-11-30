@@ -9,7 +9,7 @@ import {chargingTestEnabled} from '../../server/topups-test-api.mjs';
 import {adRewardsTestEnabled} from '../../server/ad-rewards-test-api.mjs';
 import {settlementsTestEnabled,manualPayoutWorkflowEnabled} from '../../server/author-payouts-test-api.mjs';
 import {settlementReadinessEnabled} from '../../server/settlement-readiness-policy.mjs';
-import {novelTranslationEnabled} from '../../server/novel-translation-api.mjs';
+import {novelTranslationEnabled,novelTranslationV2Enabled} from '../../server/novel-translation-api.mjs';
 import {adultSelfAttestationEnabled} from '../../server/adult-confirmation-api.mjs';
 import {walletAuthEnabled} from '../../server/wallet-auth-api.mjs';
 import {cryptoCommerceEnabled} from '../../server/crypto-commerce-api.mjs';
@@ -20,6 +20,7 @@ import {creatorAnalyticsV2Enabled} from '../../server/creator-analytics-api.mjs'
 import {settlementLedgerV2Enabled} from '../../server/settlement-ledger-api.mjs';
 import {adminCmsV2Enabled} from '../../server/admin-cms-v2-api.mjs';
 import {opsLifecycleV2Enabled} from '../../server/ops-lifecycle-api.mjs';
+import {grandOpenGateEnabled} from '../../server/grand-open-api.mjs';
 // Cloudflare Pages runtime bindings; never serialize context.env.
 export function onRequestGet({ env }) {
   const url = env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL;
@@ -45,6 +46,7 @@ export function onRequestGet({ env }) {
   config.liveCommerceEnabled = liveCommerceEnabled(env);
   config.freeBetaEnabled = env.FREE_BETA_ENABLED === 'true';
   config.novelTranslationPilotEnabled = novelTranslationEnabled(env);
+  config.novelTranslationV2Enabled = novelTranslationV2Enabled(env);
   config.pointsTestEnabled = pointsTestEnabled(env);
   config.chargingTestEnabled = chargingTestEnabled(env);
   config.adRewardsTestEnabled = adRewardsTestEnabled(env);
@@ -61,5 +63,6 @@ export function onRequestGet({ env }) {
   config.settlementLedgerV2Enabled = settlementLedgerV2Enabled(env);
   config.adminCmsV2Enabled = adminCmsV2Enabled(env);
   config.opsLifecycleV2Enabled = opsLifecycleV2Enabled(env);
+  config.grandOpenGateEnabled = grandOpenGateEnabled(env);
   return new Response('window.WEBNOVELS_CONFIG = Object.freeze(' + JSON.stringify(config).replace(/</g, '\\u003c') + ');', { headers });
 }

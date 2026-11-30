@@ -7,6 +7,27 @@ const id=value=>typeof value==='string'&&/^[1-9]\d{0,18}$/.test(value)&&BigInt(v
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 export const novelTranslationEnabled=env=>env.P0_API_ENABLED==='true'&&env.FREE_BETA_ENABLED==='true'&&env.NEW_SERIALS_ENABLED==='true'&&
   env.AUTHOR_PUBLISH_ENABLED==='true'&&env.READER_SERVICE_ENABLED==='true'&&env.NOVEL_TRANSLATION_PILOT_ENABLED==='true';
+export const novelTranslationV2Enabled=env=>env?.P0_API_ENABLED==='true'&&env?.NOVEL_TRANSLATION_V2_ENABLED==='true';
+
+const cleanGlossaryStr=(value,max)=>typeof value==='string'?value.replace(/[\x00-\x1f\x7f<>]/g,'').trim().slice(0,max):'';
+export function buildLorebookGlossaryHints(terms=[]){
+  if(!Array.isArray(terms))return [];
+  const seen=new Set(),out=[];
+  for(const entry of terms){
+    if(out.length>=200)break;
+    if(!entry||typeof entry!=='object')continue;
+    const term=cleanGlossaryStr(entry.title??entry.term,120);
+    if(!term||seen.has(term))continue;
+    seen.add(term);
+    const aliases=Array.isArray(entry.aliases)
+      ? [...new Set(entry.aliases.map(a=>cleanGlossaryStr(a,80)).filter(Boolean))].slice(0,10)
+      : [];
+    const category=cleanGlossaryStr(entry.category,32)||'TERM';
+    const note=cleanGlossaryStr(entry.summary??entry.note,240);
+    out.push({term,aliases,category,...(note?{note}:{})});
+  }
+  return out;
+}
 
 function translationSource(source){
   const manuscript=globalThis.ManuscriptDocument;
@@ -62,7 +83,8 @@ async function translate({provider,locale,source,glossary,fetchImpl}){
   return segments;
 }
 export async function creatorNovelTranslation({request,url,env,db,actor,readBody,fail,fetchImpl=fetch}){
-  if(!novelTranslationEnabled(env))fail(503,'TRANSLATION_PILOT_DISABLED');
+  const v2=novelTranslationV2Enabled(env);
+  if(!v2&&!novelTranslationEnabled(env))fail(503,'TRANSLATION_PILOT_DISABLED');
   if(actor?.author?.status!=='APPROVED')fail(403,'AUTHOR_FORBIDDEN');
   let input,action;
   if(request.method==='GET'){
@@ -78,19 +100,26 @@ export async function creatorNovelTranslation({request,url,env,db,actor,readBody
   }else fail(405,'METHOD_NOT_ALLOWED');
   const byAction={state:['workId'],detail:['workId','episodeId','locale'],consent:['workId','version','accepted'],
     withdraw:['workId'],generate:['workId','episodeId','locale'],save:['workId','episodeId','locale','versionId','revision','segments'],
-    approve:['workId','episodeId','locale','versionId','revision','segments','reviewed']};
+    approve:['workId','episodeId','locale','versionId','revision','segments','reviewed'],
+    ...(v2?{'sync-glossary':['workId']}:{})};
   if(!Object.hasOwn(byAction,action)||request.method==='POST'&&['state','detail'].includes(action)||
     !id(input.workId)||Object.keys(input).some(key=>key!=='action'&&!byAction[action].includes(key)))fail(400,'TRANSLATION_INVALID_REQUEST');
   const episodeAction=byAction[action].includes('episodeId');
   if(episodeAction&&(!id(input.episodeId)||!NOVEL_TRANSLATION_LOCALES.includes(input.locale)))fail(400,'TRANSLATION_INVALID_REQUEST');
+  const rpcName=v2?'rpc/stage48_novel_translation_author':'rpc/novel_translation_author';
   const call=async(kind,data={})=>{
-    const result=await db('rpc/novel_translation_author',{}, {method:'POST',body:{p_user:actor.userId,p_action:kind,p_work:input.workId,
+    const result=await db(rpcName,{}, {method:'POST',body:{p_user:actor.userId,p_action:kind,p_work:input.workId,
       p_episode:input.episodeId??null,p_locale:input.locale??null,p_data:data}});
     if(!object(result))fail(503,'TRANSLATION_UNAVAILABLE');
     if(result.error)fail([400,403,404,409].includes(result.status)?result.status:503,
-      /^TRANSLATION_[A-Z_]+$/.test(result.error)||result.error==='WORK_NOT_FOUND'?result.error:'TRANSLATION_UNAVAILABLE');
+      /^TRANSLATION_[A-Z_]+$/.test(result.error)||['WORK_NOT_FOUND','GLOSSARY_SYNC_EMPTY','AUTHOR_REQUIRED','ACCOUNT_INACTIVE'].includes(result.error)
+        ?result.error:'TRANSLATION_UNAVAILABLE');
     return result;
   };
+  if(action==='sync-glossary'){
+    const synced=await call('sync-glossary');
+    return {...synced,glossaryHints:buildLorebookGlossaryHints(synced.terms)};
+  }
   if(action==='state'){
     const state=await call('state');
     return {...state,generationEnabled:state.generationEnabled===true&&!!providerConfig(env)};
@@ -100,7 +129,13 @@ export async function creatorNovelTranslation({request,url,env,db,actor,readBody
   const detail=await call('detail');
   let source;
   try{source=translationSource(detail);}catch{fail(400,'TRANSLATION_SOURCE_LIMIT');}
-  if(action==='detail')return {versionId:detail.versionId,source:source.parts,job:detail.job};
+  if(action==='detail'){
+    const glossaryHints=v2?buildLorebookGlossaryHints(detail.glossaryTerms):[];
+    return {
+      versionId:detail.versionId,source:source.parts,job:detail.job,
+      ...(v2?{lorebookGlossaryVersion:detail.lorebookGlossaryVersion??0,glossaryTerms:detail.glossaryTerms||[],glossaryHints}:{})
+    };
+  }
   if(action==='save'||action==='approve'){
     if(!uuid.test(input.versionId||'')||!Number.isInteger(input.revision)||input.revision<1||
       action==='approve'&&input.reviewed!==true)fail(400,'TRANSLATION_INVALID_REQUEST');
@@ -110,7 +145,7 @@ export async function creatorNovelTranslation({request,url,env,db,actor,readBody
   }
   const provider=providerConfig(env);
   if(!provider)fail(503,'TRANSLATION_PROVIDER_NOT_CONFIGURED');
-  const glossary=detail.glossaryResource;
+  const glossary=detail.glossaryResource||null;
   if(glossary&&(provider.location==='global'||!glossary.startsWith(provider.parent+'/glossaries/')||
     !/^[a-zA-Z0-9_-]+$/.test(glossary.slice((provider.parent+'/glossaries/').length))))fail(503,'TRANSLATION_GLOSSARY_NOT_READY');
   const {jobId}=await call('claim',{versionId:detail.versionId,consentRevision:detail.consentRevision,glossaryVersion:detail.glossaryVersion,
@@ -122,17 +157,22 @@ export async function creatorNovelTranslation({request,url,env,db,actor,readBody
     await call('fail',{jobId,versionId:detail.versionId}).catch(()=>{});
     fail(502,'TRANSLATION_PROVIDER_FAILED');
   }
-  return call('finish',{jobId,versionId:detail.versionId,segments});
+  const finished=await call('finish',{jobId,versionId:detail.versionId,segments});
+  if(!v2)return finished;
+  const hints=buildLorebookGlossaryHints(detail.glossaryTerms);
+  return {...finished,glossaryVersion:detail.glossaryVersion,glossaryHintsCount:hints.length};
 }
 
 export async function withNovelTranslation({result,url,env,db,fail}){
   const episode=result.episode;
-  if(!novelTranslationEnabled(env)||episode.webtoon||episode.contentType==='WEBTOON')return result;
+  const v2=novelTranslationV2Enabled(env);
+  if((!v2&&!novelTranslationEnabled(env))||episode.webtoon||episode.contentType==='WEBTOON')return result;
   const query=url.searchParams.getAll('translation');
   if(query.length>1||query.length===1&&!NOVEL_TRANSLATION_LOCALES.includes(query[0]))fail(400,'TRANSLATION_INVALID_REQUEST');
   const locale=query[0]??null;
   try{
-    const data=await db('rpc/novel_translation_public',{}, {method:'POST',body:{p_episode:episode.id,p_version:episode.versionId,p_locale:locale}});
+    const rpcName=v2?'rpc/stage48_episode_translation':'rpc/novel_translation_public';
+    const data=await db(rpcName,{}, {method:'POST',body:{p_episode:episode.id,p_version:episode.versionId,p_locale:locale}});
     if(!Array.isArray(data))return result;
     const available=NOVEL_TRANSLATION_LOCALES.filter(code=>data.some(row=>row?.locale===code));
     const selected=data.find(row=>row?.locale===locale&&Array.isArray(row.segments));

@@ -44,7 +44,7 @@ class Element {
     this.hidden = false;
     this.disabled = false;
     this.isConnected = true;
-    this.style = { setProperty() {}, removeProperty() {} };
+    this.style = { setProperty() { }, removeProperty() { } };
     this.classList = {
       set: new Set(),
       add: (...xs) => xs.forEach(x => this.classList.set.add(x)),
@@ -70,7 +70,7 @@ class Element {
   setAttribute(k, v) { this.attributes[k] = String(v); }
   getAttribute(k) { return this.attributes[k] ?? null; }
   removeAttribute(k) { delete this.attributes[k]; }
-  focus() {}
+  focus() { }
   closest(sel) {
     if (sel === '#btnHeaderLogin' && this.id === 'btnHeaderLogin') return this;
     return this.parentElement?.closest?.(sel) || null;
@@ -100,7 +100,7 @@ test('index.html retains valid markup, Stage 46 auth cache tags, and R6 app.js',
   parse(html, { onParseError: e => errors.push(e) });
   assert.deepEqual(errors, []);
   for (const tag of [
-    '/js/core/auth-session.js?v=20261129s47',
+    '/js/core/auth-session.js?v=20261129s48',
     '/js/core/auth-ui.js?v=20261129s46',
     '/js/core/wallet-connect.js?v=20261129s46',
     '/app.js?v=20261031r6'
@@ -149,9 +149,9 @@ test('Login click bug regression: delegated #btnHeaderLogin click works after he
     },
     WebNovelsWallet: { syncUI() { walletSynced++; } },
     openModal(id) { openedModals.push(id); modalAuth.classList.add('active'); },
-    closeModal() {},
+    closeModal() { },
     closeAllModals() { openedModals.length = 0; modalAuth.classList.remove('active'); },
-    openAccountHome: async () => {},
+    openAccountHome: async () => { },
     showToast(msg) { toasts.push(msg); },
     WebNovelsAuth: {
       getActor: () => currentActor,
@@ -170,7 +170,7 @@ test('Login click bug regression: delegated #btnHeaderLogin click works after he
 
   // 1. Clicking child inside rebuilt #btnHeaderLogin opens modalAuth and syncs wallet UI
   for (const fn of docListeners.get('click') || []) {
-    fn({ target: iconChild, preventDefault() {} });
+    fn({ target: iconChild, preventDefault() { } });
   }
   assert.deepEqual(openedModals, ['modalAuth']);
   assert.equal(walletSynced, 1);
@@ -178,7 +178,7 @@ test('Login click bug regression: delegated #btnHeaderLogin click works after he
   // 2. Submitting invalid login surfaces visible error inside #authLoginStatus
   emailInput.value = 'reader@example.test';
   passwordInput.value = 'wrongpass123';
-  await ctx.submitMemberLoginForm({ preventDefault() {} });
+  await ctx.submitMemberLoginForm({ preventDefault() { } });
   assert.equal(loginStatus.hidden, false);
   assert.equal(loginStatus.classList.contains('auth-form-error'), true);
   assert.match(loginStatus.textContent, /이메일 또는 비밀번호/);
@@ -186,7 +186,7 @@ test('Login click bug regression: delegated #btnHeaderLogin click works after he
 
   // 3. Valid login clears status, closes modal, shows toast
   loginFail = false;
-  await ctx.submitMemberLoginForm({ preventDefault() {} });
+  await ctx.submitMemberLoginForm({ preventDefault() { } });
   assert.equal(loginStatus.hidden, true);
   assert.equal(openedModals.length, 0);
   assert.ok(toasts.some(t => t.includes('로그인되었습니다')));
@@ -247,7 +247,7 @@ test('admin-crypto-finance.js renders KST quotes, orders, unmatched queue, OP-16
   vm.createContext(ctx);
   vm.runInContext(cryptoFinanceSrc, ctx);
 
-  await ctx.AdminCryptoFinance.render(root, { tab: 'payments', onNavigate() {} });
+  await ctx.AdminCryptoFinance.render(root, { tab: 'payments', onNavigate() { } });
   assert.match(root.textContent, /TEST 샌드박스 격리 원칙/);
   assert.match(root.textContent, /TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM/);
   assert.match(root.textContent, /0xtx1234/);
@@ -293,7 +293,7 @@ test('admin-operations.js global jump queries /api/v2/admin/cms/jump when enable
 
   const ctx = {
     location: { pathname: '/admin', search: '', origin: 'https://app.test' },
-    history: { pushState() {}, replaceState() {} },
+    history: { pushState() { }, replaceState() { } },
     WEBNOVELS_CONFIG: { adminOperationsEnabled: true, adminCmsV2Enabled: true },
     WebNovelsAuth: {
       getActor: () => ({ userId: 'adm1', admin: { role: 'SUPER_ADMIN', is_active: true } }),

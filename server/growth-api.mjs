@@ -1,5 +1,6 @@
 import {discoveryEnabled,projectWork} from './stage16-api.mjs';
 import {webtoonEnabled} from './webtoon-api.mjs';
+import {novelTranslationV2Enabled,NOVEL_TRANSLATION_LOCALES} from './novel-translation-api.mjs';
 export const growthEnabled=env=>env.P0_API_ENABLED==='true'&&env.GROWTH_SERVICE_ENABLED==='true'&&discoveryEnabled(env);
 export const measurementEnabled=env=>growthEnabled(env)&&env.GROWTH_MEASUREMENT_ENABLED==='true';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -91,9 +92,19 @@ export async function growthApi({request,env,actor,db,readBody,fail}){
    return {partitions:result.partitions};
   }
   if(!Array.isArray(result.items)||result.items.length>1000)fail(503,'SITEMAP_LIMIT_REQUIRES_PARTITION');
+  const seoV2=novelTranslationV2Enabled(env);
+  let seoLocaleMap={};
+  if(seoV2&&result.items.length>0&&result.items.some(r=>!Array.isArray(r.translationLocales))){
+   try{
+    const rpcMap=await db('rpc/stage48_seo_work_locales',{}, {method:'POST',body:{p_work_ids:result.items.map(r=>r.id)}});
+    if(obj(rpcMap))seoLocaleMap=rpcMap;
+   }catch{seoLocaleMap={};}
+  }
   return {items:result.items.map(r=>{if(!id(r.id)||typeof r.title!=='string')fail(503,'GROWTH_UNAVAILABLE');
    if((bucket!==null&&(BigInt(r.id)-1n)/1000n!==BigInt(bucket))||(queryId!==null&&r.id!==queryId))fail(503,'GROWTH_UNAVAILABLE');
-   return {id:r.id,title:r.title.slice(0,200),description:typeof r.description==='string'?r.description.slice(0,200):'',lastModified:typeof r.lastModified==='string'&&Number.isFinite(Date.parse(r.lastModified))?r.lastModified:null,cover:publicGrowthCover(r.cover,env)};})};
+   const rawLocales=seoV2?(Array.isArray(r.translationLocales)?r.translationLocales:seoLocaleMap[r.id]):null;
+   const translationLocales=Array.isArray(rawLocales)?[...new Set(rawLocales.filter(l=>NOVEL_TRANSLATION_LOCALES.includes(l)))]:[];
+   return {id:r.id,title:r.title.slice(0,200),description:typeof r.description==='string'?r.description.slice(0,200):'',lastModified:typeof r.lastModified==='string'&&Number.isFinite(Date.parse(r.lastModified))?r.lastModified:null,cover:publicGrowthCover(r.cover,env),...(translationLocales.length?{translationLocales}:{})};})};
  }
  return result;
 }

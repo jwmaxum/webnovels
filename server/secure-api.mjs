@@ -11,7 +11,7 @@ import { adminWorkflowApi } from './admin-workflow-api.mjs';
 import { accountApi } from './account-api.mjs';
 import { authorEnrollmentApi } from './author-enrollment-api.mjs';
 import { freeBetaEnrollmentApi } from './free-beta-enrollment-api.mjs';
-import { creatorNovelTranslation, withNovelTranslation } from './novel-translation-api.mjs';
+import { creatorNovelTranslation, novelTranslationV2Enabled, withNovelTranslation } from './novel-translation-api.mjs';
 import { discoveryEnabled, publicContent } from './stage16-api.mjs';
 import { paidEpisodeApi } from './paid-episode-api.mjs';
 import { growthApi,measurementEnabled } from './growth-api.mjs';
@@ -27,6 +27,7 @@ import { creatorAnalyticsApi } from './creator-analytics-api.mjs';
 import { settlementLedgerApi } from './settlement-ledger-api.mjs';
 import { adminCmsV2Api } from './admin-cms-v2-api.mjs';
 import { opsLifecycleApi } from './ops-lifecycle-api.mjs';
+import { grandOpenApi } from './grand-open-api.mjs';
 const WORK_FIELDS = 'id,title,author,author_id,genre,tags,description,cover_image,view_count,like_count,created_at,status,is_top_recommended,is_popular_work,is_new_work,content_type,is_completed,rating,ai_usage_type,published_at';
 const EPISODE_FIELDS = 'id,work_id,episode_number,title,is_free,is_ad_free,author_comment,status,scheduled_at,access_policy,view_count,created_at';
 const READER_FIELDS = 'id,auth_user_id,username,nickname,status,is_adult_verified,adult_verified_at,points';
@@ -221,6 +222,8 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
         return reply(await adminCmsV2Api({ request, env, actor, db, readBody, fail, fetchImpl, now }));
       if (path === '/api/v2/account/withdrawal' || path === '/api/v2/admin/ops/key-rotation' || path === '/api/v2/admin/ops/outbox')
         return reply(await opsLifecycleApi({ request, env, actor, db, readBody, fail }));
+      if (path === '/api/v2/admin/ops/grand-open')
+        return reply(await grandOpenApi({ request, env, actor, db, readBody, fail }));
       if (path === '/api/v2/appeals')
         return reply(await stage9AppealApi({request,env,actor,db,readBody,fail}));
       if (path === '/api/v2/creator/publications' || path.startsWith('/api/v2/creator/publications/')) {
@@ -308,7 +311,7 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
           const result = publicContent(await db('rpc/stage38_episode_content', {}, {
             method: 'POST', body: { p_user: who?.userId || null, p_episode_id: validId(match[1]) }
           }), fail, env);
-          return reply(newSerials ? await withNovelTranslation({ result, url, env, db, fail }) : result);
+          return reply((newSerials || novelTranslationV2Enabled(env)) ? await withNovelTranslation({ result, url, env, db, fail }) : result);
         }
         if (newSerials) {
           await actor(false);
