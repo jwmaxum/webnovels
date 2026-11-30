@@ -1,9 +1,12 @@
 // Deploy separately from Pages. Only the scheduled event can call the service-only RPC.
 import {reconcileDuePayoutTests,payoutTestRuntimeEnabled} from '../server/payout-provider-test-api.mjs';
+import {processTransactionalEmailOutbox,notificationWorkerEnabled} from './notification-worker.mjs';
 export default {
   async scheduled(_event, env, context) {
     const payoutReconciliation=payoutTestRuntimeEnabled(env)&&env.PAYOUT_PROVIDER_TEST_RECONCILE_ENABLED==='true';
-    if (!payoutReconciliation && env.LIVE_FINANCE_PROOF_CLEANUP_ENABLED !== 'true' && env.BANK_PROOF_CLEANUP_ENABLED !== 'true' && env.AUTHOR_PUBLISH_ENABLED !== 'true' && env.GROWTH_SERVICE_ENABLED !== 'true' && env.AUTHOR_IDENTITY_ENABLED !== 'true' && env.BETA_OPERATIONS_ENABLED !== 'true' && env.AUTHOR_SETTLEMENT_CLEANUP_ENABLED !== 'true') return;
+    const emailWorker=notificationWorkerEnabled(env);
+    const deidentification=env.ACCOUNT_DEIDENTIFICATION_ENABLED==='true';
+    if (!emailWorker && !deidentification && !payoutReconciliation && env.LIVE_FINANCE_PROOF_CLEANUP_ENABLED !== 'true' && env.BANK_PROOF_CLEANUP_ENABLED !== 'true' && env.AUTHOR_PUBLISH_ENABLED !== 'true' && env.GROWTH_SERVICE_ENABLED !== 'true' && env.AUTHOR_IDENTITY_ENABLED !== 'true' && env.BETA_OPERATIONS_ENABLED !== 'true' && env.AUTHOR_SETTLEMENT_CLEANUP_ENABLED !== 'true') return;
     if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(env.SUPABASE_URL || '') ||
         !env.SUPABASE_SECRET_KEY) throw Error('Scheduler configuration missing');
     const invoke=async (name,payload={p_limit:20})=>{
@@ -49,6 +52,8 @@ export default {
     })());
     if(env.GROWTH_SERVICE_ENABLED==='true')jobs.push(invoke('run_growth_evaluations'));
     if(env.GROWTH_SERVICE_ENABLED==='true'&&env.GROWTH_MEASUREMENT_ENABLED==='true')jobs.push(invoke('prune_growth_measurements'));
+    if(emailWorker)jobs.push(processTransactionalEmailOutbox({env,rpc:invoke}));
+    if(deidentification)jobs.push(invoke('stage47_process_due_withdrawals',{p_limit:20}));
     const results=await Promise.allSettled(jobs);
     if(results.some(x=>x.status==='rejected'))throw Error('Scheduled job failed; inspect RPC status');
   },

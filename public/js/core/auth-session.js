@@ -100,7 +100,13 @@
     INVALID_NOTICE: '공지사항 제목·본문·분류 또는 변경 사유를 확인해주세요.',
     NOTICE_NOT_FOUND: '요청한 공지사항을 찾을 수 없습니다.',
     INVALID_POLICY: '정책 유형·버전·제목·본문 또는 변경 사유를 확인해주세요.',
-    POLICY_NOT_FOUND: '요청한 정책 문서를 찾을 수 없습니다.'
+    POLICY_NOT_FOUND: '요청한 정책 문서를 찾을 수 없습니다.',
+    OPS_LIFECYCLE_V2_NOT_ACTIVATED: '운영 라이프사이클 2.0(알림·키 회전·탈퇴 보존) 기능이 아직 활성화되지 않았습니다.',
+    ADMIN_WITHDRAWAL_BLOCKED: '활성 관리자 계정은 직접 탈퇴할 수 없습니다. 최고 관리자에게 권한 해제를 먼저 요청해주세요.',
+    PENDING_SETTLEMENT_EXISTS: '승인 대기 또는 지급 진행 중인 정산 명세서가 있어 탈퇴를 진행할 수 없습니다.',
+    WITHDRAWAL_NOT_PENDING: '취소할 수 있는 탈퇴 유예 요청이 없습니다.',
+    INVALID_WITHDRAWAL_REQUEST: '탈퇴 사유 코드와 입력 길이를 확인해주세요.',
+    KEY_ROTATION_NOT_READY: '암호화 키 회전 환경변수(마스터 키 및 다중 버전 키링)가 아직 준비되지 않았습니다.'
   };
   function error(code, status, requestId, detail) { return Object.assign(new Error(messages[code] || '인증 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해주세요.'), { code, status, requestId, ...(detail ? { detail } : {}) }); }
   function sdk() {

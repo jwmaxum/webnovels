@@ -32,6 +32,10 @@ export async function decryptSettlement(envelope,context,env){
   const value=JSON.parse(new TextDecoder().decode(plain));if(!value||typeof value!=='object'||Array.isArray(value))throw Error();return value;
  }catch{throw Error('SETTLEMENT_KEY_UNAVAILABLE');}
 }
+export async function reencryptSettlement(envelope,context,env){
+ const plain=await decryptSettlement(envelope,context,env);
+ return encryptSettlement(plain,context,env);
+}
 export async function settlementFingerprint(value,env){
  // Dedupe and idempotency must not change when the encryption write key rotates.
  const signed=await crypto.subtle.sign('HMAC',await key(env,'HMAC'),encoder.encode(JSON.stringify(['webnovels-settlement-request-v1','v1',value])));

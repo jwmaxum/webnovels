@@ -19,6 +19,7 @@ import {readerExperienceV2Enabled} from '../../server/reader-experience-v2-api.m
 import {creatorAnalyticsV2Enabled} from '../../server/creator-analytics-api.mjs';
 import {settlementLedgerV2Enabled} from '../../server/settlement-ledger-api.mjs';
 import {adminCmsV2Enabled} from '../../server/admin-cms-v2-api.mjs';
+import {opsLifecycleV2Enabled} from '../../server/ops-lifecycle-api.mjs';
 // Cloudflare Pages runtime bindings; never serialize context.env.
 export function onRequestGet({ env }) {
   const url = env.NEXT_PUBLIC_SUPABASE_URL || env.SUPABASE_URL;
@@ -59,5 +60,6 @@ export function onRequestGet({ env }) {
   config.creatorAnalyticsV2Enabled = creatorAnalyticsV2Enabled(env);
   config.settlementLedgerV2Enabled = settlementLedgerV2Enabled(env);
   config.adminCmsV2Enabled = adminCmsV2Enabled(env);
+  config.opsLifecycleV2Enabled = opsLifecycleV2Enabled(env);
   return new Response('window.WEBNOVELS_CONFIG = Object.freeze(' + JSON.stringify(config).replace(/</g, '\\u003c') + ');', { headers });
 }

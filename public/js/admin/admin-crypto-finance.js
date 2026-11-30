@@ -201,6 +201,38 @@
     }
   }
 
+  async function renderLifecycleStatus(wrap, isActive) {
+    if (window.WEBNOVELS_CONFIG?.opsLifecycleV2Enabled !== true) return;
+    const sec = el(wrap, 'section', null, 'co-panel');
+    el(sec, 'h4', '5. 키 회전(v1→v2) · SMTP 아웃박스 · 탈퇴 법정 보존 현황');
+    const info = el(sec, 'p', '운영 라이프사이클 상태를 불러오는 중입니다…', 'small text-muted');
+    try {
+      const [rot, outbox] = await Promise.all([
+        window.WebNovelsAuth.api('/api/v2/admin/ops/key-rotation'),
+        window.WebNovelsAuth.api('/api/v2/admin/ops/outbox')
+      ]);
+      if (!isActive()) return;
+      info.textContent = '운영 보안 키, 트랜잭션 알림 큐 및 탈퇴 비식별화 보존 원장 현황입니다.';
+      const list = el(sec, 'dl', null, 'members-values');
+      const ps = rot?.readiness?.providerSettings || {};
+      const st = rot?.readiness?.authorSettlement || {};
+      el(list, 'dt', '결제/인증 키 버전 (활성 / 복호화 허용)');
+      el(list, 'dd', `${ps.activeVersion || '미설정'} (${(ps.readVersions || []).join(', ') || '없음'})`);
+      el(list, 'dt', '정산 개인정보 키 버전 (활성 / 복호화 허용)');
+      el(list, 'dd', `${st.activeVersion || '미설정'} (${(st.readVersions || []).join(', ') || '없음'})`);
+      const ret = outbox?.retention || {};
+      el(list, 'dt', '탈퇴 유예 / 비식별 완료 / 법정 보존 금고');
+      el(list, 'dd', `유예 ${Number(ret.pendingWithdrawals || 0)}건 · 비식별 ${Number(ret.deidentifiedWithdrawals || 0)}건 · 보존 금고 ${Number(ret.legalVaultCount || 0)}건`);
+      const countsText = (outbox?.counts || []).map(c => `${c.status}: ${c.count}건`).join(' · ') || '대기 0건';
+      el(list, 'dt', 'SMTP 아웃박스 큐');
+      el(list, 'dd', countsText);
+    } catch (err) {
+      if (isActive()) {
+        info.textContent = window.WebNovelsAuth?.message?.(err) || err?.message || '운영 라이프사이클 현황을 불러오지 못했습니다.';
+      }
+    }
+  }
+
   async function render(root, { tab = 'payments', isCurrent = () => true, onNavigate } = {}) {
     leave();
     if (!root) return;
@@ -240,6 +272,8 @@
         renderUnmatched(wrap, data, { isActive: valid, reload, statusEl });
         renderSettlements(wrap, data, onNavigate);
       }
+      await renderLifecycleStatus(wrap, valid);
+      if (!valid()) return;
       btn(wrap, '관제 현황 새로고침', reload, false);
     } catch (err) {
       if (valid()) {

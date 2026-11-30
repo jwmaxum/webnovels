@@ -100,7 +100,7 @@ test('index.html retains valid markup, Stage 46 auth cache tags, and R6 app.js',
   parse(html, { onParseError: e => errors.push(e) });
   assert.deepEqual(errors, []);
   for (const tag of [
-    '/js/core/auth-session.js?v=20261129s46',
+    '/js/core/auth-session.js?v=20261129s47',
     '/js/core/auth-ui.js?v=20261129s46',
     '/js/core/wallet-connect.js?v=20261129s46',
     '/app.js?v=20261031r6'
