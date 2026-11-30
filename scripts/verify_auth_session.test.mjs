@@ -167,3 +167,35 @@ test('repeated same-user sign-in event does not erase an open creator form',asyn
   s.event('SIGNED_IN',{user:{id:s.actor.userId}});assert.equal(resets,0);
   s.event('SIGNED_IN',{user:{id:'different-user'}});assert.equal(resets,1);
 });
+
+test('recovery survives SIGNED_IN after PASSWORD_RECOVERY, handles token_hash verifyOtp, and surfaces expired recovery links',async()=>{
+  const s1=setup({eagerSdk:true}),panels1=[];
+  s1.context.setTimeout=cb=>cb();
+  s1.context.showAuthRecovery=()=>panels1.push('recovery');
+  s1.event('PASSWORD_RECOVERY');
+  s1.event('SIGNED_IN',{user:{id:'uuid'}});
+  await s1.api.init();
+  assert.deepEqual(panels1,['recovery']);
+  assert.equal(s1.api.isRecoveryPending(),true);
+  await s1.api.changePassword('new-strong-password');
+  assert.equal(s1.calls.filter(c=>c[0]==='update').length,1);
+
+  const s2=setup(),panels2=[],otpCalls=[];
+  s2.context.setTimeout=cb=>cb();
+  s2.context.showAuthRecovery=()=>panels2.push('recovery');
+  s2.context.location.search='?token_hash=tok_recovery_123&type=recovery';
+  s2.auth.verifyOtp=async args=>{otpCalls.push(args);return {data:{session:{access_token:'real.jwt.token'}},error:null};};
+  await s2.api.init();
+  assert.deepEqual(otpCalls.map(x=>({token_hash:x.token_hash,type:x.type})),[{token_hash:'tok_recovery_123',type:'recovery'}]);
+  assert.deepEqual(panels2,['recovery']);
+  assert.equal(s2.api.isRecoveryPending(),true);
+
+  const s3=setup(),expired=[];
+  s3.context.location.search='?auth=recovery';
+  s3.context.location.hash='#error=access_denied&error_code=otp_expired';
+  s3.context.showAuthRecoveryExpired=msg=>expired.push(msg);
+  await s3.api.init();
+  assert.equal(expired.length,1);
+  assert.equal(s3.api.isRecoveryPending(),false);
+  await assert.rejects(s3.api.changePassword('new-strong-password'));
+});

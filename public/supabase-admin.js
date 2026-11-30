@@ -8,15 +8,41 @@ const SUPABASE_ANON_KEY = window.WEBNOVELS_CONFIG?.supabaseAnonKey;
 
 let supabaseClient = null;
 let pendingSupabasePasswordRecovery = false;
+let pendingSupabaseRecoveryTokenHash = null;
+let pendingSupabaseRecoveryError = null;
+let pendingSupabaseRecoveryHashType = false;
 let currentAdmin = null;
 let currentAuthUser = null;
 
 // window.WebNovelsAdmin 즉시 선언
 window.WebNovelsAdmin = window.WebNovelsAdmin || {};
 
+function captureSupabaseRecoveryUrl() {
+  if (typeof window === 'undefined' || typeof URLSearchParams !== 'function') return;
+  try {
+    const search = new URLSearchParams(window.location?.search || '');
+    const hash = new URLSearchParams(String(window.location?.hash || '').replace(/^#/, ''));
+    const tokenHash = search.get('token_hash');
+    const searchType = search.get('type');
+    const hashType = hash.get('type');
+    if (tokenHash && searchType === 'recovery') {
+      pendingSupabaseRecoveryTokenHash = tokenHash;
+    }
+    if (hashType === 'recovery' && hash.get('access_token')) {
+      pendingSupabaseRecoveryHashType = true;
+    }
+    const errCode = hash.get('error_code') || search.get('error_code') || hash.get('error') || search.get('error');
+    const errDesc = hash.get('error_description') || search.get('error_description') || '';
+    if (errCode && (search.get('auth') === 'recovery' || searchType === 'recovery' || hashType === 'recovery' || errCode === 'otp_expired')) {
+      pendingSupabaseRecoveryError = { code: errCode, description: errDesc };
+    }
+  } catch (e) {}
+}
+
 // ---- Supabase 클라이언트 초기화 ----
 function initSupabaseAdmin() {
   if (supabaseClient) return true;
+  captureSupabaseRecoveryUrl();
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
     console.error('[WebNovels] Supabase 공개 연결 설정을 불러오지 못했습니다.');
     return false;
@@ -27,9 +53,18 @@ function initSupabaseAdmin() {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
       });
       // The SDK can finish processing the email link before the auth UI initializes.
+      // Keep pending recovery intact across SIGNED_IN; only SIGNED_OUT clears it.
       supabaseClient.auth?.onAuthStateChange?.(event => {
-        if (event === 'PASSWORD_RECOVERY') pendingSupabasePasswordRecovery = true;
-        else if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') pendingSupabasePasswordRecovery = false;
+        if (event === 'PASSWORD_RECOVERY') {
+          pendingSupabasePasswordRecovery = true;
+          pendingSupabaseRecoveryError = null;
+        } else if (event === 'SIGNED_IN' && pendingSupabaseRecoveryHashType) {
+          pendingSupabasePasswordRecovery = true;
+          pendingSupabaseRecoveryError = null;
+        } else if (event === 'SIGNED_OUT') {
+          pendingSupabasePasswordRecovery = false;
+          pendingSupabaseRecoveryHashType = false;
+        }
       });
       console.log('⚡ [WebNovels Admin] Production Supabase v1 클라이언트 초기화 완료');
       return true;
@@ -43,7 +78,20 @@ function initSupabaseAdmin() {
 function takeSupabasePasswordRecovery() {
   const pending = pendingSupabasePasswordRecovery;
   pendingSupabasePasswordRecovery = false;
+  pendingSupabaseRecoveryHashType = false;
   return pending;
+}
+
+function takeSupabaseRecoveryTokenHash() {
+  const tokenHash = pendingSupabaseRecoveryTokenHash;
+  pendingSupabaseRecoveryTokenHash = null;
+  return tokenHash;
+}
+
+function takeSupabaseRecoveryError() {
+  const err = pendingSupabaseRecoveryError;
+  pendingSupabaseRecoveryError = null;
+  return err;
 }
 
 initSupabaseAdmin();

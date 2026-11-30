@@ -114,7 +114,13 @@ window.handleAdminLogoutProcess = async function() { return window.handleMemberL
           showToast('가입이 완료되었습니다.');
         }
         closeModal('modalAuthCompletion');
-        if (!reset) await window.openAccountHome();
+        if (reset) {
+          if (document.getElementById('modalAuth')) {
+            window.showReaderSignupLogin?.('비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해주세요.');
+          }
+        } else {
+          await window.openAccountHome();
+        }
       } catch(error) { if(generation===panelGeneration&&backdrop.hidden!==true){text(message, window.WebNovelsAuth.message(error));message.classList?.add('auth-form-error');} }
       finally { if(generation===panelGeneration){busy=false;if(button)button.disabled = false;event.target.setAttribute?.('aria-busy','false');} }
     };
@@ -122,32 +128,59 @@ window.handleAdminLogoutProcess = async function() { return window.handleMemberL
     closeAllModals(); openModal('modalAuthCompletion');
   }
   window.showAuthOnboarding = preferredKind => panel('profile', preferredKind);
+  const setLoginStatus = (msg, isError = false) => {
+    const status = document.getElementById('authLoginStatus');
+    if (!status) return;
+    status.removeAttribute?.('data-i18n');
+    status.textContent = msg || '';
+    status.hidden = !msg;
+    status.classList?.toggle?.('auth-form-error', Boolean(msg && isError));
+  };
   window.showAuthRecovery = () => panel('recovery');
+  window.showAuthRecoveryExpired = message => {
+    const msg = t(message || '비밀번호 재설정 링크가 만료되었거나 유효하지 않습니다. 이메일을 입력하고 재설정 메일을 다시 요청해주세요.');
+    const modal = document.getElementById('modalAuth');
+    if (modal) {
+      document.getElementById('authTab-login')?.click?.();
+      setLoginStatus(msg, true);
+      if (!modal.classList?.contains?.('active')) window.openModal?.('modalAuth');
+      document.getElementById('loginEmail')?.focus?.();
+    }
+    window.showToast?.(msg);
+  };
   window.requestAuthReset = async function() {
-    const email = document.getElementById('loginEmail').value;
-    if (!email.includes('@')) { showToast(t('이메일을 입력해주세요.')); return; }
-    try { await window.WebNovelsAuth.reset(email); showToast(t('가입된 이메일이라면 재설정 메일을 받으실 수 있습니다.')); }
-    catch(error) { showToast(t(window.WebNovelsAuth.message(error))); }
+    const emailInput = document.getElementById('loginEmail');
+    const email = String(emailInput?.value || '').trim();
+    if (!email.includes('@')) {
+      const msg = t('이메일을 입력해주세요.');
+      setLoginStatus(msg, true);
+      emailInput?.focus?.();
+      window.showToast?.(msg);
+      return;
+    }
+    setLoginStatus('비밀번호 재설정 메일을 보내고 있습니다...', false);
+    try {
+      await window.WebNovelsAuth.reset(email);
+      const okMsg = t('가입된 이메일이라면 재설정 메일을 받으실 수 있습니다.');
+      setLoginStatus(okMsg + ' 메일함(스팸함 포함)에서 링크를 열어 새 비밀번호를 설정해주세요.', false);
+      window.showToast?.(okMsg);
+    } catch(error) {
+      const errMsg = t(window.WebNovelsAuth.message(error));
+      setLoginStatus(errMsg, true);
+      window.showToast?.(errMsg);
+    }
   };
 
   let loginSubmitting = false;
   window.submitMemberLoginForm = async function(event) {
     event?.preventDefault?.();
     if (loginSubmitting) return;
-    const status = document.getElementById('authLoginStatus');
     const form = document.getElementById('authForm-login');
     const submitBtn = form?.querySelector?.('button[type="submit"]');
     const emailInput = document.getElementById('loginEmail');
     const passwordInput = document.getElementById('loginPassword');
     const email = String(emailInput?.value || '').trim();
     const password = String(passwordInput?.value || '');
-    const setLoginStatus = (msg, isError = false) => {
-      if (!status) return;
-      status.removeAttribute?.('data-i18n');
-      status.textContent = msg || '';
-      status.hidden = !msg;
-      status.classList?.toggle?.('auth-form-error', Boolean(msg && isError));
-    };
     if (!email || !password) {
       setLoginStatus('이메일과 비밀번호를 입력해주세요.', true);
       window.showToast?.(t('이메일과 비밀번호를 입력해주세요.'));
@@ -188,5 +221,8 @@ window.handleAdminLogoutProcess = async function() { return window.handleMemberL
         window.submitMemberLoginForm(event);
       }
     });
+  }
+  if (window.WebNovelsAuth?.isRecoveryPending?.()) {
+    setTimeout(() => { if (window.WebNovelsAuth?.isRecoveryPending?.()) window.showAuthRecovery?.(); }, 0);
   }
 })();

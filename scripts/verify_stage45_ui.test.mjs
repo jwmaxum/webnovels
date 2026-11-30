@@ -57,7 +57,7 @@ test('index.html bumps auth-session cache version for Stage 45 and retains R6 ap
   const errors = [];
   parse(html, { onParseError: e => errors.push(e) });
   assert.deepEqual(errors, []);
-  assert.ok(html.includes('/js/core/auth-session.js?v=20261129s48'));
+  assert.ok(html.includes('/js/core/auth-session.js?v=20261130s48'));
   assert.ok(html.includes('/app.js?v=20261031r6'));
   assert.ok(authSessionSrc.includes('SETTLEMENT_LEDGER_V2_NOT_ACTIVATED'));
 });
@@ -72,7 +72,7 @@ test('creator-settlement.js mountLedger manages tax profiles, generates statemen
 
   const ctx = {
     Blob: class { constructor(parts) { blobs.push(parts.join('')); } },
-    URL: { createObjectURL: () => 'blob:stmt-1', revokeObjectURL() {} },
+    URL: { createObjectURL: () => 'blob:stmt-1', revokeObjectURL() { } },
     crypto: { randomUUID: () => '44444444-4444-4444-8444-444444444444' },
     Date, Math, Number, Array, Promise, setTimeout, console,
     WEBNOVELS_CONFIG: { get settlementLedgerV2Enabled() { return ledgerFlag; }, walletAuthEnabled: true },
@@ -124,7 +124,7 @@ test('creator-settlement.js mountLedger manages tax profiles, generates statemen
 
   // Save tax profile
   const form = container.querySelectorAll('form')[0];
-  await form.onsubmit({ preventDefault() {} });
+  await form.onsubmit({ preventDefault() { } });
   assert.ok(apiCalls.some(c => c.path === '/api/v2/creator/settlement/tax-profile' && c.opts?.method === 'POST'));
 
   // Click generate statement -> renders statement row and buttons

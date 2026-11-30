@@ -32,7 +32,7 @@
     TEST_IDENTITY_NOT_ACCEPTED: 'TEST 인증은 실제 작가 가입에 사용할 수 없습니다.',
     AUTHOR_IDENTITY_ATTRIBUTES_REQUIRED: '본인확인에 필요한 정보를 제공받지 못했습니다. 고객지원에 문의해주세요.',
     INVALID_WALLET_ID: '유효한 지갑 식별자가 아닙니다.',
-    INVALID_WALLET_ADDRESS: '유효한 EVM(0x...), Tron(T...), Solana 지갑 주소가 아닙니다.',
+    INVALID_WALLET_ADDRESS: '유효한 EVM (AVAX/ETH/BNB · 0x...), Tron(T...), Solana 지갑 주소가 아닙니다.',
     INVALID_WALLET_SIGNATURE: '지갑 서명 검증에 실패했습니다. 서명 계정을 확인해주세요.',
     INVALID_WALLET_VERIFICATION: '지갑 서명 요청 정보가 올바르지 않습니다.',
     WALLET_AUTH_NOT_ACTIVATED: '지갑 인증 기능이 아직 활성화되지 않았습니다.',
@@ -337,6 +337,32 @@
         clear();
         setTimeout(() => { if (recovery) window.showAuthRecovery?.(); }, 0);
       };
+      const searchParams = new URLSearchParams(location.search || '');
+      const hashParams = new URLSearchParams(String(location.hash || '').replace(/^#/, ''));
+      const cleanRecoveryUrl = () => {
+        try {
+          if (typeof window.history?.replaceState !== 'function') return;
+          const cleaned = new URLSearchParams(location.search || '');
+          cleaned.delete('token_hash');
+          cleaned.delete('type');
+          cleaned.delete('error');
+          cleaned.delete('error_code');
+          cleaned.delete('error_description');
+          const qs = cleaned.toString();
+          window.history.replaceState(window.history.state, '', (location.pathname || '/') + (qs ? '?' + qs : ''));
+        } catch {}
+      };
+      const recoveryError = (typeof takeSupabaseRecoveryError === 'function' ? takeSupabaseRecoveryError() : null) || (() => {
+        const errCode = hashParams.get('error_code') || searchParams.get('error_code') || hashParams.get('error') || searchParams.get('error');
+        if (errCode && (searchParams.get('auth') === 'recovery' || searchParams.get('type') === 'recovery' || hashParams.get('type') === 'recovery' || errCode === 'otp_expired')) {
+          return { code: errCode, description: hashParams.get('error_description') || searchParams.get('error_description') || '' };
+        }
+        return null;
+      })();
+      const recoveryTokenHash = (typeof takeSupabaseRecoveryTokenHash === 'function' ? takeSupabaseRecoveryTokenHash() : null)
+        || (searchParams.get('type') === 'recovery' ? searchParams.get('token_hash') : null);
+      const isRecoveryRoute = searchParams.get('auth') === 'recovery';
+
       sdk().onAuthStateChange((event, session) => {
         if (event === 'SIGNED_OUT') { recovery = false; clear(); return; }
         if (event === 'PASSWORD_RECOVERY') {
@@ -351,14 +377,39 @@
         // Do not await SDK methods inside its auth callback.
         if (event === 'TOKEN_REFRESHED') setTimeout(() => validate().catch(() => { }), 0);
       });
+      if (recoveryTokenHash && typeof sdk().verifyOtp === 'function') {
+        try {
+          const { error: otpErr } = await sdk().verifyOtp({ token_hash: recoveryTokenHash, type: 'recovery' });
+          cleanRecoveryUrl();
+          if (otpErr) {
+            window.showAuthRecoveryExpired?.('비밀번호 재설정 링크가 만료되었거나 이미 사용되었습니다. 이메일을 입력하고 재설정 메일을 다시 요청해주세요.');
+            return;
+          }
+          beginRecovery();
+          return;
+        } catch {
+          cleanRecoveryUrl();
+          window.showAuthRecoveryExpired?.('비밀번호 재설정 링크를 확인하지 못했습니다. 재설정 메일을 다시 요청해주세요.');
+          return;
+        }
+      }
+      if (recoveryError) {
+        cleanRecoveryUrl();
+        window.showAuthRecoveryExpired?.('비밀번호 재설정 링크가 만료되었거나 이미 사용되었습니다. 이메일을 입력하고 재설정 메일을 다시 요청해주세요.');
+        return;
+      }
       if (typeof takeSupabasePasswordRecovery === 'function' && takeSupabasePasswordRecovery()) beginRecovery();
       try {
         if (recovery) return;
         await validate();
-        if (!recovery && new URLSearchParams(location.search).get('auth') === 'author-identity') window.showAuthOnboarding?.('author');
+        if (!recovery && searchParams.get('auth') === 'author-identity') window.showAuthOnboarding?.('author');
       } catch (e) {
         // The verified recovery event takes priority over a pending profile lookup.
         if (recovery) return;
+        if (isRecoveryRoute && e.status === 401) {
+          window.showAuthRecoveryExpired?.('비밀번호 재설정 링크가 만료되었거나 인증 토큰이 누락되었습니다. 이메일을 입력하고 재설정 메일을 다시 요청해주세요.');
+          return;
+        }
         if (e.code === 'ACCOUNT_NOT_LINKED') window.showAuthOnboarding?.();
         else if (e.status !== 401) window.showToast?.(e.message);
       }
@@ -367,6 +418,7 @@
   }
   window.WebNovelsAuth = {
     init, api, login, loginWithWallet, logout, signup, complete, completeReaderSignup, reset, changePassword, validate,
+    isRecoveryPending: () => recovery,
     getActor: () => actor, message: e => e?.message || '인증 요청에 실패했습니다. 잠시 후 다시 시도해주세요.'
   };
 })();

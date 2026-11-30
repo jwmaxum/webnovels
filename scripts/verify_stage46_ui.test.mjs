@@ -100,13 +100,18 @@ test('index.html retains valid markup, Stage 46 auth cache tags, and R6 app.js',
   parse(html, { onParseError: e => errors.push(e) });
   assert.deepEqual(errors, []);
   for (const tag of [
-    '/js/core/auth-session.js?v=20261129s48',
-    '/js/core/auth-ui.js?v=20261129s46',
-    '/js/core/wallet-connect.js?v=20261129s46',
+    '/supabase-admin.js?v=20261130s48',
+    '/js/core/auth-session.js?v=20261130s48',
+    '/js/core/auth-ui.js?v=20261130s48',
+    '/js/core/wallet-connect.js?v=20261130s48',
     '/app.js?v=20261031r6'
   ]) {
     assert.ok(html.includes(tag), `Missing ${tag}`);
   }
+  assert.ok(html.includes('EVM (AVAX/ETH/BNB) 연결'));
+  assert.ok(html.includes('EVM (AVAX/ETH/BNB) 지갑 로그인'));
+  assert.ok(walletSrc.includes("EVM: 'EVM (AVAX/ETH/BNB)'"));
+  assert.ok(cryptoFinanceSrc.includes("['EVM (AVAX/ETH/BNB)', treasuries.EVM]"));
   assert.ok(authSessionSrc.includes('ADMIN_CMS_V2_NOT_ACTIVATED'));
   assert.ok(authSessionSrc.includes("response.json().catch(() => ({}))"));
   assert.ok(appSrc.indexOf('bindWebNovelsEvents()') < appSrc.indexOf('await window.WebNovelsAuth.init()'));
@@ -341,4 +346,53 @@ test('admin-operations.js global jump queries /api/v2/admin/cms/jump when enable
   await legacyCtx.handleDeleteSubAdmin('sub-1', '서브');
   assert.ok(toasts.length >= 3);
   assert.match(toasts[0], /종료되었습니다/);
+});
+
+test('requestAuthReset and showAuthRecoveryExpired update inline #authLoginStatus and open #modalAuth cleanly', async () => {
+  const modalAuth = new Element('div');
+  modalAuth.id = 'modalAuth';
+  const authTabLogin = new Element('button');
+  let tabClicked = 0;
+  authTabLogin.click = () => { tabClicked++; };
+  const loginEmail = new Element('input');
+  let focused = 0;
+  loginEmail.focus = () => { focused++; };
+  const authLoginStatus = new Element('p');
+  authLoginStatus.hidden = true;
+  const nodes = { modalAuth, 'authTab-login': authTabLogin, loginEmail, authLoginStatus };
+  const opened = [], toasts = [], resetCalls = [];
+  const ctx = {
+    document: { getElementById: id => nodes[id] || null, addEventListener: () => {} },
+    WebNovelsAuth: {
+      reset: async email => { resetCalls.push(email); },
+      message: e => e?.message || '오류',
+      isRecoveryPending: () => false
+    },
+    openModal: id => { opened.push(id); modalAuth.classList.add('active'); },
+    showToast: m => toasts.push(m),
+    console
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(authUiSrc, ctx);
+
+  // Missing email surfaces inline status and focuses email field
+  await ctx.requestAuthReset();
+  assert.equal(authLoginStatus.hidden, false);
+  assert.ok(authLoginStatus.classList.contains('auth-form-error'));
+  assert.equal(focused, 1);
+
+  // Valid email dispatches reset and shows inline guidance
+  loginEmail.value = 'reader@example.test';
+  await ctx.requestAuthReset();
+  assert.deepEqual(resetCalls, ['reader@example.test']);
+  assert.equal(authLoginStatus.classList.contains('auth-form-error'), false);
+  assert.match(authLoginStatus.textContent, /재설정 메일/);
+
+  // Expired reset link opens modalAuth on login tab with inline error
+  ctx.showAuthRecoveryExpired('링크가 만료되었습니다.');
+  assert.equal(tabClicked, 1);
+  assert.deepEqual(opened, ['modalAuth']);
+  assert.equal(authLoginStatus.textContent, '링크가 만료되었습니다.');
+  assert.ok(authLoginStatus.classList.contains('auth-form-error'));
 });

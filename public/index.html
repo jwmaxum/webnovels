@@ -1194,7 +1194,7 @@
                 <p id="myWalletStatus" class="text-muted small" role="status"></p>
                 <div id="myWalletList"></div>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-                  <button type="button" class="btn btn-outline btn-sm" id="btnLinkEvmWallet" onclick="window.WebNovelsWallet?.linkWallet('EVM')">EVM 연결</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btnLinkEvmWallet" onclick="window.WebNovelsWallet?.linkWallet('EVM')">EVM (AVAX/ETH/BNB) 연결</button>
                   <button type="button" class="btn btn-outline btn-sm" id="btnLinkTronWallet" onclick="window.WebNovelsWallet?.linkWallet('TRON')">Tron 연결</button>
                   <button type="button" class="btn btn-outline btn-sm" id="btnLinkSolanaWallet" onclick="window.WebNovelsWallet?.linkWallet('SOLANA')">Solana 연결</button>
                 </div>
@@ -1918,7 +1918,7 @@
             <div id="walletLoginBox" class="mt-3" hidden>
               <p class="text-muted small mb-2">연결된 지갑 서명으로 바로 로그인</p>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-outline btn-sm" id="btnWalletLoginEvm" onclick="window.WebNovelsWallet?.loginWithWallet('EVM')">EVM 지갑 로그인</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btnWalletLoginEvm" onclick="window.WebNovelsWallet?.loginWithWallet('EVM')">EVM (AVAX/ETH/BNB) 지갑 로그인</button>
                 <button type="button" class="btn btn-outline btn-sm" id="btnWalletLoginTron" onclick="window.WebNovelsWallet?.loginWithWallet('TRON')">Tron 지갑 로그인</button>
                 <button type="button" class="btn btn-outline btn-sm" id="btnWalletLoginSolana" onclick="window.WebNovelsWallet?.loginWithWallet('SOLANA')">Solana 지갑 로그인</button>
               </div>
@@ -2820,14 +2820,14 @@
   <!-- Supabase Extension & Bootstrap Entry -->
   <script src="/supabase-public-config.js?v=20261103op13"></script>
   <script src="/api/public-config.js"></script>
-  <script src="/supabase-admin.js?v=20261106recovery2"></script>
-  <script src="/js/core/auth-session.js?v=20261129s48"></script>
+  <script src="/supabase-admin.js?v=20261130s48"></script>
+  <script src="/js/core/auth-session.js?v=20261130s48"></script>
   <script src="/js/core/author-enrollment.js?v=135"></script>
   <script src="/js/core/account-access.js?v=20261031r6"></script>
   <script src="/js/core/appeals.js?v=117"></script>
   <script src="/js/core/beta-support.js?v=20261031r6"></script>
-  <script src="/js/core/wallet-connect.js?v=20261129s46"></script>
-  <script src="/js/core/auth-ui.js?v=20261129s46"></script>
+  <script src="/js/core/wallet-connect.js?v=20261130s48"></script>
+  <script src="/js/core/auth-ui.js?v=20261130s48"></script>
   <script src="/js/core/service-status.js?v=114"></script>
   <script src="/js/core/free-beta-ui.js?v=20261106ml01"></script>
   <script src="/app.js?v=20261031r6"></script>

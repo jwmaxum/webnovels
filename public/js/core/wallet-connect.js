@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const CHAINS = { EVM: 'EVM (AVAX·BNB·ETH)', TRON: 'Tron (TRC-20)', SOLANA: 'Solana' };
+  const CHAINS = { EVM: 'EVM (AVAX/ETH/BNB)', TRON: 'Tron (TRC-20)', SOLANA: 'Solana' };
   let busy = false;
 
   const $ = id => document.getElementById(id);
@@ -21,7 +21,7 @@
     if (chain === 'EVM') {
       const eth = window.ethereum;
       if (!eth || typeof eth.request !== 'function') {
-        throw Object.assign(Error('EVM 지갑(MetaMask 등)이 설치되어 있지 않습니다.'), { code: 'WALLET_PROVIDER_NOT_FOUND' });
+        throw Object.assign(Error('EVM (AVAX/ETH/BNB) 지갑(MetaMask 등)이 설치되어 있지 않습니다.'), { code: 'WALLET_PROVIDER_NOT_FOUND' });
       }
       const accounts = await eth.request({ method: 'eth_requestAccounts' });
       const address = Array.isArray(accounts) ? accounts[0] : null;

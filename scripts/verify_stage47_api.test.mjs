@@ -148,7 +148,7 @@ test('public/index.html, auth-session.js, and admin-crypto-finance.js integrate 
   const errors = [];
   parse(html, { onParseError: e => errors.push(e) });
   assert.deepEqual(errors, []);
-  assert.ok(html.includes('/js/core/auth-session.js?v=20261129s48'));
+  assert.ok(html.includes('/js/core/auth-session.js?v=20261130s48'));
   assert.ok(html.includes('/app.js?v=20261031r6'));
   assert.ok(authSessionSrc.includes('OPS_LIFECYCLE_V2_NOT_ACTIVATED'));
 
@@ -179,7 +179,7 @@ test('public/index.html, auth-session.js, and admin-crypto-finance.js integrate 
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(cryptoFinanceSrc, ctx);
-  await ctx.AdminCryptoFinance.render(root, { tab: 'payments', onNavigate() {} });
+  await ctx.AdminCryptoFinance.render(root, { tab: 'payments', onNavigate() { } });
   assert.match(root.textContent, /키 회전\(v1→v2\) · SMTP 아웃박스 · 탈퇴 법정 보존 현황/);
   assert.match(root.textContent, /v2 \(v1, v2\)/);
   assert.match(root.textContent, /보존 금고 4건/);

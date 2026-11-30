@@ -38,7 +38,7 @@ test('index.html exposes Stage 42 lorebook & recurring schedule controls with un
   ]) {
     assert.ok(ids.includes(id), `Missing #${id}`);
   }
-  assert.ok(html.includes('/js/core/auth-session.js?v=20261129s48'));
+  assert.ok(html.includes('/js/core/auth-session.js?v=20261130s48'));
 });
 
 test('creator-files.js splitOmnibus splits omnibus manuscript into sequential unconfirmed draft import jobs safely', async () => {

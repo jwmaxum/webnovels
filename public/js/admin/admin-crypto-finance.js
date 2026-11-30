@@ -71,7 +71,7 @@
     el(sec, 'h4', '1. UTC+9(KST) 실시간 코인 시세 및 3대 수취 지갑');
     const treasuries = data.treasuryWallets || {};
     const tList = el(sec, 'dl', null, 'members-values');
-    for (const [chain, addr] of [['TRON (TRX/TRC-20)', treasuries.TRON], ['SOLANA (SOL/SPL)', treasuries.SOLANA], ['EVM (AVAX/BNB/ETH)', treasuries.EVM]]) {
+    for (const [chain, addr] of [['TRON (TRX/TRC-20)', treasuries.TRON], ['SOLANA (SOL/SPL)', treasuries.SOLANA], ['EVM (AVAX/ETH/BNB)', treasuries.EVM]]) {
       el(tList, 'dt', chain);
       el(tList, 'dd', addr || '미설정');
     }
