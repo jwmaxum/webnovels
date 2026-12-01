@@ -78,7 +78,8 @@
  async function publicLoad(panel,format,signal){
   const path=format==='png'?panel.fallbackUrl:panel.url;
   if(typeof path!=='string'||!/^\/api\/v2\/webtoon\/images\//.test(path)||path.includes('..'))throw Error('INVALID_IMAGE_URL');
-  const response=await fetch(path,{credentials:'omit',cache:'no-store',signal});if(!response.ok)throw Object.assign(Error('IMAGE_UNAVAILABLE'),{status:response.status});return response.blob();
+  if(!window.WebNovelsAuth?.getActor())throw Object.assign(Error('AUTH_REQUIRED'),{status:401});
+  return window.WebNovelsAuth.api(path,{responseType:'blob',signal});
  }
  window.ReaderWebtoon=Object.freeze({render,destroy,reset,publicLoad,formatCredits});
 })();

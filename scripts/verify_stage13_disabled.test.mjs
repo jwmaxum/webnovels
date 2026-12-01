@@ -10,6 +10,52 @@ const [adapter, creator, reader, state] = await Promise.all([
   'public/js/core/state.js'
 ].map(read));
 
+test('local episode reader requires a member and serves only the first two published episodes', async () => {
+  const { outputText } = ts.transpileModule(await read('src/routes/episode.router.ts'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  });
+  const authenticateToken = () => {};
+  const registered = [];
+  const writes = [];
+  const episode = {
+    id: 'test-episode', workId: 'test-work', title: '제목', content: '원고', isFree: true,
+    isPublished: true, work: { rating: 'ALL', author: { penName: 'test' } }
+  };
+  const modules = {
+    express: { Router: () => ({ get: (...args) => registered.push(args) }) },
+    '../middlewares/auth.middleware.js': { authenticateToken },
+    '../config/db.js': { db: {
+      episode: { findUnique: async () => episode },
+      work: { update: async () => writes.push('view') },
+      episodeStatistics: { upsert: async () => writes.push('read') },
+      userReadingHistory: { create: async () => writes.push('history') }
+    } }
+  };
+  vm.runInNewContext(outputText, { exports: {}, require: key => modules[key] });
+  const [[path, guard, handler]] = registered;
+  assert.equal(path, '/:id');
+  assert.equal(guard, authenticateToken);
+  for (const [number, rating, published, expected] of [
+    [1, 'ALL', true, 200], [2, 'ALL', true, 200], [3, 'ALL', true, 402],
+    [4, 'ALL', true, 402], [0, 'ALL', true, 402], [1, 'AGE_18', true, 403],
+    [2, 'ALL', false, 404]
+  ]) {
+    writes.length = 0;
+    Object.assign(episode, { episodeNumber: number, isPublished: published });
+    episode.work.rating = rating;
+    const res = {
+      statusCode: 200,
+      status(code) { this.statusCode = code; return this; },
+      json(value) { this.body = value; return this; }
+    };
+    await handler({ params: { id: episode.id }, user: { userId: 'reader' } }, res);
+    assert.equal(res.statusCode, expected);
+    assert.equal(res.body.episode?.content, expected === 200 ? episode.content : undefined);
+    if (expected === 402) assert.equal(res.body.code, 'POINTS_REQUIRED');
+    assert.equal(writes.length, expected === 200 ? 3 : 0);
+  }
+});
+
 test('free catalog presentation excludes adult works and paid episodes', () => {
   const context = { window: {} };
   vm.createContext(context);
@@ -37,12 +83,12 @@ test('legacy monetization adapter cannot read or write revenue data from the bro
   context.dbTrap = { from() { assert.fail('direct revenue table access'); }, rpc() { assert.fail('direct revenue RPC'); } };
   vm.runInContext('supabaseClient = dbTrap', context);
   const api = context.WebNovelsAdmin;
-  for (const name of ['recordEpisodeUnlock', 'unlockEpisodeWithAdSecure', 'requestSettlementSecure', 'supportCreator']) {
+  for (const name of ['requestSettlementSecure', 'supportCreator']) {
     const result = await api[name](1, 2, 3);
     assert.equal(result.success, false, name);
     assert.equal(result.error, 'MONETIZATION_NOT_ACTIVATED', name);
   }
-  assert.equal(await api.logAdEvent(1, 2, 3), null);
+  for (const name of ['logAdEvent', 'recordEpisodeUnlock', 'unlockEpisodeWithAdSecure']) assert.equal(api[name], undefined);
   for (const name of ['fetchAuthorEarnings', 'fetchAuthorSettlements', 'fetchAuthorEarningLedger', 'fetchWorkTopSupporters']) {
     assert.equal((await api[name](1)).length, 0, name);
   }

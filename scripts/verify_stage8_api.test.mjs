@@ -22,16 +22,18 @@ test('anonymous catalog uses only the service RPC and requires both rollout gate
   await assert.rejects(invoke('/api/v2/catalog',{settings:{...env,READER_SERVICE_ENABLED:'false'}}),
     {code:'READER_SERVICE_NOT_ACTIVATED'});
 });
-test('public API excludes adult and unsupported works plus paid and future episode metadata',async()=>{
+test('public catalog lists free and paid episode metadata with no manuscript or author note',async()=>{
   const work={id:'10',status:'PUBLISHED',rating:'ALL',content_type:'NOVEL',genre:['판타지']};
-  const episode={id:'100',work_id:'10',status:'PUBLISHED',is_free:true,access_policy:'FREE'};
+  const episode={id:'100',work_id:'10',episode_number:1,status:'PUBLISHED',is_free:true,access_policy:'FREE',content:'private',author_comment:'private'};
   const {result}=await invoke('/api/v2/catalog',{catalog:{works:[work,
     {...work,id:'20',rating:'AGE_19'},{...work,id:'30',genre:['19세 이상']},
     {...work,id:'40',content_type:'WEBTOON'},{...work,id:'50',status:'DRAFT'}],
-    episodes:[episode,{...episode,id:'101',is_free:false},{...episode,id:'102',access_policy:'PAID'},
+    episodes:[episode,{...episode,id:'101',episode_number:3},{...episode,id:'102',episode_number:4,is_free:false,access_policy:'PAID'},
       {...episode,id:'103',work_id:'20'},{...episode,id:'104',scheduled_at:'2999-01-01'},
       {...episode,id:'105',scheduled_at:'invalid'}]}});
-  assert.deepEqual(result.works,[work]);assert.deepEqual(result.episodes,[episode]);
+  assert.deepEqual(result.works,[work]);
+  assert.deepEqual(result.episodes.map(e=>[e.id,e.is_free,e.access_policy]),[['100',true,'FREE'],['101',false,'PAID'],['102',false,'PAID']]);
+  assert.ok(result.episodes.every(e=>!('content' in e)&&!('author_comment' in e)));
   await assert.rejects(invoke('/api/v2/catalog',{catalog:{works:[]}}),{code:'CATALOG_UNAVAILABLE'});
 });
 test('reader write sends the verified Auth UUID and fixed query IDs',async()=>{

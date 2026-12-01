@@ -2,7 +2,7 @@
 // [Service] Demo Data Seed Service (데모 데이터 초기 시딩 서비스)
 //
 // [Purpose]
-// - 개발 및 테스트 환경에서 10명의 독자, 30명의 작가, 30개의 대표 웹소설 및 웹툰 작품 및 회차(1~3화 무료, 4~6화 광고 언락 필수)를 DB에 초기 주입
+// - 개발 및 테스트 환경에서 10명의 독자, 30명의 작가, 30개의 대표 웹소설 및 웹툰 작품 및 회차(회원 1~2화 무료, 3화부터 포인트 열람)를 DB에 초기 주입
 // - 독서 이력, 보관함(관심등록), 작가 팬 구독 데이터 생성
 // ============================================================
 
@@ -177,7 +177,7 @@ export class DemoDataSeedService {
           authorId: author.id,
           title: matchedWork.title,
           coverImageUrl: coverImg,
-          description: matchedWork.description || `${matchedWork.title} - 1~3화 무료 & 4~6화 광고 보고 무료 열람!`,
+          description: matchedWork.description || `${matchedWork.title} - 회원 1~2화 무료 · 3화부터 포인트 열람`,
           genre: Array.isArray(matchedWork.genre) ? matchedWork.genre[0] : (matchedWork.genre || '판타지'),
           tags: Array.isArray(matchedWork.tags) ? matchedWork.tags.join(',') : (matchedWork.tags || 'AI NONE'),
           rating: Array.isArray(matchedWork.genre) && matchedWork.genre.includes('19세 이상') ? 'AGE_19' : 'ALL',
@@ -212,10 +212,9 @@ export class DemoDataSeedService {
             workId: work.id,
             episodeNumber,
             title: `제${episodeNumber}화`,
-            content: isWebtoon ? '' : `[${matchedWork.title} - 제 ${episodeNumber} 화]\n주인공의 운명적인 모험이 시작됩니다. ${episodeNumber <= 3 ? '1~3화 무료' : '광고 시청 후 해금 완료'}!`,
+            content: isWebtoon ? '' : `[${matchedWork.title} - 제 ${episodeNumber} 화]\n주인공의 운명적인 모험이 시작됩니다. ${episodeNumber <= 2 ? '회원 무료 회차' : '포인트 열람 회차'}!`,
             imageUrls: isWebtoon ? JSON.stringify(webtoonCuts) : null,
-            isFree: episodeNumber <= 3,
-            adUnlockRequired: episodeNumber > 3,
+            isFree: episodeNumber <= 2,
             isPublished: true
           };
           const episode = existingEpisode

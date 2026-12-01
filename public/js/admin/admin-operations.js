@@ -30,7 +30,7 @@
     return cryptoFinanceLoader;
   }
   const can = permission => own()?.role === 'SUPER_ADMIN' || own()?.permissions?.includes(permission);
-  const testToolsEnabled = () => ['pointsTestEnabled','chargingTestEnabled','adRewardsTestEnabled','settlementsTestEnabled']
+  const testToolsEnabled = () => ['pointsTestEnabled','chargingTestEnabled','settlementsTestEnabled']
     .some(flag => window.WEBNOVELS_CONFIG?.[flag] === true);
   const combinedLedger = () => window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true &&
     window.WEBNOVELS_CONFIG?.liveCommerceEnabled !== true && window.WEBNOVELS_CONFIG?.chargingTestEnabled !== true;
@@ -187,7 +187,7 @@
       }
       if (['payments', 'refunds', 'reconciliation', 'content-pages'].includes(page)) {
         root().replaceChildren(); prepared(page === 'content-pages' ? '공지·정책 관리 준비 중' : '결제 운영 기능 준비 중',
-          page === 'content-pages' ? '공지·정책의 현재 공개 페이지는 유지됩니다. 페이지 편집·검토 기능은 후속 단계에서 연결합니다.' : '현재 무료 베타 운영입니다. 결제·입금, 포인트·환불, 대사는 계약과 검증이 완료된 후 단계적으로 연결합니다.',
+          page === 'content-pages' ? '공지·정책의 현재 공개 페이지는 유지됩니다. 페이지 편집·검토 기능은 후속 단계에서 연결합니다.' : '이 환경에서는 금융 원장 관리 화면을 사용할 수 없습니다. 운영 설정에서 결제·입금 연동 상태를 확인하세요.',
           page === 'content-pages' ? '/admin/content?tab=works' : '/admin/finance?tab=payouts', page === 'content-pages' ? '작품 관리로 이동' : '작가 정산 확인'); return;
       }
       if (page === 'settings' && route.tab === 'service') {
@@ -195,7 +195,6 @@
           root().replaceChildren();
           const pointsHost = el(root(), 'section', null, 'admin-points-policy-host');
           await window.AdminPointsTest.render(pointsHost, { isCurrent });
-          if (isCurrent() && window.WEBNOVELS_CONFIG?.adRewardsTestEnabled === true && window.AdminRewardsTest) { const rewardsHost = el(root(), 'section', null, 'admin-rewards-policy-host'); await window.AdminRewardsTest.render(rewardsHost, { isCurrent }); }
           return;
         }
         root().replaceChildren(); prepared('작품 발행 정책', '작가가 회차를 직접 발행하거나 예약합니다. 발행 이후의 표지·원고 변경 요청은 통합처리함에서 확인하세요.',
@@ -400,7 +399,6 @@
     window.AdminCryptoFinance?.leave?.();
     window.AdminPointsTest?.leave();
     window.AdminTopups?.leave();
-    window.AdminRewardsTest?.leave();
     window.AdminPayoutsTest?.leave(); window.AdminPayoutProviderTest?.reset();
   }
   function openRoute(input, shouldPushState = true) {
@@ -457,7 +455,6 @@
       window.AdminCryptoFinance?.reset?.();
       window.AdminPointsTest?.reset();
       window.AdminTopups?.reset();
-      window.AdminRewardsTest?.reset();
       window.AdminPayoutsTest?.leave(); window.AdminPayoutProviderTest?.reset();
       if (root()) root().replaceChildren(); document.getElementById('adminOperationsNav')?.replaceChildren();
       for (const id of ['adminSectionTabs', 'adminBreadcrumbs', 'adminGlobalSearchResults']) document.getElementById(id)?.replaceChildren();

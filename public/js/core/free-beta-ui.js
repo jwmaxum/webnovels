@@ -1,8 +1,9 @@
 // Presentation only: the server independently enforces free-beta feature restrictions.
 (function () {
  'use strict';
- const blocked='[data-beta-unavailable], [onclick*="openWalletModal"], [onclick*="SupportCreator"], [onclick*="handlePassAdultVerify"], [onclick*="toggleAdultContentMode"], #btnStartPassVerify, #btnWatchAdSubmit, #btnUsePointUnlock, #btnSupportSubmit';
+ const blocked='[data-beta-unavailable], [onclick*="openWalletModal"], [onclick*="SupportCreator"], [onclick*="handlePassAdultVerify"], [onclick*="toggleAdultContentMode"], #btnStartPassVerify, #btnSupportSubmit';
  const t = (key, fallback) => window.ReaderI18n?.t('static.' + key) ?? fallback;
+ const pointsReading = () => window.WEBNOVELS_CONFIG?.episodeEntitlementsEnabled === true;
  function element(tag, text, className, key) {
   const node = document.createElement(tag);
   if (text) node.textContent = key ? t(key, text) : text;
@@ -27,20 +28,27 @@
   if(!document.getElementById('freeBetaNotice')){
    const host=document.querySelector('.webnovels-body')||document.getElementById('mainContentWrapper');
    if(host){const notice=element('aside',null,'free-beta-notice');notice.id='freeBetaNotice';
-    notice.setAttribute('aria-label', t('freeBetaNotice', '무료 베타 안내'));
-    notice.setAttribute('data-i18n-aria-label', 'static.freeBetaNotice');
-    notice.appendChild(element('strong', '무료 베타', 'free-beta-badge', 'freeBeta'));
-    notice.appendChild(element('p', '웹소설·웹툰을 무료로 연재하고 읽어보세요. 결제·유료 후원·PASS 인증은 아직 제공하지 않습니다.', null, 'freeBetaIntro'));
+    if(pointsReading()){
+     notice.setAttribute('aria-label', t('episodePricingNotice', '회차 이용 안내'));
+     notice.setAttribute('data-i18n-aria-label', 'static.episodePricingNotice');
+     notice.appendChild(element('strong', '회차 이용 안내', 'free-beta-badge', 'episodePricingNotice'));
+     notice.appendChild(element('p', '회원은 웹소설·웹툰의 1~2화를 무료로 읽을 수 있습니다. 3화부터는 작품별 포인트로 회차를 구매합니다.', null, 'episodePricingIntro'));
+    }else{
+     notice.setAttribute('aria-label', t('freeBetaNotice', '무료 베타 안내'));
+     notice.setAttribute('data-i18n-aria-label', 'static.freeBetaNotice');
+     notice.appendChild(element('strong', '무료 베타', 'free-beta-badge', 'freeBeta'));
+     notice.appendChild(element('p', '무료 회차를 감상할 수 있습니다. 포인트 구매와 유료 후원, PASS 인증은 준비 중입니다.', null, 'freeBetaIntro'));
+    }
     const link=element('a', '문의·오류 제보', null, 'reportIssue');link.href='mailto:bazier.stage@gmail.com';notice.appendChild(link);host.prepend(notice);}
   }
   const intro=document.querySelector('#authForm-signup-author > p');
-  if(intro)intro.textContent='무료 베타에서는 이메일 확인과 저작권 동의 후 필명으로 가입합니다. PASS 실명 인증은 추후 제공하며, 현재 본인확인 완료로 표시하지 않습니다. 별도 이메일 ID·필명 가입과 계정별 웹소설·웹툰 연재가 가능합니다.';
+  if(intro)intro.textContent='작가는 이메일 확인과 저작권 동의 후 필명으로 가입합니다. PASS 실명 인증은 추후 제공하며, 현재 본인확인 완료로 표시하지 않습니다. 별도 이메일 ID·필명 가입과 계정별 웹소설·웹툰 연재가 가능합니다.';
   for(const id of ['authForm-login','authForm-signup','authForm-signup-author'])help(document.getElementById(id));
   document.querySelectorAll('[data-creator-tab="profile"]').forEach(button=>{button.textContent='내 정보·정산 준비';});
  }
  document.addEventListener('click',event=>{
   if(window.WEBNOVELS_CONFIG?.freeBetaEnabled!==true||!event.target?.closest?.(blocked))return;
-  event.preventDefault();event.stopImmediatePropagation();window.showToast?.(t('betaFeatureUnavailable', '무료 베타에서는 결제·후원·PASS 인증을 제공하지 않습니다.'));
+  event.preventDefault();event.stopImmediatePropagation();window.showToast?.(t('betaFeatureUnavailable', '이 기능은 현재 준비 중입니다.'));
  },true);
  window.FreeBetaUI={init};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();

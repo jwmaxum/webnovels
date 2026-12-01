@@ -840,7 +840,7 @@ select option { background: var(--bg-surface); color: var(--text-primary); }
   text-underline-offset: 4px;
 }
 
-/* Ad Unlock Free Promo Banner */
+/* Reader discovery banner */
 .cdg-free-banner {
   background: linear-gradient(135deg, rgba(255, 42, 122, 0.18) 0%, rgba(109, 94, 245, 0.25) 100%);
   border: 1px solid rgba(255, 42, 122, 0.35);
@@ -1721,28 +1721,6 @@ select option { background: var(--bg-surface); color: var(--text-primary); }
   }
 }
 
-.dialog-ad {
-  max-width: 440px;
-}
-
-.ad-unlock-icon {
-  font-size: 3rem;
-  margin-bottom: 10px;
-}
-
-.ad-video-sim {
-  padding: 30px;
-  background: #000;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-color);
-  color: var(--color-brand-secondary);
-  font-weight: 700;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
 .pulse-icon {
   animation: pulse 1.5s infinite;
 }
@@ -2591,16 +2569,6 @@ body[data-user-role="AUTHOR"] .cp-nav-link.nav-admin {
   border-top: 1px solid var(--border-color);
   gap: 12px;
   z-index: 150;
-}
-
-/* Ad Banner Card */
-.ad-unlock-banner-card {
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
-  padding: 40px;
-  border-radius: var(--radius-lg);
-  color: var(--text-on-accent);
-  text-align: center;
-  box-shadow: 0 10px 30px rgba(99, 102, 241, 0.3);
 }
 
 .banner-badge {

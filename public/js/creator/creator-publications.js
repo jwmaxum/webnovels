@@ -273,10 +273,10 @@
       } else window.ReaderContent.render($('publicationPreviewBody'), $('publicationPreviewComment'), context.snapshot);
     }
     $('publicationSummary').textContent =
-      `${work.title}${number ? ' · ' + number + '화' : ''} · ${context.snapshot.webtoon ? '이미지 ' + context.snapshot.webtoon.assetIds.length + '개' : '본문 ' + context.snapshot.content.length + '자'} · ${{ ALL: '전체 이용가', AGE_15: '15세 이상', AGE_19: '19세 이상' }[work.rating] || '이용등급 확인 필요'} · ${{ NONE: 'AI 사용 안 함', ASSISTED: 'AI 보조 사용', GENERATED: 'AI 생성 포함' }[work.ai_usage_type] || 'AI 표기 확인 필요'} · ${previewOnly ? '비공개 저장본' : review ? '공개본 수정 · 소폭(5% 이하) 즉시 반영 / 그 외 승인 후 반영' : '무료 발행'}` +
+      `${work.title}${number ? ' · ' + number + '화' : ''} · ${context.snapshot.webtoon ? '이미지 ' + context.snapshot.webtoon.assetIds.length + '개' : '본문 ' + context.snapshot.content.length + '자'} · ${{ ALL: '전체 이용가', AGE_15: '15세 이상', AGE_19: '19세 이상' }[work.rating] || '이용등급 확인 필요'} · ${{ NONE: 'AI 사용 안 함', ASSISTED: 'AI 보조 사용', GENERATED: 'AI 생성 포함' }[work.ai_usage_type] || 'AI 표기 확인 필요'} · ${previewOnly ? '비공개 저장본' : review ? '공개본 수정 · 소폭(5% 이하) 즉시 반영 / 그 외 승인 후 반영' : '회원 1·2화 무료 · 3화부터 포인트 열람'}` +
       (work.publication_missing?.length ? ' · 게시 전 미확인: ' + work.publication_missing.join(', ') : '');
-    $('publicationNowLabel').textContent = review ? '수정 반영 또는 검토 요청' : '지금 무료 발행 (사전 검수 없음)';
-    $('publicationScheduledLabel').textContent = review ? '공개본 수정은 승인 시 반영됩니다' : '예약 무료 발행';
+    $('publicationNowLabel').textContent = review ? '수정 반영 또는 검토 요청' : '지금 발행 (사전 검수 없음)';
+    $('publicationScheduledLabel').textContent = review ? '공개본 수정은 승인 시 반영됩니다' : '예약 발행';
     const scheduled = document.querySelector('input[name="publicationMode"][value="SCHEDULED"]'); if (scheduled) scheduled.disabled = review;
     if (mode === 'SCHEDULED' && !previewOnly && !review) { document.querySelector('input[name="publicationMode"][value="NOW"]').checked = false; scheduled.checked = true; $('publicationScheduleFields').hidden = false; $('publicationCommit').textContent = '예약 발행'; }
     $('publicationRights').checked = false;

@@ -46,15 +46,15 @@ test('additional consent is explicit and legacy clients/flag-off feeds cannot ac
  const on=await api('feed',{data:{},result}).promise;assert.equal(on.works[0].receiptId,receipt);assert.equal(on.works[0].private,undefined);
  const off=api('feed',{data:{},result,settings:{GROWTH_MEASUREMENT_ENABLED:'false'}});assert.equal((await off.promise).works[0].receiptId,undefined);assert.equal(off.calls[0].route,'rpc/stage21_growth');
 });
-test('first body uses the same authenticated content RPC; flag-off keeps existing content route',async()=>{
+test('episode content always checks member entitlement regardless of the measurement flag',async()=>{
  for(const enabled of [true,false]){const calls=[];const fetchImpl=async(url,init)=>{const path=new URL(url).pathname;calls.push({path,body:init?.body?JSON.parse(init.body):null});
   if(path.includes('p0_migration_status'))return Response.json([{version:'p0-20260921',phase:'locked'}]);
   if(path==='/auth/v1/user')return Response.json({id:user,email_confirmed_at:new Date().toISOString()});
   if(path.endsWith('/readers'))return Response.json([{status:'ACTIVE'}]);if(path.endsWith('/authors')||path.endsWith('/admin_users'))return Response.json([]);
   if(path.endsWith('/episodes'))return Response.json([ep]);if(path.endsWith('/works'))return Response.json([work]);return Response.json({episode:ep});};
-  const r=await createSecureApi({fetchImpl})(new Request('https://example.test/api/v2/episodes/300/content',{headers:{authorization:'Bearer a.b.c'}}),{...env,GROWTH_MEASUREMENT_ENABLED:String(enabled)});
+  const r=await createSecureApi({fetchImpl})(new Request('https://example.test/api/v2/episodes/300/content',{headers:{authorization:'Bearer a.b.c'}}),{...env,EPISODE_ENTITLEMENTS_ENABLED:'true',GROWTH_MEASUREMENT_ENABLED:String(enabled)});
   assert.equal(r.status,200);assert.equal((await r.json()).episode.content,'본문');const rpc=calls.find(x=>x.path.includes('/rpc/'));
-  assert.match(rpc.path,enabled?/stage22_episode_content/:/stage16_episode_content/);if(enabled)assert.deepEqual(rpc.body,{p_user:user,p_episode_id:'300',p_webtoon:false});
+  assert.match(rpc.path,/stage41_episode_content/);assert.deepEqual(rpc.body,{p_user:user,p_episode_id:'300'});
  }
 });
 test('sitemap index uses fixed origin and stable bounded partitions; children enforce bucket membership',async()=>{

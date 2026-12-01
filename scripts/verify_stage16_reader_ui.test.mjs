@@ -13,7 +13,7 @@ const hub=await read('public/js/reader/reader-hub.js');
 const open=reader.slice(reader.indexOf('window.openReaderDirect = async function'),reader.indexOf('// 회차별 댓글 렌더링'));
 const save=reader.slice(reader.indexOf('async function saveReadingProgress'),reader.indexOf('async function toggleFavoriteWork'));
 const comments=reader.slice(reader.indexOf('window.loadEpisodeComments = async function'),reader.indexOf('window.handleReaderCommentSubmit = async function'));
-const recommendations=reader.slice(reader.indexOf('async function renderReaderRecommendations'),reader.indexOf('// 🪙 포인트로 회차'));
+const recommendations=reader.slice(reader.indexOf('async function renderReaderRecommendations'),reader.indexOf('const DEFAULT_READER_PREFERENCES'));
 const submit=reader.slice(reader.indexOf('window.handleReaderCommentSubmit = async function'),reader.indexOf('// [Global Window Namespace Exports for Reader]'));
 const version='11111111-1111-4111-8111-111111111111';
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};

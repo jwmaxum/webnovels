@@ -14,7 +14,6 @@
    - #view-admin-cms   : 통합 관리자 콘솔 (KPI 통계, 서브관리자, PG설정, 정산 승인)
 3. Modals:
    - #modalAuth              : 일반 독자/작가 회원가입 및 로그인 팝업
-   - #modalAdUnlock          : 회차 열람 안내 모달 (실제 광고 연동 준비 중)
    - #modalPassAdultVerify   : PASS / KCP 19세 성인 본인인증 모달
    - #modalSearch            : 실시간 글로벌 작품/작가 검색 모달
    - #modalReaderSettings    : 뷰어 폰트/테마 설정 모달
@@ -56,7 +55,6 @@
   <link rel="stylesheet" href="/css/reader-display.css?v=20261101op03">
   <link rel="stylesheet" href="/css/points-test.css?v=20261102op04">
   <link rel="stylesheet" href="/css/topups-test.css?v=20261102op05">
-  <link rel="stylesheet" href="/css/rewards-test.css?v=20261102op06">
   <link rel="stylesheet" href="/css/live-commerce.css?v=20261104op15">
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261101r13">
@@ -361,7 +359,7 @@
           </div>
         </section>
 
-        <!-- 7. 오늘의 무료 작품 (Today's Free Works & Ad Unlock Banner) -->
+        <!-- 무료 회차 안내 -->
         <section class="cdg-section" id="todayFreeSection" hidden>
           <div class="cdg-section-head">
             <h2 class="cdg-section-title" data-i18n="static.todayFree">🎁 오늘의 무료 작품</h2>
@@ -371,9 +369,9 @@
           <!-- Free serialization banner -->
           <div class="cdg-free-banner">
             <div class="cdg-free-banner-content">
-              <span class="cdg-free-badge"><i data-lucide="book-open" style="width:12px;height:12px;"></i> <span data-i18n="static.freeSeries">무료 연재</span></span>
+              <span class="cdg-free-badge"><i data-lucide="book-open" style="width:12px;height:12px;"></i> <span data-i18n="static.freeSeries">무료 회차</span></span>
               <h3 data-i18n="static.freeEpisodeHeadline">공개된 무료 회차를 읽어보세요</h3>
-              <p data-i18n="static.freeEpisodeIntro">작가가 공개한 무료 웹소설을 감상할 수 있습니다.</p>
+              <p data-i18n="static.freeEpisodeIntro">회원은 각 작품의 1화와 2화를 무료로 읽을 수 있습니다.</p>
             </div>
           </div>
 
@@ -1026,29 +1024,6 @@
             </div>
           </div>
 
-          <!-- Tab 5: Ad Revenue (광고수익) -->
-          <div class="creator-tab-panel" id="creatorTab-ad-rev" style="display: none;">
-            <div class="creator-kpi-grid mb-4" style="display:grid; grid-template-columns:repeat(3, 1fr); gap:12px;">
-              <div class="card glass-panel text-center p-4">
-                <small class="text-muted">실시간 예상 광고수익</small>
-                <h2 class="amount-title text-indigo" id="creatorEstimatedRevenue">₩0</h2>
-                <small class="text-muted" id="creatorEstimatedSubtext">DB 실시간 집계</small>
-              </div>
-              <div class="card glass-panel text-center p-4">
-                <small class="text-muted">마감 확정 광고수익</small>
-                <h2 class="amount-title text-emerald" id="creatorConfirmedRevenue">₩0</h2>
-                <small class="text-muted">창작자 정산풀(62.5%)</small>
-              </div>
-              <div class="card glass-panel text-center p-4">
-                <small class="text-muted">출금 가능 정산금</small>
-                <h2 class="amount-title text-amber" id="creatorPayableRevenue">₩0</h2>
-                <button class="btn btn-primary btn-sm w-full mt-3" onclick="switchCreatorTab('settlements')">
-                  <i data-lucide="wallet"></i> 정산 신청하기
-                </button>
-              </div>
-            </div>
-          </div>
-
           <!-- Tab 6: Sales Revenue (판매수익) -->
           <div class="creator-tab-panel" id="creatorTab-sales-rev" style="display: none;">
             <div class="card glass-panel p-6">
@@ -1110,7 +1085,7 @@
                   <h3 style="margin:0; display:flex; align-items:center; gap:8px;">
                     <i data-lucide="receipt" style="color:var(--cdg-pink);"></i> 투명한 수익 발생 상세 원장 (Earning Ledger)
                   </h3>
-                  <span class="text-muted small">광고, 회차 판매, 독자 후원 및 정산 지급 내역의 위변조 방지 원장</span>
+                  <span class="text-muted small">회차 판매, 독자 후원 및 정산 지급 내역의 위변조 방지 원장</span>
                 </div>
                 <button class="btn btn-outline btn-sm" onclick="loadCreatorEarningLedger(true)" style="font-size:0.8rem;">
                   <i data-lucide="refresh-cw"></i> 원장 새로고침
@@ -1121,7 +1096,6 @@
               <div class="ledger-filter-bar mb-4" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:var(--bg-surface); padding:10px 14px; border-radius:8px; border:1px solid var(--border-color);">
                 <div class="ledger-type-buttons" style="display:flex; gap:6px; flex-wrap:wrap;">
                   <button type="button" class="btn btn-xs btn-primary ledger-filter-btn active" data-source="ALL" onclick="filterCreatorLedger('ALL')">전체</button>
-                  <button type="button" class="btn btn-xs btn-outline ledger-filter-btn" data-source="AD" onclick="filterCreatorLedger('AD')">광고 수익</button>
                   <button type="button" class="btn btn-xs btn-outline ledger-filter-btn" data-source="SUPPORT" onclick="filterCreatorLedger('SUPPORT')">독자 후원</button>
                   <button type="button" class="btn btn-xs btn-outline ledger-filter-btn" data-source="POINT_SALE" onclick="filterCreatorLedger('POINT_SALE')">포인트 판매</button>
                   <button type="button" class="btn btn-xs btn-outline ledger-filter-btn" data-source="SETTLEMENT" onclick="filterCreatorLedger('SETTLEMENT')">정산 출금</button>
@@ -1576,7 +1550,7 @@
                       <select id="adminEpFreeFilter" class="form-input" onchange="applyAllEpisodeFilters()" style="width: 100%; padding: 7px 10px; font-size: 0.85rem; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--control-border); border-radius: 6px;">
                         <option value="ALL">전체 회차</option>
                         <option value="FREE">무료 회차</option>
-                        <option value="PAID">유료 (100P / 광고)</option>
+                        <option value="PAID">유료 (포인트)</option>
                       </select>
                     </div>
                     <div style="align-self: flex-end;">
@@ -1721,43 +1695,9 @@
       <p><strong>(주)얼토당토</strong> · 대표이사 성재원 · 사업자등록번호 555-81-02749</p>
       <address>서울특별시 송파구 중대로 192, 201-18호</address>
       <p><span data-i18n="static.phone">전화</span> <a href="tel:01021432120">010-2143-2120</a> <span data-i18n="static.footerEmail">· 이메일</span> <a href="mailto:bazier.stage@gmail.com">bazier.stage@gmail.com</a></p>
-      <p>통신판매업: 신고 전 · 유료 결제 서비스 준비 중</p><p>© (주)얼토당토. WebNovels.</p>
+      <p data-i18n="static.mailOrderRegistration">통신판매업 신고 전</p><p>© (주)얼토당토. WebNovels.</p>
     </footer>
     </div> <!-- /#mainContentWrapper -->
-
-    <!-- Modal: Rewarded Ad & Point Dual Unlock Bottom Sheet Modal (UX.md & improve3.md) -->
-    <div class="modal-backdrop modal-bottom-sheet-backdrop" id="modalAdUnlock">
-      <div class="modal-dialog modal-bottom-sheet glass-panel dialog-ad">
-        <div class="sheet-handle-bar">
-          <div class="sheet-handle"></div>
-        </div>
-        <div class="ad-modal-content text-center">
-          <div class="ad-unlock-icon" style="font-size:2.2rem; margin-bottom:6px;">🔓</div>
-          <h2 style="font-size:1.25rem; font-weight:800; margin-bottom:6px;" data-i18n="static.unlockHeading">다음 회차 열람 방법</h2>
-          <p class="text-muted small mb-4" style="line-height:1.45;" data-i18n="static.unlockIntro">광고가 없는 경우 포인트 구매로 이용합니다. 기본 충전상품은 10,000원 / 10,000P입니다. 회차 가격과 열람권은 서버 확인 후 적용하며 실제 결제는 연동 준비 중입니다.</p>
-
-          <!-- Compatibility region only: no simulated ad completion. -->
-          <div class="ad-player-box mb-4" id="adPlayerBox" style="display: none; background:var(--bg-surface); border-radius:12px; padding:20px; border:1px solid var(--cdg-pink-border);">
-            <div class="ad-video-sim">
-              <i data-lucide="play" class="pulse-icon" style="color:var(--cdg-pink); width:28px; height:28px;"></i>
-              <span id="adTimerText" style="display:block; margin-top:8px; font-weight:700; color:var(--text-on-accent);">광고 제공자 서버 확인 준비 중</span>
-            </div>
-          </div>
-
-          <div class="ad-modal-actions" style="display:flex; flex-direction:column; gap:10px;">
-            <!-- Option 1: ▶ 광고 보고 무료읽기 (UX.md) -->
-            <button class="btn btn-primary btn-lg w-full" id="btnWatchAdSubmit" style="height:50px; font-size:0.95rem; font-weight:800;">
-              <i data-lucide="play-circle"></i> 광고 제공자 연동 준비 중
-            </button>
-            <!-- Option 2: 🪙 포인트 사용 (UX.md) -->
-            <button class="btn btn-outline btn-lg w-full" id="btnUsePointUnlock" onclick="handlePointUnlockEpisode()" style="height:48px; font-size:0.92rem; font-weight:700;">
-              <span data-i18n="static.pointsUnlock">🪙 포인트 열람 준비 중 (표시 잔액:</span> <span id="modalCurrentPoints">0P</span>)
-            </button>
-            <button class="btn btn-ghost modal-close w-full mt-1" style="font-size:0.85rem;" data-i18n="static.later">나중에 보기</button>
-          </div>
-        </div>
-      </div>
-    </div>
 
     <!-- Modal: Reader Settings Bottom Sheet Drawer (design.md Section 29 & improve3.md) -->
     <div class="modal-backdrop modal-bottom-sheet-backdrop" id="modalReaderSettings">
@@ -2059,8 +1999,6 @@
               <label class="perm-switch-card"><input type="checkbox" name="newPerm" value="EPISODE_MGMT"> <span>5. EPISODE_MGMT</span></label>
               <label class="perm-switch-card"><input type="checkbox" name="newPerm" value="CONTENT_REVIEW"> <span>6. CONTENT_REVIEW</span></label>
               <label class="perm-switch-card"><input type="checkbox" name="newPerm" value="COMMENT_REPORT"> <span>7. COMMENT_REPORT</span></label>
-              <label class="perm-switch-card"><input type="checkbox" name="newPerm" value="AD_MGMT"> <span>8. AD_MGMT</span></label>
-              <label class="perm-switch-card"><input type="checkbox" name="newPerm" value="AD_REVENUE" checked> <span>9. AD_REVENUE</span></label>
               <label class="perm-switch-card"><input type="checkbox" name="newPerm" value="AUTHOR_SETTLEMENT" checked> <span>10. SETTLEMENT</span></label>
               <label class="perm-switch-card"><input type="checkbox" name="newPerm" value="FAN_MEETING"> <span>11. FAN_MEETING</span></label>
               <label class="perm-switch-card"><input type="checkbox" name="newPerm" value="GOODS_MGMT"> <span>12. GOODS_MGMT</span></label>
@@ -2096,8 +2034,6 @@
               <label class="perm-switch-card"><input type="checkbox" name="subAdminPerm" value="EPISODE_MGMT"> <span>5. EPISODE_MGMT (회차 관리)</span></label>
               <label class="perm-switch-card"><input type="checkbox" name="subAdminPerm" value="CONTENT_REVIEW"> <span>6. CONTENT_REVIEW (심사)</span></label>
               <label class="perm-switch-card"><input type="checkbox" name="subAdminPerm" value="COMMENT_REPORT"> <span>7. COMMENT_REPORT (댓글/신고)</span></label>
-              <label class="perm-switch-card"><input type="checkbox" name="subAdminPerm" value="AD_MGMT"> <span>8. AD_MGMT (광고 플랫폼)</span></label>
-              <label class="perm-switch-card"><input type="checkbox" name="subAdminPerm" value="AD_REVENUE"> <span>9. AD_REVENUE (수익배분)</span></label>
               <label class="perm-switch-card"><input type="checkbox" name="subAdminPerm" value="AUTHOR_SETTLEMENT"> <span>10. AUTHOR_SETTLEMENT (작가 정산)</span></label>
               <label class="perm-switch-card"><input type="checkbox" name="subAdminPerm" value="FAN_MEETING"> <span>11. FAN_MEETING (팬미팅)</span></label>
               <label class="perm-switch-card"><input type="checkbox" name="subAdminPerm" value="GOODS_MGMT"> <span>12. GOODS_MGMT (굿즈 커머스)</span></label>
@@ -2271,7 +2207,7 @@
               <textarea id="writeEpisodeContent" class="form-control" rows="10" placeholder="소설 본문 내용을 입력하세요..." required style="width: 100%; padding: 12px; border-radius: 8px; background: var(--bg-subtle); color: var(--text-primary); border: 1px solid var(--control-border); font-family: inherit; font-size: 0.95rem; resize: vertical;"></textarea>
             </div>
             <div class="small text-muted mb-4">
-              💡 공개 전 미리보기와 예약 상태를 확인하세요. 현재 신규 유료·광고 해금은 제공하지 않습니다.
+              💡 공개 전 미리보기와 예약 상태를 확인하세요. 독자는 1~2화를 무료로, 3화부터 포인트로 열람합니다.
             </div>
             <button type="submit" class="btn btn-primary btn-lg w-full">
               <i data-lucide="upload"></i> 회차 즉시 발행하기
@@ -2624,10 +2560,10 @@
   </div>
 
   <!-- Core Architecture Modules -->
-  <script src="/js/core/reader-static-messages.js?v=20261106mlar"></script>
-  <script src="/js/core/reader-feature-messages.js?v=20261106ml03"></script>
+  <script src="/js/core/reader-static-messages.js?v=20261201points"></script>
+  <script src="/js/core/reader-feature-messages.js?v=20261201points"></script>
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
-  <script src="/js/core/reader-arabic-messages.js?v=20261106mlar"></script>
+  <script src="/js/core/reader-arabic-messages.js?v=20261201points"></script>
   <script src="/js/core/reader-i18n.js?v=20261106mlar"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=126"></script>
@@ -2638,18 +2574,17 @@
   <script src="/js/reader/reader-content.js?v=20261106mlar"></script>
   <script src="/js/reader/reader-catalog.js?v=20261128s38"></script>
   <script src="/js/reader/reader-display.js?v=20261106mlar"></script>
-  <script src="/js/reader/reader-rewards-test.js?v=20261102op06"></script>
   <script src="/js/shared/live-commerce.js?v=20261104op15"></script>
   <script defer src="/vendor/qrcode-generator/qrcode-2.0.4.js" integrity="sha384-e9EFD6BGC90bkW9aDV5xbbBfzwN7G8YImHao2lfLVKV/hPB0E0go+H3I64h7oHtA" crossorigin="anonymous"></script>
   <script src="/js/reader/crypto-wallet-topup.js?v=20261201eth"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
   <script src="/js/reader/reader-discovery.js?v=20261129s43"></script>
-  <script src="/js/reader/reader-webtoon.js?v=20261106ml01"></script>
+  <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261128s41"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
   <script src="/js/reader/reader.js?v=20261128s38"></script>
-  <script src="/js/reader/reader-unlock-sheet.js?v=20261128s41"></script>
+  <script src="/js/reader/reader-unlock-sheet.js?v=20261201points"></script>
   <script src="/js/reader/reader-hub.js?v=116"></script>
   <script src="/js/reader/reader-notifications.js?v=20261129s43"></script>
   <script src="/js/reader/growth-studio.js?v=122"></script>
@@ -2806,7 +2741,7 @@
   <script src="/js/core/wallet-connect.js?v=20261130s48"></script>
   <script src="/js/core/auth-ui.js?v=20261130s48"></script>
   <script src="/js/core/service-status.js?v=114"></script>
-  <script src="/js/core/free-beta-ui.js?v=20261106ml01"></script>
+  <script src="/js/core/free-beta-ui.js?v=20261201points"></script>
   <script src="/app.js?v=20261031r6"></script>
 </body>
 </html>

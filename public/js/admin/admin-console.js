@@ -136,7 +136,7 @@
         table(root,[['작품',x=>`#${x.id} ${x.title}`],['소유 작가',x=>x.author_id?`${x.author||'이름 미등록'} (#${x.author_id})`:'연결 확인 필요'],
           ['유형 / 등급',x=>`${x.content_type||'—'} / ${x.rating||'—'}`],['등록 상태',x=>x.status],['회차',x=>x.episodes],
           ['본문 확인 필요',x=>x.empty_originals],['홈 노출 설정',null,(cell,work)=>curationEditor(cell,work,valid)]],items);
-      }else if(page==='episodes')table(root,[['작품',x=>x.work_title],['회차',x=>x.episode_number],['제목',x=>x.title],['등록 상태',x=>x.status],['무료 설정',x=>x.is_free?'무료':'비무료'],['원본 본문',x=>x.has_original?'있음':'검토 필요']],items);
+      }else if(page==='episodes')table(root,[['작품',x=>x.work_title],['회차',x=>x.episode_number],['제목',x=>x.title],['등록 상태',x=>x.status],['열람 방식',x=>[1,2].includes(Number(x.episode_number))?'회원 무료':'포인트 열람'],['원본 본문',x=>x.has_original?'있음':'검토 필요']],items);
       else if(page==='accounts')table(root,[['번호',x=>x.id],['표시 이름',x=>x.name],['상태',x=>x.status],['인증 연결',x=>x.linked?'연결됨':'연결 필요']],items);
       else if(page==='cases')table(root,[['대상',x=>x.label],['상태',x=>x.status],['접수일',x=>date(x.created_at)]],items);
       else if(page==='settlements'){

@@ -6,11 +6,10 @@ const BIGINT_RE = /^[1-9]\d{0,18}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EPISODE_FIELDS = [
   'id', 'work_id', 'episode_number', 'title', 'status', 'view_count',
-  'is_free', 'is_ad_free', 'access_policy', 'scheduled_at', 'published_at', 'versionId'
+  'is_free', 'access_policy', 'scheduled_at', 'published_at', 'versionId'
 ];
 const POLICY_FIELDS = [
   'workId', 'freeEpisodeCount', 'ownPricePoints', 'rentalPricePoints', 'rentalDurationHours',
-  'wufEnabled', 'wufCooldownHours', 'wufExcludeLatestCount',
   'bundle5DiscountBps', 'bundle10DiscountBps', 'bundleAllDiscountBps'
 ];
 
@@ -124,7 +123,7 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const body = await readBody(request);
 
   if (path === '/api/v2/entitlements/unlock') {
-    assertAllowedKeys(body, ['workId', 'episodeId', 'mode', 'bundleKind', 'bundleGrantType', 'idempotencyKey'], fail);
+    assertAllowedKeys(body, ['workId', 'episodeId', 'mode', 'bundleKind', 'bundleGrantType', 'expectedPoints', 'idempotencyKey'], fail);
     const hdrKey = request.headers.get('Idempotency-Key');
     const idem = hdrKey || body.idempotencyKey;
     if (hdrKey && body.idempotencyKey && hdrKey.toLowerCase() !== String(body.idempotencyKey).toLowerCase()) {
@@ -133,7 +132,11 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     if (typeof idem !== 'string' || !UUID_RE.test(idem)) fail(400, 'INVALID_IDEMPOTENCY_KEY');
     if (!validBigint(String(body.episodeId || ''))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
     if (body.workId !== undefined && !validBigint(String(body.workId))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
-    if (!['RENTAL_72H', 'OWN', 'WUF_72H', 'BUNDLE'].includes(body.mode)) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    if (!['RENTAL_72H', 'OWN', 'BUNDLE'].includes(body.mode)) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    if (body.expectedPoints !== undefined
+      && (!Number.isInteger(body.expectedPoints) || body.expectedPoints < 0 || body.expectedPoints > 2147483647)) {
+      fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    }
     if (body.mode === 'BUNDLE') {
       if (!['BUNDLE_5', 'BUNDLE_10', 'BUNDLE_ALL'].includes(body.bundleKind)
         || !['RENTAL_72H', 'OWN'].includes(body.bundleGrantType)) {
@@ -147,6 +150,7 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
       ...(body.workId !== undefined ? { workId: String(body.workId) } : {}),
       episodeId: String(body.episodeId),
       mode: body.mode,
+      ...(body.expectedPoints !== undefined ? { expectedPoints: body.expectedPoints } : {}),
       ...(body.mode === 'BUNDLE' ? { bundleKind: body.bundleKind, bundleGrantType: body.bundleGrantType } : {}),
       idempotencyKey: idem.toLowerCase()
     };
@@ -154,7 +158,7 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     if (!res || typeof res !== 'object') fail(503, 'DATABASE_UNAVAILABLE');
     if (res.error) {
       const status = [400, 401, 402, 403, 404, 409, 429].includes(res.status) ? res.status : 503;
-      if (['INSUFFICIENT_POINTS', 'WUF_COOLDOWN_ACTIVE', 'WUF_EXCLUDED_LATEST', 'WUF_DISABLED', 'ALREADY_OWNED', 'ALREADY_ACCESSIBLE', 'BUNDLE_NO_ELIGIBLE_EPISODES'].includes(res.error)) {
+      if (['PRICE_CHANGED', 'INSUFFICIENT_POINTS', 'ALREADY_OWNED', 'ALREADY_ACCESSIBLE', 'BUNDLE_NO_ELIGIBLE_EPISODES'].includes(res.error)) {
         return jsonResponse(res, status);
       }
       fail(status, res.error);
@@ -166,16 +170,13 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     assertAllowedKeys(body, POLICY_FIELDS, fail);
     if (!validBigint(String(body.workId || ''))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
     const policy = {};
-    for (const k of ['freeEpisodeCount', 'ownPricePoints', 'rentalPricePoints', 'rentalDurationHours', 'wufCooldownHours', 'wufExcludeLatestCount', 'bundle5DiscountBps', 'bundle10DiscountBps', 'bundleAllDiscountBps']) {
+    for (const k of ['freeEpisodeCount', 'ownPricePoints', 'rentalPricePoints', 'rentalDurationHours', 'bundle5DiscountBps', 'bundle10DiscountBps', 'bundleAllDiscountBps']) {
       if (body[k] !== undefined) {
         if (!Number.isInteger(body[k]) || body[k] < 0) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
         policy[k] = body[k];
       }
     }
-    if (body.wufEnabled !== undefined) {
-      if (typeof body.wufEnabled !== 'boolean') fail(400, 'INVALID_ENTITLEMENT_REQUEST');
-      policy.wufEnabled = body.wufEnabled;
-    }
+    if (policy.freeEpisodeCount !== undefined && policy.freeEpisodeCount !== 2) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
     const res = await rpc('stage41_set_work_pricing', {
       p_actor: who.userId,
       p_work_id: String(body.workId),

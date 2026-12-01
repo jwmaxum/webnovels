@@ -91,43 +91,17 @@ test('superseded v2 metadata, account and write endpoints are closed for every r
     assert.ok(!s.calls.some(call => call.method === 'PATCH'));
   }
 });
-test('administrator permission does not grant private manuscript access', async () => {
-  const s = setup({ tables: { readers: [], admin_users: [admin()] } });
-  s.work.status = 'DRAFT'; s.episode.status = 'DRAFT';
-  assert.equal((await s.request('/episodes/3/content')).status, 404);
-  assert.ok(!s.calls.some(call => call.url.pathname.endsWith('secure_episode_contents')));
-  const owner = setup({ tables: { readers: [], authors: [author()] } });
-  owner.work.status = 'DRAFT'; owner.episode.status = 'DRAFT';
-  assert.equal((await owner.request('/episodes/3/content')).status, 200);
-});
-test('free published episode body is fetched from protected table, not fake content', async () => {
-  const s = setup(); const r = await s.request('/episodes/3/content', { token: null }); assert.equal(r.status, 200);
-  assert.equal((await r.json()).episode.content, 'Existing protected body');
-  assert.ok(s.calls.find(c => c.url.pathname.endsWith('secure_episode_contents')));
-});
-test('paid, conflicting-free, adult, hidden and future body access denied before body query', async () => {
-  for (const mutate of [s => { s.episode.is_free = false; s.episode.access_policy = 'PAID'; }, s => { s.episode.access_policy = 'PAID'; }, s => { s.work.rating = 'AGE_19'; }, s => { s.work.status = 'DRAFT'; }, s => { s.episode.status = 'DRAFT'; }, s => { s.episode.scheduled_at = '2099-01-01'; }, s => { s.episode.scheduled_at = 'broken'; }]) {
-    const s = setup(); mutate(s); const r = await s.request('/episodes/3/content', { token: null }); assert.ok([401,403,404].includes(r.status));
-    assert.ok(!s.calls.find(c => c.url.pathname.endsWith('secure_episode_contents')));
+test('disabled entitlement service denies every protected content path before legacy tables are read', async () => {
+  for (const tables of [{}, { readers: [], authors: [author()] }, { readers: [], admin_users: [admin()] }]) {
+    const s = setup({ tables });
+    s.tables.p0_episode_entitlements.push({ id: 1 });
+    s.tables.p0_identity_verifications.push({ id: 2 });
+    const signed = await s.request('/episodes/3/content?isAdultVerified=true');
+    assert.equal(signed.status, 503);
+    assert.equal((await signed.json()).error, 'EPISODE_ENTITLEMENTS_NOT_ACTIVATED');
+    assert.equal((await s.request('/episodes/3/content', { token: null })).status, 401);
+    assert.ok(!s.calls.some(c => ['secure_episode_contents','p0_identity_verifications','p0_episode_entitlements','episodes','works'].includes(c.url.pathname.split('/').pop())));
   }
-});
-test('paid entitlement scoped to verified user and expiry/revocation', async () => {
-  const s = setup(); s.episode.is_free = false; s.episode.access_policy = 'PAID';
-  assert.equal((await s.request('/episodes/3/content')).status, 403);
-  s.tables.p0_episode_entitlements = [{ id: 'grant' }];
-  assert.equal((await s.request('/episodes/3/content')).status, 200);
-  const query = s.calls.find(c => c.url.pathname.endsWith('p0_episode_entitlements')).url.searchParams;
-  assert.equal(query.get('auth_user_id'), 'eq.' + uid); assert.equal(query.get('revoked_at'), 'is.null'); assert.match(query.get('or'), /expires_at.gt/);
-});
-test('adult verification cannot be supplied by client flags', async () => {
-  const s = setup(); s.work.rating = 'AGE_19';
-  assert.equal((await s.request('/episodes/3/content?isAdultVerified=true')).status, 403);
-  s.reader.is_adult_verified = true; s.reader.adult_verified_at = '2026-01-01';
-  assert.equal((await s.request('/episodes/3/content')).status, 403, 'Legacy adult flags are not provider evidence');
-  s.tables.p0_identity_verifications = [{ id: 'verified-live-provider-record' }];
-  assert.equal((await s.request('/episodes/3/content')).status, 200);
-  const q = s.calls.find(c => c.url.pathname.endsWith('p0_identity_verifications')).url.searchParams;
-  assert.equal(q.get('provider_mode'), 'eq.LIVE'); assert.equal(q.get('revoked_at'), 'is.null'); assert.match(q.get('expires_at'), /^gt\./);
 });
 test('upstream errors are redacted', async () => {
   const broken = setup({ dbError: 'readers' });
@@ -136,7 +110,7 @@ test('upstream errors are redacted', async () => {
   assert.ok(!(await response.text()).includes('upstream secret'));
 });
 test('unintegrated money and identity endpoints never fake success', async () => {
-  const s = setup(); for (const path of ['/payments/confirm','/ads/verify','/adult-verification/confirm','/settlements','/support']) assert.equal((await s.request(path, { method: 'POST', body: {} })).status, 503);
+  const s = setup(); for (const path of ['/payments/confirm','/adult-verification/confirm','/settlements','/support']) assert.equal((await s.request(path, { method: 'POST', body: {} })).status, 503);
 });
 
 const onboardingEnv = { ...env, AUTH_ONBOARDING_ENABLED: 'true' };

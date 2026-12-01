@@ -11,13 +11,12 @@ import { adminWorkflowApi } from './admin-workflow-api.mjs';
 import { accountApi } from './account-api.mjs';
 import { authorEnrollmentApi } from './author-enrollment-api.mjs';
 import { freeBetaEnrollmentApi } from './free-beta-enrollment-api.mjs';
-import { creatorNovelTranslation, novelTranslationV2Enabled, withNovelTranslation } from './novel-translation-api.mjs';
-import { discoveryEnabled, publicContent } from './stage16-api.mjs';
+import { creatorNovelTranslation } from './novel-translation-api.mjs';
 import { paidEpisodeApi } from './paid-episode-api.mjs';
-import { growthApi,measurementEnabled } from './growth-api.mjs';
+import { growthApi } from './growth-api.mjs';
 import {observeOperation} from './beta-operations.mjs';
 import {pointsTestEnabled} from './points-test-api.mjs';
-import {adultConfirmationApi,adultSelfAttestationEnabled} from './adult-confirmation-api.mjs';
+import {adultConfirmationApi} from './adult-confirmation-api.mjs';
 import {walletAuthApi} from './wallet-auth-api.mjs';
 import {cryptoCommerceApi} from './crypto-commerce-api.mjs';
 import { episodeEntitlementApi, episodeEntitlementsEnabled, entitledEpisodeContent } from './episode-entitlement-api.mjs';
@@ -28,12 +27,9 @@ import { settlementLedgerApi } from './settlement-ledger-api.mjs';
 import { adminCmsV2Api } from './admin-cms-v2-api.mjs';
 import { opsLifecycleApi } from './ops-lifecycle-api.mjs';
 import { grandOpenApi } from './grand-open-api.mjs';
-const WORK_FIELDS = 'id,title,author,author_id,genre,tags,description,cover_image,view_count,like_count,created_at,status,is_top_recommended,is_popular_work,is_new_work,content_type,is_completed,rating,ai_usage_type,published_at';
-const EPISODE_FIELDS = 'id,work_id,episode_number,title,is_free,is_ad_free,author_comment,status,scheduled_at,access_policy,view_count,created_at';
 const READER_FIELDS = 'id,auth_user_id,username,nickname,status,is_adult_verified,adult_verified_at,points';
 const AUTHOR_FIELDS = 'id,auth_user_id,username,pen_name,profile_image,bio,status';
 const ADMIN_FIELDS = 'id,auth_user_id,username,nickname,role,permissions,is_active';
-const PUBLIC_STATES = new Set(['PUBLISHED', 'ONGOING', 'PAUSED', 'COMPLETED']);
 const SCHEMA_VERSION = 'p0-20260921';
 
 class ApiError extends Error {
@@ -44,19 +40,12 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }
 });
 const one = rows => Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
-const equalId = (a, b) => a != null && b != null && String(a) === String(b);
 const activeReader = reader => reader && reader.status === 'ACTIVE';
 const activeAuthor = author => author && author.status === 'APPROVED';
-const isPublished = (work, episode, now) => PUBLIC_STATES.has(work.status) && episode.status === 'PUBLISHED' &&
-  (!episode.scheduled_at || (Number.isFinite(Date.parse(episode.scheduled_at)) && Date.parse(episode.scheduled_at) <= now));
-const isAdult = work => ['AGE_19', 'ADULT', '19'].includes(work.rating) ||
-  (Array.isArray(work.genre) ? work.genre : [work.genre]).some(g => ['성인', '19세 이상'].includes(g));
-
 function validId(value) {
   if (!/^[1-9]\d{0,18}$/.test(String(value))) fail(400, 'INVALID_ID');
   return String(value);
 }
-function owns(actor, work) { return activeAuthor(actor?.author) && equalId(actor.author.id, work.author_id); }
 async function readBody(request) {
   if (!request.headers.get('content-type')?.includes('application/json')) fail(415, 'JSON_REQUIRED');
   if (Number(request.headers.get('content-length')) > 1_000_000) fail(413, 'BODY_TOO_LARGE');
@@ -179,16 +168,6 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
         })();
         return actorPromise;
       }
-      async function getWork(id) {
-        const work = one(await db('works', { select: WORK_FIELDS, id: 'eq.' + validId(id), limit: '1' }));
-        if (!work) fail(404, 'WORK_NOT_FOUND');
-        return work;
-      }
-      async function getEpisode(id) {
-        const episode = one(await db('episodes', { select: EPISODE_FIELDS, id: 'eq.' + validId(id), limit: '1' }));
-        if (!episode) fail(404, 'EPISODE_NOT_FOUND');
-        return episode;
-      }
       const path = url.pathname;
       if (['/api/v2/reader/growth','/api/v2/creator/growth','/api/v2/admin/growth','/api/v2/growth/seo'].includes(path))
         return reply(await growthApi({request,env,actor,db,readBody,fail}));
@@ -293,69 +272,22 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       if (path === '/api/v2/admin/readers' || path === '/api/v2/admin/config' ||
           path === '/api/v2/works' || /^\/api\/v2\/works\/\d+$/.test(path))
         fail(410, 'LEGACY_API_CLOSED');
-      let match = path.match(/^\/api\/v2\/episodes\/(\d+)\/content$/);
+      const match = path.match(/^\/api\/v2\/episodes\/(\d+)\/content$/);
       if (match && request.method === 'GET') {
-        if (episodeEntitlementsEnabled(env)) {
-          const who = await actor(false);
-          const result = await entitledEpisodeContent({
-            result: await db('rpc/stage41_episode_content', {}, {
-              method: 'POST', body: { p_user: who?.userId || null, p_episode_id: validId(match[1]) }
-            }),
-            url, env, db, fail, newSerials
-          });
-          if (result instanceof Response) { result.headers.set('X-Request-ID', requestId); return result; }
-          return reply(result);
-        }
-        if (adultSelfAttestationEnabled(env) && (newSerials || discoveryEnabled(env))) {
-          const who = await actor(false);
-          const result = publicContent(await db('rpc/stage38_episode_content', {}, {
-            method: 'POST', body: { p_user: who?.userId || null, p_episode_id: validId(match[1]) }
-          }), fail, env);
-          return reply((newSerials || novelTranslationV2Enabled(env)) ? await withNovelTranslation({ result, url, env, db, fail }) : result);
-        }
-        if (newSerials) {
-          await actor(false);
-          const result=publicContent(await db('rpc/stage18_episode_content', {}, {
-            method:'POST',body:{p_episode_id:validId(match[1])}
-          }),fail,env);
-          return reply(await withNovelTranslation({result,url,env,db,fail}));
-        }
-        const who = await actor(false); const episode = await getEpisode(match[1]); const work = await getWork(episode.work_id);
-        const editor = owns(who, work);
-        if (discoveryEnabled(env)) {
-          if(measurementEnabled(env))return reply(publicContent(await db('rpc/stage22_episode_content',{}, {
-            method:'POST',body:{p_user:who?.userId||null,p_episode_id:String(episode.id),p_webtoon:webtoonEnabled(env)}
-          }),fail,env));
-          return reply(publicContent(await db(webtoonEnabled(env)?'rpc/stage18_episode_content':'rpc/stage16_episode_content',{}, {
-            method:'POST',body:{p_episode_id:String(episode.id)}
-          }),fail,env));
-        }
-        if (!editor) {
-          if (!isPublished(work, episode, now())) fail(404, 'EPISODE_NOT_FOUND');
-          if (isAdult(work)) {
-            if (!activeReader(who?.reader)) fail(403, 'ADULT_VERIFICATION_REQUIRED');
-            // Legacy seeded/client-writable adult flags are not verification evidence.
-            const verification = one(await db('p0_identity_verifications', {
-              select: 'id', auth_user_id: 'eq.' + who.userId, adult_eligible: 'eq.true',
-              provider_mode: 'eq.LIVE', revoked_at: 'is.null', verified_at: 'lte.' + new Date(now()).toISOString(),
-              expires_at: 'gt.' + new Date(now()).toISOString(), limit: '1'
-            }));
-            if (!verification) fail(403, 'ADULT_VERIFICATION_REQUIRED');
-          }
-          const free = episode.is_free === true && episode.access_policy === 'FREE';
-          if (!free) {
-            if (!who) fail(401, 'AUTH_REQUIRED');
-            const grant = one(await db('p0_episode_entitlements', { select: 'id', auth_user_id: 'eq.' + who.userId, episode_id: 'eq.' + episode.id, revoked_at: 'is.null', or: '(expires_at.is.null,expires_at.gt.' + new Date(now()).toISOString() + ')', limit: '1' }));
-            if (!grant) fail(403, 'EPISODE_LOCKED');
-          }
-        }
-        const content = one(await db('secure_episode_contents', { select: 'episode_id,content,image_urls', episode_id: 'eq.' + episode.id, limit: '1' }));
-        if (!content) fail(404, 'CONTENT_NOT_FOUND');
-        return reply({ success: true, episode: { ...episode, ...content } });
+        const who = await actor();
+        if (!episodeEntitlementsEnabled(env)) fail(503, 'EPISODE_ENTITLEMENTS_NOT_ACTIVATED');
+        const result = await entitledEpisodeContent({
+          result: await db('rpc/stage41_episode_content', {}, {
+            method: 'POST', body: { p_user: who.userId, p_episode_id: validId(match[1]) }
+          }),
+          url, env, db, fail, newSerials
+        });
+        if (result instanceof Response) { result.headers.set('X-Request-ID', requestId); return result; }
+        return reply(result);
       }
       if (/^\/api\/v2\/episodes\/\d+$/.test(path))
         fail(410, 'LEGACY_API_CLOSED');
-      if (/^\/api\/v2\/(payments|ads|adult-verification|points|support|settlements)(\/|$)/.test(path)) {
+      if (/^\/api\/v2\/(payments|adult-verification|points|support|settlements)(\/|$)/.test(path)) {
         await actor(); fail(503, 'PROVIDER_AND_LEDGER_NOT_READY');
       }
       return reply({ error: 'NOT_FOUND' }, 404);

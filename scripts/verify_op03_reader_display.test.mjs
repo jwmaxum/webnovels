@@ -201,7 +201,7 @@ test('actual legacy and discovery home hooks and viewer route defer manual rende
   app.context.ReaderDiscovery={active:()=>false};app.context.WEBNOVELS_CONFIG={webtoonServiceEnabled:true};app.context.getPublishedWorks=()=>[];
   app.context.getWorkCover=()=>'/cover.webp';app.context.getAuthorName=()=>'';
   const from=reader.indexOf('async function renderHomeWorks()'),to=reader.indexOf('// --- 2. 탐색',from);vm.runInContext(reader.slice(from,to),app.context);await app.context.renderHomeWorks();assert.equal(home,1);assert.equal(sync,1);
-  const viewerFrom=reader.indexOf('async function renderReaderRecommendations('),viewerTo=reader.indexOf('// 🪙 포인트로 회차',viewerFrom);vm.runInContext(reader.slice(viewerFrom,viewerTo),app.context);await app.context.renderReaderRecommendations('1');assert.equal(viewer,1);
+  const viewerFrom=reader.indexOf('async function renderReaderRecommendations('),viewerTo=reader.indexOf('const DEFAULT_READER_PREFERENCES',viewerFrom);vm.runInContext(reader.slice(viewerFrom,viewerTo),app.context);await app.context.renderReaderRecommendations('1');assert.equal(viewer,1);
 });
 
 test('actual discovery home never substitutes old flagged recommendations for the independently loaded display',async()=>{

@@ -7,7 +7,6 @@
   const KIND_LABEL = {
     NEW_EPISODE: '새 회차',
     COMMENT_REPLY: '댓글 답글',
-    WUF_READY: '기다리면 무료',
     SYSTEM: '시스템'
   };
 

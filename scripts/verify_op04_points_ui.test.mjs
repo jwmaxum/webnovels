@@ -70,8 +70,26 @@ test('administrator reads authenticated state and explicitly enrolls/disables a 
 test('administrator search pages preserve query/type and do not enroll automatically',async()=>{
  const app=setup('admin',{handler(action,data){if(action==='search')return {...page([work()]),offset:data.offset,total:51,hasMore:data.offset===0,nextOffset:data.offset===0?50:null};}});await app.render();enter(field(app.root,'작품명·필명·작품 ID'),'찾을 작품');enter(field(app.root,'작품 유형'),'WEBTOON');await submit(form(app.root,'TEST 작품 검색'));await button(app.root,'다음 검색 결과').onclick();assert.deepEqual(app.calls.at(-1).data,{q:'찾을 작품',type:'WEBTOON',offset:50});assert.equal(app.calls.filter(call=>call.action==='enroll').length,0);
 });
-test('price policy converts KST, keeps zero price and never sends client free-episode edits',async()=>{
- const app=setup('admin');await app.render();enter(field(app.root,'가격 적용 범위'),'EPISODE');enter(field(app.root,'가격 대상 ID'),'3');enter(field(app.root,'회차 가격 (P)'),'0');enter(field(app.root,'시행 일시 (한국 시간 KST)'),'2026-11-03T09:30');enter(field(app.root,'가격 변경 사유 (3~500자)'),'시험 가격 예외');await submit(form(app.root,'TEST 가격 설정'));const data=app.calls.find(call=>call.action==='policy').data;assert.equal(data.scope,'EPISODE');assert.equal(data.targetId,'3');assert.equal(data.points,0);assert.equal(data.startsAt,'2026-11-03T00:30:00.000Z');assert.equal(data.revision,'0');assert(!('freeEpisodes'in data));
+test('price policy requires positive points and converts KST without changing free episodes',async()=>{
+ const app=setup('admin');
+ await app.render();
+ enter(field(app.root,'가격 적용 범위'),'EPISODE');
+ enter(field(app.root,'가격 대상 ID'),'3');
+ enter(field(app.root,'시행 일시 (한국 시간 KST)'),'2026-11-03T09:30');
+ enter(field(app.root,'가격 변경 사유 (3~500자)'),'시험 회차 가격');
+ const price=field(app.root,'회차 가격 (P)');
+ enter(price,'0');
+ await submit(form(app.root,'TEST 가격 설정'));
+ assert(!app.calls.some(call=>call.action==='policy'));
+ enter(price,'150');
+ await submit(form(app.root,'TEST 가격 설정'));
+ const data=app.calls.find(call=>call.action==='policy').data;
+ assert.equal(data.scope,'EPISODE');
+ assert.equal(data.targetId,'3');
+ assert.equal(data.points,150);
+ assert.equal(data.startsAt,'2026-11-03T00:30:00.000Z');
+ assert.equal(data.revision,'0');
+ assert(!('freeEpisodes'in data));
 });
 test('default policy begins with the server value and does not overwrite a locally edited price',async()=>{
  const app=setup('admin',{handler(action,data,{state}){if(action==='state')return {...state(),defaults:{freeEpisodes:2,pricePoints:450}};}});await app.render();assert.equal(field(app.root,'회차 가격 (P)').value,'450');enter(field(app.root,'회차 가격 (P)'),'350');await button(app.root,'최신 TEST 상태 불러오기').onclick();assert.equal(field(app.root,'회차 가격 (P)').value,'350');

@@ -53,5 +53,5 @@ REVOKE ALL ON public.audit_logs FROM anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.admin_users TO anon, authenticated, service_role;
 
 -- 민감한 Private Function은 Client의 직접 호출 차단 (Service Layer/RPC 전용)
-REVOKE EXECUTE ON FUNCTION private.grant_rewarded_ad_unlock(UUID, BIGINT, UUID) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION private.can_read_episode(BIGINT), private.get_episode_content(BIGINT) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE EXECUTE ON FUNCTION private.request_author_settlement(BIGINT, NUMERIC) FROM PUBLIC, anon, authenticated;

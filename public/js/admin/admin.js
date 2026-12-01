@@ -865,11 +865,12 @@ window.renderAdminEpisodes = async function(workId) {
   }
 
   if (targetWork && Array.isArray(episodes)) targetWork.episodes = episodes;
+  const memberFreeEpisode = episode => [1, 2].includes(Number(episode.episodeNumber ?? episode.episode_number));
 
   // 회차 검색 및 무료/유료 필터
   const filtered = episodes.filter(ep => {
-    if (adminEpisodeFilterState.free === 'FREE' && !ep.isFree && !ep.is_free) return false;
-    if (adminEpisodeFilterState.free === 'PAID' && (ep.isFree || ep.is_free)) return false;
+    if (adminEpisodeFilterState.free === 'FREE' && !memberFreeEpisode(ep)) return false;
+    if (adminEpisodeFilterState.free === 'PAID' && memberFreeEpisode(ep)) return false;
     if (adminEpisodeFilterState.keyword) {
       const kw = adminEpisodeFilterState.keyword.toLowerCase();
       if (!ep.title.toLowerCase().includes(kw)) return false;
@@ -884,10 +885,10 @@ window.renderAdminEpisodes = async function(workId) {
 
   tableBody.innerHTML = filtered.map(ep => {
     const epNum = ep.episodeNumber || ep.episode_number || 1;
-    const isFree = ep.isFree !== undefined ? ep.isFree : ep.is_free;
+    const isFree = memberFreeEpisode(ep);
     const badgeFreeHtml = isFree 
-      ? `<span class="badge badge-accent">100% 무료</span>` 
-      : `<span class="badge badge-primary">유료 (100P / 광고)</span>`;
+      ? `<span class="badge badge-accent">회원 무료</span>`
+      : `<span class="badge badge-primary">유료 (포인트)</span>`;
     const epStatus = ep.status || 'PUBLISHED';
     let statusBadge = `<span class="badge badge-status-ongoing">공개중</span>`;
     if (epStatus === 'SCHEDULED') {

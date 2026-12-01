@@ -22,7 +22,7 @@ test('free beta notice, email help and unavailable-action guard are scoped and i
  assert.equal(f.ids.has('freeBetaNotice'),false);assert.equal(f.html.dataset.freeBeta,undefined);
  c.WEBNOVELS_CONFIG.freeBetaEnabled=true;c.FreeBetaUI.init();c.FreeBetaUI.init();
  assert.equal(f.html.dataset.freeBeta,'true');assert.equal(f.ids.get('mainContentWrapper').children.length,1);
- assert.match(f.ids.get('freeBetaNotice').children[1].textContent,/결제·유료 후원·PASS 인증은 아직 제공하지/);
+ assert.match(f.ids.get('freeBetaNotice').children[1].textContent,/무료 회차.*포인트 구매.*준비 중/);
  assert.equal(f.profile.textContent,'내 정보·정산 준비');assert.match(f.intro.textContent,/이메일 확인과 저작권 동의/);
  for(const id of ['authForm-login','authForm-signup','authForm-signup-author']){
   assert.equal(f.ids.get(id).children.length,1);assert.equal(f.ids.get(id).children[0].children[0].textContent,'이메일 확인 메일이 오지 않나요?');
@@ -33,6 +33,26 @@ test('free beta notice, email help and unavailable-action guard are scoped and i
  f.listeners.get('click')({target:{closest:()=>null},preventDefault:()=>assert.fail('ordinary links remain usable')});
  c.WEBNOVELS_CONFIG.freeBetaEnabled=false;
  f.listeners.get('click')({target:{closest:()=>({})},preventDefault:()=>assert.fail('non-beta remains untouched')});
+});
+test('the points-enabled reader notice uses the current episode policy in every reader language',async()=>{
+ const [source,staticMessages,arabicMessages]=await Promise.all([
+  'public/js/core/free-beta-ui.js','public/js/core/reader-static-messages.js','public/js/core/reader-arabic-messages.js'
+ ].map(read));
+ const messages={window:{}};vm.createContext(messages);vm.runInContext(staticMessages,messages);vm.runInContext(arabicMessages,messages);
+ const locales={...messages.window.ReaderStaticMessages,ar:messages.window.ReaderArabicMessages};
+ for(const locale of ['ko','en','ja','zh-Hans','ar']){
+  const f=documentFixture(),dictionary=locales[locale],toasts=[];
+  const c={document:f.document,WEBNOVELS_CONFIG:{freeBetaEnabled:true,episodeEntitlementsEnabled:true},ReaderI18n:{t:key=>dictionary[key]},showToast:value=>toasts.push(value)};
+  c.window=c;vm.createContext(c);vm.runInContext(source,c);
+  const notice=f.ids.get('freeBetaNotice');
+  for(const [element,key] of [[notice.children[0],'static.episodePricingNotice'],[notice.children[1],'static.episodePricingIntro']]){
+   assert.ok(dictionary[key],locale+' '+key);assert.equal(element.textContent,dictionary[key]);assert.equal(element['data-i18n'],key);
+  }
+  assert.equal(notice['aria-label'],dictionary['static.episodePricingNotice']);
+  f.listeners.get('click')({target:{closest:()=>({})},preventDefault(){},stopImmediatePropagation(){}});
+  assert.equal(toasts[0],dictionary['static.betaFeatureUnavailable']);
+  assert.ok(dictionary['static.mailOrderRegistration']);
+ }
 });
 test('free beta blocks bank collection before reading the body, reauthentication or writing SQL',async()=>{
  const request=new Request('https://app.test/api/v2/creator/dashboard?action=save-bank',{method:'POST',body:'private-input'});
@@ -78,7 +98,7 @@ test('public beta dashboard discards pending profile data after the authenticate
 });
 test('beta CSS hides dynamic payment, PASS and payout entry points while leaving administrator settings accessible',async()=>{
  const css=await read('public/css/free-beta.css');
- for(const id of ['#modalAdUnlock','#modalSupportCreator','#boxPassVerify','#adBankForm'])assert.ok(css.includes(id));
+ for(const id of ['#modalSupportCreator','#boxPassVerify','#adBankForm'])assert.ok(css.includes(id));
  assert.match(css,/html\[data-free-beta="true"\]/);assert.doesNotMatch(css,/#providerSettings|#view-admin|#adminConsole/);
  const state=await read('public/js/core/state.js');assert.match(state,/const SAMPLE_WORKS = \[\]/);
  const discovery=await read('public/js/reader/reader-discovery.js');assert.match(discovery,/조건에 맞는 공개 작품이 없습니다/);

@@ -44,14 +44,13 @@
       const cards=[
         ['총 포인트 수익',Number(data.totalPointsRevenue||0).toLocaleString('ko-KR')+'P'],
         ['묶음 구매',Number(data.totalBundleOrders||0).toLocaleString('ko-KR')+'건'],
-        ['기다무 열람',Number(data.totalWufClaims||0).toLocaleString('ko-KR')+'건'],
         ['주요 유입 경로',data.topChannel?(CHANNEL_LABELS[data.topChannel]||data.topChannel):'집계 없음']
       ];
       for(const [label,val] of cards){const c=mk('div',null,'author-stat');c.append(mk('span',label),mk('strong',val));kpis.append(c);}
       const tableWrap=mk('div',null,'author-table-scroll');
       const table=mk('table',null,'author-earnings-table');
       const thead=mk('thead'),hr=mk('tr');
-      for(const col of ['작품','고유 독자','관심','포인트 수익','묶음/기다무'])hr.append(mk('th',col));
+      for(const col of ['작품','고유 독자','관심','포인트 수익','묶음 구매'])hr.append(mk('th',col));
       thead.append(hr);
       const tbody=mk('tbody');
       const works=Array.isArray(data.works)?data.works:[];
@@ -63,7 +62,7 @@
         wBtn.onclick=()=>window.CreatorWorks?.navigate?.('/creator/works/'+w.workId);
         tdTitle.append(wBtn);
         const readersLabel=w.privacySuppressed?'표본 부족 (<5명)':Number(w.uniqueReaders||0).toLocaleString('ko-KR')+'명';
-        r.append(tdTitle,mk('td',readersLabel),mk('td',Number(w.favoritesCount||0)+'건'),mk('td',Number(w.totalPointsRevenue||0).toLocaleString('ko-KR')+'P'),mk('td',`${Number(w.bundleOrderCount||0)} / ${Number(w.wufClaimCount||0)}`));
+        r.append(tdTitle,mk('td',readersLabel),mk('td',Number(w.favoritesCount||0)+'건'),mk('td',Number(w.totalPointsRevenue||0).toLocaleString('ko-KR')+'P'),mk('td',Number(w.bundleOrderCount||0)+'건'));
         tbody.append(r);
       }
       table.append(thead,tbody);tableWrap.append(table);
@@ -80,7 +79,7 @@
       state.root.innerHTML=`<div class="author-section-heading"><div><h2>작가 대시보드</h2><p class="text-muted">${beta()?'작품 현황과 내 정보를 관리하세요.':'작품 현황과 수익, 내 정보를 한곳에서 관리하세요.'}</p></div><button type="button" class="btn btn-outline" id="adRefresh">새로고침</button></div>
         <div class="author-dashboard-stats">${[['내 작품',data.counts.works,'편'],['등록 회차',data.counts.episodes,'화'],['작성 중 원고',data.counts.drafts,'개'],...(beta()?[]:[['예상수익','집계 전','']])].map(([label,n,unit])=>`<div class="author-stat"><span>${esc(label)}</span><strong>${esc(n)}<small>${esc(unit)}</small></strong></div>`).join('')}</div>
         <div class="author-dashboard-actions"><button type="button" class="btn btn-primary" data-go="works">작품 관리·원고 작성</button>${beta()?'':'<button type="button" class="btn btn-outline" data-go="earnings">수익 내역 조회</button>'}<button type="button" class="btn btn-outline" data-go="profile">${beta()?'내 정보·정산 준비':'내 정보·정산 계좌'}</button></div>
-        <p class="text-muted">${beta()?'무료 베타에서는 결제와 송금을 제공하지 않습니다. 정산 정보 등록은 내 정보·정산 준비에서 연결 상태를 확인해주세요.':`수익 집계는 광고·결제 연동 후 시작됩니다. ${data.bankRegistered?'정산 계좌가 등록되어 있습니다. 계좌 확인은 대기 중입니다.':'정산을 위한 본인 명의 계좌를 등록해주세요.'}`}</p>
+        <p class="text-muted">${beta()?'내 정보·정산 준비에서 정산 정보 등록 상태를 확인하세요.':`정산 대상 회차의 포인트 판매 내역으로 수익을 집계합니다. ${data.bankRegistered?'정산 계좌가 등록되어 있습니다. 계좌 확인은 대기 중입니다.':'정산을 위한 본인 명의 계좌를 등록해주세요.'}`}</p>
         <h3>최근 작품</h3><div class="author-recent-works">${data.recentWorks.length?data.recentWorks.map(w=>`<button type="button" class="btn btn-outline" data-work="${esc(w.id)}"><span>${esc(w.title)}</span><small>${w.visibility==='PUBLIC'?'공개':'비공개'}</small></button>`).join(''):'<p>첫 작품을 등록해보세요.</p>'}</div>`;
       state.root.querySelector('#adRefresh').onclick=home;
       state.root.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>window.switchCreatorTab(b.dataset.go));
@@ -99,7 +98,7 @@
       const money=n=>n===null?'—':Number(n).toLocaleString('ko-KR',{maximumFractionDigits:2})+'원';
       const status={ESTIMATED:'예상',CONFIRMED:'확정',PAYABLE:'지급 가능',PAID:'지급',SETTLED:'정산',PENDING:'대기',VOID:'취소'};
       state.root.innerHTML=`<h2>수익 내역</h2><div class="author-stat"><span>예상수익</span><strong>집계 전</strong></div>
-        <p>광고·결제 연동 전입니다. 아래 이전 기록은 검증 대기 자료이며 실제 정산 가능 금액에 포함되지 않습니다.</p>
+        <p>아래 이전 기록은 검증 대기 자료이며 실제 정산 가능 금액에 포함되지 않습니다.</p>
         <div class="author-section-heading"><h3>이전 수익 기록</h3><label>조회 기간 <select id="adMonth" class="form-input"><option value="">전체 기간</option>${data.months.map(m=>`<option value="${esc(m)}" ${m===month?'selected':''}>${esc(m)}</option>`).join('')}</select></label><button type="button" class="btn btn-outline" id="adEarningsRefresh">조회</button></div>
         <p role="status">${esc(data.total)}건 · 검증 대기</p><div class="author-table-scroll"><table class="author-earnings-table"><thead><tr><th>기준일</th><th>작품</th><th>기록 금액</th><th>기록상 구분</th><th>현재 상태</th></tr></thead><tbody>${data.records.length?data.records.map(r=>`<tr><td>${esc(r.date||'미지정')}</td><td>${esc(r.workTitle||'작가 수익')}</td><td>${esc(money(r.amount))}</td><td>${esc(status[r.recordedStatus]||'기타')}</td><td>검증 대기</td></tr>`).join(''):'<tr><td colspan="5">해당 기간에 등록된 수익 내역이 없습니다.</td></tr>'}</tbody></table></div>
         <div class="author-dashboard-actions"><button type="button" class="btn btn-outline" id="adPrev" ${page===0?'disabled':''}>이전</button><span>${page+1} / ${Math.max(1,Math.ceil(data.total/50))}</span><button type="button" class="btn btn-outline" id="adNext" ${(page+1)*50>=data.total?'disabled':''}>다음</button></div>`;

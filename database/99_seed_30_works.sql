@@ -11,24 +11,23 @@ VALUES (
   crypt('SUPER_ADMIN_INITIAL_PASSWORD', gen_salt('bf')),
   '최고관리자',
   'SUPER_ADMIN',
-  '["DASHBOARD","USER_MGMT","AUTHOR_MGMT","WORK_MGMT","EPISODE_MGMT","CONTENT_REVIEW","COMMENT_REPORT","AD_MGMT","AD_REVENUE","AUTHOR_SETTLEMENT","FAN_MEETING","GOODS_MGMT","EVENT_MGMT","ANALYTICS","SYSTEM_MGMT","SECURITY_MGMT"]'::jsonb,
+  '["DASHBOARD","USER_MGMT","AUTHOR_MGMT","WORK_MGMT","EPISODE_MGMT","CONTENT_REVIEW","COMMENT_REPORT","AUTHOR_SETTLEMENT","FAN_MEETING","GOODS_MGMT","EVENT_MGMT","ANALYTICS","SYSTEM_MGMT","SECURITY_MGMT"]'::jsonb,
   true
 ) ON CONFLICT (email) DO UPDATE 
 SET role = 'SUPER_ADMIN',
-    permissions = '["DASHBOARD","USER_MGMT","AUTHOR_MGMT","WORK_MGMT","EPISODE_MGMT","CONTENT_REVIEW","COMMENT_REPORT","AD_MGMT","AD_REVENUE","AUTHOR_SETTLEMENT","FAN_MEETING","GOODS_MGMT","EVENT_MGMT","ANALYTICS","SYSTEM_MGMT","SECURITY_MGMT"]'::jsonb,
+    permissions = '["DASHBOARD","USER_MGMT","AUTHOR_MGMT","WORK_MGMT","EPISODE_MGMT","CONTENT_REVIEW","COMMENT_REPORT","AUTHOR_SETTLEMENT","FAN_MEETING","GOODS_MGMT","EVENT_MGMT","ANALYTICS","SYSTEM_MGMT","SECURITY_MGMT"]'::jsonb,
     is_active = true;
 
 -- 2. 시스템 설정 및 KPI 통계 시드
 INSERT INTO system_config (id) VALUES ('default') ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO platform_stats (id, total_users, total_authors, total_works, total_episodes, total_ad_views)
-VALUES ('current', 10, 30, 30, 180, 18)
+INSERT INTO platform_stats (id, total_users, total_authors, total_works, total_episodes)
+VALUES ('current', 10, 30, 30, 180)
 ON CONFLICT (id) DO UPDATE SET
   total_users = 10,
   total_authors = 30,
   total_works = 30,
-  total_episodes = 180,
-  total_ad_views = 18;
+  total_episodes = 180;
 
 -- 3. 독자 회원 10명 실데이터 시드 (readers)
 INSERT INTO readers (id, username, password_hash, email, phone, is_adult_verified, subscription_status) VALUES
@@ -89,14 +88,14 @@ ON CONFLICT (id) DO UPDATE SET
 
 -- 5. 연재 작품 30개 실데이터 시드 (works - author_id 1:1 매핑)
 INSERT INTO works (id, author_id, title, author, content_type, genre, tags, description, cover_image, view_count, is_completed, is_top_recommended, is_popular_work, is_new_work) VALUES
-(1, 1, '대적자: 신을 삼킨 기사', '판타지마스터', 'NOVEL', ARRAY['판타지', '전체이용가'], ARRAY['AI NONE', '기사', '성장'], '신들의 몰락과 기사의 재림! 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!', 'stormqueen_oath.jpg', 42, false, true, true, false),
-(2, 2, '천마의 귀환', '무협의신', 'NOVEL', ARRAY['무협', '전체이용가'], ARRAY['AI NONE', '천마', '회귀'], '천마가 다시 눈을 떴다. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!', 'sword_dao_supreme.jpg', 38, false, true, true, false),
-(3, 3, '금기의 계약', '나이트로즈', 'NOVEL', ARRAY['성인', '19세 이상'], ARRAY['AI NONE', '치명적', '로맨스'], '금지된 계약으로 시작된 위험한 욕망. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!', 'velvet_and_thorns.jpg', 29, false, false, true, false),
-(4, 4, '황제의 유일한 후궁', '로맨스퀸', 'NOVEL', ARRAY['로맨스', '전체이용가'], ARRAY['AI NONE', '궁중', '애절'], '황제의 후궁이 된 그녀, 그리고 금지된 사랑. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!', 'flower_blooming.jpg', 35, false, true, true, false),
-(5, 5, '성간 항로: 마지막 항해사', '스페이스로그', 'NOVEL', ARRAY['SF', '전체이용가'], ARRAY['AI NONE', '우주', '생존'], '인류 최후의 항해사가 별들을 건너다. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!', 'stellar_horizon.jpg', 18, false, false, false, true),
-(6, 6, '서울에 나타난 마왕', '도시마법사', 'NOVEL', ARRAY['현대 판타지', '전체이용가'], ARRAY['AI NONE', '현대', '마왕'], '현대 서울에 마왕이 강림했다. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!', 'seoul_sorcerer.jpg', 24, false, false, true, true),
-(7, 7, '죽은 자들의 학교', '공포작가', 'NOVEL', ARRAY['호러', '전체이용가'], ARRAY['AI NONE', '폐교', '미스터리'], '폐교에 남은 것들. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!', 'darkness_swallowed_classroom.jpg', 12, true, false, false, true),
-(8, 8, '검의 전설: 천하제일인', '검성', 'NOVEL', ARRAY['무협', '전체이용가'], ARRAY['AI NONE', '검술', '절대자'], '천하를 제패할 검이 깨어난다. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!', 'sword_dao_defies_heavens.jpg', 31, true, false, true, false),
+(1, 1, '대적자: 신을 삼킨 기사', '판타지마스터', 'NOVEL', ARRAY['판타지', '전체이용가'], ARRAY['AI NONE', '기사', '성장'], '신들의 몰락과 기사의 재림! 회원 1~2화 무료 · 3화부터 포인트 열람', 'stormqueen_oath.jpg', 42, false, true, true, false),
+(2, 2, '천마의 귀환', '무협의신', 'NOVEL', ARRAY['무협', '전체이용가'], ARRAY['AI NONE', '천마', '회귀'], '천마가 다시 눈을 떴다. 회원 1~2화 무료 · 3화부터 포인트 열람', 'sword_dao_supreme.jpg', 38, false, true, true, false),
+(3, 3, '금기의 계약', '나이트로즈', 'NOVEL', ARRAY['성인', '19세 이상'], ARRAY['AI NONE', '치명적', '로맨스'], '금지된 계약으로 시작된 위험한 욕망. 회원 1~2화 무료 · 3화부터 포인트 열람', 'velvet_and_thorns.jpg', 29, false, false, true, false),
+(4, 4, '황제의 유일한 후궁', '로맨스퀸', 'NOVEL', ARRAY['로맨스', '전체이용가'], ARRAY['AI NONE', '궁중', '애절'], '황제의 후궁이 된 그녀, 그리고 금지된 사랑. 회원 1~2화 무료 · 3화부터 포인트 열람', 'flower_blooming.jpg', 35, false, true, true, false),
+(5, 5, '성간 항로: 마지막 항해사', '스페이스로그', 'NOVEL', ARRAY['SF', '전체이용가'], ARRAY['AI NONE', '우주', '생존'], '인류 최후의 항해사가 별들을 건너다. 회원 1~2화 무료 · 3화부터 포인트 열람', 'stellar_horizon.jpg', 18, false, false, false, true),
+(6, 6, '서울에 나타난 마왕', '도시마법사', 'NOVEL', ARRAY['현대 판타지', '전체이용가'], ARRAY['AI NONE', '현대', '마왕'], '현대 서울에 마왕이 강림했다. 회원 1~2화 무료 · 3화부터 포인트 열람', 'seoul_sorcerer.jpg', 24, false, false, true, true),
+(7, 7, '죽은 자들의 학교', '공포작가', 'NOVEL', ARRAY['호러', '전체이용가'], ARRAY['AI NONE', '폐교', '미스터리'], '폐교에 남은 것들. 회원 1~2화 무료 · 3화부터 포인트 열람', 'darkness_swallowed_classroom.jpg', 12, true, false, false, true),
+(8, 8, '검의 전설: 천하제일인', '검성', 'NOVEL', ARRAY['무협', '전체이용가'], ARRAY['AI NONE', '검술', '절대자'], '천하를 제패할 검이 깨어난다. 회원 1~2화 무료 · 3화부터 포인트 열람', 'sword_dao_defies_heavens.jpg', 31, true, false, true, false),
 (9, 9, '[웹툰] 신의 기사단', '스튜디오노바', 'WEBTOON', ARRAY['판타지', '액션'], ARRAY['웹툰', '풀컬러', '고화질'], '대적자 스핀오프 공식 웹툰! 화려한 작화로 펼쳐지는 기사단의 모험.', 'stormqueen_oath.jpg', 26, false, false, true, true),
 (10, 10, '[웹툰] 황후의 비밀 화원', '로즈코믹스', 'WEBTOON', ARRAY['로맨스', '순정'], ARRAY['웹툰', '궁중로맨스', '풀컬러'], '황실 최고의 비밀이 담긴 화원에서 피어나는 은밀하고 달콤한 로맨스 웹툰.', 'flower_blooming.jpg', 22, false, false, true, true),
 (11, 11, 'SSS급 헌터의 편의점', '밤샘작가', 'NOVEL', ARRAY['현대 판타지', '전체이용가'], ARRAY['헌터', '각성', '힐링'], '던전 앞 편의점에서 물건을 팔았을 뿐인데 세계 최강이 되었다.', 'novel_1.svg', 40, false, true, true, false),
@@ -134,7 +133,6 @@ DECLARE
   w_id INT;
   ep_num INT;
   is_free_val BOOLEAN;
-  is_ad_val BOOLEAN;
   w_title TEXT;
   w_type TEXT;
   ep_content TEXT;
@@ -144,8 +142,7 @@ BEGIN
     SELECT title, content_type INTO w_title, w_type FROM works WHERE id = w_id;
     
     FOR ep_num IN 1..6 LOOP
-      is_free_val := (ep_num <= 3);
-      is_ad_val := (ep_num > 3);
+      is_free_val := (ep_num <= 2);
       
       IF w_type = 'WEBTOON' THEN
         ep_content := '';
@@ -153,7 +150,7 @@ BEGIN
       ELSE
         ep_content := '본 회차는 ' || ep_num || '회차 입니다.\n\n[' || w_title || ' - 제 ' || ep_num || ' 화]\n' ||
           '주인공은 불길하게 타오르는 붉은 하늘을 바라보며 검 자루를 쥐었다. 바람이 부는 순간, 차가운 강철의 감촉이 손바닥에 선명하게 전해졌다.\n\n' ||
-          CASE WHEN ep_num <= 3 THEN '1~3화는 무료로 즉시 열람하실 수 있습니다.' ELSE '💡 광고를 시청하여 성공적으로 해금된 ' || ep_num || '회차 본문입니다.' END;
+          CASE WHEN ep_num <= 2 THEN '회원 1~2화 무료 회차입니다.' ELSE '포인트로 열람하는 ' || ep_num || '회차 본문입니다.' END;
         ep_imgs := '[]'::jsonb;
       END IF;
 
@@ -163,7 +160,7 @@ BEGIN
         ep_num,
         '제 ' || ep_num || ' 화',
         is_free_val,
-        is_ad_val,
+        false,
         ep_content,
         ep_imgs,
         '제 ' || ep_num || ' 화를 읽어주셔서 감사합니다!',

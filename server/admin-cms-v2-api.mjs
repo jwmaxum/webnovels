@@ -39,7 +39,6 @@ function testIsolationSnapshot(env = {}) {
   const testFlags = {
     pointsTestEnabled: env.POINTS_TEST_ENABLED === 'true' || env.MONETIZATION_SANDBOX_ENABLED === 'true',
     chargingTestEnabled: env.CHARGING_TEST_ENABLED === 'true',
-    adRewardsTestEnabled: env.AD_REWARDS_TEST_ENABLED === 'true',
     settlementsTestEnabled: env.SETTLEMENTS_TEST_ENABLED === 'true',
     monetizationEnvironment: String(env.MONETIZATION_ENVIRONMENT || 'NONE')
   };

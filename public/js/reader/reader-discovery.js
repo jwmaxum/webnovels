@@ -415,7 +415,7 @@
     localized(title, () => copy().titleLanguage || ep.originalLanguage || 'ko', 'lang');
     const published = ep.published_at || ep.publishedAt;
     row.append(message('span', () => t('{number}화', { number: ep.episodeNumber }), 'discovery-episode-number'), title,
-      message('span', () => Number.isFinite(Date.parse(published)) ? t('무료 · 공개 {date}', { date: date(published, true) }) : t('무료'), 'discovery-episode-meta'));
+      message('span', () => [t(Number(ep.episodeNumber) <= 2 ? '회원 무료' : '포인트 열람'), Number.isFinite(Date.parse(published)) ? date(published, true) : ''].filter(Boolean).join(' · '), 'discovery-episode-meta'));
     return row;
   }
   async function loadEpisodes(id, request, append = false) {

@@ -9,7 +9,6 @@
 // - /api/auth      -> authRouter (인증/회원가입/성인인증/프로필)
 // - /api/works     -> workRouter (작품목록/홈큐레이션/검색/상세/관심)
 // - /api/episodes  -> episodeRouter (회차본문열람/권한검증)
-// - /api/ads       -> adRouter (보상형광고토큰발급/SSV검증언락)
 // - /api/creator   -> creatorRouter (크리에이터스튜디오/수익대시보드/정산신청/작품등록)
 // - /api/admin     -> adminRouter (관리자CMS/서브관리자RBAC/PG설정/KPI/정산마감)
 // - /api/community -> communityRouter (댓글/좋아요/신고)
@@ -21,7 +20,6 @@ import cors from 'cors';
 import { authRouter } from './routes/auth.router.js';
 import { workRouter } from './routes/work.router.js';
 import { episodeRouter } from './routes/episode.router.js';
-import { adRouter } from './routes/ad.router.js';
 import { creatorRouter } from './routes/creator.router.js';
 import { adminRouter } from './routes/admin.router.js';
 import { communityRouter } from './routes/community.router.js';
@@ -57,9 +55,9 @@ app.get('/api/ready', async (_req, res) => {
   }
 });
 // These legacy handlers simulate provider verification. Never expose them in production.
-app.use(['/api/ads/request-rewarded', '/api/ads/verify-unlock', '/api/auth/verify-adult'], (_req, res, next) => {
+app.use('/api/auth/verify-adult', (_req, res, next) => {
   if (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1') {
-    return res.status(503).json({ error: '광고 및 본인인증 제공업체 검증 연동이 완료되지 않았습니다.' });
+    return res.status(503).json({ error: '본인인증 제공업체 검증 연동이 완료되지 않았습니다.' });
   }
   next();
 });
@@ -98,7 +96,7 @@ app.get('/api/health', (req: Request, res: Response) => {
   }
   res.json({
     status: 'ok',
-    service: 'Ad-Based Web Novel Creator Platform Backend API',
+    service: 'WebNovels Backend API',
     timestamp: new Date().toISOString()
   });
 });
@@ -118,7 +116,6 @@ app.use('/api', (_req, res, next) => {
 app.use('/api/auth', authRouter);
 app.use('/api/works', workRouter);
 app.use('/api/episodes', episodeRouter);
-app.use('/api/ads', adRouter);
 app.use('/api/creator', creatorRouter);
 app.use('/api/revenue', revenueRouter);
 app.use('/api/admin', adminRouter);

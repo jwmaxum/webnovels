@@ -61,7 +61,7 @@ communityRouter.post('/episodes/:episodeId/comments', authenticateToken, async (
       return res.status(400).json({ error: '댓글 내용을 입력해주세요.' });
     }
 
-    const episode = await db.episode.findUnique({ where: { id: episodeId }, select: { content: true, workId: true } });
+    const episode = await db.episode.findUnique({ where: { id: episodeId }, select: { workId: true } });
     if (!episode) return res.status(404).json({ error: '회차를 찾을 수 없습니다.' });
     const policy = await db.workCommentPolicy.findUnique({ where: { workId: episode.workId } });
     if (policy && !policy.commentsEnabled) return res.status(403).json({ error: '작가가 이 작품의 댓글을 잠시 닫았습니다.' });

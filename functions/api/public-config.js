@@ -6,7 +6,6 @@ import {recoveryEnabled} from '../../server/creator-draft-api.mjs';
 import {recoveryReviewEnabled} from '../../server/recovery-review-policy.mjs';
 import {pointsTestEnabled} from '../../server/points-test-api.mjs';
 import {chargingTestEnabled} from '../../server/topups-test-api.mjs';
-import {adRewardsTestEnabled} from '../../server/ad-rewards-test-api.mjs';
 import {settlementsTestEnabled,manualPayoutWorkflowEnabled} from '../../server/author-payouts-test-api.mjs';
 import {settlementReadinessEnabled} from '../../server/settlement-readiness-policy.mjs';
 import {novelTranslationEnabled,novelTranslationV2Enabled} from '../../server/novel-translation-api.mjs';
@@ -49,7 +48,6 @@ export function onRequestGet({ env }) {
   config.novelTranslationV2Enabled = novelTranslationV2Enabled(env);
   config.pointsTestEnabled = pointsTestEnabled(env);
   config.chargingTestEnabled = chargingTestEnabled(env);
-  config.adRewardsTestEnabled = adRewardsTestEnabled(env);
   config.settlementsTestEnabled = settlementsTestEnabled(env);
   config.manualPayoutWorkflowEnabled = manualPayoutWorkflowEnabled(env);
   config.settlementReadinessEnabled = settlementReadinessEnabled(env);

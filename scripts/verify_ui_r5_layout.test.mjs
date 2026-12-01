@@ -24,8 +24,8 @@ const preservedIds=[
  'newEpTitle','creatorWordCount','btnFormatIndent','btnFormatDialogue','btnFormatClean','btnSaveDraftVersion','btnRestoreDraftVersion','creatorWordProgress','creatorRichEditor','creatorRichNotice',
  'creatorRichBody','newEpContent','newEpAuthorComment','btnDraftSettings','btnCreatorFiles','btnDraftDownload','btnLegacyDraftExport','btnDraftUndo','draftIdentity','creatorDraftChecklist',
  'creatorTab-status','creatorTab-stats','creatorAnalyticsWorkSelect','creatorCompletionRate','creatorCompletionSampleText','creatorAverageProgress','creatorAnalyticsEvents','creatorFunnelCard',
- 'creatorFunnelContainer','creatorEpisodeAnalyticsCard','creatorEpisodeAnalyticsTable','creatorActivityTimelineCard','creatorTimelineActivity','creatorTab-ad-rev','creatorEstimatedRevenue',
- 'creatorEstimatedSubtext','creatorConfirmedRevenue','creatorPayableRevenue','creatorTab-sales-rev','creatorSalesCount','creatorSalesRevenue','creatorTab-settlements','creatorSettlementPayableAmount',
+ 'creatorFunnelContainer','creatorEpisodeAnalyticsCard','creatorEpisodeAnalyticsTable','creatorActivityTimelineCard','creatorTimelineActivity',
+ 'creatorTab-sales-rev','creatorSalesCount','creatorSalesRevenue','creatorTab-settlements','creatorSettlementPayableAmount',
  'creatorSettlementBankAccount','creatorSettlementActionContainer','btnRequestSettlement','creatorSettlementsHistory','creatorLedgerCard','creatorLedgerStatusFilter','creatorLedgerContainer',
  'modalDraftDiff','diffVersionList','diffPreviewHeader','diffSectionsContainer','btnConfirmRestoreRevision','modalCreatorFiles','creatorFilesWorkTitle','creatorFilesMessage','creatorFileSection-import',
  'creatorFileDrop','creatorFileInput','creatorImportRun','creatorImportStop','creatorFileSection-cover','creatorCoverInput','creatorCoverCanvas','creatorCoverZoom','creatorCoverX','creatorCoverY',
@@ -36,9 +36,10 @@ const preservedIds=[
  'publicationNext','publicationListSection','publicationList'
 ];
 
-test('studio markup parses without nested forms or duplicate IDs and preserves every R4 control',()=>{
+test('studio markup parses without nested forms or duplicate IDs and preserves supported R4 controls',()=>{
  assert.deepEqual(errors,[]);const ids=nodes.map(node=>attr(node,'id')).filter(Boolean);assert.equal(ids.length,new Set(ids).size);
- assert.equal(preservedIds.length,154);for(const id of preservedIds)assert(byId(id),'missing persistent DOM contract: '+id);
+ for(const id of preservedIds)assert(byId(id),'missing persistent DOM contract: '+id);
+ assert(!byId('creatorTab-ad-rev'),'retired advertising panel');
  for(const form of nodes.filter(node=>node.tagName==='form'))assert(!nodes.some(other=>other!==form&&other.tagName==='form'&&inside(form,other)),'nested form');
  const editor=byId('formCreateEpisode');assert.equal(editor.tagName,'form');assert.equal(attr(editor,'onsubmit'),'handleCreateEpisodeSubmit(event)');
  for(const id of ['newEpWorkSelect','newEpTitle','newEpContent','newEpAuthorComment']){

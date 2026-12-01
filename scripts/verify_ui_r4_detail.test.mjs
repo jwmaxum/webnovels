@@ -45,7 +45,7 @@ test('detail uses actual type/status and public chapter numbers with safe author
   assert.equal(app.nodes.detailRatingBadge.textContent,'15세 이상');assert.match(app.nodes.detailEpisodesHeading.textContent,/공개 회차 · 2화/);
   assert.equal(app.nodes.btnDetailReadFirst.disabled,false);assert.match(app.nodes.btnDetailReadFirst.textContent,/4화/);
   assert.deepEqual(app.nodes.detailEpisodeList.children.map(child=>child.href),['/read/10/4','/read/10/9']);
-  assert.match(app.nodes.detailEpisodeList.children[0].textContent,/<b>실제 4화<\/b>무료 · 공개 2026/);
+  assert.match(app.nodes.detailEpisodeList.children[0].textContent,/<b>실제 4화<\/b>포인트 열람 · 2026/);
   assert.doesNotMatch(app.nodes.detailEpisodeList.children[1].textContent,/공개일|기록 없음|2026/);
   assert.equal(app.nodes.detailEpisodeList.getAttribute('aria-busy'),'false');assert.equal(app.nodes['view-work-detail'].getAttribute('aria-busy'),'false');
   assert.match(app.nodes.detailLoadStatus.textContent,/표시했습니다/);assert.equal(app.context.activeWork.id,'10');

@@ -319,7 +319,7 @@
       const conv=data.conversions||{};
       text(container,'p',`고유 독자: ${readersTxt} · 관심 ${Number(s.favoritesCount||0)}건 · 구독 ${Number(s.subscribersCount||0)}명 · 댓글 ${Number(s.commentsCount||0)}건`);
       text(container,'p',`총 포인트 수익 ${Number(conv.totalPointsRevenue||0).toLocaleString('ko-KR')}P · 유료 전환율 ${conv.paidConversionRatePct==null?'표본 부족':conv.paidConversionRatePct+'%'} · 크립토 충전 구매자 ${Number(conv.cryptoFundedBuyers||0)}명`);
-      text(container,'p',`전환 상세: 72h 대여 ${Number(conv.rental72hCount||0)}건(${Number(conv.rental72hPoints||0)}P) · 단건 소장 ${Number(conv.ownSingleCount||0)}건(${Number(conv.ownSinglePoints||0)}P) · 업그레이드 ${Number(conv.upgradeOwnCount||0)}건(${Number(conv.upgradeOwnPoints||0)}P) · 묶음 ${Number(conv.bundleOrderCount||0)}건(${Number(conv.bundlePaidPoints||0)}P) · 기다무 ${Number(conv.wufClaimCount||0)}건`);
+      text(container,'p',`전환 상세: 72h 대여 ${Number(conv.rental72hCount||0)}건(${Number(conv.rental72hPoints||0)}P) · 단건 소장 ${Number(conv.ownSingleCount||0)}건(${Number(conv.ownSinglePoints||0)}P) · 업그레이드 ${Number(conv.upgradeOwnCount||0)}건(${Number(conv.upgradeOwnPoints||0)}P) · 묶음 ${Number(conv.bundleOrderCount||0)}건(${Number(conv.bundlePaidPoints||0)}P)`);
 
       text(container,'h5','회차별 연독률 퍼널');
       const fTable=document.createElement('table');fTable.className='studio-episode-table';

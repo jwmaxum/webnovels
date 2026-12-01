@@ -330,8 +330,7 @@ window.handleCreatorLogoutProcess = window.handleAuthorLogoutProcess;
 // [Step 4] 작가 크리에이터 스튜디오 4대 실시간 수익 지표 연동 (하드코딩 제거 및 실제 DB 수치 반영)
 // ============================================================
 window.loadCreatorStudioEarnings = async function() {
-  for (const id of ['creatorEstimatedRevenue','creatorConfirmedRevenue',
-    'creatorPayableRevenue','creatorSettlementPayableAmount','creatorSalesCount','creatorSalesRevenue']) {
+  for (const id of ['creatorSettlementPayableAmount','creatorSalesCount','creatorSalesRevenue']) {
     const element = document.getElementById(id);
     if (element) element.textContent = '서비스 준비 중';
   }
@@ -568,7 +567,7 @@ function renderReaderFunnelChart(events, episodes) {
     { label: '1화 독자 유입 (Start)', count: count1, pct: 100, dropPct: 0, color: '#38BDF8', note: '초기 유입 기준점' },
     { label: '3화 도달 (Early Hook)', count: count3, pct: Math.min(100, Math.round((count3 / count1) * 100)), dropPct: Math.max(0, 100 - Math.round((count3 / count1) * 100)), color: '#818CF8', note: '초반 설정 장벽 통과' },
     { label: '5화 완독 (Mid Retention)', count: count5, pct: Math.min(100, Math.round((count5 / count1) * 100)), dropPct: Math.max(0, Math.round((count3 / count1) * 100) - Math.round((count5 / count1) * 100)), color: 'var(--cdg-pink, #FF2A7A)', note: '고정 충성독자 전환' },
-    { label: '최신화 정주행 (Latest)', count: countLatest, pct: Math.min(100, Math.round((countLatest / count1) * 100)), dropPct: Math.max(0, Math.round((count5 / count1) * 100) - Math.round((countLatest / count1) * 100)), color: '#10B981', note: '다음 화 유료/광고 대기' }
+    { label: '최신화 정주행 (Latest)', count: countLatest, pct: Math.min(100, Math.round((countLatest / count1) * 100)), dropPct: Math.max(0, Math.round((count5 / count1) * 100) - Math.round((countLatest / count1) * 100)), color: '#10B981', note: '다음 유료 회차 열람 전' }
   ];
 
   container.innerHTML = steps.map(step => `

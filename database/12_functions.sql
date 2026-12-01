@@ -68,12 +68,13 @@ AS $$
     WHERE e.id = p_episode_id
       AND e.status = 'PUBLISHED'
       AND (
-        e.access_policy = 'FREE'
+        ((SELECT auth.uid()) IS NOT NULL AND e.episode_number BETWEEN 1 AND 2)
         OR EXISTS (
           SELECT 1
           FROM public.episode_unlocks u
           WHERE u.episode_id = p_episode_id
             AND u.user_id::TEXT = (SELECT auth.uid())::TEXT
+            AND u.unlock_type::text IN ('POINT', 'PURCHASE')
             AND u.status = 'ACTIVE'
             AND (
               u.expires_at IS NULL
@@ -110,55 +111,6 @@ AS $$
     AND (
       SELECT private.can_read_episode(p_episode_id)
     );
-$$;
-
--- 6. 보상형 광고 시청 후 안전 해금 RPC
-CREATE OR REPLACE FUNCTION private.grant_rewarded_ad_unlock(
-  p_user_id UUID,
-  p_episode_id BIGINT,
-  p_ad_event_id UUID
-)
-RETURNS JSONB
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-DECLARE
-  v_event public.ad_events;
-BEGIN
-  SELECT *
-  INTO v_event
-  FROM public.ad_events
-  WHERE id = p_ad_event_id
-    AND user_id::TEXT = p_user_id::TEXT
-    AND episode_id = p_episode_id
-    AND event_type = 'REWARD'
-    AND reward_granted = true;
-
-  IF v_event.id IS NULL THEN
-    RETURN jsonb_build_object(
-      'success', false,
-      'error', 'INVALID_REWARD'
-    );
-  END IF;
-
-  INSERT INTO public.episode_unlocks (
-    user_id,
-    episode_id,
-    unlock_type,
-    source_event_id
-  )
-  VALUES (
-    p_user_id,
-    p_episode_id,
-    'REWARDED_AD',
-    v_event.id
-  );
-
-  RETURN jsonb_build_object(
-    'success', true
-  );
-END;
 $$;
 
 -- 7. 정산 안전 신청 RPC (최소금액, 확정잔액, 계좌인증 검증)

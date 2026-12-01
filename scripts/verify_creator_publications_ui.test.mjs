@@ -34,7 +34,7 @@ test('compact publication confirms a saved owner revision; lost response retries
   await window.CreatorPublications.open('10');
   assert.equal(get('publicationPreview').hidden,true);
   assert.equal(get('publicationPreviewBody').textContent,'');
-  assert.match(get('publicationSummary').textContent,/전체 이용가.*AI 사용 안 함.*무료 발행/);
+  assert.match(get('publicationSummary').textContent,/전체 이용가.*AI 사용 안 함.*3화부터 포인트 열람/);
   get('publicationRights').checked=true;
   await Promise.all([get('publicationCommit').onclick(),get('publicationCommit').onclick()]);
   assert.equal(saved.size,1);

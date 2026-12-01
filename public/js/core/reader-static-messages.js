@@ -72,9 +72,10 @@
     allCompleted: ['완결 작품 전체 보기', 'See all completed works', '完結作品をすべて見る', '查看全部完结作品'],
     todayFree: ['🎁 오늘의 무료 작품', '🎁 Free reads today', '🎁 今日の無料作品', '🎁 今日免费作品'],
     viewAll: ['전체보기', 'See all', 'すべて見る', '查看全部'],
-    freeSeries: ['무료 연재', 'Free series', '無料連載', '免费连载'],
+    freeSeries: ['무료 회차', 'Free episodes', '無料エピソード', '免费章节'],
+    mailOrderRegistration: ['통신판매업 신고 전', 'Korean mail-order business registration has not been filed.', '韓国の通信販売業の届出は未提出です。', '尚未提交韩国网络销售业务备案。'],
     freeEpisodeHeadline: ['공개된 무료 회차를 읽어보세요', 'Read free episodes', '公開中の無料エピソードを読もう', '阅读免费章节'],
-    freeEpisodeIntro: ['작가가 공개한 무료 웹소설을 감상할 수 있습니다.', 'Enjoy free novels published by their authors.', '作家が公開した無料ウェブ小説を楽しめます。', '阅读作者发布的免费网络小说。'],
+    freeEpisodeIntro: ['회원은 각 작품의 1화와 2화를 무료로 읽을 수 있습니다.', 'Members can read the first two episodes of each series for free.', '会員は各作品の第1話と第2話を無料で読めます。', '会员可免费阅读每部作品的第1、2话。'],
     curated: ['관리자 선정 추천 작품', 'Curated works', '編集部のおすすめ作品', '精选作品'],
     novelDiscover: ['웹소설 작품 탐색', 'Browse novels', 'ウェブ小説を探す', '浏览网络小说'],
     discoverIntro: ['검색, 장르 필터, 정렬로 다음에 읽을 작품을 빠르게 찾으세요.', 'Search, filter by genre and sort to find your next read.', '検索やジャンル絞り込み、並べ替えで次に読む作品を探せます。', '通过搜索、题材筛选和排序，找到下一部想读的作品。'],
@@ -161,11 +162,6 @@
     settlementPolicy: ['정산 정보·서류 확인', 'Settlement information and documents', '精算情報・書類', '结算信息与文件'],
     phone: ['전화', 'Phone', '電話', '电话'],
     footerEmail: ['· 이메일', '· Email', '・メール', '· 电子邮箱'],
-    unlockHeading: ['다음 회차 열람 방법', 'Read the next episode', '次の話を読むには', '阅读下一章'],
-    unlockIntro: ['광고가 없는 경우 포인트 구매로 이용합니다. 기본 충전상품은 10,000원 / 10,000P입니다. 회차 가격과 열람권은 서버 확인 후 적용하며 실제 결제는 연동 준비 중입니다.', 'When ads are unavailable, access uses points. The standard pack is ₩10,000 for 10,000 points. Episode prices and access are checked by the server. Payments are being set up.', '広告がない場合はポイントを利用します。標準パックは10,000ウォンで10,000ポイントです。話ごとの価格と閲覧権をサーバーで確認します。決済連携は準備中です。', '没有广告时可使用点数。标准充值为 10,000 韩元兑换 10,000 点。章节价格和阅读权限由服务器确认。支付功能正在准备中。'],
-    adVerification: ['광고 제공자 서버 확인 준비 중', 'Ad verification is being set up', '広告の確認機能は準備中です', '广告验证功能正在准备中'],
-    adIntegration: ['광고 제공자 연동 준비 중', 'Ad integration is being set up', '広告連携は準備中です', '广告接入正在准备中'],
-    pointsUnlock: ['🪙 포인트 열람 준비 중 (표시 잔액:', '🪙 Point access is being set up (displayed balance:', '🪙 ポイント閲覧は準備中（表示残高：', '🪙 点数阅读正在准备中（显示余额：'],
     later: ['나중에 보기', 'Maybe later', 'あとで見る', '稍后再看'],
     closeReadingSettings: ['읽기 환경 설정 닫기', 'Close reading settings', '閲覧設定を閉じる', '关闭阅读设置'],
     readingTheme: ['독서 배경 테마', 'Reading theme', '閲覧テーマ', '阅读主题'],
@@ -239,9 +235,11 @@
     contactSupport: ['운영자에게 문의', 'Contact support', '運営に問い合わせる', '联系客服'],
     freeBeta: ['무료 베타', 'Free beta', '無料ベータ', '免费测试版'],
     freeBetaNotice: ['무료 베타 안내', 'Free beta notice', '無料ベータのお知らせ', '免费测试版公告'],
-    freeBetaIntro: ['웹소설·웹툰을 무료로 연재하고 읽어보세요. 결제·유료 후원·PASS 인증은 아직 제공하지 않습니다.', 'Publish and read novels and webtoons for free. Payments, paid support and PASS verification are currently unavailable.', 'ウェブ小説とウェブトゥーンを無料で連載・閲覧できます。決済、有料応援、PASS認証は準備中です。', '免费发布和阅读网络小说、网络漫画。支付、付费支持和 PASS 验证正在准备中。'],
+    freeBetaIntro: ['무료 회차를 감상할 수 있습니다. 포인트 구매와 유료 후원, PASS 인증은 준비 중입니다.', 'You can read free episodes. Point purchases, paid support and PASS verification are currently unavailable.', '無料エピソードをお読みいただけます。ポイント購入、有料応援、PASS認証は準備中です。', '可阅读免费章节。积分购买、付费支持和 PASS 验证暂未开放。'],
+    episodePricingNotice: ['회차 이용 안내', 'Episode pricing', '各話の利用料金', '章节阅读说明'],
+    episodePricingIntro: ['회원은 웹소설·웹툰의 1~2화를 무료로 읽을 수 있습니다. 3화부터는 작품별 포인트로 회차를 구매합니다.', 'Members can read episodes 1 and 2 of each novel or webtoon for free. From episode 3, use points to unlock each episode at the price set for that series.', '会員は各ウェブ小説・ウェブトゥーンの第1話と第2話を無料で読めます。第3話からは作品ごとに設定されたポイントで各話を購入できます。', '会员可免费阅读每部网络小说和网络漫画的第1、2话。从第3话起，使用积分按作品设定的价格购买章节。'],
     reportIssue: ['문의·오류 제보', 'Help & issue reports', 'お問い合わせ・不具合報告', '帮助与问题反馈'],
-    betaFeatureUnavailable: ['무료 베타에서는 결제·후원·PASS 인증을 제공하지 않습니다.', 'Payments, paid support and PASS verification are currently unavailable during the free beta.', '無料ベータでは、決済、有料応援、PASS認証をご利用いただけません。', '免费测试版暂未开放支付、支持和 PASS 验证。']
+    betaFeatureUnavailable: ['이 기능은 현재 준비 중입니다.', 'This feature is currently unavailable.', 'この機能は現在準備中です。', '此功能暂未开放。']
   };
 
   window.ReaderStaticMessages = Object.fromEntries(languages.map((language, index) => [

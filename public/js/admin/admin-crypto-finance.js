@@ -57,7 +57,6 @@
     const activeNames = [
       flags.pointsTestEnabled ? '포인트 TEST' : null,
       flags.chargingTestEnabled ? '충전 TEST' : null,
-      flags.adRewardsTestEnabled ? '보상형광고 TEST' : null,
       flags.settlementsTestEnabled ? '정산 TEST' : null
     ].filter(Boolean);
     const summaryText = activeNames.length

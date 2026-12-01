@@ -10,7 +10,6 @@ test('scoped runtime cannot fall back to old bodies when a public feature or DB 
  const api=createSecureApi({fetchImpl:async(input)=>{
   const p=new URL(input).pathname;calls.push(p);
   if(p.endsWith('new_serials_ready'))return Response.json(ready);
-  if(p.endsWith('stage18_episode_content'))return Response.json({error:'EPISODE_NOT_FOUND',status:404});
   throw Error('Unexpected historical route');
  }});
  const req=()=>new Request('https://app.test/api/v2/episodes/100/content');
@@ -18,8 +17,8 @@ test('scoped runtime cannot fall back to old bodies when a public feature or DB 
   assert.equal((await api(req(),{...env,[flag]:'false'})).status,503);
  }
  assert.equal(calls.length,0);ready=false;assert.equal((await api(req(),env)).status,503);
- ready=true;assert.equal((await api(req(),env)).status,404);
- assert.deepEqual([...new Set(calls)],['/rest/v1/rpc/new_serials_ready','/rest/v1/rpc/stage18_episode_content']);
+ ready=true;assert.equal((await api(req(),env)).status,401);
+ assert.deepEqual([...new Set(calls)],['/rest/v1/rpc/new_serials_ready']);
  const health=await api(new Request('https://app.test/api/v2/health'),env);assert.equal((await health.json()).securityVersion,'new-serials-20261021');
 });
 

@@ -56,10 +56,10 @@ test('zero-net explicit policy freezes the source decision without adding availa
  await f.payoutPolicy({authorBps:0});const {allocationId}=await f.fundedConsumption();const r=await f.confirm(allocationId);assert.equal(r.earning.netKrw,0);assert.equal(r.summary.availableKrw,0);await f.payoutPolicy({authorBps:10000});error(await f.confirm(allocationId),'SOURCE_ALREADY_CONFIRMED');
 });
 
-test('gift/opening/free/ad rights and legacy rows cannot become monetary earnings',async()=>{
+test('gift/opening/free rights and legacy rows cannot become monetary earnings',async()=>{
  await f.payoutPolicy();await f.credit(500);await f.purchase((await f.quote(f.novel.episodes[2].id)).quote.id);assert.equal((await f.sources()).total,0);
  const allocation=(await db.query('select id from commerce.op05_allocations limit 1')).rows[0];error(await f.confirm(allocation.id),'SOURCE_NOT_PAYABLE');assert.equal((await summary()).confirmedKrw,0);
- await f.rewardPolicy({adEnabled:true});await f.grantAd(f.webtoon.episodes[2].id);assert.equal((await f.sources()).total,0);assert.equal((await summary()).availableKrw,0);
+ assert.equal((await f.quote(f.webtoon.episodes[2].id)).quote.access,'LOCKED');assert.equal((await f.sources()).total,0);assert.equal((await summary()).availableKrw,0);
 });
 
 test('purchase author snapshot and confirmed work title are preserved without inferring current metadata',async()=>{

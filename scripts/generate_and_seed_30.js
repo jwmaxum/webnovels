@@ -25,7 +25,7 @@ const EXISTING_WORKS = [
     contentType: 'NOVEL',
     genre: ['판타지', '전체이용가'],
     tags: ['AI NONE', '기사', '성장'],
-    description: '신들의 몰락과 기사의 재림! 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!',
+    description: '신들의 몰락과 기사의 재림! 회원 1~2화 무료 · 3화부터 포인트 열람',
     coverImage: 'stormqueen_oath.jpg',
     viewCount: 154000,
     status: 'ONGOING',
@@ -41,7 +41,7 @@ const EXISTING_WORKS = [
     contentType: 'NOVEL',
     genre: ['무협', '전체이용가'],
     tags: ['AI NONE', '천마', '회귀'],
-    description: '천마가 다시 눈을 떴다. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!',
+    description: '천마가 다시 눈을 떴다. 회원 1~2화 무료 · 3화부터 포인트 열람',
     coverImage: 'sword_dao_supreme.jpg',
     viewCount: 231000,
     status: 'ONGOING',
@@ -57,7 +57,7 @@ const EXISTING_WORKS = [
     contentType: 'NOVEL',
     genre: ['성인', '19세 이상'],
     tags: ['AI NONE', '치명적', '로맨스'],
-    description: '금지된 계약으로 시작된 위험한 욕망. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!',
+    description: '금지된 계약으로 시작된 위험한 욕망. 회원 1~2화 무료 · 3화부터 포인트 열람',
     coverImage: 'velvet_and_thorns.jpg',
     viewCount: 189000,
     status: 'ONGOING',
@@ -73,7 +73,7 @@ const EXISTING_WORKS = [
     contentType: 'NOVEL',
     genre: ['로맨스', '전체이용가'],
     tags: ['AI NONE', '궁중', '애절'],
-    description: '황제의 후궁이 된 그녀, 그리고 금지된 사랑. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!',
+    description: '황제의 후궁이 된 그녀, 그리고 금지된 사랑. 회원 1~2화 무료 · 3화부터 포인트 열람',
     coverImage: 'flower_blooming.jpg',
     viewCount: 312000,
     status: 'ONGOING',
@@ -89,7 +89,7 @@ const EXISTING_WORKS = [
     contentType: 'NOVEL',
     genre: ['SF', '전체이용가'],
     tags: ['AI NONE', '우주', '생존'],
-    description: '인류 최후의 항해사가 별들을 건너다. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!',
+    description: '인류 최후의 항해사가 별들을 건너다. 회원 1~2화 무료 · 3화부터 포인트 열람',
     coverImage: 'stellar_horizon.jpg',
     viewCount: 97000,
     status: 'ONGOING',
@@ -105,7 +105,7 @@ const EXISTING_WORKS = [
     contentType: 'NOVEL',
     genre: ['현대 판타지', '전체이용가'],
     tags: ['AI NONE', '현대', '마왕'],
-    description: '현대 서울에 마왕이 강림했다. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!',
+    description: '현대 서울에 마왕이 강림했다. 회원 1~2화 무료 · 3화부터 포인트 열람',
     coverImage: 'seoul_sorcerer.jpg',
     viewCount: 278000,
     status: 'ONGOING',
@@ -121,7 +121,7 @@ const EXISTING_WORKS = [
     contentType: 'NOVEL',
     genre: ['호러', '전체이용가'],
     tags: ['AI NONE', '폐교', '미스터리'],
-    description: '폐교에 남은 것들. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!',
+    description: '폐교에 남은 것들. 회원 1~2화 무료 · 3화부터 포인트 열람',
     coverImage: 'darkness_swallowed_classroom.jpg',
     viewCount: 84000,
     status: 'COMPLETED',
@@ -137,7 +137,7 @@ const EXISTING_WORKS = [
     contentType: 'NOVEL',
     genre: ['무협', '전체이용가'],
     tags: ['AI NONE', '검술', '절대자'],
-    description: '천하를 제패할 검이 깨어난다. 1~3화 즉시 무료 & 4~6화 광고 보고 연속 무료 열람!',
+    description: '천하를 제패할 검이 깨어난다. 회원 1~2화 무료 · 3화부터 포인트 열람',
     coverImage: 'sword_dao_defies_heavens.jpg',
     viewCount: 195000,
     status: 'COMPLETED',
@@ -289,8 +289,7 @@ function generateEpisodesForWork(work) {
   const episodes = [];
 
   for (let epNum = 1; epNum <= 6; epNum++) {
-    const isFree = epNum <= 3;
-    const isAdFree = epNum > 3;
+    const isFree = epNum <= 2;
     let content = '';
     let imageUrls = [];
 
@@ -300,9 +299,9 @@ function generateEpisodesForWork(work) {
       imageUrls = [`/images/${cut1}`, `/images/${cut2}`];
     } else {
       if (isFree) {
-        content = `본 회차는 ${epNum}회차 입니다.\n\n[${work.title} - 제 ${epNum} 화]\n${work.description}\n\n주인공은 운명의 기로에 서서 결의를 다졌다. 한 걸음 내딛는 순간 거대한 바람이 불며 새로운 모험의 서막이 열렸다.\n\n"더 이상 물러서지 않는다. 내가 가야 할 길은 오직 하나뿐이다."\n\n1~3화는 100% 무료로 즉시 열람하실 수 있습니다. 다음 회차도 기대해 주세요!`;
+        content = `본 회차는 ${epNum}회차 입니다.\n\n[${work.title} - 제 ${epNum} 화]\n${work.description}\n\n주인공은 운명의 기로에 서서 결의를 다졌다. 한 걸음 내딛는 순간 거대한 바람이 불며 새로운 모험의 서막이 열렸다.\n\n"더 이상 물러서지 않는다. 내가 가야 할 길은 오직 하나뿐이다."\n\n회원 1~2화 무료 회차입니다. 다음 회차도 기대해 주세요!`;
       } else {
-        content = `본 회차는 ${epNum}회차 입니다.\n\n[${work.title} - 제 ${epNum} 화]\n💡 광고 시청 또는 포인트를 통해 성공적으로 해금된 ${epNum}회차 본문입니다.\n\n적들의 강력한 공세 속에서 주인공의 진정한 능력이 각성하기 시작했다. 눈앞을 가로막던 어둠이 걷히며 전설로 전해지던 비전의 힘이 폭발한다.\n\n"지금이다! 결판을 내자!"\n\n치열한 혈투 끝에 놀라운 진실이 밝혀지는데...`;
+        content = `본 회차는 ${epNum}회차 입니다.\n\n[${work.title} - 제 ${epNum} 화]\n💡 포인트로 열람하는 ${epNum}회차 본문입니다.\n\n적들의 강력한 공세 속에서 주인공의 진정한 능력이 각성하기 시작했다. 눈앞을 가로막던 어둠이 걷히며 전설로 전해지던 비전의 힘이 폭발한다.\n\n"지금이다! 결판을 내자!"\n\n치열한 혈투 끝에 놀라운 진실이 밝혀지는데...`;
       }
     }
 
@@ -311,7 +310,7 @@ function generateEpisodesForWork(work) {
       episode_number: epNum,
       title: `제 ${epNum} 화${isWebtoon ? ': ' + (['서막', '각성', '동료', '결전', '비밀', '운명'][epNum - 1]) : ''}`,
       is_free: isFree,
-      is_ad_free: isAdFree,
+      is_ad_free: false,
       content: content,
       image_urls: isWebtoon ? imageUrls : [],
       author_comment: epNum === 1 ? `${work.title} 연재를 시작합니다! 많은 관심 부탁드립니다.` : (epNum === 6 ? `6화까지 정주행해 주셔서 감사합니다! 다음 화도 준비 중입니다.` : `댓글과 추천은 작가에게 큰 힘이 됩니다.`)
@@ -484,7 +483,7 @@ async function runSeeding() {
   console.log('📥 5. comments (댓글) 및 좋아요 시딩 진행 중...');
   const sampleComments = [
     { user_id: 'reader1', nickname: '새벽독자', work_id: 1, content: '1화부터 몰입감 엄청나네요! 기사의 결의가 느껴집니다.', likes_count: 24 },
-    { user_id: 'reader2', nickname: '판타지러버', work_id: 1, content: '광고 보고 4화까지 정주행 완료했습니다. 작화와 문체가 일품이에요!', likes_count: 18 },
+    { user_id: 'reader2', nickname: '판타지러버', work_id: 1, content: '4화까지 정주행 완료했습니다. 작화와 문체가 일품이에요!', likes_count: 18 },
     { user_id: 'reader3', nickname: '무협지존', work_id: 2, content: '천마의 귀환 역시 명작입니다. 다음 화가 너무 기대돼요.', likes_count: 32 },
     { user_id: 'reader5', nickname: '소설마니아', work_id: 4, content: '황제와 후궁의 감정선이 너무 섬세해서 가슴이 먹먹하네요.', likes_count: 15 },
     { user_id: 'reader4', nickname: '웹툰홀릭', work_id: 9, content: '웹툰 작화 퀄리티가 미쳤습니다! 풀컬러 연출 최고예요!', likes_count: 41 },
@@ -584,19 +583,20 @@ async function runSeeding() {
     total_authors: 30,
     total_works: 30,
     total_episodes: 180,
-    total_ad_views: 142500,
     updated_at: new Date().toISOString()
   });
   console.log('✅ platform_stats 대시보드 KPI 갱신 완료!');
 
-  // Step 2-12: 로컬 백엔드/프론트엔드용 JSON 백업 저장
-  const staticDatasetPath = path.join(__dirname, '..', 'public', 'dataset_30_works.json');
+  // Keep fixture manuscripts and reader profiles out of the site's published assets.
+  const backupDir = path.join(__dirname, '..', 'scratch', 'demo-seed');
+  fs.mkdirSync(backupDir, { recursive: true });
+  const staticDatasetPath = path.join(backupDir, 'dataset_30_works.json');
   fs.writeFileSync(staticDatasetPath, JSON.stringify({
     works: all30Works,
     authors: authorsList,
     readers: readersList
   }, null, 2), 'utf-8');
-  console.log(`📁 public/dataset_30_works.json 파일 저장 완료!`);
+  console.log('📁 scratch/demo-seed/dataset_30_works.json 파일 저장 완료!');
 
   console.log('\n🎉 [성공] 30개 작품/작가/독자/회차/댓글/정산/KPI 데이터셋 Supabase DB 실시간 반영 완료!');
 }

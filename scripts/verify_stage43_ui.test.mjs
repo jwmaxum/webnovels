@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
 import { parse } from 'parse5';
-import { fileURLToPath } from 'node:url';
 
 const read = p => readFile(new URL('../' + p, import.meta.url), 'utf8');
 const [html, appSrc, catalogSrc, discoverySrc, notifSrc, authSessionSrc] = await Promise.all([
@@ -135,37 +134,9 @@ test('index.html mounts Stage 43 DOM slots with unique IDs, hidden defaults, and
   assert.equal(authSessionSrc.includes('ReaderNotifications?.reset?.()'), true);
 });
 
-test('public/app.js removes startAdSimulation hook and notifies non-simulated unlock guidance', () => {
-  assert.equal(appSrc.includes('startAdSimulation'), false);
-  const nodes = new Map();
-  const get = id => { if (!nodes.has(id)) nodes.set(id, new Element('div')); return nodes.get(id); };
-  const toasts = [];
-  const closed = [];
-  let legacyAdCalls = 0;
-
-  const ctx = {
-    window: null,
-    addEventListener() { },
-    document: {
-      readyState: 'loading',
-      addEventListener() { },
-      getElementById: get,
-      querySelectorAll: () => []
-    },
-    startAdSimulation() { legacyAdCalls++; },
-    showToast: m => toasts.push(m),
-    closeModal: m => closed.push(m),
-    console
-  };
-  ctx.window = ctx;
-  vm.createContext(ctx);
-  vm.runInContext(appSrc, ctx, { filename: fileURLToPath(new URL('../public/app.js', import.meta.url)) });
-  ctx.bindWebNovelsEvents();
-  get('btnWatchAdSubmit').click();
-
-  assert.equal(legacyAdCalls, 0);
-  assert.ok(toasts.some(m => m.includes('대여·소장·기다리면 무료')));
-  assert.deepEqual(closed, ['modalAdUnlock']);
+test('legacy ad prompt and simulation are absent from the published app', () => {
+  assert.doesNotMatch(appSrc, /startAdSimulation|btnWatchAdSubmit|modalAdUnlock/);
+  assert.doesNotMatch(html, /id="(?:btnWatchAdSubmit|modalAdUnlock)"/);
 });
 
 test('reader-discovery.js uses /api/v2/reader/discover-v2 when v2 filters active and preserves legacy /api/v2/catalog when off', async () => {

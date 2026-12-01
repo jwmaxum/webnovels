@@ -381,7 +381,7 @@ CREATE TABLE IF NOT EXISTS public.episode_unlocks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID,
   episode_id BIGINT,
-  unlock_type public.unlock_type NOT NULL DEFAULT 'REWARDED_AD',
+  unlock_type public.unlock_type NOT NULL,
   source_event_id UUID,
   granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at TIMESTAMPTZ,
@@ -390,7 +390,7 @@ CREATE TABLE IF NOT EXISTS public.episode_unlocks (
 
 ALTER TABLE public.episode_unlocks ADD COLUMN IF NOT EXISTS user_id UUID;
 ALTER TABLE public.episode_unlocks ADD COLUMN IF NOT EXISTS episode_id BIGINT;
-ALTER TABLE public.episode_unlocks ADD COLUMN IF NOT EXISTS unlock_type public.unlock_type DEFAULT 'REWARDED_AD';
+ALTER TABLE public.episode_unlocks ADD COLUMN IF NOT EXISTS unlock_type public.unlock_type;
 ALTER TABLE public.episode_unlocks ADD COLUMN IF NOT EXISTS source_event_id UUID;
 ALTER TABLE public.episode_unlocks ADD COLUMN IF NOT EXISTS granted_at TIMESTAMPTZ DEFAULT NOW();
 ALTER TABLE public.episode_unlocks ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
@@ -900,11 +900,12 @@ AS $$
     WHERE e.id = p_episode_id
       AND e.status = 'PUBLISHED'
       AND (
-        e.access_policy = 'FREE'
+        ((SELECT auth.uid()) IS NOT NULL AND e.episode_number BETWEEN 1 AND 2)
         OR EXISTS (
           SELECT 1 FROM public.episode_unlocks u
           WHERE u.episode_id = p_episode_id
             AND u.user_id::TEXT = (SELECT auth.uid())::TEXT
+            AND u.unlock_type::text IN ('POINT', 'PURCHASE')
             AND u.status = 'ACTIVE'
             AND (u.expires_at IS NULL OR u.expires_at > NOW())
         )
@@ -921,31 +922,6 @@ AS $$
   FROM public.episode_contents c
   WHERE c.episode_id = p_episode_id
     AND (SELECT private.can_read_episode(p_episode_id));
-$$;
-
-CREATE OR REPLACE FUNCTION private.grant_rewarded_ad_unlock(
-  p_user_id UUID,
-  p_episode_id BIGINT,
-  p_ad_event_id UUID
-)
-RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
-AS $$
-DECLARE
-  v_event public.ad_events;
-BEGIN
-  SELECT * INTO v_event FROM public.ad_events
-  WHERE id = p_ad_event_id AND user_id::TEXT = p_user_id::TEXT AND episode_id = p_episode_id
-    AND event_type = 'REWARD' AND reward_granted = true;
-
-  IF v_event.id IS NULL THEN
-    RETURN jsonb_build_object('success', false, 'error', 'INVALID_REWARD');
-  END IF;
-
-  INSERT INTO public.episode_unlocks (user_id, episode_id, unlock_type, source_event_id)
-  VALUES (p_user_id, p_episode_id, 'REWARDED_AD', v_event.id);
-
-  RETURN jsonb_build_object('success', true);
-END;
 $$;
 
 CREATE OR REPLACE FUNCTION private.request_author_settlement(
@@ -1312,7 +1288,7 @@ REVOKE ALL ON public.revenue_ledger FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON public.admin_users FROM anon;
 REVOKE ALL ON public.audit_logs FROM anon;
 
-REVOKE EXECUTE ON FUNCTION private.grant_rewarded_ad_unlock(UUID, BIGINT, UUID) FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION private.can_read_episode(BIGINT), private.get_episode_content(BIGINT) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE EXECUTE ON FUNCTION private.request_author_settlement(BIGINT, NUMERIC) FROM PUBLIC, anon, authenticated;
 
 

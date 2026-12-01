@@ -29,14 +29,13 @@ END $$;
 -- 1. 플랫폼 KPI 통계 시드
 INSERT INTO public.system_config (id) VALUES ('default') ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.platform_stats (id, total_users, total_authors, total_works, total_episodes, total_ad_views)
-VALUES ('current', 10, 30, 30, 180, 18)
+INSERT INTO public.platform_stats (id, total_users, total_authors, total_works, total_episodes)
+VALUES ('current', 10, 30, 30, 180)
 ON CONFLICT (id) DO UPDATE SET
   total_users = 10,
   total_authors = 30,
   total_works = 30,
-  total_episodes = 180,
-  total_ad_views = 18;
+  total_episodes = 180;
 
 -- 2. 등록 작가 30명 공개 프로필 (authors)
 INSERT INTO public.authors (id, username, pen_name, status) VALUES
@@ -172,10 +171,10 @@ DECLARE
 BEGIN
   FOR w_id IN 1..30 LOOP
     FOR ep_num IN 1..6 LOOP
-      IF ep_num <= 3 THEN
+      IF ep_num <= 2 THEN
         access_pol := 'FREE'::public.access_policy;
       ELSE
-        access_pol := 'REWARDED_AD'::public.access_policy;
+        access_pol := 'POINT'::public.access_policy;
       END IF;
 
       INSERT INTO public.episodes (work_id, episode_number, title, access_policy, status, view_count)

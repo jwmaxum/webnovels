@@ -64,7 +64,7 @@ test('index.html mounts #readerUnlockSheet inside #view-reader and loads reader-
 
   const scripts = nodes.filter(n => n.tagName === 'script').map(n => attr(n, 'src')).filter(Boolean);
   const readerIdx = scripts.findIndex(s => s.startsWith('/js/reader/reader.js?v='));
-  const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261128s41');
+  const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261201points');
   assert.ok(readerIdx >= 0 && sheetIdx === readerIdx + 1);
   assert.ok(html.includes('/js/reader/reader-position.js?v=20261128s41'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261130s48'));
@@ -86,11 +86,12 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
   const unlockPayloads = [];
   const pushedPaths = [];
   const navigated = [];
-  let restoredPos = null;
+  const rawArguments = [];
 
+  let uuidCount = 0;
   const ctx = {
     URLSearchParams, Math, Number, String, Array, Object, Date, Intl, console,
-    crypto: { randomUUID: () => 'aaaaaaaa-aaaa-4aaa-8aaa-' + String(unlockPayloads.length + 1).padStart(12, '0') },
+    crypto: { randomUUID: () => 'aaaaaaaa-aaaa-4aaa-8aaa-' + String(++uuidCount).padStart(12, '0') },
     WEBNOVELS_CONFIG: { episodeEntitlementsEnabled: false },
     currentActiveView: 'view-home',
     history: { pushState(_s, _t, p) { pushedPaths.push(p); } },
@@ -116,7 +117,7 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
       }
     },
     ReaderPosition: {
-      restore(_el, pos, vid) { restoredPos = { pos, vid }; }
+      restore() {}
     },
     ReaderPreferencesManager: { apply() { } },
     ReaderSession: {
@@ -175,7 +176,7 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
         return {};
       }
     },
-    openReaderDirect: async () => { rawCalls++; }
+    openReaderDirect: async (...args) => { rawCalls++; rawArguments.push(args); }
   };
   ctx.window = ctx;
   vm.createContext(ctx);
@@ -194,6 +195,7 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
 
   const host = get('readerUnlockSheet');
   assert.equal(host.hidden, false);
+  assert.equal(findById(host, 'btnUnlockWuf'), null);
   assert.match(host.textContent, /<script>악성작품<\/script>/);
   assert.match(host.textContent, /기보유 1화 제외/);
 
@@ -209,12 +211,12 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
   const retryKey = unlockPayloads[1].idempotencyKey;
   await findById(host, 'btnUnlockRental').onclick();
   assert.equal(unlockPayloads[2].idempotencyKey, retryKey);
+  assert.equal(unlockPayloads[2].expectedPoints,50);
 
   // 5. After unlock: sheet closes and chapter content + reading position load directly in #view-reader
   assert.equal(host.hidden, true);
-  assert.equal(get('readerBody').textContent, '언락 완료 본문입니다.');
-  assert.equal(restoredPos.vid, 'v-103');
-  assert.equal(restoredPos.pos.paragraphIndex, 2);
+  assert.equal(rawCalls, 2);
+  assert.deepEqual(rawArguments.at(-1), ['10', 3, false]);
 
   // Also verify bundle button attributes exist
   const host2 = new Element('div');
@@ -228,6 +230,37 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
   assert.match(findById(host2, 'btnUnlockOwn').textContent, /50P 대여 차감/);
   assert.equal(findAll(host2, n => n.attrs['data-bundle-kind'] === 'BUNDLE_5').length, 1);
 
+  const selections=[];
+  const newQuote={workId:'10',episodeId:'103',episodeNumber:3,balance:500,
+    own:{eligible:true,pricePoints:150,finalPoints:150},
+    rental:{eligible:true,pricePoints:90,durationHours:72},
+    bundles:[{kind:'BUNDLE_5',grantType:'OWN',windowCount:5,episodeCount:4,discountPercent:10,finalPoints:540}]};
+  ctx.WebNovelsAuth.api=async (path,opts)=>{
+    selections.push(JSON.parse(opts.body));
+    throw Object.assign(Error('price changed'),{code:'PRICE_CHANGED',status:409,detail:{quote:newQuote}});
+  };
+  const oldOwn=findById(host2,'btnUnlockOwn');
+  await oldOwn.onclick();
+  assert.equal(selections.length,1);
+  assert.equal(selections[0].expectedPoints,50);
+  assert.match(findById(host2,'readerUnlockStatus').textContent,/가격이 변경/);
+  assert.match(findById(host2,'btnUnlockOwn').textContent,/150P/);
+  await oldOwn.onclick();
+  assert.equal(selections.length,1);
+  await findById(host2,'btnUnlockOwn').onclick();
+  assert.equal(selections[1].expectedPoints,150);
+  assert.notEqual(selections[1].idempotencyKey,selections[0].idempotencyKey);
+  await findAll(host2,n=>n.attrs['data-bundle-kind']==='BUNDLE_5')[0].onclick();
+  assert.equal(selections[2].expectedPoints,540);
+
   ctx.ReaderUnlockSheet.reset();
   assert.equal(get('readerUnlockSheet').hidden, true);
+  const guest = new Element('div');
+  ctx.ReaderUnlockSheet.render(guest,{episodeNumber:1,freeEpisode:true,authRequired:true});
+  assert.ok(findById(guest,'btnUnlockLogin'));
+  assert.equal(findById(guest,'btnUnlockRental'),null);
+  ctx.WebNovelsAuth.api=async()=>{throw Error('unavailable');};
+  await ctx.openReaderDirect('10',3,false);
+  assert.equal(rawCalls,2);
+  assert.match(get('readerChapterStatus').textContent,/열람 정보를 불러오지 못했습니다/);
 });

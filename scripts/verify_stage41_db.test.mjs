@@ -21,13 +21,17 @@ before(async () => {
     '022_publication_change_review',
     '029_publication_change_work_scope',
     '034_first_work_registration',
-    '035_stage38_free_adult_and_minor_edits'
+    '035_stage38_free_adult_and_minor_edits',
+    '036_creator_studio_v2_lorebook_and_recurring_schedule',
+    '037_reader_discovery_v2_notifications_and_spoilers'
   ]) {
     await db.exec(await readFile(new URL(`../database/authoring/${name}.sql`, import.meta.url), 'utf8'));
   }
   await db.exec(await readFile(new URL('../database/launch/029_member_wallets_and_web3_auth.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../database/launch/030_crypto_oracle_and_deposit_points.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../database/launch/031_episode_entitlements_rental_wuf_bundles.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../database/launch/039_points_only_episode_access.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../database/launch/041_paid_reading_progress.sql', import.meta.url), 'utf8'));
 
   await db.query("update auth.users set email='reader@example.test' where id=$1", [reader]);
 
@@ -54,7 +58,7 @@ before(async () => {
       uid()
     ])).publication;
     epIds.set(n, pub.episodeId);
-    if (n >= 3) {
+    if (n === 5) {
       await db.query("update public.episodes set is_free=false,access_policy='PAID' where id=$1", [pub.episodeId]);
     }
   }
@@ -88,8 +92,9 @@ before(async () => {
 
 after(async () => db?.close());
 
-test('launch-031 is repeatable, enforces RLS + service_role-only grants, and blocks mutations on immutable tables', async () => {
-  await db.exec(await readFile(new URL('../database/launch/031_episode_entitlements_rental_wuf_bundles.sql', import.meta.url), 'utf8'));
+test('launch-039/041 are repeatable, enforce service-only access, and preserve immutable history', async () => {
+  await db.exec(await readFile(new URL('../database/launch/039_points_only_episode_access.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../database/launch/041_paid_reading_progress.sql', import.meta.url), 'utf8'));
 
   const roleRun = async (role, fn) => {
     await db.exec('set role ' + role);
@@ -106,18 +111,26 @@ test('launch-031 is repeatable, enforces RLS + service_role-only grants, and blo
       await assert.rejects(query('select public.stage41_unlock_episode($1,$2) result', [reader, '{}']), /permission denied/);
       await assert.rejects(query('select public.stage41_episode_content($1,$2) result', [reader, epIds.get(1)]), /permission denied/);
       await assert.rejects(query('select public.stage41_set_work_pricing($1,$2,$3) result', [admin, novelWorkId, '{}']), /permission denied/);
+      await assert.rejects(db.query('select public.stage49_episode_image($1,$2,$3,$4,$5)', [reader, epIds.get(3), uid(), uid(), 'png']), /permission denied/);
+      await assert.rejects(db.query('select author_comment from public.episodes'), /permission denied/);
+      await assert.rejects(db.query('select quote_text from public.comments'), /permission denied/);
     });
   }
 
   await roleRun('service_role', async () => {
     await assert.rejects(db.query('select * from authoring.episode_entitlements'), /permission denied/);
+    await assert.rejects(db.query('select public.stage18_episode_content($1)', [epIds.get(3)]), /permission denied/);
+    await assert.rejects(db.query('select public.stage38_image($1,$2,$3,$4,$5)', [reader, epIds.get(3), uid(), uid(), 'png']), /permission denied/);
     const q = await query('select public.stage41_episode_quote($1,$2,$3) result', [reader, novelWorkId, epIds.get(3)]);
     assert.equal(q.episodeNumber, 3);
     assert.equal(q.accessGranted, false);
   });
 });
 
-test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, 72h WUF cooldown + latest exclusion, and bundles work atomically with Stage 40 ledger', async () => {
+test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, retired free grants, and bundles work atomically with Stage 40 ledger', async () => {
+  const oldNotice = await query('select public.stage43_reader_notifications($1,$2,$3) result',
+    [reader, 'enqueue', j({kind:'WUF_READY',title:'Retired notice'})]);
+  assert.equal(oldNotice.status, 400);
   // 1-2화 무료 열람 확인
   for (const n of [1, 2]) {
     const res = await query('select public.stage41_episode_content($1,$2) result', [reader, epIds.get(n)]);
@@ -125,18 +138,26 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, 72h WUF
     assert.match(res.episode.content, new RegExp(`${n}화 본문`));
   }
 
-  // 3화 미보유 -> 403 EPISODE_LOCKED + quote (72h 대여 50P, 소장 100P, 기다무 가능, 최신 3화(6,7,8) 제외)
+  // Published episodes retain their original FREE marker; the third still requires payment.
   const locked3 = await query('select public.stage41_episode_content($1,$2) result', [reader, epIds.get(3)]);
+  for (const fn of ['stage8_reader', 'stage16_reader', 'stage18_reader']) {
+    const progress = await query('select public.'+fn+'($1,$2,$3) result', [
+      reader,'progress',j({workId:String(novelWorkId),episodeId:String(epIds.get(3)),progress:80})
+    ]);
+    assert.equal(progress.error,'EPISODE_LOCKED');
+  }
   assert.equal(locked3.error, 'EPISODE_LOCKED');
   assert.equal(locked3.status, 403);
   assert.equal(locked3.quote.rental.pricePoints, 50);
   assert.equal(locked3.quote.own.finalPoints, 100);
-  assert.equal(locked3.quote.wuf.eligible, true);
-
-  // 7화(최신 3화 중 하나)는 WUF 제외
-  const quote7 = await query('select public.stage41_episode_quote($1,$2,$3) result', [reader, novelWorkId, epIds.get(7)]);
-  assert.equal(quote7.wuf.eligible, false);
-  assert.equal(quote7.wuf.reason, 'WUF_EXCLUDED_LATEST');
+  assert.equal(locked3.quote.wuf, undefined);
+  assert.equal((await query('select public.stage41_episode_content(null,$1) result', [epIds.get(1)])).status, 401);
+  assert.equal((await query('select public.stage41_episode_quote(null,$1,$2) result', [novelWorkId, epIds.get(1)])).accessGranted, false);
+  for (const fn of ['stage16_episode_rows','stage18_episode_rows','stage38_episode_rows']) {
+    const rows = await db.query('select item from authoring.' + fn + '($1,now()) order by episode_number', [novelWorkId]);
+    assert.deepEqual(rows.rows.map(row => row.item.access_policy), ['FREE','FREE','PAID','PAID','PAID','PAID','PAID','PAID']);
+    assert.ok(rows.rows.every(row => !('content' in row.item)));
+  }
 
   // 포인트 잔액 0 -> 402 INSUFFICIENT_POINTS
   const noPts = await query('select public.stage41_unlock_episode($1,$2) result', [
@@ -173,11 +194,33 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, 72h WUF
   ]);
   assert.equal(dep.balance, 10000);
 
+  const unlock = body => query('select public.stage41_unlock_episode($1,$2) result', [reader, j(body)]);
+  const counts = () => db.query(`select (select count(*) from authoring.crypto_point_ledger) ledger,
+    (select count(*) from authoring.episode_entitlements) entitlements,
+    (select count(*) from authoring.bundle_orders) bundles,
+    (select count(*) from authoring.entitlement_idempotency) receipts`).then(result => result.rows);
+  const before = await counts();
+  const target = {workId:String(novelWorkId),episodeId:String(epIds.get(3))};
+  for (const selection of [{mode:'OWN'}, {mode:'RENTAL_72H'},
+    {mode:'BUNDLE',bundleKind:'BUNDLE_5',bundleGrantType:'OWN'},
+    {mode:'BUNDLE',bundleKind:'BUNDLE_ALL',bundleGrantType:'RENTAL_72H'}]) {
+    const changed = await unlock({...target,...selection,expectedPoints:1,idempotencyKey:uid()});
+    assert.equal(changed.error,'PRICE_CHANGED');
+    assert.equal(changed.status,409);
+    assert.equal(changed.quote.workId,target.workId);
+    assert.equal(changed.quote.balance,10000);
+  }
+  for (const invalid of [null,-1,4.5,'100',2147483648]) {
+    const result = await unlock({...target,mode:'OWN',expectedPoints:invalid,idempotencyKey:uid()});
+    assert.equal(result.status,400);
+  }
+  assert.deepEqual(await counts(),before);
+
   // 3화 72시간 대여 (50P) + 멱등성 재생/충돌 검증
   const rentalKey = uid();
   const rentRes = await query('select public.stage41_unlock_episode($1,$2) result', [
     reader,
-    j({ workId: String(novelWorkId), episodeId: String(epIds.get(3)), mode: 'RENTAL_72H', idempotencyKey: rentalKey })
+    j({ workId: String(novelWorkId), episodeId: String(epIds.get(3)), mode: 'RENTAL_72H', expectedPoints: 50, idempotencyKey: rentalKey })
   ]);
   assert.equal(rentRes.unlocked, true);
   assert.equal(rentRes.replayed, false);
@@ -187,10 +230,11 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, 72h WUF
 
   const replayRes = await query('select public.stage41_unlock_episode($1,$2) result', [
     reader,
-    j({ workId: String(novelWorkId), episodeId: String(epIds.get(3)), mode: 'RENTAL_72H', idempotencyKey: rentalKey })
+    j({ workId: String(novelWorkId), episodeId: String(epIds.get(3)), mode: 'RENTAL_72H', expectedPoints: 50, idempotencyKey: rentalKey })
   ]);
   assert.equal(replayRes.replayed, true);
   assert.equal(replayRes.balance, 9950);
+  assert.equal((await unlock({...target,mode:'RENTAL_72H',expectedPoints:80,idempotencyKey:rentalKey})).error,'IDEMPOTENCY_CONFLICT');
 
   const conflictRes = await query('select public.stage41_unlock_episode($1,$2) result', [
     reader,
@@ -227,22 +271,12 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, 72h WUF
   ]);
   assert.equal(alreadyOwn.error, 'ALREADY_OWNED');
 
-  // 4화 72시간 기다리면 무료(WUF) 0P 사용 후, 5화는 72시간 쿨다운 차단
-  const wuf4 = await query('select public.stage41_unlock_episode($1,$2) result', [
-    reader,
-    j({ workId: String(novelWorkId), episodeId: String(epIds.get(4)), mode: 'WUF_72H', idempotencyKey: uid() })
+  const retired = await query('select public.stage41_unlock_episode($1,$2) result', [
+    reader, j({ episodeId: String(epIds.get(4)), mode: 'WUF_72H', idempotencyKey: uid() })
   ]);
-  assert.equal(wuf4.unlocked, true);
-  assert.equal(wuf4.pointsSpent, 0);
-  assert.equal(wuf4.balance, 9900);
-  assert.equal(wuf4.entitlement.grantType, 'WUF_72H');
-
-  const wuf5 = await query('select public.stage41_unlock_episode($1,$2) result', [
-    reader,
-    j({ workId: String(novelWorkId), episodeId: String(epIds.get(5)), mode: 'WUF_72H', idempotencyKey: uid() })
-  ]);
-  assert.equal(wuf5.error, 'WUF_COOLDOWN_ACTIVE');
-  assert.equal(wuf5.status, 409);
+  assert.equal(retired.status, 400);
+  await db.query("insert into authoring.episode_entitlements(auth_user_id,work_id,episode_id,grant_type,source_type,expires_at,idempotency_key) values($1,$2,$3,'WUF_72H','WUF',now()+interval '72 hours',$4)", [reader,novelWorkId,epIds.get(4),uid()]);
+  assert.equal((await query('select public.stage41_episode_content($1,$2) result', [reader, epIds.get(4)])).error, 'EPISODE_LOCKED');
 
   // 대여 상태에서의 BUNDLE_5 견적에는 기납부 대여 50P 크레딧이 선공제됨
   const bundleWhileRent = quote3AfterRent.bundles.find(b => b.kind === 'BUNDLE_5' && b.grantType === 'OWN');
@@ -265,6 +299,23 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, 72h WUF
   assert.equal(bundleRes.excludedCount, 1);
   assert.equal(bundleRes.pointsSpent, 360);
   assert.equal(bundleRes.balance, 9540);
+
+  // Episode 5 is stored with the historical PAID flag. A bundle purchase restores
+  // progress and quoted comments for the member in both novel and webtoon-aware readers.
+  const purchasedId=epIds.get(5), data={workId:String(novelWorkId),episodeId:String(purchasedId)};
+  for (const fn of ['stage16_reader','stage18_reader']) {
+    const saved=await query('select public.'+fn+'($1,$2,$3) result',[reader,'progress',j({...data,progress:95})]);
+    assert.equal(saved.saved,true);
+    const history=await query('select public.'+fn+'($1,$2,$3) result',[reader,'activity','{}']);
+    assert.ok(history.readingHistory.some(row=>row.episodeId===String(purchasedId)));
+  }
+  const comment=await query('select public.stage8_reader($1,$2,$3) result',[reader,'comment',j({...data,content:'잘 읽었습니다.'})]);
+  assert.ok(!comment.error, JSON.stringify(comment));
+  await db.query("update public.comments set quote_text='회원에게만 보이는 원문 발췌' where episode_id=$1 and user_id=$2",[purchasedId,reader]);
+  const guest=await query('select public.stage8_comments($1,$2) result',[novelWorkId,purchasedId]);
+  assert.equal(guest.comments[0].quote_text,null);
+  const signed=await query('select public.stage49_episode_comments($1,$2,$3) result',[reader,novelWorkId,purchasedId]);
+  assert.equal(signed.comments[0].quote_text,'회원에게만 보이는 원문 발췌');
 
   // bundle_orders 및 entitlement_idempotency 불변 트리거 확인
   await assert.rejects(
@@ -297,8 +348,12 @@ test('19+ paid work enforces adult gate before quote/unlock/content, and author 
   ]);
   assert.equal(forbiddenPolicy.error, 'AUTHOR_REQUIRED');
 
+  for (const obsolete of [{ freeEpisodeCount: 8 }, { wufEnabled: true }, { ownPricePoints: 0 }]) {
+    const denied = await query('select public.stage41_set_work_pricing($1,$2,$3) result', [admin, novelWorkId, j(obsolete)]);
+    assert.equal(denied.status, 400);
+  }
   const updatedPolicy = await query('select public.stage41_set_work_pricing($1,$2,$3) result', [
-    admin, novelWorkId, j({ freeEpisodeCount: 2, ownPricePoints: 120, rentalPricePoints: 60, wufCooldownHours: 72 })
+    admin, novelWorkId, j({ freeEpisodeCount: 2, ownPricePoints: 120, rentalPricePoints: 60 })
   ]);
   assert.equal(updatedPolicy.policy.ownPricePoints, 120);
   assert.equal(updatedPolicy.policy.rentalPricePoints, 60);

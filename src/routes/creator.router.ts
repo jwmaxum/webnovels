@@ -257,10 +257,8 @@ creatorRouter.get('/dashboard', authenticateToken, async (req: AuthRequest, res:
 
     // 총 조회수 및 통계 합계
     let totalReads = 0;
-    let totalAdViews = 0;
     for (const work of author.works) {
       totalReads += work.statistics?.totalReads || work.viewCount || 0;
-      totalAdViews += work.statistics?.totalAdViews || 0;
     }
 
     return res.json({
@@ -274,8 +272,7 @@ creatorRouter.get('/dashboard', authenticateToken, async (req: AuthRequest, res:
       },
       stats: {
         totalWorks: author.works.length,
-        totalReads,
-        totalAdViews
+        totalReads
       },
       revenue: revenueDashboard
     });
@@ -330,13 +327,13 @@ creatorRouter.post('/works', authenticateToken, async (req: AuthRequest, res: Re
 // [Purpose] 특정 작품의 신규 회차 등록
 // [Business Logic]
 // - 회차 번호(`episodeNumber`) 자동 증분 계산
-// - 기본적으로 1~3화는 무료(`isFree: true, adUnlockRequired: false`), 4화부터 광고 필수(`adUnlockRequired: true`)로 자동 기본값 부여
+// - 회원은 1~2화를 무료로 읽고, 3화부터 포인트 열람권을 사용합니다.
 // ============================================================
 creatorRouter.post('/works/:workId/episodes', authenticateToken, async (req: AuthRequest, res: Response) => {
   try {
     const userId = req.user!.userId;
     const workId = req.params.workId;
-    const { title, content, authorComment, isFree, adUnlockRequired, isPublished, scheduledAt } = req.body;
+    const { title, content, authorComment, isPublished, scheduledAt } = req.body;
 
     const work = await db.work.findUnique({ where: { id: workId } });
     if (!work) {
@@ -362,8 +359,7 @@ creatorRouter.post('/works/:workId/episodes', authenticateToken, async (req: Aut
         title,
         content,
         authorComment,
-        isFree: isFree ?? (episodeNumber <= 3), // 기본 1~3화 무료
-        adUnlockRequired: adUnlockRequired ?? (episodeNumber > 3),
+        isFree: episodeNumber <= 2,
         isPublished: isPublished ?? true,
         scheduledAt: scheduledAt ? new Date(scheduledAt) : null,
         statistics: {

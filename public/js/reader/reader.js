@@ -6,7 +6,7 @@
 // - 홈(Home) CDG 스타일 큐레이션 및 계속 읽기(Continue Reading)
 // - 탐색(Discover) & 실시간 다차원 검색(Search)
 // - 작품 상세(Work Detail) & 1~6화 회차 목록 & 7~10화 연재예정(Coming Soon)
-// - 웹소설/웹툰 뷰어(Reader Engine) & 광고/포인트 언락 게이트
+// - 웹소설/웹툰 뷰어(Reader Engine) & 회차 포인트 열람
 // - 계층형 대댓글(Nested Comments) 시스템
 // - 내 서재(Library) - 읽는 중, 관심작품, 구독작가 동기화
 // - 독자 회원가입/로그인/프로필수정 & PASS 성인인증
@@ -104,10 +104,10 @@ function renderCdgHeroSlider(heroWorks) {
           <div class="cdg-hero-badges">
             <span class="cdg-badge-pink">🔥 실시간 추천 TOP ${index + 1}</span>
             <span class="cdg-badge-dark">${escapeHtml(w.genre)}</span>
-            ${isAdult ? '<span class="cdg-badge-dark" style="color:var(--cdg-pink);">19+ 성인</span>' : '<span class="cdg-badge-dark">100% 무료해금</span>'}
+            ${isAdult ? '<span class="cdg-badge-dark" style="color:var(--cdg-pink);">19+ 성인</span>' : '<span class="cdg-badge-dark">1·2화 회원 무료</span>'}
           </div>
           <h2 class="cdg-hero-title">${escapeHtml(w.title)}</h2>
-          <p class="cdg-hero-desc">${escapeHtml(w.description || '광고를 시청하면 다음 회차가 100% 무료로 해금됩니다!')}</p>
+          <p class="cdg-hero-desc">${escapeHtml(w.description || '')}</p>
           <div class="cdg-hero-actions">
             <button class="btn btn-primary" onclick="openWorkDetailDirect('${workId}')">
               <i data-lucide="play"></i> 지금 감상하기
@@ -1175,7 +1175,6 @@ async function renderLibraryContent(skipRemote = false) {
 //
 // [Purpose]
 // - 작품 상세 페이지 정보(표지, 제목, 작가, 장르, 연령가, 소개글, 관심등록/작가구독 상태) 렌더링
-// - 1~6화 회차 목록(1~3화 무료 FREE, 4~6화 광고잠금) 및 7~10화 연재예정(Coming Soon) 표시
 //
 // [User Actions]
 // - 첫 화 읽기 (`openReaderDirect(workId, 1)`)
@@ -1251,7 +1250,7 @@ window.openWorkDetailDirect = function(workId, shouldPushState = true, didRefres
     const row=document.createElement('a');row.className='episode-row discovery-episode';row.href=`/read/${encodeURIComponent(work.id)}/${ep.episodeNumber}`;
     row.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return;event.preventDefault();window.openReaderDirect(work.id,ep.episodeNumber);};
     const shownEpisode = i18n?.episode(work.id, ep) ?? ep;
-    for(const [text,cls,language]of [[t('{number}화',{number:ep.episodeNumber}),'discovery-episode-number'],[shownEpisode.title,'discovery-episode-title',shownEpisode.titleLanguage],[t('무료'),'discovery-episode-meta']]){const span=document.createElement('span');span.textContent=text;span.className=cls;if(language){span.lang=language;span.dir='auto';}row.append(span);}
+    for(const [text,cls,language]of [[t('{number}화',{number:ep.episodeNumber}),'discovery-episode-number'],[shownEpisode.title,'discovery-episode-title',shownEpisode.titleLanguage],[t(Number(ep.episodeNumber) <= 2 ? '회원 무료' : '포인트 열람'),'discovery-episode-meta']]){const span=document.createElement('span');span.textContent=text;span.className=cls;if(language){span.lang=language;span.dir='auto';}row.append(span);}
     epList.append(row);
   }
   if(!sortedEpisodes.length){const empty=document.createElement('p');empty.className='text-muted';empty.textContent=t('공개된 회차가 없습니다.');epList.append(empty);}
@@ -1448,7 +1447,7 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
   const isAdultWork = ['AGE_19', 'ADULT', '19'].includes(work.rating) ||
     genres.some(genre => ['성인', '19세 이상'].includes(genre));
   const accessPolicy = ep.accessPolicy ?? ep.access_policy;
-  const protectedEpisode = isAdultWork || ep.isFree === false || ep.is_free === false ||
+  const protectedEpisode = epNum > 2 || isAdultWork || ep.isFree === false || ep.is_free === false ||
     (accessPolicy && accessPolicy !== 'FREE');
   if (protectedEpisode && !window.WEBNOVELS_CONFIG?.authorPublishEnabled) {
     chapterStatus('이 회차의 열람 기능은 현재 사용할 수 없습니다.');
@@ -1804,15 +1803,6 @@ async function renderReaderRecommendations(currentWorkId) {
   const others = getPublishedWorks().filter(w => String(w.id) !== String(currentWorkId)).slice(0, 4);
   render(others);
   if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons({ root: container });
-}
-
-// 🪙 포인트로 회차 즉시 열람 (100P 차감)
-window.handlePointUnlockEpisode = function() {
-  showToast('포인트 열람은 결제·차감 서버 연동 준비 중입니다.');
-};
-
-async function startAdSimulation() {
-  showToast('보상형 광고는 광고사 검증 연동 준비 중입니다.');
 }
 
 // ============================================================
@@ -2946,6 +2936,4 @@ window.openCreatorWorksDirect = typeof openAuthorWorksDirect !== 'undefined' ? o
   window.loadMyProfile = loadMyProfile;
   window.updateMemberHeader = updateMemberHeader;
   window.saveReadingProgress = saveReadingProgress;
-  window.handlePointUnlockEpisode = handlePointUnlockEpisode;
-  window.startAdSimulation = startAdSimulation;
 }

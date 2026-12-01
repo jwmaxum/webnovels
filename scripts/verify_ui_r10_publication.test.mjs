@@ -143,7 +143,7 @@ test('a newer opened work invalidates an earlier settings action without changin
 });
 
 test('publication summary localizes rating/AI enums and clearly distinguishes free publication from review',async()=>{
- const f=fixture();await f.open();assert.match(f.get('publicationSummary').textContent,/전체 이용가.*AI 생성 포함.*무료 발행/);
+ const f=fixture();await f.open();assert.match(f.get('publicationSummary').textContent,/전체 이용가.*AI 생성 포함.*3화부터 포인트 열람/);
  assert.doesNotMatch(f.get('publicationSummary').textContent,/\bALL\b|\bGENERATED\b/);
  const review=fixture({review:true});await review.open();assert.match(review.get('publicationSummary').textContent,/공개본 수정.*승인 후 반영/);
 });

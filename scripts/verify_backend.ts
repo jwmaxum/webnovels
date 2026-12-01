@@ -180,20 +180,18 @@ async function runVerification() {
     }
     console.log('   ✅ 안전 초안 저장·충돌 차단·버전 이력·복구 검증 완료');
 
-    // 1~3화 무료, 4화 광고 Unlock 회차 등록
+    // 회원 무료 회차와 포인트 회차 등록
     for (let i = 1; i <= 4; i++) {
       await fetch(`${baseUrl}/creator/works/${workId}/episodes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authorUserToken}` },
         body: JSON.stringify({
           title: `제 ${i}화`,
-          content: `이것은 제 ${i}화 본문 내용입니다. 독자가 즐겁게 읽는 구간입니다.`,
-          isFree: i <= 3,
-          adUnlockRequired: i > 3
+          content: `이것은 제 ${i}화 본문 내용입니다. 독자가 즐겁게 읽는 구간입니다.`
         })
       });
     }
-    console.log('   ✅ 회차 등록 완료 (1~3화 무료, 4화 광고 Unlock 필수)');
+    console.log('   ✅ 회차 등록 완료 (1~2화 무료, 3화부터 포인트 열람)');
 
     // 4. 작품 상세 및 1화 읽기
     console.log('\n▶ [4/6] Reader View: 작품 상세 조회 및 무료 1화 읽기');
@@ -201,46 +199,17 @@ async function runVerification() {
     const workDetail: any = await workDetailRes.json();
     console.log('   작품 내 공개 회차 수:', workDetail.work.episodes.length);
 
-    const ep1Res = await fetch(`${baseUrl}/episodes/${workDetail.work.episodes[0].id}`);
+    const ep1Res = await fetch(`${baseUrl}/episodes/${workDetail.work.episodes[0].id}`, { headers: { Authorization: 'Bearer ' + readerToken } });
     const ep1Data: any = await ep1Res.json();
     console.log('   ✅ 1화 읽기 성공 (Content 일부):', ep1Data.episode.content.slice(0, 20));
 
-    // 5. 4화 (광고 필요) 읽기 시도 -> AD_UNLOCK_REQUIRED -> Ad Verification -> 회차 Unlock 검증
-    console.log('\n▶ [5/6] Rewarded Ad Engine & Server-Side Verification (SSV) Unlock');
-    const ep4Id = workDetail.work.episodes[3].id;
-    
-    // (1) 미인증 상태로 4화 접근 시도
-    const ep4DeniedRes = await fetch(`${baseUrl}/episodes/${ep4Id}`, {
-      headers: { Authorization: `Bearer ${readerToken}` }
+    const paid = await fetch(baseUrl + '/episodes/' + workDetail.work.episodes[2].id, {
+      headers: { Authorization: 'Bearer ' + readerToken }
     });
-    console.log('   🔒 4화 최초 접근 시 응답 status (402 예상):', ep4DeniedRes.status);
-    const deniedData: any = await ep4DeniedRes.json();
-    console.log('   🔒 Error Code:', deniedData.code);
-
-    // (2) 보상형 광고 시청 요청
-    const adReqRes = await fetch(`${baseUrl}/ads/request-unlock`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${readerToken}` },
-      body: JSON.stringify({ episodeId: ep4Id })
-    });
-    const adReqData: any = await adReqRes.json();
-    console.log('   📺 Rewarded Ad Token 발급:', adReqData.rewardToken.slice(0, 25) + '...');
-
-    // (3) 광고 시청 완료 서버 검증 (SSV)
-    const adVerifyRes = await fetch(`${baseUrl}/ads/verify-unlock`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${readerToken}` },
-      body: JSON.stringify({ episodeId: ep4Id, rewardToken: adReqData.rewardToken })
-    });
-    const adVerifyData: any = await adVerifyRes.json();
-    console.log('   ✅ 광고 서버 검증 및 회차 Unlock 완료:', adVerifyData.message);
-
-    // (4) 4화 재접근 -> 정상 성공
-    const ep4AccessRes = await fetch(`${baseUrl}/episodes/${ep4Id}`, {
-      headers: { Authorization: `Bearer ${readerToken}` }
-    });
-    const ep4AccessData: any = await ep4AccessRes.json();
-    console.log('   🔓 4화 열람 승인 성공! 회차 제목:', ep4AccessData.episode.title);
+    const locked: any = await paid.json();
+    if (paid.status !== 402 || locked.code !== 'POINTS_REQUIRED' || locked.episode?.content) {
+      throw new Error('3화 포인트 권한 검증 실패');
+    }
 
     // 6. Revenue Allocation Engine 및 작가 정산 검증 (Section 13~19)
     console.log('\n▶ [6/6] Revenue Allocation Engine & 작가 정산 프로세스');

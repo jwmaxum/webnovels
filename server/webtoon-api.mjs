@@ -1,7 +1,6 @@
 // Private originals, immutable derivatives, resumable one-panel processing. No remote URL input.
 import '../public/js/creator/file-image.js';
 import {imageProcessorReady,imageInfo,panelImage} from './image-processing.mjs';
-import {adultSelfAttestationEnabled} from './adult-confirmation-api.mjs';
 export const webtoonEnabled=env=>env.WEBTOON_SERVICE_ENABLED==='true' &&
  ['P0_API_ENABLED','AUTHOR_WORKS_ENABLED','AUTHOR_DRAFTS_ENABLED','AUTHOR_FILES_ENABLED','AUTHOR_PUBLISH_ENABLED','READER_SERVICE_ENABLED','READER_DISCOVERY_ENABLED'].every(k=>env[k]==='true');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -56,7 +55,7 @@ export function projectWebtoon(value,episodeId,versionId,fail){
 export async function webtoonApi({request,env,actor,db,fetchImpl,base,serviceHeaders,fail}){
  if(!webtoonEnabled(env))fail(503,'WEBTOON_NOT_ACTIVATED');
  const url=new URL(request.url);
- const rpc=async(name,body)=>{const r=await db('rpc/'+name,{}, {method:'POST',body});if(r?.error)fail([400,403,404,409].includes(r.status)?r.status:503,r.error);if(!r)fail(503,'DATABASE_UNAVAILABLE');return r;};
+ const rpc=async(name,body)=>{const r=await db('rpc/'+name,{}, {method:'POST',body});if(r?.error)fail([400,401,403,404,409].includes(r.status)?r.status:503,r.error);if(!r)fail(503,'DATABASE_UNAVAILABLE');return r;};
  const storage=(bucket,path,options={})=>fetchImpl(new URL('/storage/v1/object/'+bucket+'/'+path.split('/').map(encodeURIComponent).join('/'),base),{
   ...options,headers:{...serviceHeaders,...options.headers},signal:AbortSignal.timeout(20000)});
  async function sendFile(file,type,attachment=false){
@@ -71,11 +70,10 @@ export async function webtoonApi({request,env,actor,db,fetchImpl,base,serviceHea
   const version=url.searchParams.get('versionId'),format=url.searchParams.get('format');
   if(!id(publicMatch[1])||!UUID.test(publicMatch[2])||!UUID.test(version||'')||!['webp','png'].includes(format)||
    [...url.searchParams.keys()].some(k=>!['versionId','format'].includes(k)||url.searchParams.getAll(k).length!==1))fail(400,'INVALID_QUERY');
-  const adultMode=adultSelfAttestationEnabled(env);
-  const who=adultMode&&typeof actor==='function'?await actor(false):null;
-  const file=await rpc(adultMode?'stage38_image':'stage18_image',adultMode
-    ?{p_user:who?.userId||null,p_episode:publicMatch[1],p_version:version,p_panel:publicMatch[2],p_format:format}
-    :{p_episode:publicMatch[1],p_version:version,p_panel:publicMatch[2],p_format:format});
+  const who=await actor();
+  if(env.EPISODE_ENTITLEMENTS_ENABLED!=='true')fail(503,'EPISODE_ENTITLEMENTS_NOT_ACTIVATED');
+  const file=await rpc('stage49_episode_image',{
+   p_user:who.userId,p_episode:publicMatch[1],p_version:version,p_panel:publicMatch[2],p_format:format});
   return sendFile(file,'image/'+format);
  }
  const match=url.pathname.match(/^\/api\/v2\/creator\/webtoon(?:\/(upload|process|cancel|original|panel)\/([^/]+))?$/);

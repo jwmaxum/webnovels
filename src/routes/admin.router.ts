@@ -5,7 +5,7 @@
 // - 통합 관리자(CMS) 전용 API 라우터
 // - 최고 관리자(SUPER_ADMIN)의 서브 관리자 계정 생성/메뉴 권한(permissions) 부여/삭제
 // - PG(Toss Payments) 및 본인인증(KCP/PASS) 설정 저장 및 연동 테스트
-// - 관리자 KPI 대시보드 (총 회원, 작가, 작품, 회차, 광고 시청수, 대기 정산건수)
+// - 관리자 KPI 대시보드 (총 회원, 작가, 작품, 회차, 대기 정산건수)
 // - 월 광고 총매출 입력 및 작가 풀 기여도 수익배분(Estimated) 집계, 월 정산 마감(Confirmed), 정산금 출금 승인(PAID) 처리
 //
 // [Security & Authorization]
@@ -300,7 +300,6 @@ adminRouter.get('/dashboard', requirePermission('DASHBOARD'), async (req: AuthRe
     const totalAuthors = await db.author.count();
     const totalWorks = await db.work.count();
     const totalEpisodes = await db.episode.count();
-    const totalAdViews = await db.adCompletion.count();
 
     const pendingSettlements = await db.authorSettlement.findMany({
       where: { status: 'PENDING' },
@@ -318,8 +317,7 @@ adminRouter.get('/dashboard', requirePermission('DASHBOARD'), async (req: AuthRe
         totalCreators: totalAuthors,
         totalAuthors,
         totalWorks,
-        totalEpisodes,
-        totalAdViews
+        totalEpisodes
       },
       pendingSettlements,
       recentRevenueEvents

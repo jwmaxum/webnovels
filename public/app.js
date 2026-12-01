@@ -187,7 +187,7 @@ function bindWebNovelsEvents() {
         if (currentActiveView !== 'view-home') switchWebNovelsView('view-home');
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (subtab === 'webtoon') {
-        if (typeof showToast === 'function') showToast('⚡ 웹툰 서비스 준비 중입니다! 현재 웹소설을 100% 무료로 감상해보세요.');
+        return window.openWebtoonFilterHome();
       } else if (subtab === 'ranking') {
         if (currentActiveView !== 'view-home') switchWebNovelsView('view-home');
         document.getElementById('trendingWorksSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -311,14 +311,6 @@ function bindWebNovelsEvents() {
   });
   document.getElementById('btnReaderHome')?.addEventListener('click', () => {
     if (typeof switchWebNovelsView === 'function') switchWebNovelsView('view-home');
-  });
-
-  // Legacy simulated ad unlock retired; direct readers to unified /read unlock sheet or /wallet.
-  document.getElementById('btnWatchAdSubmit')?.addEventListener('click', () => {
-    if (typeof showToast === 'function') {
-      showToast('시뮬레이션 광고 잠금 해제는 종료되었습니다. 회차 열람 시트에서 대여·소장·기다리면 무료를 이용해주세요.');
-    }
-    if (typeof closeModal === 'function') closeModal('modalAdUnlock');
   });
 
   // PASS Adult Verify

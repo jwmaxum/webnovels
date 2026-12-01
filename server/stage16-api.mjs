@@ -1,5 +1,4 @@
-import '../public/js/shared/manuscript-document.js';
-import {webtoonEnabled,projectWebtoon} from './webtoon-api.mjs';
+import {webtoonEnabled} from './webtoon-api.mjs';
 // Additive public discovery. No client identity, private distribution rows, or manuscript text in cards.
 import { DISTRIBUTION_HOSTS, normalizeExternalLinks } from './creator-distribution-api.mjs';
 import { adminWorkflowEnabled } from './admin-workflow-api.mjs';
@@ -12,7 +11,7 @@ const publicStates = new Set(['PUBLISHED','ONGOING','PAUSED','COMPLETED']);
 const fields = ['id','title','author','author_id','genre','tags','cover_image','view_count','like_count',
   'created_at','status','content_type','is_completed','is_top_recommended','is_popular_work','is_new_work',
   'rating','ai_usage_type','published_at','episode_count','first_published_at','last_published_at','ranking_readers'];
-const episodeFields = ['id','work_id','episode_number','title','status','view_count','is_free','is_ad_free',
+const episodeFields = ['id','work_id','episode_number','title','status','view_count','is_free',
   'access_policy','scheduled_at','published_at','versionId'];
 const actions = {
   home: ['action'],
@@ -42,7 +41,7 @@ function visibleWork(work,webtoon=false,allowAdult=false) {
 function visibleEpisode(episode, workId) {
   return object(episode) && validId(episode.id) && validId(episode.work_id) &&
     (!workId || episode.work_id===workId) && Number.isInteger(episode.episode_number) && episode.episode_number>0 &&
-    episode.status==='PUBLISHED' && episode.is_free===true && episode.access_policy==='FREE' &&
+    episode.status==='PUBLISHED' && ((episode.is_free===true && episode.access_policy==='FREE') || (episode.is_free===false && episode.access_policy==='PAID')) &&
     (!episode.scheduled_at || (Number.isFinite(Date.parse(episode.scheduled_at)) && Date.parse(episode.scheduled_at)<=Date.now())) &&
     UUID.test(episode.versionId||'');
 }
@@ -67,7 +66,8 @@ export function projectWork(work, fail, detail=false, webtoon=false, allowAdult=
 }
 function projectEpisode(episode,workId,fail) {
   if(!visibleEpisode(episode,workId))fail(503,'CATALOG_UNAVAILABLE');
-  return pick(episode,episodeFields);
+  const free = episode.episode_number <= 2;
+  return {...pick(episode,episodeFields),is_free:free,access_policy:free?'FREE':'PAID'};
 }
 function rank(value,fail) {
   if(!object(value)||value.periodDays!==7||value.minSample!==5||value.metric!=='uniqueReaders'||
@@ -210,15 +210,4 @@ export async function stage16Catalog({url,env,actor,db,fail}) {
   if(action==='list')await translate(items);
   else await translate([],items);
   return {[key]:items,nextCursor,...(ranking?{ranking}:{})};
-}
-
-export function publicContent(result,fail,env={}) {
-  if(result?.error)fail([403,404].includes(result.status)?result.status:503,result.error);
-  const episode=result?.episode;
-  if(!visibleEpisode(episode)||typeof episode.content!=='string'||!Array.isArray(episode.image_urls))
-    fail(503,'CONTENT_UNAVAILABLE');
-  return {success:true,episode:{...projectEpisode(episode,episode.work_id,fail),content:episode.content,
-    ...(globalThis.ManuscriptDocument.valid(episode.contentDocument,episode.content)?{contentDocument:episode.contentDocument}:{}),
-    ...(webtoonEnabled(env)&&episode.contentType==='WEBTOON'?{contentType:'WEBTOON',webtoon:projectWebtoon(episode.webtoon,episode.id,episode.versionId,fail)}:{}),
-    author_comment:typeof episode.author_comment==='string'?episode.author_comment:'',image_urls:episode.image_urls}};
 }

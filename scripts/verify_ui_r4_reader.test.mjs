@@ -116,7 +116,7 @@ test('viewer locale switch updates approved metadata without loading or replacin
 test('recommendations reflect editorial source, safe text, distinct work IDs and modified link clicks',async()=>{
   const f=fixture(),token=f.c.ReaderSession.begin('10',5);f.c.getAuthorName=work=>work.author;
   f.c.ReaderCatalog.home=async()=>({sections:{recommended:[{id:'10',title:'현재 작품'},{id:'20',title:'<img onerror=1>',author:'<svg onload=1>',coverUrl:'/actual.webp'},{id:'20',title:'중복'}]}});
-  const start=reader.indexOf('async function renderReaderRecommendations');vm.runInContext(reader.slice(start,reader.indexOf('// 🪙 포인트로 회차',start)),f.c);
+  const start=reader.indexOf('async function renderReaderRecommendations');vm.runInContext(reader.slice(start,reader.indexOf('const DEFAULT_READER_PREFERENCES',start)),f.c);
   await f.c.renderReaderRecommendations('10');const card=f.node('readerRecommendGrid').children[0];assert.equal(f.node('readerRecommendGrid').children.length,1);
   assert.equal(card.children[1].textContent,'<img onerror=1>');assert.equal(card.children[2].textContent,'<svg onload=1>');assert.equal(card.href,'/works/20');
   let prevented=false;card.onclick({ctrlKey:true,preventDefault(){prevented=true;}});assert.equal(prevented,false);

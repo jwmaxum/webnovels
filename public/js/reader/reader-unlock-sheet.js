@@ -1,4 +1,4 @@
-// Stage 41: Single-viewer (/read/:workId/:epNum) inline unlock sheet (72h rental, own + upgrade diff, 72h WUF, bundles).
+// Stage 41: Single-viewer (/read/:workId/:epNum) inline unlock sheet (72h rental, ownership and paid bundles).
 (function () {
   'use strict';
 
@@ -16,11 +16,12 @@
   let renderGeneration = 0;
   let inflight = false;
   let pendingAction = null;
-  let lastQuote = null;
 
   const active = () => window.WEBNOVELS_CONFIG?.episodeEntitlementsEnabled === true;
   const t = (text, params = {}) => window.ReaderI18n?.t?.(text, params)
     ?? String(text).replace(/\{(\w+)\}/g, (_, k) => params[k] ?? '');
+
+  const amount = value => Number(value || 0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko');
 
   function makeEl(tag, className, text) {
     const node = document.createElement(tag);
@@ -40,7 +41,8 @@
       String(payload.episodeId || ''),
       String(payload.mode || ''),
       String(payload.bundleKind || ''),
-      String(payload.bundleGrantType || '')
+      String(payload.bundleGrantType || ''),
+      String(payload.expectedPoints ?? '')
     ].join(':');
   }
 
@@ -54,29 +56,11 @@
     return key;
   }
 
-  function formatKstTime(iso) {
-    if (!iso) return '';
-    try {
-      const ms = Date.parse(iso);
-      if (!Number.isFinite(ms)) return String(iso);
-      return new Intl.DateTimeFormat('ko-KR', {
-        timeZone: 'Asia/Seoul',
-        month: 'numeric',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      }).format(new Date(ms)) + ' (KST)';
-    } catch {
-      return String(iso);
-    }
-  }
-
   function reset() {
     generation++;
     renderGeneration++;
     inflight = false;
     pendingAction = null;
-    lastQuote = null;
     const host = document.getElementById('readerUnlockSheet');
     if (host) {
       host.replaceChildren();
@@ -114,6 +98,7 @@
       ...(payload.workId != null ? { workId: String(payload.workId) } : {}),
       episodeId: String(payload.episodeId),
       mode: payload.mode,
+      ...(payload.expectedPoints !== undefined ? { expectedPoints: payload.expectedPoints } : {}),
       ...(payload.mode === 'BUNDLE'
         ? { bundleKind: payload.bundleKind, bundleGrantType: payload.bundleGrantType }
         : {}),
@@ -142,7 +127,7 @@
     if (!message) return;
     statusEl.append(makeEl('span', 'unlock-status-msg', message));
     if (showWalletBtn) {
-      const btn = makeEl('button', 'btn btn-outline btn-sm', '지갑에서 코인 충전 (/wallet)');
+      const btn = makeEl('button', 'btn btn-outline btn-sm', t('포인트 충전'));
       btn.type = 'button';
       btn.id = 'btnUnlockTopupNow';
       btn.onclick = () => navigateToWallet();
@@ -152,7 +137,6 @@
 
   function render(container, quote, options = {}) {
     if (!container || !quote) return;
-    lastQuote = quote;
     const renderTicket = ++renderGeneration;
     const valid = () => renderTicket === renderGeneration && (typeof options.valid !== 'function' || options.valid());
 
@@ -164,22 +148,22 @@
     const header = makeEl('div', 'reader-unlock-header');
     const titleBox = makeEl('div', 'reader-unlock-title-group');
     titleBox.append(
-      makeEl('p', 'reader-unlock-eyebrow', `${quote.workTitle || '작품'} · ${quote.episodeNumber}화`),
-      makeEl('h2', 'reader-unlock-title', quote.episodeTitle || `${quote.episodeNumber}화 잠금 해제`)
+      makeEl('p', 'reader-unlock-eyebrow', [quote.workTitle, t('{number}화', {number: quote.episodeNumber})].filter(Boolean).join(' · ')),
+      makeEl('h2', 'reader-unlock-title', quote.episodeTitle || t('{number}화', {number: quote.episodeNumber}))
     );
     const walletBox = makeEl('div', 'reader-unlock-wallet-bar');
     walletBox.append(
       makeEl('span', 'reader-unlock-balance',
         quote.authRequired
-          ? '로그인 후 포인트를 사용할 수 있습니다'
-          : `보유 포인트: ${Number(quote.balance || 0).toLocaleString('ko-KR')}P`
+          ? t('1·2화는 회원 무료, 3화부터 포인트로 열람합니다.')
+          : t('보유 포인트 {points}P', {points: amount(quote.balance)})
       )
     );
-    const walletBtn = makeEl('button', 'btn btn-outline btn-sm', '코인 충전 (/wallet)');
+    const walletBtn = makeEl('button', 'btn btn-outline btn-sm', t('포인트 충전'));
     walletBtn.type = 'button';
     walletBtn.id = 'btnUnlockGoWallet';
     walletBtn.onclick = () => navigateToWallet();
-    walletBox.append(walletBtn);
+    if (!quote.authRequired) walletBox.append(walletBtn);
 
     header.append(titleBox, walletBox);
     card.append(header);
@@ -189,26 +173,29 @@
     statusEl.setAttribute('role', 'status');
     statusEl.setAttribute('aria-live', 'polite');
     card.append(statusEl);
+    if (options.priceChanged) setStatus(statusEl, t('가격이 변경되었습니다. 새 금액을 확인한 뒤 다시 선택하세요.'));
 
     if (quote.authRequired) {
-      const authBtn = makeEl('button', 'btn btn-primary', '로그인 / 무료 회원가입 후 열람하기');
+      const authBtn = makeEl('button', 'btn btn-primary', t('로그인 또는 회원가입'));
       authBtn.type = 'button';
       authBtn.id = 'btnUnlockLogin';
       authBtn.onclick = () => window.openModal?.('modalAuth');
       card.append(authBtn);
+      container.append(card);
+      return;
     }
 
     const actions = makeEl('div', 'reader-unlock-actions');
 
     const runAction = async payload => {
-      if (inflight) return;
+      if (inflight || !valid()) return;
       if (!window.WebNovelsAuth?.getActor()) {
-        setStatus(statusEl, '로그인 후 대여·소장·기다무 열람을 이용할 수 있습니다.');
+        setStatus(statusEl, t('로그인 후 포인트로 열람할 수 있습니다.'));
         window.openModal?.('modalAuth');
         return;
       }
       inflight = true;
-      setStatus(statusEl, '열람 권한을 확인하는 중입니다...');
+      setStatus(statusEl, t('열람권을 확인하고 있습니다.'));
       try {
         const res = await unlock(payload);
         if (!valid()) return;
@@ -221,8 +208,18 @@
       } catch (err) {
         if (!valid()) return;
         inflight = false;
+        if (err?.code === 'PRICE_CHANGED') {
+          pendingAction = null;
+          const fresh = err.detail?.quote;
+          if (fresh && String(fresh.workId) === String(quote.workId) && String(fresh.episodeId) === String(quote.episodeId)) {
+            render(container, fresh, { ...options, priceChanged: true });
+          } else {
+            setStatus(statusEl, t('열람 정보를 불러오지 못했습니다.'));
+          }
+          return;
+        }
         if (err?.code === 'ADULT_VERIFICATION_REQUIRED') {
-          setStatus(statusEl, '만 19세 이상 성인 확인이 필요합니다.');
+          setStatus(statusEl, t('만 19세 이상 성인 확인이 필요합니다.'));
           window.openModal?.('modalPassAdultVerify');
           return;
         }
@@ -231,15 +228,9 @@
           const req = err.detail?.requiredPoints;
           const bal = err.detail?.balance;
           const detailText = typeof req === 'number' && typeof bal === 'number'
-            ? `포인트가 부족합니다 (필요: ${req.toLocaleString('ko-KR')}P / 보유: ${bal.toLocaleString('ko-KR')}P).`
-            : '보유 포인트가 부족합니다.';
+            ? t('포인트가 부족합니다 (필요: {required}P / 보유: {balance}P).', { required: amount(req), balance: amount(bal) })
+            : t('보유 포인트가 부족합니다.');
           setStatus(statusEl, detailText, true);
-          return;
-        }
-        if (err?.code === 'WUF_COOLDOWN_ACTIVE') {
-          pendingAction = null;
-          const nextIso = err.detail?.nextAvailableAt;
-          setStatus(statusEl, nextIso ? `기다리면 무료 대기 중입니다. 다음 가능 시각: ${formatKstTime(nextIso)}` : '기다리면 무료 대기 시간이 아직 남아 있습니다.');
           return;
         }
         if (err?.status === 409) {
@@ -255,14 +246,15 @@
     rentalBtn.id = 'btnUnlockRental';
     const rHours = quote.rental?.durationHours ?? 72;
     const rPts = Number(quote.rental?.pricePoints ?? 50);
-    rentalBtn.textContent = `${rHours}시간 대여 (${rPts.toLocaleString('ko-KR')}P)`;
-    rentalBtn.disabled = quote.rental?.eligible === false;
+    rentalBtn.textContent = t('{hours}시간 대여 ({points}P)', {hours: rHours, points: amount(rPts)});
+    rentalBtn.disabled = quote.rental?.eligible !== true || !(rPts > 0);
     rentalBtn.onclick = () => runAction({
       workId: quote.workId,
       episodeId: quote.episodeId,
-      mode: 'RENTAL_72H'
+      mode: 'RENTAL_72H',
+      expectedPoints: rPts
     });
-    actions.append(rentalBtn);
+
 
     // 2. 영구 소장권 (대여 중 전환 시 차액 할인)
     const ownBtn = makeEl('button', 'btn btn-primary reader-unlock-option', '');
@@ -271,65 +263,43 @@
     const ownFinal = Number(quote.own?.finalPoints ?? quote.own?.pricePoints ?? 100);
     const upgradeDisc = Number(quote.own?.upgradeDiscountPoints ?? 0);
     ownBtn.textContent = quote.own?.upgradeFromRental
-      ? `영구 소장 전환 · 차액 ${ownFinal.toLocaleString('ko-KR')}P (${upgradeDisc.toLocaleString('ko-KR')}P 대여 차감)`
-      : `영구 소장 (${ownFinal.toLocaleString('ko-KR')}P)`;
-    ownBtn.disabled = quote.own?.eligible === false;
+      ? t('영구 소장 전환 · 차액 {points}P ({discount}P 대여 차감)', {points: amount(ownFinal), discount: amount(upgradeDisc)})
+      : t('영구 소장 ({points}P)', {points: amount(ownFinal)});
+    ownBtn.disabled = quote.own?.eligible !== true;
     ownBtn.onclick = () => runAction({
       workId: quote.workId,
       episodeId: quote.episodeId,
-      mode: 'OWN'
+      mode: 'OWN',
+      expectedPoints: ownFinal
     });
-    actions.append(ownBtn);
-
-    // 3. 72시간 기다리면 무료 (WUF)
-    const wufBtn = makeEl('button', 'btn btn-outline reader-unlock-option', '');
-    wufBtn.type = 'button';
-    wufBtn.id = 'btnUnlockWuf';
-    const wuf = quote.wuf || {};
-    if (wuf.eligible) {
-      wufBtn.textContent = `${wuf.cooldownHours ?? 72}시간 기다리면 무료 사용 (0P)`;
-    } else if (wuf.reason === 'WUF_COOLDOWN_ACTIVE' && wuf.nextAvailableAt) {
-      wufBtn.textContent = `기다무 충전 대기 (${formatKstTime(wuf.nextAvailableAt)})`;
-      wufBtn.disabled = true;
-    } else if (wuf.reason === 'WUF_EXCLUDED_LATEST') {
-      wufBtn.textContent = `기다무 제외 (최신 ${wuf.excludeLatestCount ?? 3}화)`;
-      wufBtn.disabled = true;
-    } else {
-      wufBtn.textContent = '기다리면 무료 사용 불가';
-      wufBtn.disabled = true;
-    }
-    wufBtn.onclick = () => runAction({
-      workId: quote.workId,
-      episodeId: quote.episodeId,
-      mode: 'WUF_72H'
-    });
-    actions.append(wufBtn);
+    actions.append(ownBtn, rentalBtn);
 
     card.append(actions);
 
-    // 4. 다회차 묶음 할인 (기보유 자동 제외)
+    // 다회차 묶음 할인 (기보유 자동 제외)
     const bundles = Array.isArray(quote.bundles)
       ? quote.bundles.filter(b => Number(b.windowCount || 0) > 0 && Number(b.episodeCount || 0) > 0)
       : [];
     if (bundles.length) {
       const bundleSection = makeEl('div', 'reader-unlock-bundles');
-      bundleSection.append(makeEl('h3', 'reader-unlock-subtitle', '다회차 묶음 할인 (이미 소장·대여 중인 회차 자동 제외)'));
+      bundleSection.append(makeEl('h3', 'reader-unlock-subtitle', t('묶음 구매 · 보유 회차 제외')));
       const bundleList = makeEl('div', 'reader-unlock-bundle-grid');
       for (const b of bundles) {
         const bBtn = makeEl('button', 'btn btn-outline reader-unlock-bundle-btn', '');
         bBtn.type = 'button';
         bBtn.setAttribute('data-bundle-kind', b.kind);
         bBtn.setAttribute('data-bundle-grant', b.grantType);
-        const exclText = Number(b.excludedCount || 0) > 0 ? ` · 기보유 ${b.excludedCount}화 제외` : '';
-        const kindLabel = BUNDLE_LABELS[b.kind] || b.kind;
-        const grantLabel = GRANT_LABELS[b.grantType] || b.grantType;
-        bBtn.textContent = `${kindLabel} ${grantLabel} (${b.episodeCount}화${exclText}, ${b.discountPercent}% 할인) · ${Number(b.finalPoints).toLocaleString('ko-KR')}P`;
+        const exclText = Number(b.excludedCount) > 0 ? ' · ' + t('기보유 {count}화 제외', {count: b.excludedCount}) : '';
+        const kindLabel = t(BUNDLE_LABELS[b.kind] || b.kind);
+        const grantLabel = t(GRANT_LABELS[b.grantType] || b.grantType);
+        bBtn.textContent = t('{kind} {grant} ({count}화, {discount}% 할인) · {points}P', {kind:kindLabel, grant:grantLabel, count:b.episodeCount, discount:b.discountPercent, points:amount(b.finalPoints)}) + exclText;
         bBtn.onclick = () => runAction({
           workId: quote.workId,
           episodeId: quote.episodeId,
           mode: 'BUNDLE',
           bundleKind: b.kind,
-          bundleGrantType: b.grantType
+          bundleGrantType: b.grantType,
+          expectedPoints: b.finalPoints
         });
         bundleList.append(bBtn);
       }
@@ -340,101 +310,16 @@
     container.append(card);
   }
 
-  async function renderPaidContentDirect({ workId, epNumber, shouldPushState, quote, valid }) {
-    const url = '/api/v2/episodes/' + encodeURIComponent(quote.episodeId) + '/content';
-    const res = window.WebNovelsAuth?.getActor()
-      ? await window.WebNovelsAuth.api(url)
-      : await (async () => {
-        const r = await fetch(url, { credentials: 'omit' });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) throw Object.assign(Error(d.error || 'READER_CONTENT_UNAVAILABLE'), { code: d.error, status: r.status, detail: d });
-        return d;
-      })();
-    if (!valid()) return;
-
-    const ep = res.episode;
-    const textBodyEl = document.getElementById('readerBody');
-    const webtoonViewerEl = document.getElementById('readerWebtoonViewer');
-    const authorCommentEl = document.getElementById('readerAuthorComment');
-    const workTitleEl = document.getElementById('readerWorkTitle');
-    const epTitleEl = document.getElementById('readerEpTitle');
-    const headingEl = document.getElementById('readerHeading');
-    const statusEl = document.getElementById('readerChapterStatus');
-
-    window.switchWebNovelsView?.('view-reader', null, false);
-    if (shouldPushState && typeof history?.pushState === 'function') {
-      history.pushState({}, '', '/read/' + encodeURIComponent(workId) + '/' + encodeURIComponent(epNumber));
-    }
-    if (statusEl) { statusEl.replaceChildren(); statusEl.hidden = true; }
-    if (workTitleEl) workTitleEl.textContent = quote.workTitle || '작품';
-    if (epTitleEl) epTitleEl.textContent = ep.title || `${epNumber}화`;
-    if (headingEl) headingEl.textContent = t('{title} ({number}화)', { title: ep.title || `${epNumber}화`, number: epNumber });
-
-    const versionId = ep.versionId || quote.versionId || null;
-    window._currentReadingWorkId = String(workId);
-    window._currentReadingEpNum = Number(epNumber);
-    window._currentContentVersionId = versionId;
-    const session = window.ReaderSession?.current;
-    if (session) {
-      session.workId = String(workId);
-      session.episodeNumber = Number(epNumber);
-      session.versionId = versionId;
-    }
-
-    if (ep.contentType === 'WEBTOON' && ep.webtoon?.panels?.length && window.ReaderWebtoon?.render) {
-      if (textBodyEl) { textBodyEl.style.display = 'none'; textBodyEl.replaceChildren(); }
-      if (webtoonViewerEl) {
-        webtoonViewerEl.style.display = 'block';
-        window.ReaderWebtoon.render(webtoonViewerEl, ep.webtoon.panels, { credits: ep.webtoon.credits, valid });
-      }
-      if (authorCommentEl) authorCommentEl.textContent = ep.author_comment || '';
-    } else if (window.ReaderContent?.render && textBodyEl) {
-      if (webtoonViewerEl) { webtoonViewerEl.style.display = 'none'; webtoonViewerEl.replaceChildren(); }
-      textBodyEl.style.display = 'block';
-      window.ReaderContent.render(textBodyEl, authorCommentEl, {
-        title: ep.title,
-        content: ep.content,
-        contentDocument: ep.contentDocument,
-        authorComment: ep.author_comment || ''
-      });
-    } else if (textBodyEl) {
-      textBodyEl.style.display = 'block';
-      textBodyEl.textContent = ep.content || '';
-    }
-
-    window.ReaderPreferencesManager?.apply?.();
-
-    let savedPosition = null;
-    if (window.ReaderHub?.active?.() && window.WebNovelsAuth?.getActor()?.reader) {
-      try {
-        const activity = await window.ReaderHub.activity();
-        if (!valid()) return;
-        const saved = activity?.readingHistory?.find(item => String(item.workId) === String(workId) && Number(item.episodeNumber) === Number(epNumber));
-        savedPosition = saved?.position || null;
-      } catch {
-        // Keep reading flow resilient if position sync is temporarily unavailable.
-      }
-    }
-    if (savedPosition && window.ReaderPosition?.restore) {
-      const targetEl = ep.contentType === 'WEBTOON' ? webtoonViewerEl : textBodyEl;
-      window.ReaderPosition.restore(targetEl, savedPosition, versionId);
-    }
-  }
-
   async function open({ workId, epNumber, episodeId, shouldPushState = true, rawOpenReaderDirect }) {
+    window.ReaderSession?.reset?.();
     const ticket = ++generation;
     const valid = () => ticket === generation;
-    const quote = await fetchQuote({ workId, episodeId, episodeNumber: epNumber });
+    let quote;
+    try { quote = await fetchQuote({ workId, episodeId, episodeNumber: epNumber }); }
+    catch (error) { if (valid()) throw error; return null; }
     if (!valid()) return null;
 
-    if (quote.accessGranted) {
-      if (quote.freeEpisode || !window.ReaderCatalog?.active?.()) {
-        return rawOpenReaderDirect?.(workId, epNumber, shouldPushState);
-      }
-      const session = window.ReaderSession?.begin(workId, epNumber);
-      const sessionValid = () => valid() && (!session || window.ReaderSession.valid(session));
-      return renderPaidContentDirect({ workId, epNumber, shouldPushState, quote, valid: sessionValid });
-    }
+    if (quote.accessGranted) return rawOpenReaderDirect?.(workId, epNumber, shouldPushState);
 
     window.switchWebNovelsView?.('view-reader', null, false);
     if (shouldPushState && typeof history?.pushState === 'function') {
@@ -450,9 +335,10 @@
     const workTitleEl = document.getElementById('readerWorkTitle');
     const epTitleEl = document.getElementById('readerEpTitle');
     const headingEl = document.getElementById('readerHeading');
-    if (workTitleEl) workTitleEl.textContent = quote.workTitle || '작품';
-    if (epTitleEl) epTitleEl.textContent = quote.episodeTitle || `${quote.episodeNumber}화`;
-    if (headingEl) headingEl.textContent = `${quote.episodeTitle || `${quote.episodeNumber}화`} · 열람 선택`;
+    const episodeTitle = quote.episodeTitle || t('{number}화', {number: quote.episodeNumber});
+    if (workTitleEl) workTitleEl.textContent = quote.workTitle || '';
+    if (epTitleEl) epTitleEl.textContent = episodeTitle;
+    if (headingEl) headingEl.textContent = episodeTitle;
 
     const host = document.getElementById('readerUnlockSheet');
     render(host, quote, {
@@ -483,7 +369,16 @@
           }
           return null;
         }
-        return raw(workId, epNumber, shouldPushState);
+        window.switchWebNovelsView?.('view-reader', null, false);
+        const status = document.getElementById('readerChapterStatus');
+        if (status) {
+          status.hidden = false;
+          status.replaceChildren(makeEl('p', '', t('열람 정보를 불러오지 못했습니다.')));
+          const retry = makeEl('button', 'btn btn-outline', t('다시 시도'));
+          retry.type = 'button'; retry.onclick = () => wrapped(workId, epNumber, shouldPushState);
+          status.append(retry);
+        }
+        return null;
       }
     };
     wrapped._stage41Hooked = true;

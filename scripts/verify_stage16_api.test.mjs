@@ -113,18 +113,20 @@ test('position validation and activity dispatch never trust a request identity o
 });
 test('discovery body reads current immutable publication with version and omits private RPC data',async()=>{
   const calls=[];
-  const bindings={...env,P0_API_ENABLED:'true',SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_test_only'};
+  const bindings={...env,EPISODE_ENTITLEMENTS_ENABLED:'true',P0_API_ENABLED:'true',SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_test_only'};
   const api=createSecureApi({fetchImpl:async(input,init)=>{
     const url=new URL(input),table=url.pathname.split('/').pop();calls.push(table);
     if(table==='launch_accounts_ready')return Response.json(false);
     if(table==='p0_migration_status')return Response.json([{phase:'locked'}]);
-    if(table==='episodes')return Response.json([{...episode,id:'100',work_id:work.id}]);
+    if(url.pathname==='/auth/v1/user')return Response.json({id:user,email_confirmed_at:'2026-01-01'});
+    if(table==='readers')return Response.json([{id:'2',auth_user_id:user,status:'ACTIVE'}]);
+    if(['authors','admin_users'].includes(table))return Response.json([]);
     if(table==='works')return Response.json([work]);
-    if(table==='stage16_episode_content')return Response.json({episode:{...episode,content:'한글 본문',
+    if(table==='stage41_episode_content')return Response.json({episode:{...episode,content:'한글 본문',
       author_comment:'작가의 말',image_urls:[],authorDeclaration:'private'}});
     throw Error('Unexpected '+table);
   }});
-  const response=await api(new Request('https://example.test/api/v2/episodes/100/content'),bindings);
+  const response=await api(new Request('https://example.test/api/v2/episodes/100/content',{headers:{Authorization:'Bearer a.b.c'}}),bindings);
   assert.equal(response.status,200);const data=await response.json();
   assert.equal(data.episode.versionId,version);assert.equal(data.episode.content,'한글 본문');
   assert.equal(data.episode.authorDeclaration,undefined);assert.equal(calls.includes('secure_episode_contents'),false);
@@ -132,7 +134,7 @@ test('discovery body reads current immutable publication with version and omits 
 });
 
 test('authors reading their public work also use the immutable head; RPC errors never fall back to private mirror',async()=>{
-  const bindings={...env,P0_API_ENABLED:'true',SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_test_only'};
+  const bindings={...env,EPISODE_ENTITLEMENTS_ENABLED:'true',P0_API_ENABLED:'true',SUPABASE_URL:'https://example.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_test_only'};
   let failed=false;
   const calls=[];
   const api=createSecureApi({fetchImpl:async(input)=>{
@@ -145,7 +147,7 @@ test('authors reading their public work also use the immutable head; RPC errors 
     if(table==='admin_users')return Response.json([]);
     if(table==='episodes')return Response.json([episode]);
     if(table==='works')return Response.json([work]);
-    if(table==='stage16_episode_content')return Response.json(failed?{error:'EPISODE_NOT_FOUND',status:404}:
+    if(table==='stage41_episode_content')return Response.json(failed?{error:'EPISODE_NOT_FOUND',status:404}:
       {episode:{...episode,content:'현재 공개본',image_urls:[]}});
     throw Error('Unexpected '+table);
   }});

@@ -109,11 +109,6 @@ workRouter.get('/home', optionalAuthenticateToken, async (req: AuthRequest, res:
       include: { author: { select: { penName: true } } }
     });
 
-    const adUnlockableWorks = await db.work.findMany({
-      take: 6,
-      include: { author: { select: { penName: true } } }
-    });
-
     // 내가 읽던 작품 (로그인 유저)
     let myRecentReads: any[] = [];
     if (userId) {
@@ -136,7 +131,6 @@ workRouter.get('/home', optionalAuthenticateToken, async (req: AuthRequest, res:
       newWorks,
       popularWorks,
       completedWorks,
-      adUnlockableWorks,
       myRecentReads
     });
   } catch (error: any) {
@@ -238,8 +232,6 @@ workRouter.get('/:id', optionalAuthenticateToken, async (req: AuthRequest, res: 
             id: true,
             episodeNumber: true,
             title: true,
-            isFree: true,
-            adUnlockRequired: true,
             createdAt: true
           }
         }
@@ -266,7 +258,7 @@ workRouter.get('/:id', optionalAuthenticateToken, async (req: AuthRequest, res: 
     }
 
     return res.json({
-      work,
+      work: { ...work, episodes: work.episodes.map(ep => ({ ...ep, isFree: ep.episodeNumber >= 1 && ep.episodeNumber <= 2 })) },
       isFavorite,
       isSubscribedAuthor,
       isSubscribedCreator: isSubscribedAuthor

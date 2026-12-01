@@ -111,6 +111,7 @@ export async function readerExperienceV2Api({ request, env, actor, db, readBody,
       } else if (action === 'mark-all-read') {
         pData = {};
       } else if (action === 'enqueue') {
+        if (!['NEW_EPISODE', 'COMMENT_REPLY', 'SYSTEM'].includes(body.kind)) fail(400, 'INVALID_NOTIFICATION');
         pData = {
           ...(body.targetUserId != null ? { targetUserId: String(body.targetUserId) } : {}),
           ...(body.kind != null ? { kind: String(body.kind) } : {}),

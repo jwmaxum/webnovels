@@ -168,7 +168,7 @@ model Episode {
   imageUrls         String?           // 웹툰 컷 이미지 URL JSON 배열 문자열
   authorComment     String?           // 작가의 말
   isFree            Boolean           @default(false) // 무료 공개 회차 여부 (true면 광고 없이 즉시 열람)
-  adUnlockRequired  Boolean           @default(true)  // 보상형 광고 시청 후 언락 필요 여부
+  adUnlockRequired  Boolean           @default(false) // 이전 버전 데이터 호환용
   isPublished       Boolean           @default(true)  // 공개/발행 여부
   scheduledAt       DateTime?         // 예약 발행 일시
   createdAt         DateTime          @default(now())

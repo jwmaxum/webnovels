@@ -49,11 +49,14 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
           workId: '10', episodeId: '103', episodeNumber: 3, balance: 500, freeEpisode: false,
           accessGranted: unlocked, rental: { eligible: true, pricePoints: 50, durationHours: 72 },
           own: { eligible: true, pricePoints: 100, upgradeFromRental: false, upgradeDiscountPoints: 0, finalPoints: 100 },
-          wuf: { enabled: true, eligible: true, cooldownHours: 72 }, bundles: []
+          bundles: []
         });
       }
       if (path.endsWith('/rpc/stage41_unlock_episode')) {
         rpcCalls.push({ fn: 'unlock', body });
+        if (body.p_data.expectedPoints === 49) {
+          return Response.json({error:'PRICE_CHANGED',status:409,quote:{workId:'10',episodeId:'103',rental:{pricePoints:50}}});
+        }
         if (body.p_data.mode === 'OWN' && body.p_data.episodeId === '999') {
           return Response.json({ error: 'INSUFFICIENT_POINTS', status: 402, requiredPoints: 100, balance: 20 });
         }
@@ -90,7 +93,11 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
   assert.equal((await disabledRes.json()).error, 'EPISODE_ENTITLEMENTS_NOT_ACTIVATED');
 
   // 2. Locked paid episode content returns 403 EPISODE_LOCKED + inline quote payload
-  const lockedContent = await api(new Request('https://app.test/api/v2/episodes/103/content'), baseEnv);
+  const guestContent = await api(new Request('https://app.test/api/v2/episodes/103/content'), baseEnv);
+  assert.equal(guestContent.status, 401);
+  const lockedContent = await api(new Request('https://app.test/api/v2/episodes/103/content', {
+    headers: { Authorization: 'Bearer a.b.c' }
+  }), baseEnv);
   assert.equal(lockedContent.status, 403);
   const lockedBody = await lockedContent.json();
   assert.equal(lockedBody.error, 'EPISODE_LOCKED');
@@ -116,6 +123,18 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
   assert.equal(lowBody.requiredPoints, 100);
   assert.equal(lowBody.balance, 20);
 
+  const unlockAt = expectedPoints => api(new Request('https://app.test/api/v2/entitlements/unlock',{
+    method:'POST',headers:{Origin:'https://app.test',Authorization:'Bearer a.b.c',
+      'Content-Type':'application/json','Idempotency-Key':'44444444-4444-4444-8444-444444444444'},
+    body:JSON.stringify({workId:'10',episodeId:'103',mode:'RENTAL_72H',expectedPoints})
+  }),baseEnv);
+  const mismatch = await unlockAt(49);
+  assert.equal(mismatch.status,409);
+  const changed = await mismatch.json();
+  assert.equal(changed.error,'PRICE_CHANGED');
+  assert.equal(changed.quote.rental.pricePoints,50);
+  for (const value of [null,'49',-1,4.2,2147483648]) assert.equal((await unlockAt(value)).status,400);
+
   // 5. Rental unlock succeeds -> episode content now returns PAID content + entitlement
   const unlockRes = await api(new Request('https://app.test/api/v2/entitlements/unlock', {
     method: 'POST',
@@ -137,7 +156,7 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
   const polRes = await api(new Request('https://app.test/api/v2/entitlements/policy', {
     method: 'POST',
     headers: { Origin: 'https://app.test', Authorization: 'Bearer a.b.c', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ workId: '10', freeEpisodeCount: 2, ownPricePoints: 100, rentalPricePoints: 50, wufEnabled: true })
+    body: JSON.stringify({ workId: '10', freeEpisodeCount: 2, ownPricePoints: 100, rentalPricePoints: 50 })
   }), baseEnv);
   assert.equal(polRes.status, 200);
   assert.equal(rpcCalls.some(c => c.fn === 'policy'), true);

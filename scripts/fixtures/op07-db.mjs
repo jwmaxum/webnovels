@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {setup as foundation,admin,reader,limited,otherReader,uuid} from './op06-db.mjs';
+import {setup as foundation,admin,reader,limited,otherReader,uuid} from './op05-db.mjs';
 export {admin,reader,limited,otherReader,uuid};
 export const sql=await readFile(new URL('../../database/launch/022_author_payouts_test.sql',import.meta.url),'utf8');
 export async function setup(options={}){
  const f=await foundation(options),{db}=f;
  try{
+  // Reproduce the installed predecessor schema before testing this historical upgrade.
+  await db.exec("set webnovels.ad_rewards_test_apply_verified='true'");
+  await db.exec(await readFile(new URL('../../database/launch/021_ad_rewards_test.sql',import.meta.url),'utf8'));
   const originalRoutines=(await db.query("select p.oid::text,n.nspname,p.proname,p.prosrc,p.proowner::text,p.proacl::text,p.proconfig from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('commerce','public') order by p.oid")).rows;
   const tables=(await db.query("select tablename from pg_tables where schemaname='commerce' order by tablename")).rows.map(r=>r.tablename),snapshot={};
   for(const table of tables)snapshot[table]=(await db.query('select to_jsonb(x) data from commerce.'+table+' x order by to_jsonb(x)::text')).rows.map(r=>r.data);

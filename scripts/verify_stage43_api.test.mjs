@@ -152,6 +152,10 @@ test('notifications & spoilers endpoints enforce auth, same-origin POST, and sch
   assert.equal((await noOrigin.json()).error, 'ORIGIN_REQUIRED');
 
   // Authenticated GET + POST notifications
+  const retired = await api(jsonReq('/api/v2/reader/notifications', {
+    method: 'POST', body: { action: 'enqueue', kind: 'WUF_READY', title: 'retired' }
+  }), baseEnv);
+  assert.equal(retired.status, 400);
   const listRes = await api(jsonReq('/api/v2/reader/notifications?limit=10&unreadOnly=true'), baseEnv);
   assert.equal(listRes.status, 200);
 

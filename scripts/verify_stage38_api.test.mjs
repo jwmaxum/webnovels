@@ -13,6 +13,7 @@ const epVersion = '33333333-3333-4333-8333-333333333333';
 const panelId = '44444444-4444-4444-8444-444444444444';
 
 const baseEnv = {
+  EPISODE_ENTITLEMENTS_ENABLED: 'true',
   P0_API_ENABLED: 'true',
   READER_SERVICE_ENABLED: 'true',
   READER_DISCOVERY_ENABLED: 'true',
@@ -151,7 +152,7 @@ test('/api/v2/catalog routes through stage38_catalog when adult self-attestation
   assert.equal(calls.at(-1).path, 'rpc/stage18_catalog');
 });
 
-test('/api/v2/episodes/:id/content and webtoon images pass actor to stage38 RPCs and surface ADULT_VERIFICATION_REQUIRED', async () => {
+test('/api/v2/episodes/:id/content and webtoon images pass actor to the entitlement RPCs and surface ADULT_VERIFICATION_REQUIRED', async () => {
   const calls = [];
   let epRpc = { error: 'ADULT_VERIFICATION_REQUIRED', status: 403 };
   const api = createSecureApi({
@@ -164,7 +165,7 @@ test('/api/v2/episodes/:id/content and webtoon images pass actor to stage38 RPCs
       if (path.endsWith('/authors')) return Response.json([]);
       if (path.endsWith('/readers')) return Response.json([{ id: 1, status: 'ACTIVE', auth_user_id: uid }]);
       if (path.endsWith('/admin_users')) return Response.json([]);
-      if (path.endsWith('/stage38_episode_content')) return Response.json(epRpc);
+      if (path.endsWith('/stage41_episode_content')) return Response.json(epRpc);
       throw new Error('unexpected ' + path);
     }
   });
@@ -185,7 +186,7 @@ test('/api/v2/episodes/:id/content and webtoon images pass actor to stage38 RPCs
   assert.equal(allowed.status, 200);
   assert.equal((await allowed.json()).episode.content, '성인 회차 본문');
 
-  // Webtoon public image checks stage38_image
+  // Webtoon public image checks stage49_episode_image
   const fail = (status, code) => { throw Object.assign(Error(code), { status, code }); };
   const imageCalls = [];
   const res = await webtoonApi({
@@ -201,7 +202,7 @@ test('/api/v2/episodes/:id/content and webtoon images pass actor to stage38 RPCs
     serviceHeaders: {},
     fail
   });
-  assert.equal(imageCalls[0].p, 'rpc/stage38_image');
+  assert.equal(imageCalls[0].p, 'rpc/stage49_episode_image');
   assert.equal(imageCalls[0].body.p_user, uid);
   assert.equal(await res.text(), 'img-bytes');
 });

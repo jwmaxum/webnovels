@@ -19,14 +19,18 @@ export async function stage8Api({request,env,actor,db,readBody,fail}) {
     if ([...url.searchParams.keys()].length) fail(400,'INVALID_QUERY');
     const catalog=await db('rpc/stage8_catalog',{});
     if(!Array.isArray(catalog?.works)||!Array.isArray(catalog?.episodes))fail(503,'CATALOG_UNAVAILABLE');
-    // Free launch scope is enforced before serialization, including direct API callers.
+    // Public discovery exposes episode metadata. The authenticated reader checks body access.
     const works=catalog.works.filter(work=>['PUBLISHED','ONGOING','PAUSED','COMPLETED'].includes(work.status) &&
-      ['ALL','AGE_15'].includes(work.rating) && work.content_type==='NOVEL' &&
+      ['ALL','AGE_15'].includes(work.rating) && (work.content_type==='NOVEL' || (webtoonEnabled(env) && work.content_type==='WEBTOON')) &&
       !(Array.isArray(work.genre)?work.genre:[work.genre]).some(value=>['성인','19세 이상'].includes(value)));
     const visible=new Set(works.map(work=>String(work.id)));
-    const episodes=catalog.episodes.filter(episode=>visible.has(String(episode.work_id)) &&
-      episode.status==='PUBLISHED' && episode.is_free===true && episode.access_policy==='FREE' &&
-      (!episode.scheduled_at || Date.parse(episode.scheduled_at)<=Date.now()));
+    const episodes = catalog.episodes.filter(episode => visible.has(String(episode.work_id)) &&
+      episode.status === 'PUBLISHED' && Number.isSafeInteger(episode.episode_number) && episode.episode_number > 0 &&
+      (!episode.scheduled_at || Date.parse(episode.scheduled_at) <= Date.now())).map(episode => ({
+        id: episode.id, work_id: episode.work_id, episode_number: episode.episode_number, title: episode.title,
+        status: episode.status, view_count: episode.view_count, scheduled_at: episode.scheduled_at,
+        is_free: episode.episode_number <= 2, access_policy: episode.episode_number <= 2 ? 'FREE' : 'PAID'
+      }));
     return {works,episodes};
   }
   const reader=path==='/api/v2/reader/hub';
@@ -43,8 +47,10 @@ export async function stage8Api({request,env,actor,db,readBody,fail}) {
     if (request.method!=='GET') fail(405,'METHOD_NOT_ALLOWED');
     const workId=url.searchParams.get('workId'),episodeId=url.searchParams.get('episodeId');
     if (!validId(workId)||!validId(episodeId)) fail(400,'INVALID_ID');
-    const result=await db('rpc/stage8_comments',{},{
-      method:'POST',body:{p_work_id:workId,p_episode_id:episodeId}
+    const member = env.EPISODE_ENTITLEMENTS_ENABLED === 'true' && request.headers.has('authorization')
+      ? await actor() : null;
+    const result = await db(member ? 'rpc/stage49_episode_comments' : 'rpc/stage8_comments', {}, {
+      method: 'POST', body: { ...(member ? { p_user: member.userId } : {}), p_work_id: workId, p_episode_id: episodeId }
     });
     if(result?.error)fail(result.status||503,result.error);
     return result;

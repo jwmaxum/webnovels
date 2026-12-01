@@ -232,7 +232,7 @@ async function fetchWorksFromSupabase() {
       const authorResult=await supabaseClient.from('authors').select('id, pen_name, username');
       authors=authorResult.data||[];
       const episodeResult=await supabaseClient.from('episodes')
-        .select('id, work_id, episode_number, title, access_policy, author_comment, status, view_count, is_free, is_ad_free, scheduled_at')
+        .select('id, work_id, episode_number, title, access_policy, author_comment, status, view_count, scheduled_at')
         .order('episode_number', { ascending: true });
       if (episodeResult.error) throw episodeResult.error;
       episodes=episodeResult.data;
@@ -250,14 +250,13 @@ async function fetchWorksFromSupabase() {
     if (episodes) {
       episodes.forEach(ep => {
         if (!epMap[ep.work_id]) epMap[ep.work_id] = [];
-        const isFree = ep.is_free === true && ep.access_policy === 'FREE';
+        const isFree = [1, 2].includes(Number(ep.episode_number));
         epMap[ep.work_id].push({
           id: ep.id,
           episodeNumber: Number(ep.episode_number),
           title: ep.title,
-          accessPolicy: ep.access_policy || (isFree ? 'FREE' : 'REWARDED_AD'),
+          accessPolicy: isFree ? 'FREE' : 'POINT',
           isFree: isFree,
-          isAdFree: !isFree,
           scheduledAt: ep.scheduled_at,
           authorComment: ep.author_comment || '',
           status: ep.status || 'PUBLISHED',
@@ -317,7 +316,7 @@ async function fetchEpisodesByWorkId(workId) {
   try {
     const { data, error } = await supabaseClient
       .from('episodes')
-      .select('id, work_id, episode_number, title, access_policy, author_comment, status, scheduled_at, view_count, is_free, is_ad_free, created_at')
+      .select('id, work_id, episode_number, title, access_policy, author_comment, status, scheduled_at, view_count, created_at')
       .eq('work_id', Number(workId))
       .order('episode_number', { ascending: true });
 
@@ -331,14 +330,11 @@ async function fetchEpisodesByWorkId(workId) {
       workId: ep.work_id,
       episodeNumber: ep.episode_number,
       title: ep.title,
-      isFree: ep.is_free,
-      isAdFree: ep.is_ad_free,
+      isFree: [1, 2].includes(Number(ep.episode_number)),
       status: ep.status || 'PUBLISHED',
       scheduledAt: ep.scheduled_at,
       viewCount: Number(ep.view_count || 0),
       views: Number(ep.view_count || 0),
-      content: ep.content,
-      imageUrls: Array.isArray(ep.image_urls) ? ep.image_urls : (ep.image_urls ? [ep.image_urls] : []),
       authorComment: ep.author_comment || '',
       createdAt: ep.created_at
     }));
@@ -539,26 +535,6 @@ async function recordWorkReadingView(workId, episodeNumber) {
   } catch (e) {
     console.warn('[recordWorkReadingView Warning]', e.message);
   }
-}
-
-// ============================================================
-// 04. AD EVENTS & EPISODE UNLOCKS
-// ============================================================
-
-// [Log Ad Event]
-async function logAdEvent(userId, workId, episodeId, eventType = 'COMPLETE', adNetwork = 'ADMOB', revenue = 20) {
-  // An ad event must come from a verified server callback, never the browser.
-  return null;
-}
-
-// [Record Episode Unlock with source_event_id & 72h Expiration]
-async function recordEpisodeUnlock(userId, episodeId, unlockType = 'REWARDED_AD', sourceEventId = null) {
-  return { success: false, error: 'MONETIZATION_NOT_ACTIVATED' };
-}
-
-// [Unlock Episode with Ad Verification]
-async function unlockEpisodeWithAdSecure(userId, workId, episodeId) {
-  return { success: false, error: 'MONETIZATION_NOT_ACTIVATED' };
 }
 
 // ============================================================
@@ -1278,9 +1254,6 @@ window.WebNovelsAdmin = {
   fetchWorkSeriesDashboardData,
   fetchEpisodeContentSecure,
   recordWorkReadingView,
-  logAdEvent,
-  recordEpisodeUnlock,
-  unlockEpisodeWithAdSecure,
   fetchAuthorEarnings,
   fetchCreatorEarnings: fetchAuthorEarnings,
   fetchAuthorSettlements,
