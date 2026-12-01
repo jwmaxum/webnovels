@@ -20,7 +20,7 @@ export async function scanEvm(network, cursor, rpc) {
   const finalizedHeight = Number(finalized.number);
   const coins = Object.values(assets).filter(a=>a.network === network);
   const head = finalizedHeight - Math.max(...coins.map(a=>a.minConfirmations)) + 1;
-  const position = b => ({height:Number(b.number),hash:b.hash});
+  const position = b => ({height:Number(b.number),hash:b.hash,blockTimeMs:Number(b.timestamp)*1000});
   if (!cursor) return {next:position(await at(head)),events:[]};
   const start = cursor.height;
   if (head < start) throw Error('FINALIZED_HEAD_BEHIND');
@@ -46,7 +46,9 @@ export async function scanEvm(network, cursor, rpc) {
     // cannot have received a positive native transfer without a corresponding debit.
     const snapshot = async h => Promise.all(['eth_getBalance','eth_getTransactionCount','eth_getCode']
       .map(method=>rpc(method,[treasury,hex(h)])));
-    const [a,b]=await Promise.all([cursor.nativeState??snapshot(start),snapshot(end)]);
+    // A quiet interval up to the finalized tip proves every shorter prefix quiet.
+    // Looking up the tip also works on nodes that prune historical account state.
+    const [a,b]=await Promise.all([cursor.nativeState??snapshot(start),snapshot(head)]);
     nativeState=b;
     requireValue([...a.slice(0,2),...b.slice(0,2)].every(x=>/^0x[0-9a-f]+$/i.test(x)) &&
       [a[2],b[2]].every(x=>/^0x[0-9a-f]*$/i.test(x)));

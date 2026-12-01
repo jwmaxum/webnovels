@@ -54,9 +54,13 @@ export default {
       primary='https://bsc-dataseed-public.bnbchain.org';secondary=endpoint;
     }else if(network==='BSC' && method==='eth_getLogs')secondary='https://bsc.rpc.blxrbdn.com';
     else if(network==='AVAX_C')secondary='https://avalanche-c-chain-rpc.publicnode.com';
-    else if(network==='SOLANA')secondary='https://api.mainnet-beta.solana.com';
+    else if(network==='SOLANA')secondary='https://api.mainnet.solana.com';
     try{return await requestRpc(primary,method,params);}
-    catch(error){if(!secondary)throw error;return requestRpc(secondary,method,params);}
+    catch(first){
+      if(!secondary)throw Error(network+'_'+method+'_'+first.message);
+      try{return await requestRpc(secondary,method,params);}
+      catch(second){throw Error(network+'_'+method+'_'+first.message+'_'+second.message);}
+    }
   };
   const tron=(path,body)=>json(endpoint.replace(/\/$/,'')+path,body?post(body):{});
   const db=(name,body)=>json(base+'/rest/v1/rpc/'+name,post(body,{...headers,apikey:env.SUPABASE_SECRET_KEY,

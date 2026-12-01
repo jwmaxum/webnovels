@@ -13,6 +13,7 @@
     MEMBER_WALLET_REQUIRED: '선택한 체인의 회원 지갑을 먼저 연결·매칭해주세요. (내 서재 → Web3 지갑 연결)',
     PRICE_ORACLE_UNAVAILABLE: 'UTC+9 실시간 코인 시세를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.',
     CHAIN_RPC_UNAVAILABLE: '블록체인 네트워크 노드에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.',
+    DEPOSIT_TRACKER_DELAYED: '이 네트워크의 입금 확인이 지연되어 새 주문을 잠시 중지했습니다. 다른 네트워크를 선택해주세요.',
     TX_NOT_FOUND: '블록체인에서 해당 트랜잭션을 찾지 못했습니다. 전송 확정 후 다시 확인해주세요.',
     TX_FAILED: '실패(Reverted)된 온체인 트랜잭션은 포인트 지급이 불가능합니다.',
     TX_CONFIRMATIONS_PENDING: '블록 컨펌이 아직 부족합니다. 잠시 후 다시 확인해주세요.',
@@ -110,9 +111,11 @@
     const assetSelect = el(controls, 'select', null, 'form-control mb-2');
     assetSelect.id = 'cryptoAssetSelect';
     for (const a of quotes.assets) {
-      const opt = el(assetSelect, 'option', `${a.label} · 1 ${a.currency} = ₩${Number(quotes.prices[a.currency] || 0).toLocaleString('ko-KR')}`);
+      const delayed = summary.watchDelayedNetworks?.includes(a.network);
+      const opt = el(assetSelect, 'option', `${a.label} · 1 ${a.currency} = ₩${Number(quotes.prices[a.currency] || 0).toLocaleString('ko-KR')}${delayed ? ' · 입금 확인 지연' : ''}`);
+      opt.disabled = !!delayed;
       opt.value = a.code;
-      if (a.code === selectedAsset) opt.selected = true;
+      if (!delayed && a.code === selectedAsset) opt.selected = true;
     }
 
     const preview = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
@@ -139,6 +142,8 @@
     actionFeedback.setAttribute('role', 'status');
 
     const createBtn = el(wrap, 'button', '시세 고정 충전 주문 생성 (15분 유효)', 'btn btn-primary mb-3');
+    const canOrder = () => quotes.assets.some(a => !summary.watchDelayedNetworks?.includes(a.network));
+    createBtn.disabled = !canOrder();
     createBtn.type = 'button';
     createBtn.id = 'cryptoCreateOrderBtn';
 
@@ -220,7 +225,7 @@
         if (valid()) actionFeedback.textContent = errorText(err);
       } finally {
         busy = false;
-        if (valid()) createBtn.disabled = false;
+        if (valid()) createBtn.disabled = !canOrder();
       }
     };
 

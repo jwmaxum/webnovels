@@ -11,10 +11,12 @@
 
 ## 운영
 
-1. 기존 충전 DB에 `database/launch/036_confirmed_wallet_deposits.sql`을 적용한다. 기존 장부와 보류 주문을 보존한다. 감시 시작 전에 만들어진 주문은 기존 확인 경로를 유지한다.
+1. 기존 충전 DB에 `036_confirmed_wallet_deposits.sql`, `037_wallet_watch_availability.sql`을 차례로 적용한다. 기존 장부와 보류 주문을 보존한다. 감시 시작 전에 만들어진 주문은 기존 확인 경로를 유지한다. 8분간 감시 응답이 없거나 확정 이력이 크게 뒤처지면 그 네트워크의 신규 주문을 잠시 중단한다. 감시가 따라잡으면 자동으로 재개한다.
 2. `wallet-watcher/wrangler.toml`의 환경 ETH, BSC, AVAX_C, HISTORY를 Cloudflare Workers에 배포한다. 각 환경에 기존 프로젝트의 `SUPABASE_URL`과 서버 전용 `SUPABASE_SECRET_KEY`를 바인딩한다. 네트워크별 전용 RPC URL은 `worker.mjs`의 환경변수로 교체할 수 있다. 개인 지갑의 서명 키는 사용하지 않는다.
 3. 각 Worker의 매분 Cron을 켠다. HISTORY는 TRON과 Solana를 번갈아 조회하므로 각 네트워크의 기본 조회 주기는 2분이다. EVM은 finalized 블록과 자산별 최소 확인 수, TRON은 solid 블록, Solana는 finalized 서명을 사용한다.
 4. `authoring.crypto_watch_cursors`의 네트워크별 위치와 `updated_at`이 전진하는지 확인한다. EVM은 블록 높이, TRON과 Solana는 완료한 시간 범위와 페이지 위치를 저장한다. 초기 위치 이후부터 조회한다. 화면은 등록된 네트워크의 신규 주문에서 해시 입력을 숨긴다.
 5. 위치가 지연되면 Cron 오류, RPC 사용량과 응답을 점검한다. EVM 내부 이체의 전체 이력이 필요한 블록에서는 callTracer를 지원하는 RPC가 필요하다. 누락 범위가 생기므로 위치를 임의로 현재 블록으로 바꾸지 않는다. 일시 중단은 해당 Worker의 Cron을 정지하고 재개 시 같은 위치에서 처리한다.
+
+Solana는 수취 지갑과 USDT·USDC의 표준 연결 토큰 계좌를 직접 조회한다. 별도 토큰 계좌는 제공자의 소유 계좌 목록에서 발견하면 감시 시작 시점까지 소급 조회한다. 소유 계좌 열거를 제한하는 제공자를 사용하는 동안에는 표준 계좌로 송금을 안내한다.
 
 다음 운영 단계는 네트워크별 처리 지연과 검토 대기 시간 알림을 설정하고, 첫 실제 충전의 주문·입금·포인트 장부를 대조하는 것이다.

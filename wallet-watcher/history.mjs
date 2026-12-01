@@ -7,6 +7,10 @@ const topic = 'ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
 const tokenProgram='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const systemProgram='11111111111111111111111111111111';
 const tokenCoins=Object.values(assets).filter(a=>a.network==='SOLANA' && a.contractAddress);
+// Standard Associated Token Accounts (official Solana SDK, bump 254 for each).
+// The reader sends to the treasury owner; the sending wallet selects the mint's ATA.
+export const standardSolanaAccounts=wallets.SOLANA==='2S8a69dX8MZxnMr2tHmg3N6x8sc7GRud5CkaVywaBeGQ'
+  ? ['DyUJ4UpDrQg5v59nuqERxbnLcoa3tVDVZ34ugGDgB68h','DL9Dj3HTbctKMmcDUeom4scL9tvvzMvXg3CJ2mCzQpbn'] : [];
 const windowMs=300000;
 const lookbackMs=120000;
 function observation(asset,hash,units,time,sender,review) {
@@ -109,26 +113,39 @@ export async function scanSolana(cursor,rpc) {
   if(!cursor)return {next:{ms:safe,floor:safe},events:[]};
   const end=cursor.end??Math.min(safe,cursor.ms+windowMs);
   if(end<=cursor.ms)return {next:cursor,events:[]};
-  let addresses=cursor.addresses;
+  let addresses=cursor.addresses,deep=cursor.deep??[],inventoryAt=cursor.inventoryAt??0;
   if(!addresses){
-    const lists=await Promise.all(tokenCoins.map(c=>rpc('getTokenAccountsByOwner',[wallets.SOLANA,{mint:c.contractAddress},
-      {commitment:'finalized',encoding:'base64',dataSlice:{offset:0,length:0}}])));
-    addresses=[...new Set([wallets.SOLANA,...(cursor.known??[]),...lists.flatMap(r=>r.value.map(a=>a.pubkey))])];
+    const known=new Set([wallets.SOLANA,...standardSolanaAccounts,...(cursor.known??[])]);
+    if(!standardSolanaAccounts.length || end-inventoryAt>=300000){
+      try{
+        const lists=await Promise.all(tokenCoins.map(c=>rpc('getTokenAccountsByOwner',[wallets.SOLANA,{mint:c.contractAddress},
+          {commitment:'finalized',encoding:'base64',dataSlice:{offset:0,length:0}}])));
+        deep=[...new Set(lists.flatMap(r=>r.value.map(a=>a.pubkey)).filter(a=>!known.has(a)))];
+        for(const address of deep)known.add(address);
+      }catch(error){
+        // Standard receipts can be scanned even when the provider disables account enumeration.
+        // A newly discovered auxiliary account later reads its entire history since activation.
+        if(!standardSolanaAccounts.length)throw error;
+      }
+      inventoryAt=end;
+    }
+    addresses=[...known];
   }
   const i=cursor.i??0;
+  const lower=deep.includes(addresses[i])?cursor.floor:Math.max(cursor.floor,cursor.ms-lookbackMs);
   const rows=await rpc('getSignaturesForAddress',[addresses[i],{commitment:'finalized',limit:8,...(cursor.page?{before:cursor.page}:{})}]);
   ensure(Array.isArray(rows));
   const events=[];let done=rows.length<8;
   for(const row of rows){
     if(row.err)continue;
-    if(row.blockTime!=null && row.blockTime*1000<Math.max(cursor.floor,cursor.ms-lookbackMs)){done=true;break;}
+    if(row.blockTime!=null && row.blockTime*1000<lower){done=true;break;}
     if(row.blockTime!=null && row.blockTime*1000>end)continue;
     const tx=await rpc('getTransaction',[row.signature,{encoding:'jsonParsed',commitment:'finalized',maxSupportedTransactionVersion:0}]);
     ensure(tx && tx.slot===row.slot);
-    if(tx.blockTime*1000>=Math.max(cursor.floor,cursor.ms-lookbackMs) && tx.blockTime*1000<=end)events.push(...solanaEvents(tx,row.signature));
+    if(tx.blockTime*1000>=lower && tx.blockTime*1000<=end)events.push(...solanaEvents(tx,row.signature));
   }
   if(!done)ensure(rows.at(-1)?.signature && rows.at(-1).signature!==cursor.page);
   const next=done&&i+1===addresses.length?{ms:end,known:addresses.slice(1)}:
-    {ms:cursor.ms,end,addresses,i:done?i+1:i,...(!done?{page:rows.at(-1).signature}:{})};
-  return {events,next:{...next,floor:cursor.floor}};
+    {ms:cursor.ms,end,addresses,deep,i:done?i+1:i,...(!done?{page:rows.at(-1).signature}:{})};
+  return {events,next:{...next,floor:cursor.floor,inventoryAt}};
 }

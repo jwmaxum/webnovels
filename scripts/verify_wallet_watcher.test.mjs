@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {setup,admin,reader} from './fixtures/stage17-db.mjs';
 import watcher,{runWatcher} from '../wallet-watcher/worker.mjs';
 import {scanEvm} from '../wallet-watcher/evm.mjs';
-import {scanTron,solanaEvents} from '../wallet-watcher/history.mjs';
+import {scanTron,scanSolana,solanaEvents,standardSolanaAccounts} from '../wallet-watcher/history.mjs';
+import {base58Decode,base58Encode} from '../server/wallet-crypto.mjs';
 import {CRYPTO_PAYMENT_ASSETS as assets,TREASURY_WALLETS as wallets} from '../server/crypto-oracle.mjs';
 import {cryptoCommerceApi} from '../server/crypto-commerce-api.mjs';
 
@@ -59,6 +60,12 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     assert.equal((await summary()).balance,20000);
     const reject={decision:'REJECT',observationId:list.find(x=>x.reason==='UNPROVEN_SENDER').id,note:'주문 증빙 없음'};
     assert.equal((await review(admin,reject)).status,'REJECTED');
+    for(let i=0;i<2;i++)await load('037_wallet_watch_availability.sql');
+    assert.deepEqual((await summary()).watchDelayedNetworks,['TRON']);
+    assert.equal((await query('select public.crypto_create_order($1,$2) result',[reader,{network:'TRON'}])).error,'DEPOSIT_TRACKER_DELAYED');
+    await cursor({ms:2},{ms:Date.now()});
+    assert.deepEqual((await summary()).watchDelayedNetworks,[]);
+    assert.ok((await makeOrder()).id);
     for(const role of ['anon','authenticated','service_role']){
       await db.exec('set role '+role);
       await assert.rejects(db.query('select * from authoring.crypto_observations'),/permission denied/);
@@ -123,6 +130,26 @@ test('Tron uses solid receipts and verifies native recipient, Solana sends unpro
     meta:{err:null,preBalances:[1],postBalances:[6]}};
   assert.equal(solanaEvents(tx,hash)[0].review,'UNPROVEN_SENDER');
   tx.meta.err={failure:true};assert.deepEqual(solanaEvents(tx,hash),[]);
+});
+
+test('Solana scans the treasury and both mint ATAs when optional owner enumeration is unavailable',async()=>{
+  const mintCodes=['USDT_SOLANA','USDC_SOLANA'],seen=[],now=Math.floor(Date.now()/1000);
+  for(const [i,code] of mintCodes.entries()){
+    const seeds=[wallets.SOLANA,'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',assets[code].contractAddress].map(base58Decode);
+    const bytes=Buffer.concat([...seeds,Buffer.from([254]),base58Decode('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'),Buffer.from('ProgramDerivedAddress')]);
+    assert.equal(base58Encode(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))),standardSolanaAccounts[i]);
+  }
+  const rpc=async(method,params)=>{
+    if(method==='getGenesisHash')return '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+    if(method==='getSlot')return 1;
+    if(method==='getBlockTime')return now;
+    if(method==='getTokenAccountsByOwner')throw Error('HTTP_403');
+    if(method==='getSignaturesForAddress'){seen.push(params[0]);return [];}
+    throw Error(method);
+  };
+  let pos={floor:now*1000-120000,ms:now*1000-120000};
+  for(let i=0;i<3;i++)pos=(await scanSolana(pos,rpc)).next;
+  assert.deepEqual(seen,[wallets.SOLANA,...standardSolanaAccounts]);assert.equal(pos.ms,now*1000-30000);
 });
 
 test('BSC records successful external deposits and retains an untraceable range for retry',async()=>{
