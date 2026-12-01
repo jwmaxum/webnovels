@@ -18,15 +18,17 @@ function fixture({role='reader',enabled=true,handler}={}){
  vm.runInNewContext(code,{window,document:{createElement:t=>new Element(t),querySelectorAll:sel=>all(root).filter(n=>n.attrs[sel.slice(1,-1)]!==undefined)},crypto:{randomUUID},Uint8Array,Blob,btoa,atob,URL:{createObjectURL:()=> 'blob:synthetic',revokeObjectURL:u=>revoked.push(u)},setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout:()=>{}});
  return {root,state,calls,revoked,timers,window,render:()=>window.LiveCommerce.render(root,{role}),reset:()=>window.LiveCommerce.reset(),switch:()=>{who={...who,userId:randomUUID()};}};
 }
-test('OP13 closed gate has no network; author sees only own payout flow',async()=>{
+test('OP13 closed gate has no network; author can review previous bank proceeds without starting a new payout',async()=>{
  const closed=fixture({enabled:false});await closed.render();assert.equal(closed.calls.length,0);
- const f=fixture({role:'author'});await f.render();assert.match(f.root.textContent,/70원/);assert(form(f,'정산 신청'));assert(!all(f.root).some(n=>n.type==='password'));assert.deepEqual(f.calls[0].body,{action:'state'});
- await form(f,'정산 신청').onsubmit({preventDefault(){}});assert(f.calls.some(c=>c.url==='/api/v2/creator/live-commerce'&&c.body.action==='request'));
+ const f=fixture({role:'author'});await f.render();assert.match(f.root.textContent,/70원/);assert(!form(f,'정산 신청'));assert(!all(f.root).some(n=>n.type==='password'));assert.deepEqual(f.calls.map(c=>c.body),[{action:'state'}]);
 });
-test('OP13 lost order response reuses request ID; simultaneous submit blocked',async()=>{
- let writes=0,resolve;const pending=new Promise(r=>resolve=r);const f=fixture({handler:async b=>{if(b.action==='order'){if(++writes===1){await pending;throw Error('lost');}return {id:b.requestId};}}});await f.render();
- const order=form(f,'10,000원 충전 주문 만들기');const first=order.onsubmit({preventDefault(){}});await order.onsubmit({preventDefault(){}});resolve();await first;await order.onsubmit({preventDefault(){}});
- const requests=f.calls.filter(c=>c.body.action==='order');assert.equal(requests.length,2);assert.deepEqual(requests[0].body,requests[1].body);
+test('previous bank orders remain visible without accepting new bank deposits',async()=>{
+ const f=fixture();const id=randomUUID();f.state.orders=[{id,amount:10000,confirmed:true}];await f.render();
+ assert.ok(f.root.textContent.includes(id));
+ assert.ok(f.root.textContent.includes('충전 완료'));
+ assert.ok(!f.root.textContent.includes('10,000원 충전 주문 만들기'));
+ assert.ok(!f.root.textContent.includes(f.state.instructions.text));
+ assert.ok(!f.calls.some(c=>c.body.action==='order'));
 });
 test('OP13 bank upload confirmation, password clearing, reset and late response isolation',async()=>{
  const f=fixture({role:'admin'});await f.render();const upload=form(f,'입금 내역 등록');field(f,'실제 입금액 (원)').value='10000';field(f,'은행 입금 시각').value='2026-01-01T10:00';field(f,'은행 수취/출금 계좌의 내부 식별자').value='synthetic-account';field(f,'은행에서 확인한 고유 거래번호').value='synthetic-ref';field(f,'불필요한 개인정보를 가린 증빙 (PNG/JPEG, 150KB 이하)').files=[{size:3,type:'image/png',arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer}];const password=field(f,'관리자 비밀번호 재확인');password.value='synthetic-only';
@@ -45,7 +47,9 @@ test('OP13 webtoon uses the shared responsive lazy viewer; logout destroys conte
  await f.render();await all(f.root).find(n=>n.tag==='button'&&n.textContent==='그림 이야기 · 웹툰').onclick();await all(f.root).find(n=>n.tag==='button'&&n.textContent==='읽기').onclick();assert(renderer.valid());f.reset();assert.equal(disposed,1);assert.equal(f.root.textContent,'');assert.equal(renderer.valid(),false);
 });
 test('OP13 reader redirects only on the server commerce guard; other works retain their existing route',async()=>{
- const source=readFileSync('public/js/reader/reader.js','utf8'),start=source.indexOf('window.openReaderDirect = async function('),code=source.slice(start,source.indexOf('\n};',start)+4);
+ const source=readFileSync('public/js/reader/reader.js','utf8'),start=source.search(/window\.openReaderDirect\s*=\s*async function\s*\(/);
+ assert.notEqual(start,-1);
+ const code=source.slice(start,source.indexOf('\n};',start)+4);
  for(const denied of ['LIVE_COMMERCE_ROUTE_REQUIRED','EPISODE_NOT_FOUND']){
   const nodes=new Map(),renders=[],fetches=[];const document={getElementById:id=>{if(!nodes.has(id))nodes.set(id,new Element('div'));return nodes.get(id);},createElement:t=>new Element(t)};
   const window={WEBNOVELS_CONFIG:{authorPublishEnabled:true},WebNovelsAuth:{getActor:()=>null},LiveCommerce:{active:()=>true,render:(root,options)=>renders.push(options)}};

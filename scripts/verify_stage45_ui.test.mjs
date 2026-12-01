@@ -83,18 +83,43 @@ test('index.html bumps auth-session cache version for Stage 45 and retains R6 ap
   assert.ok(authSessionSrc.includes('SETTLEMENT_LEDGER_V2_NOT_ACTIVATED'));
 });
 
-test('admin approves a frozen token amount and records only a verified manual Ethereum transfer', async () => {
-  const contract='0x'+'1'.repeat(40),recipient='0x'+'2'.repeat(40),sender='0x'+'3'.repeat(40);
-  const hash='0x'+'4'.repeat(64);
-  const statement={id:'22222222-2222-4222-8222-222222222222',authorId:'15',periodYm:'2026-10',status:'PAYOUT_REQUESTED',payoutMethod:'CRYPTO_WALLET',payoutCurrency:'USDT',netPayableKrw:143000,grossPoints:240000,grossKrw:150000,
-    stablecoin:{network:'ETH',currency:'USDT',recipient,tokenContract:contract,amountAtomic:'100000000',rateKrw:'1430',quotedAt:'2026-11-01T00:00:00Z'}};
+const routes=[
+  ['ETH','USDC','0xA0b86991c6218b36c1d19d4a2e9eb0ce3606eb48'],
+  ['ETH','USDT','0xdac17f958d2ee523a2206206994597c13d831ec7'],
+  ['AVAX_C','USDC','0xB97EF9Ef8734C71904D8002F8b6Bc66Dd9c48a6E'],
+  ['AVAX_C','USDT','0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7'],
+  ['TRON','USDT','TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t']
+];
+test('a payout snapshot cannot be displayed for a mismatched network, TRON USDC, or a wrong-family recipient',()=>{
+  const ctx={};ctx.window=ctx;vm.createContext(ctx);vm.runInContext(transferSrc,ctx);
+  const transfer=ctx.SettlementTransfer;
+  const stablecoin={network:'TRON',currency:'USDT',recipient:'T'+'2'.repeat(33),tokenContract:routes[4][2],amountAtomic:'123',rateKrw:'1350',quotedAt:'2026-11-30T00:00:00Z'};
+  const statement={stablecoin,payoutCurrency:'USDT',payoutNetwork:'TRON'};
+  assert.ok(transfer.details(statement));assert.equal(transfer.details({...statement,payoutNetwork:'ETH'}),null);
+  assert.equal(transfer.details({...statement,payoutCurrency:'USDC',stablecoin:{...stablecoin,currency:'USDC'}}),null);
+  assert.equal(transfer.details({...statement,stablecoin:{...stablecoin,recipient:'0x'+'2'.repeat(40)}}),null);
+  const raw='a'.repeat(64);
+  assert.equal(transfer.transactionHash(raw,'AVAX_C'),null);
+  assert.equal(transfer.transactionHash('0x'+raw,'TRON'),raw);
+});
+for(const [network,currency,contract] of routes)test('admin approves and reconciles a manual '+network+' '+currency+' payout', async () => {
+  const tron=network==='TRON';
+  const recipient=tron?'T'+'2'.repeat(33):'0x'+'2'.repeat(40),sender=tron?'T'+'3'.repeat(33):'0x'+'3'.repeat(40);
+  const hash=(tron?'':'0x')+'4'.repeat(64);
+  const statement={id:'22222222-2222-4222-8222-222222222222',authorId:'15',periodYm:'2026-10',status:'PAYOUT_REQUESTED',payoutMethod:'CRYPTO_WALLET',payoutCurrency:currency,payoutNetwork:network,netPayableKrw:143000,grossPoints:240000,grossKrw:150000,
+    stablecoin:{network,currency,recipient,tokenContract:contract,amountAtomic:'100000000',rateKrw:'1430',quotedAt:'2026-11-01T00:00:00Z'}};
   const root=new Element(),writes=[];
   let allowPaid=false,role='SUPER_ADMIN',reads=0;
   const ctx={Date, Number, URLSearchParams,document:{createElement:tag=>new Element(tag)},WEBNOVELS_CONFIG:{settlementLedgerV2Enabled:true},
     WebNovelsAuth:{getActor:()=>({userId:'admin',admin:{role,is_active:true}}),api:async(path,options)=>{
       if(path.startsWith('/api/v2/admin/console?'))return {items:[],total:0};
       assert.equal(path,'/api/v2/admin/settlement/reconcile');
-      if(!options){reads++;return {payoutTreasury:{network:'ETH',address:sender},statements:[structuredClone(statement)]};}
+      if(!options){
+        reads++;
+        const wrongSender='0x'+'9'.repeat(40);
+        return {payoutTreasury:{network:'ETH',address:network==='ETH'?sender:wrongSender},
+          ...(network==='ETH'?{}:{payoutTreasuries:[{network:'ETH',address:wrongSender},{network,address:sender}]}),statements:[structuredClone(statement)]};
+      }
       const body=JSON.parse(options.body);writes.push(body);
       if(body.action==='approve'){statement.status='APPROVED';}
       else{
@@ -107,11 +132,12 @@ test('admin approves a frozen token amount and records only a verified manual Et
   ctx.window=ctx;vm.createContext(ctx);vm.runInContext(transferSrc,ctx);vm.runInContext(adminSrc,ctx);
   await ctx.AdminConsole.render(root,'settlements');
   const btn=label=>root.querySelectorAll('button').find(b=>b.textContent===label);
-  assert.match(root.textContent,/100\.000000 USDT/);assert.ok(root.textContent.includes(recipient));
+  assert.ok(root.textContent.includes('100.000000 '+currency));assert.ok(root.textContent.includes(recipient));
   const approve=btn('정산 승인');assert.ok(approve);
   await approve.click();
   assert.deepEqual(writes[0],{action:'approve',statementId:statement.id});
   assert.ok(!btn('신청 취소'));assert.ok(root.textContent.includes(sender));assert.ok(root.textContent.includes(contract));
+  assert.ok(!root.textContent.includes('0x'+'9'.repeat(40)));
   await approve.click();assert.equal(writes.length,1);
   const form=root.querySelectorAll('form').find(f=>f.className==='settlement-transfer-form');
   const input=form.children[0].children[0];
@@ -125,16 +151,16 @@ test('admin approves a frozen token amount and records only a verified manual Et
   assert.equal(reads,readCount);assert.ok(!root.textContent.includes(recipient));
 });
 
-test('creator-settlement.js mountLedger manages tax profiles, generates statements, requests payout, and skips when disabled', async () => {
+for(const [network,currency,tokenContract] of routes)test('author registers a signed '+network+' '+currency+' wallet and requests that route', async () => {
   const container = new Element('section');
   let ledgerFlag = true;
   const apiCalls = [];
   const blobs = [];
   const stmtId = '22222222-2222-4222-8222-222222222222';
   const walletId = '33333333-3333-4333-8333-333333333333';
-  const address='0x'+'1'.repeat(40), tokenContract='0x'+'2'.repeat(40);
-  const owned={id:walletId,chain:'EVM',addressDisplay:address,verifiedAt:'2026-01-01T01:00:00Z'};
-  const snapshot={network:'ETH',currency:'USDC',recipient:address,tokenContract,amountAtomic:'57000123',rateKrw:'1399.12',quotedAt:'2026-11-30T23:00:00Z',rateSource:'UPBIT'};
+  const chain=network==='TRON'?'TRON':'EVM',address=chain==='TRON'?'T'+'2'.repeat(33):'0x'+'1'.repeat(40);
+  const owned={id:walletId,chain,addressDisplay:address,verifiedAt:'2026-01-01T01:00:00Z'};
+  const snapshot={network,currency,recipient:address,tokenContract,amountAtomic:'57000123',rateKrw:'1399.12',quotedAt:'2026-11-30T23:00:00Z',rateSource:'UPBIT'};
   let linked=false,issued=null,requests=0;
 
   const ctx = {
@@ -143,7 +169,7 @@ test('creator-settlement.js mountLedger manages tax profiles, generates statemen
     crypto: { randomUUID: () => '44444444-4444-4444-8444-444444444444' },
     Date, Math, Number, Array, Promise, setTimeout, console,
     WEBNOVELS_CONFIG: { get settlementLedgerV2Enabled() { return ledgerFlag; }, walletAuthEnabled: true },
-    WebNovelsWallet:{linkWallet:async(chain)=>{assert.equal(chain,'EVM');linked=true;return {wallet:owned};}},
+    WebNovelsWallet:{linkWallet:async(selected)=>{assert.equal(selected,chain);linked=true;return {wallet:owned};}},
     document: { getElementById: () => null, createElement: tag => new Element(tag) },
     WebNovelsAuth: {
       getActor: () => ({ userId: 'a1', author: { id: '1', status: 'APPROVED' } }),
@@ -159,14 +185,15 @@ test('creator-settlement.js mountLedger manages tax profiles, generates statemen
           return { wallets: [...(linked?[owned]:[]),{ id: 'other-id', chain: 'TRON', addressDisplay: 'T-test-address' }] };
         }
         if (path === '/api/v2/creator/settlement/statements' && !opts) {
-          return { statements: issued?[issued]:[], reconciliations: [{ periodYm: '2026-11', sourceLedger: 'CRYPTO_ENTITLEMENTS', deltaKrw: 10000, reasonRef: '<OP16>' }] };
+          const historic={id:'legacy-bank',payoutMethod:'BANK',payoutCurrency:'KRW',periodYm:'2025-10',status:'ISSUED'};
+          return { statements: issued?[issued,historic]:[historic], reconciliations: [{ periodYm: '2026-11', sourceLedger: 'CRYPTO_ENTITLEMENTS', deltaKrw: 10000, reasonRef: '<OP16>' }] };
         }
         if (path === '/api/v2/creator/settlement/statements' && opts?.method === 'POST') {
           const body = JSON.parse(opts.body);
           if (body.action === 'generate') {
             issued={
                 id: stmtId, periodYm: body.periodYm, taxEntityType: 'CORPORATION', payoutMethod: 'CRYPTO_WALLET',
-                payoutCurrency: 'USDC', payoutWalletAddress: address,
+                payoutCurrency:currency,payoutNetwork:network,payoutWalletAddress:address,
                 grossPoints: 100000, authorShareBps: 6250, reconciliationAdjKrw: 10000, grossKrw: 72500,
                 incomeTaxKrw: 0, localTaxKrw: 0, vatKrw: 7250, netPayableKrw: 79750, status: 'ISSUED'
             };
@@ -174,8 +201,7 @@ test('creator-settlement.js mountLedger manages tax profiles, generates statemen
           }
           if (body.action === 'request') {
             requests++;
-            if(requests===1)throw Object.assign(Error(),{code:'SETTLEMENT_IDENTITY_REQUIRED'});
-            if(requests===2){
+            if(requests===1){
               issued={...issued,grossPoints:100100,grossKrw:72560,vatKrw:7256,netPayableKrw:79816};
               throw Object.assign(Error(),{code:'STATEMENT_CHANGED'});
             }
@@ -194,22 +220,35 @@ test('creator-settlement.js mountLedger manages tax profiles, generates statemen
   await ctx.CreatorSettlement.mountLedger(container);
   assert.ok(container.textContent.includes('OP16'));
   assert.ok(container.textContent.includes('10,000원'));
+  assert.ok(container.querySelectorAll('button').some(b=>b.textContent==='명세서 저장'));
+  assert.ok(!container.querySelectorAll('button').some(b=>b.textContent==='정산 신청'));
+  assert.match(container.textContent,/지갑을 저장하고 이 달의 명세서를 다시 산출/);
 
-  // Save tax profile
+  // Historical bank profiles must choose an explicitly verified wallet for new settlements.
   const form = container.querySelectorAll('form')[0];
-  await form.onsubmit({ preventDefault() { } });
-  assert.ok(apiCalls.some(c => c.path === '/api/v2/creator/settlement/tax-profile' && c.opts?.method === 'POST'));
   const selectors=form.children.flatMap(n=>n.children.filter(x=>x.tagName==='SELECT'));
-  selectors[1].value='CRYPTO_WALLET';selectors[1].onchange();
+  assert.ok(selectors.every(select=>select.children.every(option=>option.value!=='BANK')));
   const beforeSave=apiCalls.length;
   await form.onsubmit({preventDefault(){}});
   assert.equal(apiCalls.length,beforeSave);
+  assert.match(container.textContent,/수령 네트워크를 선택/);
+  const [entity,route,token,wallet]=selectors;
+  route.value=network;route.onchange();
+  assert.equal(token.children.some(opt=>opt.value==='USDC'),chain==='EVM');
+  if(chain==='TRON'){
+    token.value='USDC';await form.onsubmit({preventDefault(){}});
+    assert.equal(apiCalls.length,beforeSave);
+  }
+  token.value=currency;
+  await form.onsubmit({preventDefault(){}});assert.equal(apiCalls.length,beforeSave);
   assert.doesNotMatch(form.textContent,/T-test-address/);
   await form.querySelectorAll('button').find(b=>b.textContent==='지갑 연결·서명 인증').click();
-  assert.equal(selectors[3].value,walletId);
-  selectors[2].value='USDC';
+  assert.equal(wallet.value,walletId);
+  const entityType=chain==='TRON'?'FOREIGN':'INDIVIDUAL';entity.value=entityType;
   await form.onsubmit({preventDefault(){}});
-  assert.deepEqual(JSON.parse(apiCalls.at(-1).opts.body),{taxEntityType:'INDIVIDUAL',payoutMethod:'CRYPTO_WALLET',payoutCurrency:'USDC',payoutWalletId:walletId});
+  assert.deepEqual(JSON.parse(apiCalls.at(-1).opts.body),{taxEntityType:entityType,payoutMethod:'CRYPTO_WALLET',payoutNetwork:network,payoutCurrency:currency,payoutWalletId:walletId});
+  route.value=chain==='TRON'?'ETH':'TRON';route.onchange();assert.equal(wallet.value,'');assert.ok(!wallet.textContent.includes(address));
+  route.value=network;route.onchange();wallet.value=walletId;
 
   // Click generate statement -> renders statement row and buttons
   const genBtn = container.querySelectorAll('button').find(b => b.textContent === '월별 명세서 산출');
@@ -225,16 +264,13 @@ test('creator-settlement.js mountLedger manages tax profiles, generates statemen
   // A changed amount requires a fresh click on the updated statement.
   const reqBtn = container.querySelectorAll('button').find(b => b.textContent === '정산 신청');
   await reqBtn.click();
-  assert.match(container.textContent,/국내 작가의 지갑 정산 신청에는 PASS 본인확인이 필요/);
-  assert.ok(!container.textContent.includes('승인 대기'));
-  await reqBtn.click();
   assert.match(container.textContent,/79,816원/);
   assert.match(container.textContent,/명세서가 변경되었습니다/);
-  await reqBtn.click();assert.equal(requests,2);
+  await reqBtn.click();assert.equal(requests,1);
   await container.querySelectorAll('button').find(b=>b.textContent==='정산 신청').click();
-  assert.equal(requests,3);
+  assert.equal(requests,2);
   assert.ok(container.textContent.includes('승인 대기'));
-  assert.ok(container.textContent.includes('57.000123 USDC'));
+  assert.ok(container.textContent.includes('57.000123 '+currency));
   assert.ok(container.textContent.includes(address));
   assert.ok(container.textContent.includes(tokenContract));
   assert.doesNotMatch(container.textContent,/T-test-address/);

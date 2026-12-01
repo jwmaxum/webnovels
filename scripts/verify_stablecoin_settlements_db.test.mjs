@@ -169,3 +169,116 @@ test('request refresh, cancellation, address revocation, replay and bank exclusi
  assert.equal((await rpc(admin,'mark-paid',{statementId:bank.id,payoutRef:hash})).error,'INVALID_PAYOUT_TRANSFER');
  assert.equal((await rpc(admin,'mark-paid',{statementId:bank.id,payoutRef:'bank-confirmed-123'})).statement.status,'PAID');
 });
+
+const networkMigration='launch/044_multinetwork_author_settlements';
+const setNetwork=async(network,currency,id)=>(
+ await one("select public.stage45_tax_profile($1,'set',$2) result",[reader,JSON.stringify({
+  taxEntityType:'INDIVIDUAL',payoutMethod:'CRYPTO_WALLET',payoutNetwork:network,payoutCurrency:currency,payoutWalletId:id,
+ })])).result;
+async function linkWallet(user,chain,recipient){
+ const {result}=await one("select public.member_wallet_challenge($1,'LINK',$2,$3,'unit.test',$4,'Link verified author payout address',300) result",
+  [user,chain,recipient,crypto.randomUUID().replaceAll('-','')]);
+ assert.ok(result.challengeId,JSON.stringify(result));
+ return (await one("select public.member_wallet_consume_link($1,$2,$3,$4,$4,'Payout test','injected') result",
+  [user,result.challengeId,chain,recipient])).result.wallet.id;
+}
+
+test('launch-044 preserves old bank and ETH statements, receipts and queued transfers during upgrade',async()=>{
+ await profile('BANK');
+ const pendingPeriod='2017-01',draftPeriod='2017-02';
+ await seedSale(pendingPeriod);await seedSale(draftPeriod);
+ const pendingBank=await generate(pendingPeriod),draftBank=await generate(draftPeriod);
+ await rpc(reader,'request',{statementId:pendingBank.id});
+ const before=(await rpc(admin,'list')).statements;
+ const frozen=before.filter(s=>['APPROVED','PAID'].includes(s.status));
+ assert.ok(frozen.some(s=>s.status==='PAID' && s.stablecoinTransfer?.txHash));
+ assert.ok(frozen.some(s=>s.status==='APPROVED' && s.stablecoin));
+ await db.exec(await source(networkMigration));
+ await db.exec(await source(networkMigration));
+ assert.equal((await one("select public.stage45_tax_profile($1,'get') result",[reader])).result.profile.payoutMethod,'BANK');
+ assert.equal((await one("select public.stage45_tax_profile($1,'get') result",[admin])).result.profile.payoutMethod,'CRYPTO_WALLET');
+ assert.equal((await profile('BANK')).error,'WEB3_PAYOUT_REQUIRED');
+ assert.equal((await rpc(reader,'request',{statementId:draftBank.id})).error,'WEB3_PAYOUT_REQUIRED');
+ assert.equal((await rpc(reader,'request',{statementId:pendingBank.id})).replayed,true);
+ assert.equal((await rpc(admin,'approve',{statementId:pendingBank.id})).statement.status,'APPROVED');
+ assert.equal((await rpc(admin,'mark-paid',{statementId:pendingBank.id,payoutRef:'legacy-bank-2017'})).statement.status,'PAID');
+ for(const old of frozen){
+  const {statement}=await rpc(admin,'transfer-detail',{statementId:old.id});
+  const {payoutNetwork,...rest}=statement;
+  assert.deepEqual(rest,old);
+  assert.equal(payoutNetwork,old.payoutMethod==='BANK'?null:'ETH');
+ }
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query('select payout_network from authoring.settlement_tax_profiles'),/permission denied/);
+   await assert.rejects(db.query("select authoring.stablecoin_contract('ETH','USDC')"),/permission denied/);
+   if(role!=='service_role')await assert.rejects(rpc(admin,'list',{payoutNetwork:'ETH'}),/permission denied/);
+  }finally{await db.exec('reset role');}
+ }
+});
+
+test('domestic and foreign authors request with their own signed ETH, Avalanche or TRON wallet; evidence stays chain-specific',async()=>{
+ const evm=await linkWallet(reader,'EVM','0x'+'22'.repeat(20));
+ const tronAddress='TPYmHEhy5n8TCEfYGqW2rPxsghSfzghPDn';
+ const tron=await linkWallet(reader,'TRON',tronAddress);
+ const other=await linkWallet(admin,'EVM','0x'+'33'.repeat(20));
+ const accounts=await one('select count(*)::int n from authoring.author_identity_accounts where author_id=$1',[authorId]);
+ assert.equal(accounts.n,0);
+ const cases=[
+  ['ETH','USDC',evm,usdc],['AVAX_C','USDC',evm,'0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e'],
+  ['TRON','USDT',tron,'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'],['AVAX_C','USDT',evm,'0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7'],
+  ['ETH','USDT',evm,'0xdac17f958d2ee523a2206206994597c13d831ec7'],
+ ];
+ for(const [network,currency,id] of [['AVAX_C','USDC',other],['TRON','USDC',tron],['TRON','USDT',evm],['ETH','USDT',tron],
+  ['BSC','USDT',evm],['AVAX_C','BNB',evm]]){
+  assert.equal((await setNetwork(network,currency,id)).error,'PAYOUT_WALLET_REQUIRED');
+ }
+ for(const [index,[network,currency,id,contract]] of cases.entries()){
+  const period='2018-0'+String(index+1);
+  await db.query('update authoring.first_work_registrations set registration_path=$2 where author_id=$1',[authorId,index===4?'FOREIGN':'DOMESTIC_SETTLEMENT']);
+  assert.equal((await setNetwork(network,currency,id)).profile.payoutNetwork,network);
+  assert.equal((await one("select public.stage45_tax_profile($1,'get') result",[reader])).result.profile.payoutNetwork,network);
+  await seedSale(period);
+  const statement=await generate(period);
+  assert.equal(statement.payoutNetwork,network);
+  const data={...requestArgs(statement.id,currency),quoteNetwork:network};
+  assert.equal((await rpc(reader,'request',{...data,quoteNetwork:'BSC'})).error,'INVALID_PAYOUT_QUOTE');
+  if(network!=='ETH')assert.equal((await rpc(reader,'request',requestArgs(statement.id,currency))).error,'INVALID_PAYOUT_QUOTE');
+  const {statement:requested}=await rpc(reader,'request',data);
+  assert.equal(requested.stablecoin.network,network);
+  assert.equal(requested.stablecoin.tokenContract,contract);
+  assert.equal(requested.stablecoin.walletId,id);
+  const target={statementId:statement.id};
+  await setNetwork(network==='ETH'?'AVAX_C':'ETH','USDC',evm);
+  assert.deepEqual((await generate(period)).stablecoin,requested.stablecoin);
+  assert.equal((await rpc(admin,'approve',target)).statement.payoutNetwork,network);
+  await assert.rejects(db.query("update authoring.settlement_statements set payout_network='SOL' where id=$1",[statement.id]),/FROZEN_STABLECOIN_QUOTE/);
+  const transfer={...proof(requested.stablecoin),network};
+  let txId=(network==='TRON'?'':'0x')+'44'.repeat(32);
+  const markPaid=(ref,proof)=>rpc(admin,'mark-paid',{...target,payoutRef:ref,transfer:proof});
+  assert.equal((await markPaid(txId,{...transfer,network:'BSC'})).error,'INVALID_PAYOUT_TRANSFER');
+  if(network==='TRON'){
+   assert.equal(requested.stablecoin.recipient,tronAddress);
+   assert.equal((await markPaid('0x'+txId,transfer)).error,'INVALID_PAYOUT_TRANSFER');
+   assert.equal((await markPaid(txId,{...transfer,recipient:tronAddress.toLowerCase()})).error,'INVALID_PAYOUT_TRANSFER');
+   assert.equal((await markPaid(txId,{...transfer,tokenContract:contract.toLowerCase()})).error,'INVALID_PAYOUT_TRANSFER');
+  }
+  if(index>=3){
+   assert.equal((await markPaid(txId,transfer)).error,'PAYOUT_REF_ALREADY_USED');
+   txId='0x'+'55'.repeat(32);
+  }
+  assert.equal((await markPaid(txId,transfer)).statement.status,'PAID');
+  assert.equal((await markPaid(txId,transfer)).replayed,true);
+ }
+ const filtered=(await rpc(admin,'list',{payoutNetwork:'AVAX_C'})).statements;
+ assert.equal(filtered.length,2);
+ assert.ok(filtered.every(s=>s.stablecoin.network==='AVAX_C'));
+ assert.equal((await rpc(admin,'list',{payoutNetwork:'BSC'})).error,'INVALID_PAYOUT_STATE');
+ await setNetwork('TRON','USDT',tron);
+ await seedSale('2018-06');
+ const statement=await generate('2018-06');
+ assert.equal((await rpc(reader,'request',{...requestArgs(statement.id,'USDT'),quoteNetwork:'TRON'})).statement.status,'PAYOUT_REQUESTED');
+ await db.query('update authoring.member_wallets set revoked_at=now() where id=$1',[tron]);
+ assert.equal((await rpc(admin,'approve',{statementId:statement.id})).error,'PAYOUT_REISSUE_REQUIRED');
+});

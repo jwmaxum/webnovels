@@ -105,8 +105,19 @@ export async function accountApi(request,env,{fetchImpl=fetch,topupsProviderTran
     if(settlementReadiness)return reply(await settlementReadinessApi({request,env,actor,user,rpc,remote}));
     if(payoutWorkflow)return reply(await manualPayoutWorkflowApi({request,env,actor,user,rpc}));
     if(payoutProvider)return reply(await payoutProviderTestApi({request,env,actor,user,rpc,remote,fetchImpl}));
+    // The legacy vault remains available for existing records and their removal.
+    // Public intake uses the author's signed wallet and does not collect new bank or identity details.
+    const legacyProfile = path === '/api/v2/creator/settlement';
+    if (request.method === 'POST' && (legacyProfile || (dashboard && url.searchParams.get('action') === 'save-bank'))) {
+      if (actor.author?.status !== 'APPROVED') fail(403, 'AUTHOR_REQUIRED');
+      if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
+      fail(409, 'WEB3_PAYOUT_REQUIRED');
+    }
     if(dashboard)return reply(await authorDashboardApi({request,env,actor,user,rpc,remote,fail,ready:await workspaceReady()}));
-    if(settlement)return reply(await authorSettlementApi({request,env,actor,user,rpc,remote,fail,ready:await workspaceReady()}));
+    if (settlement) {
+      const result = await authorSettlementApi({ request, env, actor, user, rpc, remote, fail, ready: await workspaceReady() });
+      return reply(legacyProfile && request.method === 'GET' ? {...result, collectionEnabled:false} : result);
+    }
     if(workspace)return reply(await authorWorkspaceApi({request,env,actor,rpc,fail,ready:await workspaceReady()}));
     if(path==='/api/v2/admin/console')return reply(await adminConsoleApi({request,user,actor,remote,rpc,fail,env}));
     if(path==='/api/v2/admin/members')return reply(await adminMembersApi({request,user,actor,rpc,fail}));

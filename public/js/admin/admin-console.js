@@ -34,13 +34,15 @@
         if(!valid()||seq!==version)return;
         if(!Array.isArray(result?.statements))throw Error('INVALID_STATEMENTS');
         const statements=result.statements.filter(s=>s.payoutMethod==='CRYPTO_WALLET'&&['PAYOUT_REQUESTED','APPROVED','PAID','CANCELLED'].includes(s.status));
-        const treasury=result.payoutTreasury?.network==='ETH'&&display.address(result.payoutTreasury.address)?result.payoutTreasury.address:null;
+        const treasuries=Array.isArray(result.payoutTreasuries)?result.payoutTreasuries:[result.payoutTreasury];
         status.textContent=message||(statements.length?`정산 신청 내역 ${statements.length}건`:'접수된 지갑 정산 요청이 없습니다.');
         for(const s of statements){
           const card=el(rows,'article',null,'settlement-transfer-card');
           el(card,'h4',`${s.periodYm} · ${s.authorPenName||'작가 '+s.authorId} · ${display.states[s.status]}`);
           el(card,'p',`매출 ${amount(s.grossPoints)}P · 배분액 ${amount(s.grossKrw)}원 · 실지급액 ${amount(s.netPayableKrw)}원`);
           const facts=display.details(s);
+          const network=s.stablecoin?.network,route=display.network(network);
+          const treasury=route&&treasuries.find(entry=>entry?.network===network&&display.address(entry.address,network))?.address;
           if(facts)display.renderDetails(card,facts);
           if(s.payoutRef)el(card,'p','송금 기록 '+s.payoutRef);
           if(!['PAYOUT_REQUESTED','APPROVED'].includes(s.status))continue;
@@ -65,23 +67,23 @@
             if(success)await load(action==='mark-paid'?'송금 거래를 검증하고 지급 완료로 기록했습니다.':action==='approve'?'승인했습니다. 아래 확정된 수량으로 송금하세요.':'정산 신청을 취소했습니다.');
           }
           if(!facts){
-            el(card,'p','이전 신청에는 확정된 송금 수량이 없습니다. 신청을 취소한 뒤 작가가 다시 신청할 수 있습니다.');
+            el(card,'p',s.stablecoin?'명세서의 네트워크·토큰·수령 정보를 확인할 수 없습니다. 송금 전에 원장을 확인하세요.':'이전 신청에는 확정된 송금 수량이 없습니다. 신청을 취소한 뒤 작가가 다시 신청할 수 있습니다.');
           }else if(s.status==='PAYOUT_REQUESTED'){
             const approve=button(card,'정산 승인',()=>submit(approve,'approve'),'btn btn-primary');
           }else if(!treasury){
             el(card,'p','송금 지갑 정보를 불러오지 못했습니다. 송금 전 정산 요청을 새로고침하세요.');
           }else{
             display.renderDetails(card,[['운영 송금 지갑',treasury]]);
-            el(card,'p','운영 지갑에서 이 명세서의 토큰과 정확한 수량을 한 거래로 송금하세요. 이미 송금했다면 해당 거래 해시를 입력하세요.');
+            el(card,'p',route.label+'에서 위 토큰과 수량을 한 거래로 송금하세요. 이미 송금했다면 해당 거래 해시를 입력하세요.');
             const form=el(card,'form',null,'settlement-transfer-form');
-            const input=el(el(form,'label','Ethereum 송금 거래 해시'),'input',null,'form-input');
-            input.type='text';input.required=true;input.maxLength=66;input.autocomplete='off';input.placeholder='0x…';
+            const input=el(el(form,'label',route.label+' 송금 거래 해시'),'input',null,'form-input');
+            input.type='text';input.required=true;input.maxLength=66;input.autocomplete='off';input.placeholder=network==='TRON'?'64자리 16진수':'0x로 시작하는 66자';
             const record=el(form,'button','송금 확인·지급 완료 기록','btn btn-primary');record.type='submit';
             form.onsubmit=event=>{
               event.preventDefault();
               if(!valid()||seq!==version||busy)return;
-              const hash=input.value.trim();
-              if(!/^0x[\da-f]{64}$/i.test(hash)){feedback.textContent=display.errors.INVALID_TX_HASH;return;}
+              const hash=display.transactionHash(input.value,network);
+              if(!hash){feedback.textContent='거래 해시 형식을 확인하세요. '+input.placeholder;return;}
               return submit(record,'mark-paid',{txHash:hash});
             };
           }

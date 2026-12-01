@@ -23,7 +23,7 @@
     const home=text('button','작품 둘러보기',actions);home.type='button';home.className='btn btn-primary';home.onclick=()=>switchWebNovelsView('view-home');
     const logout=text('button','로그아웃',actions);logout.type='button';logout.className='btn btn-outline';logout.onclick=()=>window.handleMemberLogout();
     const links=document.createElement('nav');links.className='account-access-links';links.setAttribute?.('aria-label','계정 이용 안내');section.append(links);
-    for(const [label,href]of [['회사·문의 안내','/company/'],['이용약관','/policies/terms/'],['환불정책','/policies/refund/']]){
+    for(const [label,href]of [['이용·문의 안내','/company/'],['이용약관','/policies/terms/'],['환불정책','/policies/refund/']]){
       const link=text('a',label,links);link.href=href;
     }
     root.prepend(section);return true;

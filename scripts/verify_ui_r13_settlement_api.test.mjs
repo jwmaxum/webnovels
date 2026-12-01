@@ -127,3 +127,24 @@ test('trusted current-user MFA blocks bank registration even if a password respo
  await assert.rejects(authorDashboardApi({request,env:{...f.env,FREE_BETA_ENABLED:'true'},actor:{author:{id:'1',status:'APPROVED'}},user:{id:owner,email:'owned@example.test',factors:[{status:'verified'}]},rpc:f.rpc,remote:f.remote,fail,ready:true}),error=>error.code==='BANK_REAUTH_REQUIRED');
  assert.equal(f.sessions.length,0);assert.equal(f.calls.length,0);
 });
+
+test('production HTTP closes legacy identity-document collection before reading the body but exposes prior registration status',async()=>{
+ const f=await fixture();
+ const env={...f.env,FREE_BETA_ENABLED:'true',CRYPTO_COMMERCE_ENABLED:'true',P0_API_ENABLED:'true',SUPABASE_URL:'https://test.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_synthetic'};
+ const headers={Origin:'https://app.test',Authorization:'Bearer abc.def.ghi','Content-Type':'application/json'};
+ const path='https://app.test/api/v2/creator/settlement',reads=[];
+ const fetchImpl=async(url,opt)=>{
+  const route=new URL(url).pathname;
+  if(route.endsWith('_ready'))return Response.json(true);
+  if(route.endsWith('/auth/v1/user'))return Response.json({id:owner,email_confirmed_at:'2026-01-01'});
+  if(route.endsWith('/launch_account_actor'))return Response.json({userId:owner,author:{id:'1',status:'APPROVED'}});
+  assert(route.endsWith('/author_settlement_registration'));
+  const payload=JSON.parse(opt.body);reads.push(payload.p_action);
+  return Response.json({application:{status:'VERIFIED'}});
+ };
+ const req=new Request(path,{method:'POST',headers,body:'{}'});
+ const denied=await accountApi(req,env,{fetchImpl});assert.equal(denied.status,409);assert.equal((await denied.json()).error,'WEB3_PAYOUT_REQUIRED');
+ assert.equal(req.bodyUsed,false);assert.deepEqual(reads,[]);
+ const prior=await (await accountApi(new Request(path,{headers}),env,{fetchImpl})).json();
+ assert.equal(prior.collectionEnabled,false);assert.equal(prior.application.status,'VERIFIED');assert.deepEqual(reads,['get']);
+});

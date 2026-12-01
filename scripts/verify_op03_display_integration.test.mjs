@@ -98,8 +98,9 @@ test('display integration ships unique labelled workspaces, protected legal node
   for(const form of nodes.filter(node=>node.tagName==='form'))assert(!nodes.some(parent=>parent!==form&&parent.tagName==='form'&&inside(form,parent)),'nested form');
   const footer=nodes.find(node=>(attr(node,'class')||'').split(' ').includes('legal-footer'));assert(inside(byId('readerDisplayFooterNote'),footer));
   const footerLinks=nodes.filter(node=>node.tagName==='a'&&inside(node,footer)).map(node=>attr(node,'href'));
-  for(const href of ['/company/','/policies/terms/','/policies/refund/','/policies/settlement/','tel:01021432120','mailto:bazier.stage@gmail.com'])assert(footerLinks.includes(href),href);
-  for(const value of ['(주)얼토당토','성재원','555-81-02749','서울특별시 송파구 중대로 192, 201-18호'])assert(text(footer).includes(value));
+  for(const href of ['/company/','/policies/terms/','/policies/refund/','/policies/settlement/','mailto:ultodangto1@gmail.com'])assert(footerLinks.includes(href),href);
+  assert(footerLinks.every(href=>!href.startsWith('tel:')));
+  assert(!nodes.some(node=>node.tagName==='address'&&inside(node,footer)));
   assert(nodes.some(node=>attr(node,'data-beta-support-open')!==undefined),'existing support entry remains');
   for(const id of ['readerPrimaryNav','mobileBottomNav'])assert(nodes.some(node=>node.tagName==='a'&&attr(node,'href')==='/recommendations'&&inside(node,byId(id))),id+' recommendations');
   const sources=nodes.filter(node=>node.tagName==='script').map(node=>attr(node,'src')),styles=nodes.filter(node=>node.tagName==='link').map(node=>attr(node,'href')),loader=read('public/js/core/role-modules.js');

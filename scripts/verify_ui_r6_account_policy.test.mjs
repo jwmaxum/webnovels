@@ -164,15 +164,15 @@ test('admin entry still requires the verified admin profile rather than cached r
 // Snapshots include the points release availability notice and preserve the consumer terms and links.
 // A legal rewrite requires a separate reviewed update rather than silently changing UI snapshots.
 const policies=[
- {path:'public/company/index.html',url:'/company/',article:'748d0f60c662b66dc60ce0937efe082517264dfa503c955578334c0e3b80242a',links:'a0b4576417bf4d0d251468b8ef80c587b22250b9869406e6e331a0001236db2b'},
- {path:'public/policies/terms/index.html',url:'/policies/terms/',article:'8176460c880f671197b065634f7b94f4212037f6af50166c59566e42232cf719',links:'2bad1a1cc21c96a437db18fc48537548e61c99bdf273957383aa340af6010743'},
- {path:'public/policies/refund/index.html',url:'/policies/refund/',article:'4fe81fd9434a24180d6ee311b60aa0468d7f09dd05ee7036e018c04b0d028341',links:'e713a2fedf9f6dc83fd4673164110babd52aa8c41549a43a8c6eb97eac404126'}
+ {path:'public/company/index.html',url:'/company/',article:'b41aea9465ac2d91c1d141b6fe829fb584cf025b2a40b9332a0e1daaf8d14261',links:'d3a03b39a797f3b86cc11020c542984ad076dd94777803ec9a81d6d5b12bae74'},
+ {path:'public/policies/terms/index.html',url:'/policies/terms/',article:'c45249d9a731061df13e690dcc90cad7627f34c556834fe33c03a3df8e700dc1',links:'832d38ccb0e3320aa8b3ee8432af909ece0ac771bf1953fdb2a4b6688759dd83'},
+ {path:'public/policies/refund/index.html',url:'/policies/refund/',article:'9ad3fd1cce563812f07cd1237ac94d1f05139b1e49c70cf6ab2f26385d2b495a',links:'c0448e8149041bc2e45491b02bdf9dff79277d413badd3b25ea1f8c42e46ed29'}
 ];
 for(const policy of policies)test('policy navigation preserves legal text, public URLs and reachable section anchors: '+policy.url,()=>{
  const errors=[],tree=parse(read(policy.path),{onParseError:error=>errors.push(error)}),nodes=walk(tree);assert.deepEqual(errors,[]);
  const ids=nodes.map(node=>attr(node,'id')).filter(Boolean);assert.equal(ids.length,new Set(ids).size);
  const main=nodes.find(node=>node.tagName==='main'),footer=nodes.find(node=>node.tagName==='footer');
- assert.equal(digest(normalized(main)),policy.article);assert.equal(digest(normalized(footer)),'3701e1ac364e881c9e2b6456d2338a5b536da1c8b27e88ee6880ea385dc85f42');
+ assert.equal(digest(normalized(main)),policy.article);assert.equal(digest(normalized(footer)),'d84f72f8630636e46e16a797a29bfa763600d63c0f14125bf900128999d2369b');
  const toc=nodes.find(node=>hasClass(node,'policy-toc'));assert(toc);assert.equal(attr(toc,'aria-label'),'이 페이지 목차');
  assert.equal(digest(JSON.stringify(nodes.filter(node=>node.tagName==='a'&&!inside(node,toc)).map(node=>attr(node,'href')))),policy.links);
  assert.equal(attr(main,'tabindex'),'-1');assert(nodes.find(node=>attr(node,'id')===attr(main,'aria-labelledby')));

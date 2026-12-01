@@ -58,25 +58,24 @@ test('dashboard SQL isolates owners, preserves legacy data, coordinates profile 
  }finally{await db.close();}
 });
 
-test('dashboard HTTP validates owner, request origin, password reauthentication and sends only encrypted account data to SQL',async()=>{
- let who={userId:author,author:{id:'1',status:'APPROVED'}},passwordOK=true,calls=[],signedOut=0;
+test('dashboard HTTP preserves owner-only profile access and closes public bank account intake before collecting details',async()=>{
+ let who={userId:author,author:{id:'1',status:'APPROVED'}},calls=[];
  const invoke=(action,body,origin='https://app.test')=>accountApi(new Request('https://app.test/api/v2/creator/dashboard?action='+action,{method:body?'POST':'GET',headers:{Authorization:'Bearer abc.def.ghi',Origin:origin,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})}),{SUPABASE_URL:'https://test.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_test'},{fetchImpl:async(url,opts)=>{
   const route=new URL(url).pathname;
   if(route.endsWith('_ready'))return Response.json(true);
   if(route==='/auth/v1/user')return Response.json({id:who.userId,email:'verified@example.test',email_confirmed_at:'2026-09-26'});
   if(route.endsWith('launch_account_actor'))return Response.json(who);
-  if(route==='/auth/v1/token'){assert.equal(JSON.parse(opts.body).email,'verified@example.test');return passwordOK?Response.json({user:{id:author},access_token:'check-session'}):Response.json({}, {status:400});}
-  if(route==='/auth/v1/logout'){assert.equal(new URL(url).searchParams.get('scope'),'local');signedOut++;return new Response(null,{status:204});}
+  if(route==='/auth/v1/token'||route==='/auth/v1/logout')assert.fail('bank intake must not start a password verification session');
   const body=JSON.parse(opts.body);calls.push(body);return Response.json({ok:true});
  }});
  assert.equal((await invoke('profile')).status,200);assert.equal(calls.at(-1).p_user,author);
  assert.equal((await invoke('profile&authorId=2')).status,400);
  const fields={revision:'0',bankName:'Test Bank',holder:'Test Person',accountNumber:'1234-5678-9012',password:'temporary-test'};
  assert.equal((await invoke('save-bank',fields,'https://evil.test')).status,403);
- assert.equal((await invoke('save-bank',{...fields,authorId:'2'})).status,400);
- passwordOK=false;assert.equal((await invoke('save-bank',fields)).status,403);assert.equal(calls.at(-1).p_action,'bank-attempt');
- passwordOK=true;assert.equal((await invoke('save-bank',fields)).status,200);assert.equal(signedOut,1);
- const saved=calls.at(-1);assert.equal(saved.p_action,'save-bank');assert.equal(saved.p_data.last4,'9012');assert.doesNotMatch(JSON.stringify(saved),/1234-5678|123456789012|temporary-test|password/);
+ for(const input of [fields,{...fields,authorId:'2'}]){
+  const closed=await invoke('save-bank',input);assert.equal(closed.status,409);assert.equal((await closed.json()).error,'WEB3_PAYOUT_REQUIRED');
+ }
+ assert.deepEqual(calls.map(row=>row.p_action),['profile']);
  who={userId:reader,reader:{id:'1'}};assert.equal((await invoke('profile')).status,403);
  who={userId:reader,admin:{role:'SUPER_ADMIN',is_active:true}};assert.equal((await invoke('home')).status,403);
 });

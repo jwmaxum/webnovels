@@ -122,16 +122,16 @@ test('masked bank status refresh belongs only to the original approved author',a
  f.setResponse(async()=>({bankRegistered:true}));await f.context.CreatorSettlement.refreshSummary();assert.equal(f.nodes.get('creatorBankInfo').textContent,'등록 · 계좌 확인 대기');
 });
 
-test('profile enables beta bank registration only after authenticated capability and submits current policy consent',async()=>{
+test('new author profile offers no bank enrollment or identity upload, even with stale collection readiness',async()=>{
  const f=fixture();vm.runInContext(dashboard,f.context);f.setResponse(async call=>{
   if(call.path.endsWith('action=profile'))return {profile:{email:'author@example.test',penName:'작가',bio:'',version:'a'.repeat(32)},bank:null};
   if(call.path==='/api/v2/creator/settlement')return structuredClone(initial);
-  if(call.path.endsWith('action=save-bank'))return {bank:{revision:'1',bankName:'은행',holder:'명의',maskedNumber:'**** 5678'}};
   return {};
  });
- await f.context.CreatorDashboard.profile();const root=f.nodes.get('creatorProfileContent'),bank=root.querySelector('#adBankForm');assert.equal(bank.hidden,false);assert.equal(bank.dataset.settlementRegistration,'true');
- for(const [name,value]of Object.entries({bankName:'테스트 은행',holder:'계좌 명의',accountNumber:'12345678',password:'current-secret'}))bank.elements[name].value=value;bank.elements.consent.checked=true;bank.elements.transferConsent.checked=true;await bank.onsubmit({preventDefault(){}});
- const sent=f.calls.find(call=>call.path.endsWith('action=save-bank'));assert.equal(sent.body.consent,true);assert.equal(sent.body.policyHash,initial.policy.hash);assert.equal(bank.elements.password.value,'');assert.equal(bank.elements.accountNumber.value,'');assert.equal(f.nodes.get('creatorBankInfo').textContent,'등록 · 계좌 확인 대기');
+ await f.context.CreatorDashboard.profile();const root=f.nodes.get('creatorProfileContent'),bank=root.querySelector('#adBankForm');
+ assert.equal(bank.hidden,true);assert.equal(bank.children.length,0);assert.equal(typeof bank.onsubmit,'undefined');
+ assert.equal(f.all(root).some(el=>el.type==='file'),false);
+ assert.equal(f.calls.some(call=>call.options?.method==='POST'),false);
  f.context.CreatorDashboard.reset();assert.equal(root.children.length,0);
 });
 
@@ -149,12 +149,11 @@ test('overseas-transfer agreement is separate, starts unchecked, and is included
  transfers[2].checked=true;await f.submit();assert.equal(f.calls[0].body.transferConsent,true);assert.equal(f.calls[0].body.transferNoticeVersion,initial.policy.transferNoticeVersion);assert.equal(f.calls[0].body.transferNoticeHash,initial.policy.transferNoticeHash);
 });
 
-test('reviewable beta bank form stays visible but all private controls and save remain blocked before collection review',async()=>{
+test('an empty bank archive has no enrollment controls before collection review',async()=>{
  const f=fixture();vm.runInContext(dashboard,f.context);f.setResponse(async call=>call.path.endsWith('action=profile')?{profile:{email:'a@example.test',penName:'작가',bio:'',version:'a'.repeat(32)},bank:null}:{...structuredClone(initial),collectionEnabled:false});
- await f.context.CreatorDashboard.profile();const bank=f.nodes.get('creatorProfileContent').querySelector('#adBankForm');assert.equal(bank.hidden,false);assert.equal(bank.dataset.settlementRegistration,'true');
- assert.equal(bank.querySelectorAll('input').every(el=>el.disabled),true);assert.equal(bank.querySelector('button').disabled,true);
- for(const [name,value]of Object.entries({bankName:'은행',holder:'명의',accountNumber:'12345678',password:'secret'}))bank.elements[name].value=value;bank.elements.consent.checked=true;bank.elements.transferConsent.checked=true;bank.querySelector('button').disabled=false;await bank.onsubmit({preventDefault(){}});
- assert.equal(f.calls.some(call=>call.path.endsWith('action=save-bank')),false,'programmatic control changes never bypass authenticated collection readiness');
+ await f.context.CreatorDashboard.profile();const bank=f.nodes.get('creatorProfileContent').querySelector('#adBankForm');
+ assert.equal(bank.hidden,true);assert.equal(bank.querySelectorAll('input').length,0);assert.equal(typeof bank.onsubmit,'undefined');
+ assert.equal(f.calls.some(call=>call.path.endsWith('action=save-bank')),false);
 });
 
 test('existing information can be withdrawn while new collection is blocked, without reopening private fields',async()=>{
@@ -170,8 +169,8 @@ test('current bank deletion remains available during collection lock and retries
   return {...structuredClone(initial),collectionEnabled:false};
  });
  await f.context.CreatorDashboard.profile();const root=f.nodes.get('creatorProfileContent'),bank=root.querySelector('#adBankForm'),removal=bank.querySelector('section'),remove=removal.querySelector('button');
- assert.equal(bank.querySelector('button').disabled,true);assert.equal(bank.elements.deletePassword.disabled,false);
- bank.elements.deletePassword.value='first-secret';await remove.onclick();assert.equal(bank.elements.deletePassword.value,'');assert.equal(bank.querySelector('button').disabled,true);
+ assert.equal(bank.elements.accountNumber,undefined);assert.equal(remove.disabled,false);assert.equal(bank.elements.deletePassword.disabled,false);
+ bank.elements.deletePassword.value='first-secret';await remove.onclick();assert.equal(bank.elements.deletePassword.value,'');assert.equal(remove.disabled,false);
  bank.elements.deletePassword.value='second-secret';await remove.onclick();const writes=f.calls.filter(call=>call.path.endsWith('/bank/delete'));assert.equal(writes.length,2);assert.equal(writes[0].options.headers['Idempotency-Key'],writes[1].options.headers['Idempotency-Key']);assert.equal(writes[1].body.revision,'7');assert.deepEqual(Object.keys(writes[1].body).sort(),['password','revision']);
  assert.equal(removal.hidden,true);assert.equal(bank.elements.deletePassword.value,'');assert.equal(f.nodes.get('creatorBankInfo').textContent,'미등록');assert.match(bank.querySelector('#adBankSummary').textContent,/이전 계좌 자료/);assert.equal(bank.querySelector('button').disabled,true);
 });

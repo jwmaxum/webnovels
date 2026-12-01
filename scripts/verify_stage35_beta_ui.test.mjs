@@ -51,7 +51,8 @@ test('the points-enabled reader notice uses the current episode policy in every 
   assert.equal(notice['aria-label'],dictionary['static.episodePricingNotice']);
   f.listeners.get('click')({target:{closest:()=>({})},preventDefault(){},stopImmediatePropagation(){}});
   assert.equal(toasts[0],dictionary['static.betaFeatureUnavailable']);
-  assert.ok(dictionary['static.mailOrderRegistration']);
+  assert.ok(dictionary['static.company']);
+  assert.equal(dictionary['static.mailOrderRegistration'],undefined);
  }
 });
 test('free beta blocks bank collection before reading the body, reauthentication or writing SQL',async()=>{

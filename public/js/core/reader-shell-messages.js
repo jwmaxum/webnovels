@@ -106,7 +106,7 @@ window.ReaderShellMessages = {
     "닫기": "Close",
     "가입·비밀번호 설정 창 닫기": "Close registration and password settings",
     "가입·이용 정책": "Registration and policies",
-    "회사·문의 안내": "Company and support",
+    "이용·문의 안내": "Service guide and support",
     "이용약관": "Terms",
     "환불정책": "Refund policy"
   },
@@ -216,7 +216,7 @@ window.ReaderShellMessages = {
     "닫기": "閉じる",
     "가입·비밀번호 설정 창 닫기": "登録・パスワード設定を閉じる",
     "가입·이용 정책": "登録・利用ポリシー",
-    "회사·문의 안내": "会社・お問い合わせ",
+    "이용·문의 안내": "ご利用案内・お問い合わせ",
     "이용약관": "利用規約",
     "환불정책": "返金ポリシー"
   },
@@ -326,7 +326,7 @@ window.ReaderShellMessages = {
     "닫기": "关闭",
     "가입·비밀번호 설정 창 닫기": "关闭注册与密码设置",
     "가입·이용 정책": "注册与使用政策",
-    "회사·문의 안내": "公司与联系",
+    "이용·문의 안내": "使用指南与客服",
     "이용약관": "使用条款",
     "환불정책": "退款政策"
   }

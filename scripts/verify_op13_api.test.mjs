@@ -20,7 +20,13 @@ test('OP13 API encrypts bank proof, reauthenticates, verifies destination, proje
   const rpc=async(name,args)=>{calls.push({name,args});if(name==='author_settlement_registration')return {ok:true};assert.equal(name,'op13_commerce');return f.call(args.p_role,args.p_action,args.p_data,args.p_user);};
   const remote=async(path)=>{sessions.push(path);return path.startsWith('/auth/v1/token')?Response.json({user:{id:current},access_token:'synthetic-session'}):new Response(null,{status:204});};
   const api=async(role,action,data={},extra={})=>{current=role==='reader'?reader:operator;return liveCommerceApi({env,request:new Request(origin+'/api/v2/'+(role==='admin'?'admin/':role==='author'?'creator/':'')+'live-commerce',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({action,...data})}),actor:{userId:current,reader:{status:'ACTIVE'},admin:{role:'SUPER_ADMIN',is_active:true},author:{id:'1',status:'APPROVED'}},user:{id:current,email:'synthetic@example.test',email_confirmed_at:'2026-01-01'},rpc,remote,...extra});};
-  const o=await api('reader','order',{requestId:crypto.randomUUID(),destinationHash:instructions.destinationHash});
+  const orderData={requestId:crypto.randomUUID(),destinationHash:instructions.destinationHash};
+  await assert.rejects(api('reader','order',orderData),e=>e.status===409&&e.code==='WEB3_TOPUP_REQUIRED');
+  await assert.rejects(api('author','request',{requestId:crypto.randomUUID(),binding:'0'.repeat(64)}),e=>e.status===409&&e.code==='WEB3_PAYOUT_REQUIRED');
+  assert.equal(calls.length,0);
+  assert.equal((await api('reader','state',{offset:0})).instructions,null);
+  // Seed an outstanding order issued before bank top-up intake closed.
+  const o=await f.call('reader','order',orderData,reader);
   const d={requestId:crypto.randomUUID(),orderId:o.id,amount:10000,occurredAt:new Date().toISOString(),documentId:crypto.randomUUID(),image,policyHash:policy.hash,policyVersion:policy.version,bankReference:'synthetic-bank-ref',bankAccountId:env.LIVE_BANK_DESTINATION_ID,confirmed:true,password:'synthetic-password'};
   await assert.rejects(api('admin','deposit',{...d,bankAccountId:'wrong-account'}),e=>e.code==='BANK_INSTRUCTIONS_CHANGED');
   const dep=await api('admin','deposit',d);assert.ok(dep.id,JSON.stringify(dep));assert(!JSON.stringify(dep).includes(image.data));

@@ -131,10 +131,12 @@
     if(allocationOpen)await allocations(body);else button(body,'입금 배분·반환·알림 준비 열기',async()=>{if(busy||!valid())return;allocationOpen=true;await reload();});
     if(operationsOpen)await operations(body);else button(body,'입금 예외·월마감·운영 준비 열기',async()=>{if(busy||!valid())return;operationsOpen=true;await reload();});
    }else if(role==='author'){
-    el(body,'p','현재 신청 가능 수익 '+data.available.toLocaleString()+'원');el(body,'p',data.bankConfirmed?'계좌 검토 완료':'계좌·신원 검토가 필요합니다.');
-    if(data.available>0&&data.bankConfirmed)form(body,'정산 신청','request',{binding:data.binding});payoutRows(body,data.payouts);
+    el(body,'h3','이전 원화 정산 내역');
+    el(body,'p','이전 원장의 미신청 수익 '+data.available.toLocaleString()+'원');
+    payoutRows(body,data.payouts);
    }else{
-    walletHeading=el(body,'h3',data.balance.toLocaleString()+'P');if(data.instructions){el(body,'p',data.instructions.text);form(body,'10,000원 충전 주문 만들기','order',{destinationHash:data.instructions.destinationHash});}else el(body,'p','입금 안내가 준비되지 않았습니다.');
+    walletHeading=el(body,'h3',data.balance.toLocaleString()+'P');
+    el(body,'p','신규 포인트 충전은 회원 지갑에서 진행합니다.');
     for(const o of data.orders)el(body,'p',`주문 ${o.id} · ${o.amount}원 · ${o.confirmed?'충전 완료':'입금 확인 대기'}`);
     el(body,'p','환불은 문의하기에서 주문 ID와 함께 요청해 주세요. 계좌번호·신분증은 문의 본문에 입력하지 마세요.');
     for(const w of data.works)button(body,w.title+' · '+(w.type==='WEBTOON'?'웹툰':'웹소설'),()=>episodes(w.id));

@@ -47,7 +47,7 @@ window.handleAdminLogoutProcess = async function() { return window.handleMemberL
           <div id="authCompletionPassword" class="auth-form-fields"><p id="authNewPasswordHelp" class="auth-form-help" data-i18n="8자 이상 입력해주세요. 저장하면 로그아웃되며 새 비밀번호로 다시 로그인합니다.">8자 이상 입력해주세요. 저장하면 로그아웃되며 새 비밀번호로 다시 로그인합니다.</p><label for="authNewPassword" data-i18n="새 비밀번호">새 비밀번호</label><input id="authNewPassword" class="form-control" type="password" minlength="8" autocomplete="new-password" aria-describedby="authNewPasswordHelp">
             <label for="authNewPasswordConfirm" data-i18n="비밀번호 확인">비밀번호 확인</label><input id="authNewPasswordConfirm" class="form-control" type="password" minlength="8" autocomplete="new-password"></div>
           <p id="authCompletionMessage" class="auth-form-status" role="status" aria-live="polite" aria-atomic="true"></p><button type="submit" class="btn btn-primary auth-form-submit">가입 완료</button>
-        </form><nav class="auth-policy-links" aria-label="가입·이용 정책" data-i18n-aria-label="가입·이용 정책"><a href="/company/" data-i18n="회사·문의 안내">회사·문의 안내</a><a href="/policies/terms/" data-i18n="static.terms">이용약관</a><a href="/policies/refund/" data-i18n="static.refunds">환불정책</a></nav></div></div>`;
+        </form><nav class="auth-policy-links" aria-label="가입·이용 정책" data-i18n-aria-label="가입·이용 정책"><a href="/company/" data-i18n="이용·문의 안내">이용·문의 안내</a><a href="/policies/terms/" data-i18n="static.terms">이용약관</a><a href="/policies/refund/" data-i18n="static.refunds">환불정책</a></nav></div></div>`;
       document.body.appendChild(backdrop);
     }
     const reset = mode === 'recovery';

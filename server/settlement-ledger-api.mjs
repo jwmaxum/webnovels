@@ -1,8 +1,8 @@
 // Cloudflare-compatible Web API for Stage 45: Crypto/KRW settlement ledger,
 // OP-16 retroactive reconciliation, automated tax statements, and bank/wallet payouts.
 // Zero node:* imports.
-import { fetchKstCryptoQuotes, TREASURY_WALLETS } from './crypto-oracle.mjs';
-import { verifySettlementTransfer } from './settlement-transfer.mjs';
+import { fetchKstCryptoQuotes } from './crypto-oracle.mjs';
+import { normalizePayoutHash, payoutAsset, payoutTreasuries, verifySettlementTransfer } from './settlement-transfer.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -55,7 +55,7 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
 
     if (method === 'POST') {
       const body = await readBody(request);
-      if (Object.keys(body).some(k => !['taxEntityType', 'payoutMethod', 'payoutCurrency', 'payoutWalletId'].includes(k))) {
+      if (Object.keys(body).some(k => !['taxEntityType', 'payoutMethod', 'payoutCurrency', 'payoutWalletId','payoutNetwork'].includes(k))) {
         fail(400, 'INVALID_TAX_PROFILE');
       }
       const pData = {
@@ -64,8 +64,13 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         ...(body.payoutCurrency != null ? { payoutCurrency: String(body.payoutCurrency) } : {}),
         ...(body.payoutWalletId != null ? { payoutWalletId: String(body.payoutWalletId) } : {})
       };
-      if (pData.payoutMethod === 'CRYPTO_WALLET' &&
-          (!['USDC','USDT'].includes(pData.payoutCurrency) || !UUID_RE.test(pData.payoutWalletId))) fail(400,'INVALID_TAX_PROFILE');
+      if (pData.payoutMethod === 'CRYPTO_WALLET') {
+        pData.payoutNetwork = body.payoutNetwork === undefined ? 'ETH' : body.payoutNetwork;
+        if (!payoutAsset(pData.payoutNetwork,pData.payoutCurrency) || !UUID_RE.test(pData.payoutWalletId)) fail(400,'INVALID_TAX_PROFILE');
+      } else {
+        if (body.payoutNetwork != null || pData.payoutMethod !== 'BANK') fail(400,'INVALID_TAX_PROFILE');
+        fail(409,'WEB3_PAYOUT_REQUIRED');
+      }
       const res = await db('rpc/stage45_tax_profile', {}, {
         method: 'POST',
         body: { p_user: who.userId, p_action: 'set', p_data: pData }
@@ -111,13 +116,17 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         const pData = {statementId:body.statementId};
         if (action === 'request') {
           const statement = await detail(who.userId, body.statementId);
+          if (statement.payoutMethod === 'BANK' && !['PAYOUT_REQUESTED','APPROVED','PAID'].includes(statement.status)) {
+            fail(409,'WEB3_PAYOUT_REQUIRED');
+          }
           if (statement.payoutMethod === 'CRYPTO_WALLET' && statement.status === 'ISSUED') {
             const currency = statement.payoutCurrency;
-            if (!['USDC','USDT'].includes(currency)) fail(409,'PAYOUT_REISSUE_REQUIRED');
+            const network = statement.payoutNetwork ?? 'ETH';
+            if (!payoutAsset(network,currency)) fail(409,'PAYOUT_REISSUE_REQUIRED');
             const quote = await fetchKstCryptoQuotes({env, fetchImpl, now, allowPartial:true, maxAgeMs:300000})
               .catch(() => fail(503,'PRICE_ORACLE_UNAVAILABLE'));
             if (!Number.isFinite(quote.prices[currency]) || quote.prices[currency] <= 0) fail(503,'PRICE_ORACLE_UNAVAILABLE');
-            Object.assign(pData,{quoteCurrency:currency,rateKrw:String(quote.prices[currency]),quotedAt:quote.quotedAt,rateSource:quote.sources[currency]});
+            Object.assign(pData,{quoteNetwork:network,quoteCurrency:currency,rateKrw:String(quote.prices[currency]),quotedAt:quote.quotedAt,rateSource:quote.sources[currency]});
           }
         }
         return workflow(who.userId, action, pData);
@@ -142,7 +151,7 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         method: 'POST',
         body: { p_user: who.userId, p_action: 'list', p_data: authorId ? { authorId } : {} }
       });
-      return {...unwrapRpc(res,fail),payoutTreasury:{network:'ETH',address:TREASURY_WALLETS.EVM}};
+      return {...unwrapRpc(res,fail),payoutTreasury:payoutTreasuries[0],payoutTreasuries};
     }
 
     if (method === 'POST') {
@@ -198,8 +207,9 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
           if (Object.keys(body).some(key=>!['action','statementId','payoutRef','txHash'].includes(key))) fail(400,'INVALID_PAYOUT_TRANSFER');
           const statement = await detail(who.userId,body.statementId);
           if (statement.payoutMethod === 'CRYPTO_WALLET') {
-            if (body.payoutRef != null || typeof body.txHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(body.txHash)) fail(400,'INVALID_TX_HASH');
-            pData.payoutRef = body.txHash.toLowerCase();
+            const network = statement.payoutNetwork ?? 'ETH';
+            pData.payoutRef = normalizePayoutHash(network,body.txHash);
+            if (body.payoutRef != null || !pData.payoutRef) fail(400,'INVALID_TX_HASH');
             if (statement.status === 'PAID' && statement.stablecoin && statement.payoutRef === pData.payoutRef) return {statement};
             if (statement.status !== 'APPROVED') fail(409,'INVALID_PAYOUT_STATE');
             pData.transfer = await verifySettlementTransfer({statement,txHash:pData.payoutRef,env,fetchImpl,fail});

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {setup,users,rpc,consent,verified,read} from './fixtures/stage34-db.mjs';
+import {setup,users,rpc,consent,verified,read,privacyMigration} from './fixtures/stage34-db.mjs';
 import {enrollmentDocuments} from '../server/author-enrollment-policy.mjs';
 
 test('LIVE fixture: same person may enroll distinct IDs and pen names; retries preserve independent ownership',async()=>{
  const db=await setup();try{
-  await db.exec(await read('database/authoring/023_author_enrollment.sql'));
-  for(const d of await enrollmentDocuments())assert.equal((await db.query('select hash from authoring.enrollment_documents where id=$1',[d.id])).rows[0].hash,d.hash);
+  await db.exec(await read(privacyMigration));
+  for(const d of await enrollmentDocuments())assert.equal((await db.query('select hash from authoring.current_enrollment_documents where id=$1',[d.id])).rows[0].hash,d.hash);
   const a=await verified(db,users[0]),b=await verified(db,users[1]),c=await verified(db,users[2],'b'.repeat(64));
   for(const [i,id] of [a,b,c].entries()){
    const data={attemptId:id,displayName:'독립필명'+i};
@@ -39,13 +39,46 @@ test('LIVE fixture: same person may enroll distinct IDs and pen names; retries p
   await assert.rejects(db.query('select complete_authoring_signup($1,$2,$3)',[users[0],'author','우회']),/AUTHOR_IDENTITY_REQUIRED/);
   for(const role of ['anon','authenticated','service_role']){
    await db.exec('set role '+role);
-   for(const table of ['enrollment_documents','enrollment_settings','author_identity_attempts','author_rights_consents','verified_author_persons','author_identity_accounts','publication_rights_consents'])
+   for(const table of ['enrollment_documents','current_enrollment_documents','enrollment_settings','author_identity_attempts','author_rights_consents','verified_author_persons','author_identity_accounts','publication_rights_consents'])
     await assert.rejects(db.query('select * from authoring.'+table),e=>e.code==='42501');
    await assert.rejects(db.query('select authoring.create_confirmed_profile($1,$2,$3)',[users[0],'author','우회']),e=>e.code==='42501');
    if(role!=='service_role')await assert.rejects(rpc(db,users[0],'status'),e=>e.code==='42501');
    else assert.equal((await rpc(db,users[0],'status')).completed,true);
    await db.exec('reset role');
   }
+ }finally{await db.close();}
+});
+
+test('privacy notice rollout preserves old proofs and foreign keys, freezes copyright, and accepts only the active notice on new identity attempts',async()=>{
+ const db=await setup({currentPrivacy:false});
+ try{
+  await db.exec(await read('database/authoring/023_author_enrollment.sql'));
+  await db.exec(await read('database/authoring/024_free_beta_enrollment.sql'));
+  const oldConsent=await consent(db);
+  const oldProof=(await rpc(db,users[0],'start',oldConsent)).attempt.id;
+  const receipt=async id=>(await db.query('select * from authoring.author_rights_consents where attempt_id=$1',[id])).rows[0];
+  const beta=async()=>(await db.query('select public.free_beta_enrollment_config() config')).rows[0].config;
+  const fks=async()=>(await db.query(`select oid,conname,conindid from pg_constraint where contype='f' and confrelid='authoring.enrollment_documents'::regclass order by oid`)).rows;
+  const [before,oldBeta,oldKeys]=await Promise.all([receipt(oldProof),beta(),fks()]);
+  assert.equal(oldKeys.length,4);
+  const oldDoc=(await db.query("select * from authoring.enrollment_documents where id='identity-privacy'")).rows[0];
+  await db.exec(await read(privacyMigration));
+  await db.exec(await read(privacyMigration));
+  assert.deepEqual(await fks(),oldKeys);assert.deepEqual(await beta(),oldBeta);assert.deepEqual(await receipt(oldProof),before);
+  assert.deepEqual((await db.query('select * from authoring.enrollment_documents where id=$1 and version=$2',[oldDoc.id,oldDoc.version])).rows,[oldDoc]);
+  const current=(await enrollmentDocuments()).find(d=>d.id==='identity-privacy');
+  const active=(await db.query("select * from authoring.current_enrollment_documents where id='identity-privacy'")).rows;
+  assert.equal(active.length,1);assert.equal(active[0].version,current.version);assert.equal(active[0].hash,current.hash);assert.equal(active[0].content,current.text);
+  assert.match(current.text,/WebNovels/);assert.match(current.text,/ultodangto1@gmail\.com/);assert.match(current.text,/지갑 정산에는 이 동의가 필요하지 않습니다/);
+  assert.notEqual(current.hash,oldDoc.hash);assert.doesNotMatch(current.text,/얼토당토|bazier\.stage/);
+  assert.equal((await rpc(db,users[0],'verify',{attemptId:oldProof,fingerprint:'f'.repeat(64),verifiedAt:new Date().toISOString()})).attempt.status,'VERIFIED');
+  assert.equal((await rpc(db,users[0],'complete',{attemptId:oldProof,displayName:'이전동의작가'})).completed,true);
+  assert.deepEqual(await receipt(oldProof),before);
+  assert.equal((await rpc(db,users[1],'start',{...oldConsent,requestKey:crypto.randomUUID()})).error,'AUTHOR_CONSENT_STALE');
+  const newProof=await verified(db,users[1]);
+  assert.equal((await receipt(newProof)).privacy_hash,current.hash);
+  assert.equal((await rpc(db,users[1],'complete',{attemptId:newProof,displayName:'개정동의작가'})).completed,true);
+  await assert.rejects(db.exec("update authoring.enrollment_documents set title='changed' where id='identity-privacy'"),/immutable/i);
  }finally{await db.close();}
 });
 

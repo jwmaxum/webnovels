@@ -38,12 +38,13 @@ export async function liveCommerceApi({request,env,actor,user,rpc,remote}){
  const stream=request.body?.getReader();if(!stream)fail(400,'INVALID_COMMERCE_REQUEST');const chunks=[];let length=0;try{for(;;){const {value,done}=await stream.read();if(done)break;length+=value.byteLength;if(length>220000){await stream.cancel();fail(413,'BODY_TOO_LARGE');}chunks.push(value);}}finally{stream.releaseLock();}
  const bytes=new Uint8Array(length);let pos=0;for(const c of chunks){bytes.set(c,pos);pos+=c.length;}let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{fail(400,'INVALID_COMMERCE_REQUEST');}
  if(!body||!Object.hasOwn(schemas[role],body.action))fail(400,'INVALID_COMMERCE_REQUEST');const {action,...input}=body,parsed=schemas[role][action].strict().safeParse(input);if(!parsed.success)fail(400,'INVALID_COMMERCE_REQUEST');const data=parsed.data,payload={...data};delete payload.password;
+ if(role==='reader'&&action==='order')fail(409,'WEB3_TOPUP_REQUIRED');
+ if(role==='author'&&action==='request')fail(409,'WEB3_PAYOUT_REQUIRED');
  const policy=await liveCommercePolicy(env),instructions=await depositInstructions(env),operation=role==='admin'&&Object.hasOwn(operationSchemas,action);
  if(role==='admin'&&action!=='list'&&!operationReads.has(action)&&!allocationReads.has(action)){try{await reauthenticate({password:data.password,user,rpc,remote,admin:true,fail});}finally{data.password='';body.password='';input.password='';}}
  const allocation=role==='admin'&&Object.hasOwn(allocationSchemas,action);
  if(['funding-propose','funding-review'].includes(action))payload.destinationHash=instructions?.destinationHash||'0'.repeat(64);
  if(action==='exceptions')payload.destinationHash=instructions?.destinationHash||'0'.repeat(64);
- if(action==='order'&&(!instructions||instructions.destinationHash!==data.destinationHash))fail(409,'BANK_INSTRUCTIONS_CHANGED');
  if(data.image){
   if(!policy.enabled)fail(503,'FINANCE_PROOF_POLICY_REQUIRED');if(policy.hash!==data.policyHash||policy.version!==data.policyVersion)fail(409,'FINANCE_PROOF_POLICY_CHANGED');
   let image;try{image=validateSettlementImage(data.image);}catch{fail(400,'INVALID_SETTLEMENT_IMAGE');}
@@ -74,5 +75,5 @@ export async function liveCommerceApi({request,env,actor,user,rpc,remote}){
   const configuration=operationReadiness(env);configuration.keys.missingReadVersions=projected.documentKeys.filter(k=>!configuration.keys.readVersions.includes(k.version)).map(k=>k.version);
   return {...projected,configuration};
  }
- return {...projected,...(role==='admin'&&action==='list'?{policy}:{}),...(role==='reader'&&['state','order'].includes(action)?{instructions}:{} )};
+ return {...projected,...(role==='admin'&&action==='list'?{policy}:{}),...(role==='reader'&&action==='state'?{instructions:null}:{} )};
 }

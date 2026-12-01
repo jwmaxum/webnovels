@@ -6,6 +6,8 @@ import { onRequestGet as publicConfig } from '../functions/api/public-config.js'
 import { createSecureApi } from '../server/secure-api.mjs';
 import { computeSettlementTax, formatStatementText } from '../server/settlement-tax.mjs';
 import { CRYPTO_PAYMENT_ASSETS, TREASURY_WALLETS } from '../server/crypto-oracle.mjs';
+import { base58Decode } from '../server/wallet-crypto.mjs';
+import { tronHexToBase58 } from '../server/crypto-onchain.mjs';
 
 const uid = '11111111-1111-4111-8111-111111111111';
 const stmtId = '22222222-2222-4222-8222-222222222222';
@@ -197,15 +199,25 @@ const amountAtomic = '45454545';
 const topicAddress = a => '0x' + a.toLowerCase().slice(2).padStart(64,'0');
 const transferTopic = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
-function cryptoFixture({currency='USDC', status='APPROVED', adminRole='SUPER_ADMIN', changes=()=>{}, stale=false}={}) {
-  const contract = CRYPTO_PAYMENT_ASSETS[currency+'_ETH'].contractAddress;
-  const stablecoin = {currency,network:'ETH',tokenContract:contract,recipient,amountAtomic};
-  const statement = {id:stmtId,status,payoutMethod:'CRYPTO_WALLET',payoutCurrency:currency,
+const tronRecipient = await tronHexToBase58(recipient);
+const tronHex = base58 => Buffer.from(base58Decode(base58)).subarray(1,21).toString('hex');
+function cryptoFixture({currency='USDC', network='ETH', status='APPROVED', adminRole='SUPER_ADMIN', changes=()=>{}, stale=false}={}) {
+  const contract = CRYPTO_PAYMENT_ASSETS[currency+'_'+network].contractAddress;
+  const stablecoin = {currency,network,tokenContract:contract,recipient:network==='TRON'?tronRecipient:recipient,amountAtomic};
+  const statement = {id:stmtId,status,payoutMethod:'CRYPTO_WALLET',payoutCurrency:currency,payoutNetwork:network,
     stablecoin:status==='ISSUED'?null:stablecoin,approvedAt:new Date(when-120000).toISOString()};
   const log = {blockNumber:'0x64',blockHash,transactionHash:hash,logIndex:'0x2',address:contract,removed:false,
     topics:[transferTopic,topicAddress(TREASURY_WALLETS.EVM),topicAddress(recipient)],data:'0x'+BigInt(amountAtomic).toString(16).padStart(64,'0')};
-  const chain = {id:'0x1',receipt:{status:'0x1',transactionHash:hash,blockNumber:'0x64',blockHash,logs:[log]},
+  const chain = {id:network==='AVAX_C'?'0xa86a':'0x1',receipt:{status:'0x1',transactionHash:hash,blockNumber:'0x64',blockHash,logs:[log]},
     block:{number:'0x64',hash:blockHash,timestamp:'0x'+(when/1000).toString(16)},finalized:{number:'0x70'}};
+  if (network === 'TRON') {
+    chain.genesis = {blockID:'00000000000000001ebf88508a03865c71d452e25f4d51194196a1d22b6653dc'};
+    chain.solidReceipt = {id:hash.slice(2),blockNumber:100,blockTimeStamp:when,receipt:{result:'SUCCESS'},log:[
+      {address:tronHex(contract),topics:[transferTopic.slice(2),tronHex(TREASURY_WALLETS.TRON).padStart(64,'0'),tronHex(tronRecipient).padStart(64,'0')],data:log.data.slice(2)}
+    ]};
+    chain.solidBlock = {blockID:'0000000000000064'+'ab'.repeat(24),block_header:{raw_data:{number:100,timestamp:when}},
+      transactions:[{txID:hash.slice(2),ret:[{contractRet:'SUCCESS'}]}]};
+  }
   changes(chain,statement);
   const writes=[], lookups=[];
   const db=makeFetch({adminRole,rpcHandler:(fn,body)=>{
@@ -219,7 +231,16 @@ function cryptoFixture({currency='USDC', status='APPROVED', adminRole='SUPER_ADM
     if(host==='example.supabase.co')return db(url,init);
     if(host==='api.upbit.com')return Response.json([{market:'KRW-'+currency,trade_price:1450.25,trade_timestamp:when-(stale?1800000:1000)}]);
     if(host==='api.bithumb.com'||host==='api.coingecko.com')return Response.json({});
-    assert.equal(host,'rpc.test');
+    if(network==='TRON'){
+      assert.equal(host,'tron.test');
+      const {pathname}=new URL(url), body=JSON.parse(init.body);
+      lookups.push(pathname);
+      if(pathname==='/walletsolidity/getblockbynum')return Response.json(body.num===0?chain.genesis:chain.solidBlock);
+      assert.equal(pathname,'/walletsolidity/gettransactioninfobyid');
+      assert.equal(body.value,hash.slice(2));
+      return Response.json(chain.solidReceipt);
+    }
+    assert.equal(host,network==='ETH'?'rpc.test':'avax.test');
     const {method,params}=JSON.parse(init.body);
     lookups.push(method);
     const result = method==='eth_chainId'?chain.id:method==='eth_getTransactionReceipt'?chain.receipt:
@@ -228,15 +249,15 @@ function cryptoFixture({currency='USDC', status='APPROVED', adminRole='SUPER_ADM
     return Response.json({jsonrpc:'2.0',id:1,result});
   }});
   return {writes,lookups,run:(route,body)=>api(jsonReq(route,{method:'POST',body:{statementId:stmtId,...body}}),
-    {...baseEnv,CRYPTO_RPC_ETH_URL:'https://rpc.test'})};
+    {...baseEnv,CRYPTO_RPC_ETH_URL:'https://rpc.test',CRYPTO_RPC_AVAX_URL:'https://avax.test',CRYPTO_RPC_TRON_URL:'https://tron.test'})};
 }
 
 test('stablecoin requests use server-sourced fresh KRW prices only for the saved currency', async()=>{
-  for(const currency of ['USDC','USDT']) {
-    const fixture=cryptoFixture({currency,status:'ISSUED'});
+  for(const [network,currency] of [['ETH','USDC'],['ETH','USDT'],['AVAX_C','USDC'],['AVAX_C','USDT'],['TRON','USDT']]) {
+    const fixture=cryptoFixture({network,currency,status:'ISSUED'});
     const res=await fixture.run(creatorStatements,{action:'request'});
     assert.equal(res.status,200);
-    assert.deepEqual(fixture.writes[0].p_data,{statementId:stmtId,quoteCurrency:currency,rateKrw:'1450.25',
+    assert.deepEqual(fixture.writes[0].p_data,{statementId:stmtId,quoteNetwork:network,quoteCurrency:currency,rateKrw:'1450.25',
       quotedAt:new Date(when).toISOString(),rateSource:'upbit-krw'});
     assert.deepEqual(fixture.lookups,[]);
   }
@@ -246,15 +267,114 @@ test('stablecoin requests use server-sourced fresh KRW prices only for the saved
   assert.equal(unavailable.writes.length,0);
 });
 
-test('admin records exact finalized transfer event from the treasury, for either stablecoin',async()=>{
-  for(const currency of ['USDC','USDT']) {
-    const fixture=cryptoFixture({currency});
+test('admin records exact finalized transfer event on the selected EVM network for either stablecoin',async()=>{
+  for(const [network,currency] of [['ETH','USDC'],['ETH','USDT'],['AVAX_C','USDC'],['AVAX_C','USDT']]) {
+    const fixture=cryptoFixture({network,currency});
     const res=await fixture.run(adminSettlement,{action:'mark-paid',txHash:hash});
     assert.equal(res.status,200);
     assert.deepEqual(fixture.writes[0].p_data,{statementId:stmtId,payoutRef:hash,transfer:{
-      network:'ETH',tokenContract:CRYPTO_PAYMENT_ASSETS[currency+'_ETH'].contractAddress.toLowerCase(),
+      network,tokenContract:CRYPTO_PAYMENT_ASSETS[currency+'_'+network].contractAddress.toLowerCase(),
       recipient,amountAtomic,blockNumber:'100',logIndex:'2'}});
     assert.equal(fixture.lookups.length,4);
+  }
+});
+
+test('network-specific payout profiles, legacy Ethereum default and admin treasury list',async()=>{
+  const writes=[];
+  const api=createSecureApi({fetchImpl:makeFetch({adminRole:'SUPER_ADMIN',rpcHandler:(_fn,b)=>{
+    writes.push(b);return Response.json(b.p_action==='list'?{statements:[]}:{profile:b.p_data});}})});
+  const save=(network,currency,payoutMethod='CRYPTO_WALLET')=>api(jsonReq('/api/v2/creator/settlement/tax-profile',{method:'POST',body:{
+    taxEntityType:'INDIVIDUAL',payoutMethod,payoutNetwork:network,payoutCurrency:currency,payoutWalletId:walletId
+  }}),baseEnv);
+  for(const [network,currency] of [[undefined,'USDC'],['AVAX_C','USDC'],['AVAX_C','USDT'],['TRON','USDT']]){
+    const res=await save(network,currency);assert.equal(res.status,200);assert.equal(writes.at(-1).p_data.payoutNetwork,network??'ETH');
+  }
+  const count=writes.length;
+  for(const [network,currency,method] of [['TRON','USDC'],['BSC','USDT'],['AVAX_C','AVAX'],['TRON','KRW','BANK'],[null,'USDT']]){
+    assert.equal((await save(network,currency,method)).status,400);
+  }
+  assert.equal(writes.length,count);
+  const list=await (await api(jsonReq(adminSettlement),baseEnv)).json();
+  assert.deepEqual(list.payoutTreasuries,[{network:'ETH',address:TREASURY_WALLETS.EVM},{network:'AVAX_C',address:TREASURY_WALLETS.EVM},{network:'TRON',address:TREASURY_WALLETS.TRON}]);
+  assert.deepEqual(list.payoutTreasury,list.payoutTreasuries[0]);
+});
+
+test('Avalanche excludes Ethereum receipts and a snapshot for another network',async()=>{
+  for(const [changes,expected] of [
+    [c=>{c.id='0x1';},'CHAIN_RPC_UNAVAILABLE'],
+    [c=>{c.receipt.logs[0].address=CRYPTO_PAYMENT_ASSETS.USDC_ETH.contractAddress;},'PAYOUT_TRANSFER_MISMATCH'],
+    [(_c,s)=>{s.stablecoin.network='ETH';},'PAYOUT_REISSUE_REQUIRED']
+  ]){
+    const fixture=cryptoFixture({network:'AVAX_C',changes});
+    assert.equal((await (await fixture.run(adminSettlement,{action:'mark-paid',txHash:hash})).json()).error,expected);
+    assert.equal(fixture.writes.length,0);
+  }
+});
+
+test('live beta accepts only wallet payout intake while prior bank liabilities remain manageable',async()=>{
+  const env={...baseEnv,FREE_BETA_ENABLED:'true',CRYPTO_COMMERCE_ENABLED:'true',WALLET_AUTH_ENABLED:'true'};
+  const operations=[];
+  let status='ISSUED';
+  const api=createSecureApi({fetchImpl:makeFetch({rpcHandler:(name,body)=>{
+    if(name==='launch_account_actor')return Response.json({userId:uid,author:{id:1,status:'APPROVED'},admin:{role:'SUPER_ADMIN',is_active:true}});
+    if(name==='stage45_tax_profile')return Response.json({profile:{payoutMethod:'BANK'}});
+    assert.equal(name,'stage45_payout_workflow');
+    const statement={id:stmtId,payoutMethod:'BANK',status};
+    if(body.p_action==='transfer-detail')return Response.json({statement});
+    operations.push(body.p_action);
+    return Response.json({statement});
+  }})});
+  const profile='/api/v2/creator/settlement/tax-profile';
+  const post=(path,body)=>api(jsonReq(path,{method:'POST',body}),env);
+  const set=await post(profile,{taxEntityType:'INDIVIDUAL',payoutMethod:'BANK'});
+  assert.equal(set.status,409);assert.equal((await set.json()).error,'WEB3_PAYOUT_REQUIRED');
+  assert.equal((await (await api(jsonReq(profile),env)).json()).profile.payoutMethod,'BANK');
+  for(status of ['ISSUED','CANCELLED']){
+    const attempt=await post(creatorStatements,{action:'request',statementId:stmtId});
+    assert.equal(attempt.status,409);assert.equal((await attempt.json()).error,'WEB3_PAYOUT_REQUIRED');
+  }
+  assert.deepEqual(operations,[]);
+  status='PAYOUT_REQUESTED';
+  assert.equal((await post(creatorStatements,{action:'request',statementId:stmtId})).status,200);
+  assert.equal((await post(adminSettlement,{action:'approve',statementId:stmtId})).status,200);
+  status='APPROVED';
+  assert.equal((await post(adminSettlement,{action:'mark-paid',statementId:stmtId,payoutRef:'historic-bank-receipt'})).status,200);
+  assert.deepEqual(operations,['request','approve','mark-paid']);
+});
+
+test('TRON USDT verifies a solid mainnet transfer with exact base58 destination and bare canonical tx ID',async()=>{
+  for(const input of [hash.slice(2),hash.toUpperCase()]){
+    const fixture=cryptoFixture({network:'TRON',currency:'USDT'});
+    assert.equal((await fixture.run(adminSettlement,{action:'mark-paid',txHash:input})).status,200);
+    assert.deepEqual(fixture.writes[0].p_data,{statementId:stmtId,payoutRef:hash.slice(2),transfer:{
+      network:'TRON',tokenContract:CRYPTO_PAYMENT_ASSETS.USDT_TRON.contractAddress,recipient:tronRecipient,
+      amountAtomic,blockNumber:'100',logIndex:'0'}});
+  }
+  const paid=cryptoFixture({network:'TRON',currency:'USDT',status:'PAID',changes:(_c,s)=>{s.payoutRef=hash.slice(2);}});
+  assert.equal((await paid.run(adminSettlement,{action:'mark-paid',txHash:hash})).status,200);
+  assert.equal(paid.writes.length,0);assert.equal(paid.lookups.length,0);
+});
+
+test('TRON refuses wrong genesis, missing solid receipt, failed execution, mismatches and pre-approval transfers',async()=>{
+  for(const [expected,changes] of [
+    ['CHAIN_RPC_UNAVAILABLE',c=>{c.genesis.blockID='0'.repeat(64);}],
+    ['TX_NOT_FOUND',c=>{c.solidReceipt={};}],
+    ['TX_FAILED',c=>{c.solidReceipt.receipt.result='REVERT';}],
+    ['TX_FAILED',c=>{c.solidBlock.transactions[0].ret[0].contractRet='REVERT';}],
+    ['TX_CONFIRMATIONS_PENDING',c=>{c.solidBlock.transactions=[];}],
+    ['TX_CONFIRMATIONS_PENDING',c=>{c.solidBlock.block_header.raw_data.timestamp=when-1;}],
+    ['PAYOUT_TRANSFER_MISMATCH',(_c,s)=>{s.approvedAt=new Date(when+2000).toISOString();}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.solidReceipt.log[0].address='fa'.repeat(20);}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.solidReceipt.log[0].topics[0]='0'.repeat(64);}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.solidReceipt.log[0].topics[1]='fa'.repeat(32);}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.solidReceipt.log[0].topics[2]='aa'.repeat(32);}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.solidReceipt.log[0].data='0'.repeat(63)+'1';}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.solidReceipt.log.push(c.solidReceipt.log[0]);}],
+    ['PAYOUT_REISSUE_REQUIRED',(_c,s)=>{s.stablecoin.recipient=s.stablecoin.recipient.toLowerCase();}]
+  ]){
+    const fixture=cryptoFixture({network:'TRON',currency:'USDT',changes});
+    const res=await fixture.run(adminSettlement,{action:'mark-paid',txHash:hash.slice(2)});
+    assert.equal((await res.json()).error,expected);assert.equal(fixture.writes.length,0);
   }
 });
 
@@ -266,6 +386,7 @@ test('unverified, mismatched or pre-approval transfers keep the approved stateme
     ['TX_CONFIRMATIONS_PENDING',c=>{c.finalized.number='0x62';}],
     ['TX_CONFIRMATIONS_PENDING',c=>{c.block.hash=hash;}],
     ['PAYOUT_TRANSFER_MISMATCH',c=>{c.block.timestamp='0x1';}],
+    ['PAYOUT_TRANSFER_MISMATCH',(_c,s)=>{s.approvedAt=new Date(when+1).toISOString();}],
     ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].address=recipient;}],
     ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].topics[1]=topicAddress(recipient);}],
     ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].topics[2]=topicAddress(TREASURY_WALLETS.EVM);}],
