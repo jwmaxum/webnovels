@@ -31,7 +31,7 @@ function fixture({permissions=['CURATION_WRITE'],hold,workflow=false}={}){
     history:{pushState(_state,_title,path){pushes.push(path);context.location=new URL(path,context.location);},replaceState(_state,_title,path){context.location=new URL(path,context.location);}},
     document:{readyState:'loading',body:new Element('body'),createElement:tag=>new Element(tag),getElementById:id=>nodes[id]||null,querySelector:()=>null,
       querySelectorAll:selector=>selector==='[data-reader-route]'?links:selector==='.main-view'?ids.filter(id=>id.startsWith('view-')).map(id=>nodes[id]):[],addEventListener(){}},
-    WEBNOVELS_CONFIG:{adminOperationsEnabled:false,adminWorkflowEnabled:workflow},WebNovelsAuth:{getActor:()=>who,api(){assert.fail('shell must delegate display, not write old flags');}},
+    WEBNOVELS_CONFIG:{adminOperationsEnabled:false,adminWorkflowEnabled:workflow,pointsTestEnabled:true},WebNovelsAuth:{getActor:()=>who,api(){assert.fail('shell must delegate display, not write old flags');}},
     switchAdminSubTab(){},loadAdminDashboard(){},scrollTo(){},getCurrentCreatorSession:()=>null,addEventListener:(key,fn)=>events.set(key,fn),closeAllModals(){},
     AdminDisplay:{leave(){left++;sequence++;host?.replaceChildren();host=null;},reset(){resets++;sequence++;host?.replaceChildren();host=null;},
       async render(root,options){host=root;const generation=++sequence,owner=who?.userId;displays.push({options});if(hold)await hold();if(generation===sequence&&who?.userId===owner&&options.isCurrent())root.textContent='PRIVATE DISPLAY DRAFT';}},
