@@ -41,6 +41,20 @@ export async function cryptoCommerceApi({ request, env, actor, db, readBody, fai
     return rpc('crypto_member_summary', { p_user: who.userId });
   }
 
+  if (path === '/api/v2/crypto/observations') {
+    const who = await actor();
+    if (!who.admin?.is_active || who.admin.role !== 'SUPER_ADMIN') fail(403, 'ADMIN_REQUIRED');
+    if (request.method === 'GET') return rpc('crypto_watch_review', { p_admin: who.userId, p_data: {} });
+    if (request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
+    if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
+    const body = await readBody(request);
+    assertAllowedKeys(body, ['observationId', 'orderId', 'decision', 'note'], fail);
+    if (!UUID_RE.test(body.observationId) || !['APPROVE','REJECT'].includes(body.decision)
+      || (body.decision === 'APPROVE' && !UUID_RE.test(body.orderId))
+      || typeof body.note !== 'string' || body.note.trim().length < 3 || body.note.trim().length > 500) fail(400, 'INVALID_FIELD');
+    return rpc('crypto_watch_review', { p_admin: who.userId, p_data: body });
+  }
+
   if (path === '/api/v2/admin/crypto/unmatched') {
     const who = await actor();
     if (!who.admin?.is_active) fail(403, 'ADMIN_REQUIRED');
@@ -110,6 +124,9 @@ export async function cryptoCommerceApi({ request, env, actor, db, readBody, fai
     const summary = await rpc('crypto_member_summary', { p_user: who.userId });
     const order = (summary.recentOrders || []).find(o => o.id === body.orderId);
     if (!order) fail(404, 'ORDER_NOT_FOUND');
+    if (Date.parse(order.createdAt) >= Date.parse(summary.watchStartedAt?.[order.network])) {
+      fail(409, 'AUTOMATIC_TRACKING_ACTIVE');
+    }
     const asset = CRYPTO_PAYMENT_ASSETS[order.assetCode];
     if (!asset) fail(400, 'INVALID_CRYPTO_ASSET');
 

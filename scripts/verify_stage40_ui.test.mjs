@@ -44,7 +44,7 @@ test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, 
   assert.ok(ids.includes('cryptoTopupPanel'));
   assert.ok(nodes.some(n => attr(n, 'data-crypto-commerce-entry') !== undefined));
 
-  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261128s40', 'auth-session.js?v=20261130s48']) {
+  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261201watch', 'auth-session.js?v=20261130s48']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });
@@ -54,6 +54,7 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   const created = [];
   const verified = [];
   let balance = 0;
+  let autoMode = false;
 
   const findById = (node, id) => {
     if (node.id === id) return node;
@@ -62,17 +63,18 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   };
 
   const ctx = {
-    Number, String, console,
+    Number, String, console, clearTimeout, setTimeout,
     WEBNOVELS_CONFIG: { cryptoCommerceEnabled: false },
     document: { createElement: t => new Element(t) },
     WebNovelsAuth: {
       getActor: () => ({ userId: 'u1' }),
       message: e => e?.message || '오류',
       api: async (path, opts) => {
-        if (path === '/api/v2/crypto/summary') return { balance, linkedWallets: [{ chain: 'TRON', addressDisplay: 'TWallet111' }], recentOrders: [], recentLedger: [] };
+        if (path === '/api/v2/crypto/summary') return { balance, linkedWallets: [{ chain: 'TRON', addressDisplay: 'TWallet111' }],
+          watchStartedAt:autoMode ? {TRON:'2026-11-01T00:00:00Z'} : {}, recentOrders: [], recentLedger: [] };
         if (path === '/api/v2/crypto/orders') {
           created.push(JSON.parse(opts.body));
-          return { order: { id: 'ord-1', currency: 'TRX', network: 'TRON', expectedAmountDecimal: '40', treasuryAddress: 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM', totalPoints: 10000, status: 'PENDING', quotedAtKst: '2026-11-28T18:00:00+09:00' } };
+          return { order: { id: 'ord-1', currency: 'TRX', network: 'TRON', expectedAmountDecimal: '40', treasuryAddress: 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM', totalPoints: 10000, status: 'PENDING', createdAt:'2026-11-28T09:00:00Z',quotedAtKst: '2026-11-28T18:00:00+09:00' } };
         }
         if (path === '/api/v2/crypto/orders/verify') {
           verified.push(JSON.parse(opts.body));
@@ -116,6 +118,14 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   assert.equal(verified.length, 1);
   assert.match(root.textContent, /10,000P/);
 
+  autoMode = true;
+  await ctx.CryptoWalletTopup.render(root);
+  await findById(root, 'cryptoCreateOrderBtn').onclick();
+  assert.match(root.textContent, /확정 후 포인트가 자동 반영/);
+  const verifySection = node => node.children?.some(c => c.id === 'cryptoTxHashInput')
+    ? node : node.children?.map(verifySection).find(Boolean);
+  assert.equal(verifySection(root).hidden, true);
+  assert.equal(verified.length, 1);
   ctx.CryptoWalletTopup.reset();
   assert.equal(root.hidden, true);
   assert.equal(root.children.length, 0);

@@ -4,6 +4,7 @@
 
   let generation = 0;
   let activeRoot = null;
+  let refreshTimer;
 
   const enabled = () => window.WEBNOVELS_CONFIG?.cryptoCommerceEnabled === true;
 
@@ -35,6 +36,7 @@
   }
 
   function reset() {
+    clearTimeout(refreshTimer);
     generation++;
     if (activeRoot) {
       activeRoot.replaceChildren();
@@ -59,7 +61,7 @@
     root.hidden = false;
     const seq = generation;
     const owner = window.WebNovelsAuth?.getActor()?.userId || null;
-    const valid = () => seq === generation && enabled() && isCurrent();
+    const valid = () => seq === generation && enabled() && isCurrent() && window.WebNovelsAuth?.getActor()?.userId === owner;
 
     root.replaceChildren();
     const wrap = el(root, 'section', null, 'crypto-topup-section');
@@ -89,6 +91,7 @@
     let selectedTier = (quotes.tiers.find(t => t.recommended) || quotes.tiers[0]).code;
     let selectedAsset = quotes.assets[0].code;
     let busy = false;
+    let orderRevision = 0;
 
     const balCard = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
     const balValue = el(balCard, 'strong', `현재 보유 포인트: ${Number(summary.balance || 0).toLocaleString('ko-KR')}P`);
@@ -152,12 +155,32 @@
     verifyBtn.id = 'cryptoVerifyTxBtn';
 
     const ordersList = el(wrap, 'div', null, 'mt-3');
+    const tracked = o => Date.parse(o.createdAt) >= Date.parse(summary.watchStartedAt?.[o.network]);
+    async function refreshOrders() {
+      if (!valid()) return;
+      if (!busy && !document.hidden) {
+        const revision = orderRevision;
+        try {
+          const latest = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
+          if (!valid()) return;
+          if (!busy && revision === orderRevision) {
+            summary = latest;
+            balValue.textContent = `현재 보유 포인트: ${Number(summary.balance || 0).toLocaleString('ko-KR')}P`;
+          }
+        } catch { /* A later tick retries without clearing the displayed order. */ }
+      }
+      if (valid()) renderOrders();
+    }
 
     const renderOrders = () => {
       ordersList.replaceChildren();
       orderSelect.replaceChildren();
       const orders = summary.recentOrders || [];
-      const pending = orders.filter(o => o.status === 'PENDING');
+      clearTimeout(refreshTimer);
+      const waiting = orders.filter(o => o.status === 'PENDING');
+      const pending = waiting.filter(o => !tracked(o));
+      verifyBox.hidden = !pending.length;
+      if (waiting.some(tracked)) refreshTimer = setTimeout(refreshOrders, 15000);
       for (const o of pending) {
         const opt = el(orderSelect, 'option', `${o.expectedAmountDecimal} ${o.currency} (${o.network}) → ${o.totalPoints.toLocaleString('ko-KR')}P`);
         opt.value = o.id;
@@ -170,12 +193,16 @@
       el(ordersList, 'h3', '최근 코인 충전 주문 내역', 'small');
       for (const o of orders.slice(0, 10)) {
         el(ordersList, 'p', `${o.quotedAtKst} · ${o.expectedAmountDecimal} ${o.currency} (${o.network}) · ${o.totalPoints}P · 상태: ${o.status}`, 'small');
+        if (o.status === 'PENDING' && tracked(o)) {
+          el(ordersList, 'p', `연결한 지갑에서 ${o.network} 네트워크로 정확히 ${o.expectedAmountDecimal} ${o.currency}를 보내세요. 받는 주소 ${o.treasuryAddress}. 입금 확정 후 포인트가 자동 반영됩니다.`, 'small');
+        }
       }
     };
     renderOrders();
 
     createBtn.onclick = async () => {
       if (!valid() || busy) return;
+      orderRevision++;
       busy = true;
       createBtn.disabled = true;
       actionFeedback.textContent = 'KST 시세를 고정하여 주문을 생성 중입니다...';
@@ -187,7 +214,8 @@
         if (!valid()) return;
         summary.recentOrders = [res.order, ...(summary.recentOrders || [])];
         renderOrders();
-        actionFeedback.textContent = `주문이 생성되었습니다. ${res.order.expectedAmountDecimal} ${res.order.currency}를 ${res.order.treasuryAddress}로 전송한 뒤 txHash를 검증하세요.`;
+        actionFeedback.textContent = tracked(res.order) ? '주문이 생성되었습니다. 아래 입금 안내에 따라 보내면 자동으로 확인합니다.'
+          : `주문이 생성되었습니다. ${res.order.expectedAmountDecimal} ${res.order.currency}를 ${res.order.treasuryAddress}로 전송한 뒤 txHash를 검증하세요.`;
       } catch (err) {
         if (valid()) actionFeedback.textContent = errorText(err);
       } finally {
@@ -205,6 +233,7 @@
         return;
       }
       busy = true;
+      orderRevision++;
       verifyBtn.disabled = true;
       actionFeedback.textContent = '블록체인 입금 내역과 발신 지갑을 검증하는 중입니다...';
       try {

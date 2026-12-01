@@ -85,8 +85,8 @@
       for (const cur of ['TRX', 'SOL', 'AVAX', 'BNB', 'USDT', 'USDC']) {
         const tr = el(tbody, 'tr');
         el(tr, 'td', cur);
-        el(tr, 'td', formatKrw(data.quotes.prices[cur]));
-        el(tr, 'td', data.quotes.sources?.[cur] || 'oracle');
+        el(tr, 'td', data.quotes.prices[cur] ? formatKrw(data.quotes.prices[cur]) : '시세 확인 중');
+        el(tr, 'td', data.quotes.sources?.[cur] || '—');
       }
     } else {
       el(sec, 'p', `실시간 시세 조회 대기 중 (${data.oracleStatus?.error || 'PRICE_ORACLE_UNAVAILABLE'})`, 'small text-muted');
@@ -157,6 +157,45 @@
         btn(actions, '반려', () => resolve('REJECT'), false);
       }
     }
+  }
+
+  async function renderDetected(wrap, valid, reload) {
+    const section = el(wrap, 'section', null, 'co-panel');
+    el(section, 'h4', '자동 감지 입금 검토');
+    const status = el(section, 'p', '확정 입금을 조회하고 있습니다.', 'small');
+    status.setAttribute('role', 'status');
+    try {
+      const { observations } = await window.WebNovelsAuth.api('/api/v2/crypto/observations');
+      if (!valid()) return;
+      status.textContent = observations.length ? `검토 대기 ${observations.length}건 표시` : '검토할 확정 입금이 없습니다.';
+      for (const item of observations) {
+        const row = el(section, 'article', null, 'co-panel');
+        el(row, 'strong', `${item.asset} · ${formatTime(item.confirmedAt)}`);
+        el(row, 'p', `거래 ${item.txHash} · 보낸 주소 ${item.fromAddress || '확인 필요'}`);
+        el(row, 'p', `최소 단위 입금량 ${item.receivedUnits} · 검토 사유 ${item.reason}`);
+        const order = el(el(row, 'label', '대조한 충전 주문 ID'), 'input');
+        const note = el(el(row, 'label', '검토 근거 (3~500자)'), 'input');
+        note.maxLength = 500;
+        let saving = false;
+        async function decide(decision) {
+          if (!valid() || saving) return;
+          if (note.value.trim().length < 3 || (decision === 'APPROVE' && !order.value.trim())) {
+            status.textContent = '검토 근거를 입력하세요. 지급 시 대조한 주문 ID도 필요합니다.';
+            return;
+          }
+          saving = true;
+          try {
+            await window.WebNovelsAuth.api('/api/v2/crypto/observations', { method:'POST', body:JSON.stringify({
+              observationId:item.id, decision, note:note.value.trim(), ...(decision === 'APPROVE' ? {orderId:order.value.trim()} : {})
+            }) });
+            if (valid()) await reload();
+          } catch (err) { if (valid()) status.textContent = window.WebNovelsAuth?.message?.(err) || '처리하지 못했습니다.'; }
+          finally { saving = false; }
+        }
+        btn(row, '주문에 포인트 지급', () => decide('APPROVE'), true);
+        btn(row, '반려', () => decide('REJECT'));
+      }
+    } catch { if (valid()) status.textContent = '자동 감지 입금 목록을 불러오지 못했습니다.'; }
   }
 
   function renderSettlements(wrap, data, onNavigate) {
@@ -264,6 +303,8 @@
       renderIsolationBanner(wrap, data.testIsolation);
       if (tab === 'reconciliation') {
         renderUnmatched(wrap, data, { isActive: valid, reload, statusEl });
+        await renderDetected(wrap, valid, reload);
+        if (!valid()) return;
         renderSettlements(wrap, data, onNavigate);
         renderQuotesAndTreasuries(wrap, data);
       } else {

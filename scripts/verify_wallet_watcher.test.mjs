@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {setup,admin,reader} from './fixtures/stage17-db.mjs';
+import {runWatcher} from '../wallet-watcher/worker.mjs';
+import {scanEvm} from '../wallet-watcher/evm.mjs';
+import {scanTron,solanaEvents} from '../wallet-watcher/history.mjs';
+import {CRYPTO_PAYMENT_ASSETS as assets,TREASURY_WALLETS as wallets} from '../server/crypto-oracle.mjs';
+import {cryptoCommerceApi} from '../server/crypto-commerce-api.mjs';
+
+test('confirmed deposits, replay, ambiguity, manual decision and ACLs in PostgreSQL',async()=>{
+  const {db}=await setup();
+  const query=async(sql,args=[])=>(await db.query(sql,args)).rows[0]?.result;
+  const load=async file=>db.exec(await readFile(new URL('../database/launch/'+file,import.meta.url),'utf8'));
+  try{
+    await load('029_member_wallets_and_web3_auth.sql');
+    await load('030_crypto_oracle_and_deposit_points.sql');
+    for(let i=0;i<2;i++)await load('036_confirmed_wallet_deposits.sql');
+    await db.query("update auth.users set email='reader@example.test' where id=$1",[reader]);
+    await db.query("update public.admin_users set role='SUPER_ADMIN' where auth_user_id=$1",[admin]);
+    const sender='TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL';
+    await db.query("insert into authoring.member_wallets(auth_user_id,chain,address_normalized,address_display,wallet_label,provider_hint) values($1,'TRON',$2,$2,'TRON','test')",[reader,sender]);
+    const cursor=(old,next)=>query("select public.crypto_watch_cursor('TRON',$1,$2) result",[old,next]);
+    assert.equal((await cursor(null,{ms:1})).applied,true);
+    assert.equal((await cursor(null,{ms:2})).applied,false);
+    assert.equal((await cursor({ms:1},{ms:2})).applied,true);
+    assert.equal((await cursor({ms:1},{ms:3})).position.ms,2);
+    const makeOrder=async()=> (await query('select public.crypto_create_order($1,$2) result',[reader,{
+      tierCode:'KRW_10000',krwAmount:10000,basePoints:10000,bonusPoints:0,totalPoints:10000,assetCode:'TRX_TRON',
+      currency:'TRX',chain:'TRON',network:'TRON',treasuryAddress:wallets.TRON,quotedKrwPrice:250,
+      quotedAt:new Date().toISOString(),quotedAtKst:'2026-12-01T12:00:00+09:00',priceSource:'test',
+      expectedUnits:'40000000',expectedAmountDecimal:'40',decimals:6
+    }])).order;
+    const event=(char,extra={})=>({network:'TRON',chain:'TRON',asset:'TRX_TRON',hash:char.repeat(64),sender,
+      to:wallets.TRON,units:'40000000',time:new Date(Date.now()+1000).toISOString(),confirmations:19,...extra});
+    const obs=e=>query('select public.crypto_watch_observe($1) result',[e]);
+    const review=(who,data)=>query('select public.crypto_watch_review($1,$2) result',[who,data]);
+    const summary=()=>query('select public.crypto_member_summary($1) result',[reader]);
+    const order=await makeOrder();assert.ok(order.id);
+    assert.ok((await summary()).watchStartedAt.TRON);
+    await assert.rejects(obs(event('a',{confirmations:1})),/INVALID_CONFIRMED/);
+    assert.equal((await obs(event('a'))).status,'CREDITED');
+    assert.equal((await obs(event('a'))).status,'DUPLICATE');
+    assert.equal((await summary()).balance,10000);
+    assert.equal((await query('select public.crypto_verify_deposit($1,$2) result',[reader,{orderId:order.id,txHash:'a'.repeat(64)}])).error,'AUTOMATIC_TRACKING_ACTIVE');
+    const second=await makeOrder();await makeOrder();
+    assert.equal((await obs(event('b'))).status,'REVIEW');
+    assert.equal((await obs(event('c',{sender:null,review:'UNPROVEN_SENDER'}))).status,'REVIEW');
+    assert.equal((await obs(event('d',{units:'1'}))).status,'REVIEW');
+    assert.equal((await obs(event('e',{time:'2020-01-01T00:00:00Z'}))).status,'REVIEW');
+    assert.equal((await review(reader,{})).error,'ADMIN_REQUIRED');
+    const list=(await review(admin,{})).observations;
+    const ambiguous=list.find(x=>x.reason==='AMBIGUOUS_ORDERS');
+    assert.ok(ambiguous);
+    const decision={decision:'APPROVE',observationId:ambiguous.id,orderId:second.id,note:'송금 기록 확인'};
+    assert.equal((await review(admin,{...decision,observationId:list.find(x=>x.receivedUnits==='1').id})).error,'ORDER_NOT_ELIGIBLE');
+    assert.equal((await review(admin,decision)).status,'RESOLVED_CREDITED');
+    assert.equal((await review(admin,decision)).status,409);
+    assert.equal((await summary()).balance,20000);
+    const reject={decision:'REJECT',observationId:list.find(x=>x.reason==='UNPROVEN_SENDER').id,note:'주문 증빙 없음'};
+    assert.equal((await review(admin,reject)).status,'REJECTED');
+    for(const role of ['anon','authenticated','service_role']){
+      await db.exec('set role '+role);
+      await assert.rejects(db.query('select * from authoring.crypto_observations'),/permission denied/);
+      if(role!=='service_role')await assert.rejects(obs(event('f')),/permission denied/);
+      await db.exec('reset role');
+    }
+  }finally{await db.close();}
+});
+
+test('checkpoint follows durable writes, including retries and overlapping ticks',async()=>{
+  let saved=0, attempts=0;
+  const db=async(name,args)=>{
+    if(name==='crypto_watch_observe'){if(!attempts++)throw Error('outage');return {status:'DUPLICATE'};}
+    if(!args.p_next)return {position:{height:10}};
+    saved++;return {applied:false};
+  };
+  const run=()=>runWatcher({network:'ETH',db,scan:async()=>({events:[{}],next:{height:11}})});
+  await assert.rejects(run(),/outage/);assert.equal(saved,0);
+  await run();assert.equal(saved,1);
+});
+
+test('ETH finalized canonical token logs use actual sender, and a changed checkpoint stops the scan',async()=>{
+  const hash='0x'+'a'.repeat(64), blockHash=h=>'0x'+h.toString(16).padStart(64,'0');
+  const treasury=wallets.EVM.toLowerCase(),sender='ab'.repeat(20);
+  const rpc=async(method,params)=>{
+    if(method==='eth_chainId')return '0x1';
+    if(method==='eth_getBlockByNumber'){
+      const n=params[0]==='finalized'?21:Number(params[0]);return {number:'0x'+n.toString(16),hash:blockHash(n),timestamp:'0x1234'};
+    }
+    if(method==='eth_getLogs')return [{address:assets.USDT_ETH.contractAddress,blockNumber:'0x14',blockHash:blockHash(20),
+      transactionHash:hash,logIndex:'0x0',topics:[params[0].topics[0],'0x'+'0'.repeat(24)+sender,params[0].topics[2]],data:'0x'+'4'.padStart(64,'0')}];
+    throw Error(method);
+  };
+  const baseline=await scanEvm('ETH',null,rpc);assert.equal(baseline.next.height,20);
+  const {events}=await scanEvm('ETH',{height:19,hash:blockHash(19)},rpc);
+  assert.equal(events[0].sender,'0x'+sender);assert.equal(events[0].to,treasury);assert.equal(events[0].confirmations,2);
+  await assert.rejects(scanEvm('ETH',{height:19,hash},rpc),/INVALID_CHAIN/);
+});
+
+test('Tron uses solid receipts and verifies native recipient, Solana sends unproven balance movements to review',async()=>{
+  const hash='d'.repeat(64),now=Date.now(),source='TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL';
+  const tron=async path=>{
+    if(path.includes('getnowblock'))return {block_header:{raw_data:{timestamp:now+60000}}};
+    if(path.includes('/v1/'))return {success:true,data:[{txID:hash}]};
+    if(path.includes('gettransactioninfobyid'))return {id:hash,blockTimeStamp:now-1000};
+    return {txID:hash,ret:[{contractRet:'SUCCESS'}],raw_data:{contract:[{type:'TransferContract',parameter:{value:{to_address:wallets.TRON,owner_address:source,amount:25}}}]}};
+  };
+  const {events,next}=await scanTron({ms:now-60000,floor:now-60000},tron);
+  assert.equal(events[0].units,'25');assert.equal(events[0].sender,source);assert.equal(next.token,true);
+  const tx={blockTime:1700000000,transaction:{signatures:[hash],message:{accountKeys:[wallets.SOLANA],instructions:[]}},
+    meta:{err:null,preBalances:[1],postBalances:[6]}};
+  assert.equal(solanaEvents(tx,hash)[0].review,'UNPROVEN_SENDER');
+  tx.meta.err={failure:true};assert.deepEqual(solanaEvents(tx,hash),[]);
+});
+
+test('BSC records successful external deposits and retains an untraceable range for retry',async()=>{
+  const treasury=wallets.EVM.toLowerCase(),sender='0x'+'a'.repeat(40),hash='0x'+'b'.repeat(64);
+  const blockHash=h=>'0x'+h.toString(16).padStart(64,'0');
+  let value=7,allowTrace=false;
+  const rpc=async(method,params)=>{
+    if(method==='eth_chainId')return '0x38';
+    if(method==='eth_getBlockByNumber'){
+      const h=params[0]==='finalized'?25:Number(params[0]);return {number:'0x'+h.toString(16),hash:blockHash(h),timestamp:'0x1234',
+        transactions:params[1]?[{hash,to:treasury,from:sender,value:'0x7'}]:[]};
+    }
+    if(method==='eth_getBalance')return Number(params[1])===19?'0x0':'0x'+value.toString(16);
+    if(method==='eth_getTransactionCount')return '0x0';
+    if(method==='eth_getCode')return '0x';
+    if(method==='eth_getLogs')return [];
+    if(method==='eth_getTransactionReceipt')return {status:'0x1',blockHash:blockHash(20),transactionHash:hash};
+    if(method==='debug_traceBlockByNumber' && allowTrace)return [{txHash:hash,result:{calls:[{type:'CALL',to:treasury,value:'0x2'}]}}];
+    throw Error('TRACE_UNAVAILABLE');
+  };
+  const scan=()=>scanEvm('BSC',{height:19,hash:blockHash(19)},rpc);
+  assert.equal((await scan()).events[0].units,'7');
+  value=9;await assert.rejects(scan(),/TRACE_UNAVAILABLE/);
+  allowTrace=true;const event=(await scan()).events[0];assert.equal(event.units,'9');assert.equal(event.review,'INTERNAL_TRANSFER');
+});
+
+test('observation review API rejects member access and wrong-origin decisions before database writes',async()=>{
+  const call=(role,method,origin)=>cryptoCommerceApi({request:new Request('https://app.test/api/v2/crypto/observations',{
+    method,headers:{origin}}),env:{CRYPTO_COMMERCE_ENABLED:'true',P0_API_ENABLED:'true'},
+    actor:async()=>({admin:{is_active:true,role}}),db:()=>assert.fail('unexpected write'),fail:(s,c)=>{throw Error(c);}});
+  await assert.rejects(call('READER','GET','https://app.test'),/ADMIN_REQUIRED/);
+  await assert.rejects(call('SUPER_ADMIN','POST','https://other.test'),/ORIGIN_REQUIRED/);
+});

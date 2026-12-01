@@ -92,7 +92,7 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
     let quotes = null;
     let oracleStatus = { available: true };
     try {
-      quotes = await fetchKstCryptoQuotes({ fetchImpl, env, now });
+      quotes = await fetchKstCryptoQuotes({ fetchImpl, env, now, allowPartial: true });
     } catch (err) {
       oracleStatus = { available: false, error: err?.code || 'PRICE_ORACLE_UNAVAILABLE' };
     }

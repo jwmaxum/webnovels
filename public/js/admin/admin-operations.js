@@ -21,7 +21,7 @@
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return Promise.resolve(false);
     cryptoFinanceLoader = new Promise(resolve => {
       const s = document.createElement('script');
-      s.src = '/js/admin/admin-crypto-finance.js?v=20261129s47';
+      s.src = '/js/admin/admin-crypto-finance.js?v=20261201watch';
       s.async = false;
       s.onload = () => resolve(true);
       s.onerror = () => { cryptoFinanceLoader = null; resolve(false); };
