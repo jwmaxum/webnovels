@@ -133,7 +133,7 @@ begin
     from public.episodes e2
     join authoring.publication_heads h2 on h2.episode_id=e2.id
     where e2.work_id=v_work_id and authoring.stage8_visible(v_work_id,e2.id)
-     and not authoring.stage41_episode_is_free(e2.is_free,e2.access_policy,e2.episode_number,v_free_count)
+     and not authoring.stage41_episode_is_free(e2.is_free,e2.access_policy::text,e2.episode_number,v_free_count)
      and (v_kind='BUNDLE_ALL' or e2.episode_number>=v_ep_num)
     order by e2.episode_number asc,e2.id asc
     limit v_limit

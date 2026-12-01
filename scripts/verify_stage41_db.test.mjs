@@ -14,7 +14,7 @@ const epIds = new Map();
 let adultEpId;
 
 before(async () => {
-  ({ db } = await setup());
+  ({ db } = await setup({nativeAccessPolicy:true}));
   for (const name of [
     '015_webtoon',
     '021_manuscript_documents',
@@ -59,7 +59,7 @@ before(async () => {
     ])).publication;
     epIds.set(n, pub.episodeId);
     if (n === 5) {
-      await db.query("update public.episodes set is_free=false,access_policy='PAID' where id=$1", [pub.episodeId]);
+      await db.query("update public.episodes set is_free=false,access_policy='POINT' where id=$1", [pub.episodeId]);
     }
   }
 
@@ -87,7 +87,7 @@ before(async () => {
     if (n === 3) adultEpId = aPub.episodeId;
   }
   await db.query("update public.works set rating='AGE_19' where id=$1", [adultWorkId]);
-  await db.query("update public.episodes set is_free=false,access_policy='PAID' where id=$1", [adultEpId]);
+  await db.query("update public.episodes set is_free=false,access_policy='POINT' where id=$1", [adultEpId]);
 });
 
 after(async () => db?.close());
