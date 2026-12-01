@@ -39,8 +39,9 @@ test('provider API stores only encrypted credentials, reauthenticates, rejects m
   const context={user:{id:admin,email:'admin@example.test'},actor:{admin:{is_active:true,role:'SUPER_ADMIN'}},env,rpc,remote,fail};
   const call=(body,patch={},headers={})=>providerSettingsApi({...context,...patch,request:new Request('https://site.test/api/v2/admin/providers',{
    method:body?'POST':'GET',headers:{Origin:'https://site.test','Content-Type':'application/json',...headers},...(body?{body:JSON.stringify(body)}:{})})});
-  const body={provider:'TOSS',mode:'TEST',revision:'0',action:'save',values,password:'synthetic-password'};
-  const list=await call();assert.equal(list.keyReady,true);assert.equal(list.activationAvailable,false);assert.equal(list.items.length,4);
+  const values={storeId:'store-fixture',channelKey:'channel-key-fixture',apiSecret:'synthetic-test-secret',pgProvider:'DANAL',identifierType:'CI',hmacKey:'a'.repeat(64),keyVersion:'v1'};
+  const body={provider:'PASS',mode:'TEST',revision:'0',action:'save',values,password:'synthetic-password'};
+  const list=await call();assert.equal(list.keyReady,true);assert.equal(list.activationAvailable,false);assert.equal(list.items.length,2);
   assert.equal((await call(undefined,{env:{}})).keyReady,false);
   for(const [method,contentType,raw,code] of [['PUT','application/json','{}','METHOD_NOT_ALLOWED'],
    ['POST','text/plain','{}','JSON_REQUIRED'],['POST','application/json','[','INVALID_PROVIDER_SETTINGS'],
@@ -51,25 +52,27 @@ test('provider API stores only encrypted credentials, reauthenticates, rejects m
   await assert.rejects(call(body,{actor:{admin:{role:'SUB_ADMIN',is_active:true}}}),e=>e.code==='ADMIN_FORBIDDEN');
   await assert.rejects(call(body,{}, {Origin:'https://evil.test'}),e=>e.code==='ORIGIN_REQUIRED');
   await assert.rejects(call(body,{env:{}}),e=>e.code==='PROVIDER_KEY_REQUIRED');
-  await assert.rejects(call({...body,values:{...values,secretKey:'live_sk_wrong_environment'}}),e=>e.code==='INVALID_PROVIDER_SETTINGS');
+  await assert.rejects(call({...body,values:{...values,storeId:'invalid-store'}}),e=>e.code==='INVALID_PROVIDER_SETTINGS');
   await assert.rejects(call({...body,values:{...values,enabled:'true'}}),e=>e.code==='INVALID_PROVIDER_SETTINGS');
+  await assert.rejects(call({...body,provider:'TOSS'}),e=>e.code==='INVALID_PROVIDER_SETTINGS');
+  assert.ok(list.items.every(item=>item.provider==='PASS'));
   assert.equal(logins,0);
   proofId=reader;await assert.rejects(call(body),e=>e.code==='ADMIN_REAUTH_FAILED');proofId=admin;
   const saved=await call(body);assert.equal(saved.saved,true);assert.equal(saved.complete,true);assert.equal(saved.enabled,false);assert.equal(saved.revision,'1');
   assert.equal(logins,2);assert.equal(logouts,2);
-  assert.equal(JSON.stringify(saved).includes(values.secretKey),false);
-  const row=(await db.query("select * from authoring.provider_settings where provider='TOSS' and mode='TEST'")).rows[0];
-  assert.equal(JSON.stringify(row).includes(values.secretKey),false);assert.deepEqual(await decryptProviderSettings(row.envelope,{provider:'TOSS',mode:'TEST',env}),values);
-  const after=await call();assert.equal(JSON.stringify(after).includes('ciphertext'),false);assert.equal(JSON.stringify(after).includes(values.clientKey),false);
+  assert.equal(JSON.stringify(saved).includes(values.apiSecret),false);
+  const row=(await db.query("select * from authoring.provider_settings where provider='PASS' and mode='TEST'")).rows[0];
+  assert.equal(JSON.stringify(row).includes(values.apiSecret),false);assert.deepEqual(await decryptProviderSettings(row.envelope,{provider:'PASS',mode:'TEST',env}),values);
+  const after=await call();assert.equal(JSON.stringify(after).includes('ciphertext'),false);assert.equal(JSON.stringify(after).includes(values.storeId),false);
   await assert.rejects(call(body),e=>e.code==='CONFLICT');
-  const rotated=await call({...body,revision:'1',values:{secretKey:'test_sk_rotated_secret'}});assert.equal(rotated.revision,'2');
-  const rotatedRow=(await db.query("select envelope from authoring.provider_settings where provider='TOSS' and mode='TEST'")).rows[0];
-  assert.deepEqual(await decryptProviderSettings(rotatedRow.envelope,{provider:'TOSS',mode:'TEST',env}),{...values,secretKey:'test_sk_rotated_secret'});
-  const runtime={provider:'TOSS',mode:'TEST',env:{...env,PROVIDER_SETTINGS_SOURCE:'database'},rpc};
+  const rotated=await call({...body,revision:'1',values:{apiSecret:'synthetic-rotated-secret'}});assert.equal(rotated.revision,'2');
+  const rotatedRow=(await db.query("select envelope from authoring.provider_settings where provider='PASS' and mode='TEST'")).rows[0];
+  assert.deepEqual(await decryptProviderSettings(rotatedRow.envelope,{provider:'PASS',mode:'TEST',env}),{...values,apiSecret:'synthetic-rotated-secret'});
+  const runtime={provider:'PASS',mode:'TEST',env:{...env,PROVIDER_SETTINGS_SOURCE:'database'},rpc};
   await assert.rejects(resolveStoredProviderSettings(runtime),/PROVIDER_NOT_ACTIVATED/);
-  await db.exec("update authoring.provider_settings set enabled=true,review_ref='synthetic acceptance only',reviewed_revision=revision where provider='TOSS' and mode='TEST'");
-  assert.equal((await resolveStoredProviderSettings(runtime)).secretKey,'test_sk_rotated_secret');
-  const cleared=await call({provider:'TOSS',mode:'TEST',revision:'2',action:'clear',password:'synthetic-password'});
+  await db.exec("update authoring.provider_settings set enabled=true,review_ref='synthetic acceptance only',reviewed_revision=revision where provider='PASS' and mode='TEST'");
+  assert.equal((await resolveStoredProviderSettings(runtime)).apiSecret,'synthetic-rotated-secret');
+  const cleared=await call({provider:'PASS',mode:'TEST',revision:'2',action:'clear',password:'synthetic-password'});
   assert.equal(cleared.enabled,false);assert.equal(cleared.complete,false);assert.deepEqual(cleared.configuredFields,[]);
   await assert.rejects(resolveStoredProviderSettings(runtime),/PROVIDER_NOT_ACTIVATED/);
   await assert.rejects(call({...body,revision:'3'}),e=>e.code==='RATE_LIMITED');

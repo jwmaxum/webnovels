@@ -2,6 +2,7 @@
  'use strict';
  const $=id=>document.getElementById(id),actor=()=>window.WebNovelsAuth?.getActor();
  let epoch=0,coverSelection=0,work=null,jobs=[],cover=null,editorContext=null,section='import';
+ let savingCover=false;
  const errors={PUBLICATION_REVIEW_PENDING:'표지 변경 검토를 접수했습니다. 승인 전까지 기존 표지를 유지합니다. 승인 후 같은 항목에서 결과를 확인해주세요.',DOCX_CHECKSUM_INVALID:'DOCX 파일의 체크섬이 일치하지 않습니다. 원본에서 다시 저장해주세요.',DOCX_ARCHIVE_INVALID:'DOCX 압축 구조가 손상되었거나 지원하지 않는 압축 형식입니다.',DOCX_SIGNATURE_INVALID:'DOCX 확장자와 실제 파일 형식이 일치하지 않습니다.',DOCX_PACKAGE_INVALID:'Word 본문 또는 문서 형식 정보가 없습니다.',DOCX_XML_INVALID:'DOCX 내부 문서가 손상되었습니다.',DOCX_BODY_MISSING:'지원하는 Word 문서 본문을 찾지 못했습니다.',IMAGE_INVALID:'유효한 PNG 또는 JPEG 이미지가 아닙니다.',IMAGE_PIXEL_LIMIT:'이미지는 1,200만 픽셀, 가로·세로 각 8,192픽셀까지 지원합니다.',STORAGE_UPLOAD_FAILED:'파일 업로드에 실패했습니다. 원본과 기존 표지는 유지됩니다. 같은 항목에서 재시도해주세요.',EXPORT_TOO_LARGE:'묶음 내보내기는 총 본문 500만 자·2,000개까지 지원합니다. 원고를 개별 내보내기 해주세요.',IMPORT_CANCELLED:'취소된 가져오기 요청입니다. 다시 가져오려면 파일을 새로 선택해주세요.',ALREADY_COMMITTED:'이미 저장된 파일입니다. 원고 목록에서 결과를 확인해주세요.',SESSION_CHANGED:'계정이 변경되어 작업을 중단했습니다.',FILE_TOO_LARGE:'파일 용량이 제한을 초과했습니다.',TEXT_TOO_LONG:'원고는 200,000자까지 가져올 수 있습니다.',TEXT_ENCODING_INVALID:'문자 인코딩을 확인해주세요.',TEXT_BINARY_OR_INVALID:'텍스트로 읽을 수 없는 문자가 있습니다.',DOCX_EXPANSION_LIMIT:'DOCX 압축 해제 한도를 초과했습니다.',DOCX_ACTIVE_CONTENT:'매크로·실행 요소가 있는 문서는 지원하지 않습니다.',WORK_CONFLICT:'작품이 변경되었습니다. 최신 설정을 확인해주세요. 기존 표지는 유지됩니다.',AUTHOR_FILES_NOT_ACTIVATED:'파일 저장 기능이 아직 활성화되지 않았습니다.',IMAGE_PROCESSOR_NOT_CONFIGURED:'표지 처리 서비스가 아직 연결되지 않았습니다.',EDIT_CHANGED_DURING_IMPORT:'미리보기 이후 원고가 변경되었습니다. 원고를 다시 확인해주세요.'};
  Object.assign(errors,{FILE_TYPE_UNSUPPORTED:'TXT·DOCX·HWPX 원고를 지원합니다. HWP 파일은 한글에서 HWPX 또는 TXT로 저장해주세요.',HWPX_SIGNATURE_INVALID:'HWPX 확장자와 실제 파일 형식이 일치하지 않습니다.',HWPX_ARCHIVE_INVALID:'HWPX 압축 구조가 손상되었거나 지원하지 않는 형식입니다.',HWPX_CHECKSUM_INVALID:'HWPX 파일이 손상되었습니다. 원본에서 다시 저장해주세요.',HWPX_PACKAGE_INVALID:'HWPX 본문 구역이나 문서 구조를 확인할 수 없습니다.',HWPX_XML_INVALID:'HWPX 내부 문서가 손상되었습니다.',HWPX_NAMESPACE_UNSUPPORTED:'지원하는 HWPX 문서 구조가 아닙니다. TXT 또는 DOCX로 저장하여 가져와주세요.',HWPX_SECTION_COUNT_MISMATCH:'HWPX 구역 수가 본문과 일치하지 않습니다. 원본에서 다시 저장해주세요.',HWPX_EXTERNAL_REFERENCE:'외부 파일을 참조하는 HWPX 본문은 가져올 수 없습니다.',HWPX_EXPANSION_LIMIT:'HWPX 압축 해제 한도를 초과했습니다.',HWPX_ACTIVE_CONTENT:'스크립트·실행 요소가 있는 HWPX는 지원하지 않습니다. TXT 또는 DOCX로 저장하여 가져와주세요.',HWPX_ENCRYPTED_DOCUMENT:'암호화된 HWPX는 지원하지 않습니다. 한글에서 암호를 해제한 사본을 저장해주세요.'});
  const warnings={FORMATTING_IGNORED:'글꼴·서식 제외: 평문으로 가져옵니다',UNSUPPORTED_BLOCK_IGNORED:'지원하지 않는 문서 블록 제외',ENCODING_CONFIRM_REQUIRED:'UTF-8로 읽히지 않아 EUC-KR 후보를 표시합니다. 인코딩을 확인해주세요.',TABLE_IGNORED:'표 내용 제외',IMAGE_IGNORED:'이미지 제외',FOOTNOTE_IGNORED:'각주/미주 제외',COMMENT_IGNORED:'주석 제외',EXTERNAL_REFERENCES_IGNORED:'외부 링크/리소스 연결 제외',HEADER_FOOTER_IGNORED:'머리글/바닥글 제외',EMBEDDED_CONTENT_IGNORED:'삽입 문서 제외',DELETED_TEXT_IGNORED:'삭제된 변경 추적 내용 제외',FIELD_CODE_IGNORED:'필드 코드 제외'};
@@ -56,6 +57,19 @@
   const data=await window.WebNovelsAuth.api('/api/v2/creator/works/'+workId);assertOpen(turn,user);work={...data.work,userId:user};
   editorContext=window.CreatorDraftEditor.getFileContext();jobs=(await DraftStore.fileJobs(user,String(workId))).filter(j=>j.kind==='import'||j.kind==='cover');assertOpen(turn,user);
   $('creatorFilesWorkTitle').textContent=work.title;$('creatorFilesMessage').textContent='';cover=null;$('creatorCoverCanvas').getContext('2d').clearRect(0,0,600,900);
+  const changes=(data.changeRequests||[]).filter(item=>item.kind==='file');
+  for(const job of jobs.filter(item=>item.kind==='cover')){
+   if(job.error==='PUBLICATION_REVIEW_PENDING')job.state='IN_REVIEW';
+   const decision=changes.find(item=>item.id===job.result?.changeId)?.decision;
+   if(decision)job.state=decision==='APPROVE'?'APPROVED':'REJECTED';
+  }
+  const pending=changes.filter(item=>!item.decision).length,latest=changes[0];
+  const policy=pending ? '최근 표지 변경 요청 중 '+pending+'건이 관리자 검토 대기 중입니다. 승인되면 독자 화면에 반영됩니다.'
+   : work.hasPublicationHistory?'발행 이력이 있는 작품입니다. 관리자가 승인하면 새 표지가 공개됩니다.':'저장하면 이 작품의 표지가 변경됩니다.';
+  const decision=latest?.decision==='APPROVE'?'승인·반영 완료':latest?.decision==='REJECT'?'반려':'';
+  $('creatorCoverPolicy').textContent=policy+(decision?' 최근 요청 결과: '+decision+(latest.reason?' · '+latest.reason:''):'');
+  $('creatorCoverSave').textContent=work.hasPublicationHistory?'표지 변경 검토 요청':'표지 저장';
+  $('creatorCoverSave').disabled=true;
   showSection(initialSection);window.openModal('modalCreatorFiles');await listOriginals();
  }
  async function convert(job,encoding='auto'){
@@ -78,7 +92,9 @@
  function render(){
   const list=$('creatorImportList');if(!list)return;list.replaceChildren();
   for(const job of jobs.filter(j=>section==='cover'?j.kind==='cover':section==='import'?j.kind==='import':false)){
-   const row=document.createElement('section');row.className='creator-file-row';const label=document.createElement('p');label.textContent=job.filename+' · '+job.state+(job.error?' · '+(errors[job.error]||job.error):'');row.append(label);
+   const row=document.createElement('section');row.className='creator-file-row';const label=document.createElement('p');const stateLabel={IN_REVIEW:'관리자 검토 접수',APPROVED:'승인·반영 완료',REJECTED:'반려',COMMITTED:'저장 완료'};
+   const status=job.state==='IN_REVIEW'&&!job.result?.changeId?'검토 접수 기록':stateLabel[job.state]||job.state;
+   label.textContent=job.filename+' · '+status+(job.state==='ERROR'&&job.error?' · '+(errors[job.error]||job.error):'');row.append(label);
    if(job.kind==='import'){
     const title=document.createElement('input');title.value=job.title;title.maxLength=200;title.disabled=job.locked;title.setAttribute('aria-label','가져올 원고 제목');title.onchange=safe(async()=>{if(job.locked)return;job.title=title.value;if(job.payload)job.payload.title=title.value;await queue.persist(job);});row.append(title);
     if(/\.txt$/i.test(job.filename)){const enc=document.createElement('select');for(const [v,t]of [['auto','자동 감지'],['utf-8','UTF-8'],['euc-kr','EUC-KR/CP949'],['utf-16le','UTF-16 LE'],['utf-16be','UTF-16 BE']]){const o=document.createElement('option');o.value=v;o.textContent=t;enc.append(o);}enc.value=job.encoding==='DOCX'?'auto':job.encoding||'auto';enc.disabled=job.locked;enc.onchange=safe(()=>convert(job,enc.value));row.append(enc);}
@@ -95,8 +111,8 @@
      row.append(button('합본 자동 분할',()=>splitOmnibusJob(job)));
     }
    }
-   if(job.state!=='COMMITTED'&&job.state!=='CANCELLED'){
-    row.append(button('이 파일 저장·재시도',()=>queue.run([job])));row.append(button('취소',()=>queue.cancel(job)));
+   if(!['COMMITTED','CANCELLED','IN_REVIEW','APPROVED','REJECTED'].includes(job.state)){
+    row.append(button('이 파일 저장·재시도',()=>job.kind==='cover'?submitCoverJob(job):queue.run([job])));row.append(button('취소',()=>queue.cancel(job)));
    }
    if(job.result?.draft)row.append(button('저장된 원고 열기',async()=>{window.closeModal('modalCreatorFiles');await window.CreatorDraftEditor.openWork(job.workId,job.result.draft.id);}));
    if(job.result?.draft&&window.CreatorRecovery&&window.WEBNOVELS_CONFIG?.authorRecoveryEnabled===true)row.append(button("원래 회차 복구 검토",()=>reviewRecovery(job.workId,job.result.draft.id)));
@@ -112,20 +128,42 @@
   }));
  }
  async function selectCover(file){
-  if(!file)return;const selection=++coverSelection;if(file.size>4194304)throw Error('FILE_TOO_LARGE');const turn=epoch,user=work.userId,bytes=new Uint8Array(await file.arrayBuffer());CreatorFileImage.dimensions(bytes);
+  const selection=++coverSelection;cover?.bitmap?.close();cover=null;$('creatorCoverSave').disabled=true;
+  $('creatorCoverCanvas').getContext('2d').clearRect(0,0,600,900);
+  if(!file)return;if(file.size>4194304)throw Error('FILE_TOO_LARGE');const turn=epoch,user=work.userId,bytes=new Uint8Array(await file.arrayBuffer());CreatorFileImage.dimensions(bytes);
   const bitmap=await createImageBitmap(file);if(selection!==coverSelection||turn!==epoch||actor()?.userId!==user){bitmap.close();return;}if(bitmap.width*bitmap.height>12000000){bitmap.close();throw Error('IMAGE_PIXEL_LIMIT');}
-  cover?.bitmap?.close();cover={file,bytes,bitmap};$('creatorCoverZoom').value='1';$('creatorCoverX').value='50';$('creatorCoverY').value='50';drawCover();
+  cover={file,bytes,bitmap};$('creatorCoverZoom').value='1';$('creatorCoverX').value='50';$('creatorCoverY').value='50';drawCover();$('creatorCoverSave').disabled=savingCover;
  }
  function drawCover(){if(!cover)return;const {bitmap}=cover,zoom=Number($('creatorCoverZoom').value),ratio=2/3;
   const h=Math.min(bitmap.height,bitmap.width/ratio)/zoom,w=h*ratio,x=(bitmap.width-w)*Number($('creatorCoverX').value)/100,y=(bitmap.height-h)*Number($('creatorCoverY').value)/100;
   const canvas=$('creatorCoverCanvas'),ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,600,900);ctx.drawImage(bitmap,x,y,w,h,0,0,600,900);
  }
+ async function submitCoverJob(job){
+  const turn=epoch,user=work.userId;
+  if(queue.running)throw Error('다른 파일을 저장 중입니다. 잠시 후 다시 시도해주세요.');
+  await queue.run([job]);assertOpen(turn,user);
+  if(job.state==='IN_REVIEW'){
+   $('creatorFilesMessage').textContent='표지 변경을 접수했습니다. 관리자가 승인하면 독자에게 새 표지가 표시됩니다.';
+   $('creatorCoverPolicy').textContent='표지 변경이 관리자 검토 대기 중입니다.';
+  }else if(job.state==='COMMITTED'){
+   work.version=job.result.version;
+   window.CreatorWorks?.coverSaved?.(work.id,job.result.coverFileId,work.version,user);
+   $('creatorFilesMessage').textContent='새 표지를 작품에 반영했습니다.';
+  }else if(job.error){message({code:job.error});}
+ }
  async function saveCover(){
+  if(savingCover)return;
   if(!cover||!work)throw Error('표지를 선택해주세요.');const turn=epoch,user=work.userId,selected=cover,workId=work.id;
+  savingCover=true;$('creatorCoverSave').disabled=true;
+  try{
   const blob=await new Promise((resolve,reject)=>$('creatorCoverCanvas').toBlob(b=>b?resolve(b):reject(Error('IMAGE_INVALID')),'image/png'));
   const cropped=new Uint8Array(await blob.arrayBuffer());assertOpen(turn,user);if(selected!==cover)throw Error('IMAGE_CHANGED');
   const key=crypto.randomUUID(),job={key:user+':'+key,requestId:key,userId:user,workId,kind:'cover',filename:selected.file.name,confirmed:true,state:'READY',payload:{filename:selected.file.name,bytes:creatorFileBase64(selected.bytes),cropped:creatorFileBase64(cropped),version:work.version}};
-  jobs.push(job);await queue.persist(job);assertOpen(turn,user);await queue.run([job]);assertOpen(turn,user);if(job.state==='COMMITTED'){work.version=job.result.version;$('creatorFilesMessage').textContent='표지를 저장했습니다. 작품 화면을 새로 불러오면 반영됩니다.';}
+  jobs.push(job);await queue.persist(job);assertOpen(turn,user);await submitCoverJob(job);
+  if(selected===cover&&['COMMITTED','IN_REVIEW'].includes(job.state)){
+   cover.bitmap.close();cover=null;$('creatorCoverInput').value='';
+  }
+  }finally{savingCover=false;if(turn===epoch)$('creatorCoverSave').disabled=!cover;}
  }
  function download(bytes,name,type){const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  async function exportAll(){const turn=epoch,user=work.userId,manifest=await api('export',{workId:work.id});assertOpen(turn,user);download(CreatorFileCodec.bundle(manifest),CreatorFileCodec.safeName(manifest.workTitle)+'.zip','application/zip');}

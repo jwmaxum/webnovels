@@ -3,12 +3,12 @@ const uid='11111111-1111-4111-8111-111111111111',key='aaaaaaaa-aaaa-4aaa-8aaa-aa
 const env={AUTHOR_FILES_ENABLED:'true',AUTHOR_DRAFTS_ENABLED:'true',AUTHOR_WORKS_ENABLED:'true'};
 const payload={filename:'1.txt',bytes:Buffer.from('한글').toString('base64'),draftId:draft,title:'제목',content:'한글',order:0,batchId:key};
 const file={id:key,bucket:'authoring-originals',key:uid+'/'+key+'/original'};
-function setup({denied=false,failedUpload=false,committed=false}={}){
+function setup({denied=false,failedUpload=false,committed=false,review=false}={}){
  const calls=[],objects=new Map();
  const db=async(t,q,{body})=>{calls.push({rpc:body.p_action,body});if(denied)return {error:'WORK_NOT_FOUND',status:404};
   if(t==='rpc/creator_works')return {work:{id:'10',content_type:'NOVEL'}};
   if(body.p_action==='prepare')return {state:committed?'COMMITTED':'PREPARED',original:file,derivative:{...file,bucket:'authoring-covers',key:file.key+'/cover'},result:{draft:{id:draft}}};
-  if(body.p_action==='commit')return {result:{draft:{id:draft}}};
+  if(body.p_action==='commit')return review?{reviewRequired:true,changeId:key}:{result:{draft:{id:draft}}};
   if(['read','public-cover'].includes(body.p_action))return {bucket:file.bucket,key:file.key};return {files:[]};};
  const fetchImpl=async(url,init)=>{const path=new URL(url).pathname;calls.push({storage:path,method:init.method,body:init.body});
   if(path.includes('/sign/'))return Response.json({signedURL:'/object/sign/'+file.bucket+'/'+file.key+'?token=test'});
@@ -52,4 +52,5 @@ test('image processor is mandatory and re-encoding must finish before cover uplo
  await assert.rejects(setup().run('cover',{body}),e=>e.code==='IMAGE_PROCESSOR_NOT_CONFIGURED');
  let processed=false;const bindings={...env,IMAGES:{input(){return {transform(){return {async output(options){assert.equal(options.format,'image/jpeg');processed=true;return {response:()=>new Response(new Uint8Array([255,216,255,217]))};}};}};}}};
  const s=setup();await s.run('cover',{body,bindings});assert.equal(processed,true);assert.equal(s.calls.filter(c=>c.storage&&c.method==='POST').length,2);assert.equal(s.calls.at(-1).rpc,'commit');
+ const reviewed=setup({review:true});assert.deepEqual(await reviewed.run('cover',{body,bindings}),{reviewRequired:true,changeId:key});
 });

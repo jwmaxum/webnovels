@@ -18,19 +18,23 @@
   function ensureAdminCryptoFinance() {
     if (window.AdminCryptoFinance) return Promise.resolve(true);
     if (cryptoFinanceLoader) return cryptoFinanceLoader;
-    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return Promise.resolve(false);
+    if (typeof document === 'undefined' || !document.head?.appendChild) return Promise.resolve(false);
     cryptoFinanceLoader = new Promise(resolve => {
       const s = document.createElement('script');
       s.src = '/js/admin/admin-crypto-finance.js?v=20261201watch';
       s.async = false;
-      s.onload = () => resolve(true);
+      s.onload = () => { if (!window.AdminCryptoFinance) cryptoFinanceLoader = null; resolve(!!window.AdminCryptoFinance); };
       s.onerror = () => { cryptoFinanceLoader = null; resolve(false); };
-      document.head?.appendChild?.(s);
+      document.head.appendChild(s);
     });
     return cryptoFinanceLoader;
   }
   const can = permission => own()?.role === 'SUPER_ADMIN' || own()?.permissions?.includes(permission);
-  const canRead = key => key === 'virtual-accounts' ? own()?.role === 'SUPER_ADMIN' :
+  const testToolsEnabled = () => ['pointsTestEnabled','chargingTestEnabled','adRewardsTestEnabled','settlementsTestEnabled']
+    .some(flag => window.WEBNOVELS_CONFIG?.[flag] === true);
+  const combinedLedger = () => window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true &&
+    window.WEBNOVELS_CONFIG?.liveCommerceEnabled !== true && window.WEBNOVELS_CONFIG?.chargingTestEnabled !== true;
+  const canRead = key => key === 'virtual-accounts' ? own()?.role === 'SUPER_ADMIN' && testToolsEnabled() :
     key === 'recovery' ? (window.AdminRecovery?.active() && (can('CASE_READ') || can('CONTENT_REVIEW'))) :
       key === 'curation' ? ((window.AdminDisplay || window.AdminWorkflow?.active()) && can('CURATION_WRITE')) :
         key === 'dashboard' ? (can('OPERATIONS_READ') || can('DASHBOARD')) :
@@ -47,7 +51,8 @@
                               key === 'audit' ? (can('AUDIT_READ') || can('SECURITY_MGMT')) : false;
   const canKind = value => can('ACCOUNTS_READ') || can(value === 'author' ? 'CREATOR_MGMT' : 'USER_MGMT');
   const groups = () => {
-    const visible = navigation?.groups((key, tab) => !!own() && !!canRead(key) && (key !== 'accounts' || !!canKind(tab.kind))) || [];
+    const visible = navigation?.groups((key, tab) => !!own() && !!canRead(key) && (key !== 'accounts' || !!canKind(tab.kind)) &&
+      (key !== 'refunds' || !combinedLedger())) || [];
     return visible.map(group => {
       const tabs = group.tabs.map(tab => tab.page === 'cases' ? { ...tab, href: navigation.path({ group: group.key, tab: tab.key, source: availableSources()[0]?.[0] || 'CONTENT_REVIEW' }) } : tab);
       return { ...group, tabs, href: tabs.find(tab => tab.href === group.href)?.href || (group.key === 'inbox' ? tabs[0].href : group.href) };
@@ -174,8 +179,10 @@
         if (loaded && window.AdminCryptoFinance) {
           root().replaceChildren(); await window.AdminCryptoFinance.render(root(), { tab: page, isCurrent, onNavigate: openRoute }); return;
         }
+        root().replaceChildren(); message('금융 원장을 불러오지 못했습니다. 다시 시도해주세요.');
+        const retry=el(root(),'button','다시 시도','btn btn-outline');retry.type='button';retry.onclick=()=>render();return;
       }
-      if (['payments', 'refunds', 'reconciliation'].includes(page) && window.AdminTopups) {
+      if (['payments', 'refunds', 'reconciliation'].includes(page) && window.WEBNOVELS_CONFIG?.chargingTestEnabled === true && window.AdminTopups) {
         root().replaceChildren(); await window.AdminTopups.render(root(), { tab: page, isCurrent }); return;
       }
       if (['payments', 'refunds', 'reconciliation', 'content-pages'].includes(page)) {
@@ -184,15 +191,15 @@
           page === 'content-pages' ? '/admin/content?tab=works' : '/admin/finance?tab=payouts', page === 'content-pages' ? '작품 관리로 이동' : '작가 정산 확인'); return;
       }
       if (page === 'settings' && route.tab === 'service') {
-        if (window.AdminPointsTest) {
+        if (window.WEBNOVELS_CONFIG?.pointsTestEnabled === true && window.AdminPointsTest) {
           root().replaceChildren();
           const pointsHost = el(root(), 'section', null, 'admin-points-policy-host');
           await window.AdminPointsTest.render(pointsHost, { isCurrent });
-          if (isCurrent() && window.AdminRewardsTest) { const rewardsHost = el(root(), 'section', null, 'admin-rewards-policy-host'); await window.AdminRewardsTest.render(rewardsHost, { isCurrent }); }
+          if (isCurrent() && window.WEBNOVELS_CONFIG?.adRewardsTestEnabled === true && window.AdminRewardsTest) { const rewardsHost = el(root(), 'section', null, 'admin-rewards-policy-host'); await window.AdminRewardsTest.render(rewardsHost, { isCurrent }); }
           return;
         }
-        root().replaceChildren(); prepared('서비스 운영 정책', '최초 발행과 예약 발행은 작가가 직접 진행합니다. 공개 이후 변경 요청은 통합처리함에서 검토합니다. 유료 열람·광고 보상 정책은 후속 개발 단계에서 설정합니다.',
-          '/admin/settings?tab=connections', '외부 연동·운영 설정 열기'); return;
+        root().replaceChildren(); prepared('작품 발행 정책', '작가가 회차를 직접 발행하거나 예약합니다. 발행 이후의 표지·원고 변경 요청은 통합처리함에서 확인하세요.',
+          '/admin/inbox?tab=cases&source=CONTENT_REVIEW', '변경 요청 확인'); return;
       }
       if (route.group === 'settings' && route.tab === 'status') {
         root().replaceChildren(); prepared('운영 상태 확인', '기존 베타 운영 현황과 문의는 통합처리함의 한 화면에서 확인합니다.',
@@ -401,6 +408,7 @@
     clearModules(); turn++;
     route = navigation?.parse(input); sourceExplicit = false;
     if (route?.valid) {
+      if (route.page === 'refunds' && combinedLedger()) route = navigation.parse(navigation.path({ ...route, tab:'payments' }));
       const visible = groups(), group = visible.find(item => item.key === route.group);
       if (!route.explicit || (route.legacy && route.page === 'dashboard')) {
         const initial = route.group === 'home' && !group ? visible[0] : group;

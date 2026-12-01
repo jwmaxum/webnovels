@@ -1656,41 +1656,15 @@
                 </div>
               </div>
 
-              <!-- Menu 15: Security & System Management (PG, PASS & Security Audit) -->
+              <!-- Menu 15: Security audit -->
               <div id="adminTab-security" class="admin-subtab" style="display: none;">
                 <div class="panel-header mb-4">
                   <div>
-                    <h2><i data-lucide="shield-check" class="icon-indigo"></i> SECURITY_MGMT (시스템 보안 & PG 결제 설정)</h2>
-                    <p class="text-muted">토스페이먼츠 PG 결제 연동 · PASS/KCP 성인인증 키 관리 · 관리자 접속 보안 감사 로그</p>
+                    <h2><i data-lucide="shield-check" class="icon-indigo"></i> 관리자 보안 감사</h2>
+                    <p class="text-muted">관리자 접속과 보안 이벤트를 확인합니다.</p>
                   </div>
                 </div>
                 <div class="grid-2-col gap-6">
-                  <div class="card glass-panel p-6">
-                    <h3 class="mb-3"><i data-lucide="key" class="icon-indigo"></i> PG 및 성인인증 API 키 설정</h3>
-                    <form id="formPgConfig" onsubmit="event.preventDefault(); handleSaveSystemConfig();">
-                      <div class="form-group mb-3">
-                        <label>토스페이먼츠 Client Key</label>
-                        <input type="text" id="cfgTossClientKey" class="admin-input" value="" placeholder="로딩 중...">
-                      </div>
-                      <div class="form-group mb-3">
-                        <label>토스페이먼츠 Secret Key</label>
-                        <input type="password" id="cfgTossSecretKey" class="admin-input" value="" placeholder="로딩 중...">
-                      </div>
-                      <div class="form-group mb-3">
-                        <label>KCP Site Code</label>
-                        <input type="text" id="cfgKcpSiteCode" class="admin-input" value="" placeholder="로딩 중...">
-                      </div>
-                      <div class="form-group mb-3">
-                        <label>토스 모드</label>
-                        <select id="cfgTossMode" class="admin-input"><option value="TEST">TEST</option><option value="LIVE">LIVE</option></select>
-                      </div>
-                      <div style="display:flex; gap:12px; margin-top:20px;">
-                        <button type="submit" class="btn btn-primary">설정 저장 (Supabase DB)</button>
-                        <button type="button" class="btn btn-outline" onclick="handlePgPingTest()">🔌 연동 핑 테스트</button>
-                      </div>
-                    </form>
-                  </div>
-
                   <div class="card glass-panel p-6">
                     <h3 class="mb-3"><i data-lucide="shield-alert" class="icon-indigo"></i> 최근 관리자 접속 보안 감사 로그</h3>
                     <div class="table-responsive">
@@ -2701,6 +2675,7 @@
         <section id="creatorFileSection-cover" hidden>
         <h4>썸네일 선택·자르기</h4>
         <p>JPEG·PNG, 최대 4MB·1,200만 픽셀. 2:3 비율로 자른 표지를 서버에서 다시 인코딩합니다. 원본은 비공개이며 작품이 공개되어야 공개 표지가 표시됩니다.</p>
+        <p id="creatorCoverPolicy" role="status"></p>
         <input type="file" id="creatorCoverInput" accept="image/jpeg,image/png" aria-label="표지 파일 선택">
         <canvas id="creatorCoverCanvas" width="600" height="900" aria-label="표지 자르기 미리보기"></canvas>
         <label>확대 <input id="creatorCoverZoom" type="range" min="1" max="4" step="0.05" value="1"></label>

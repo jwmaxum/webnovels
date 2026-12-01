@@ -13,6 +13,45 @@ function setup(){
 }
 const file=(name,content)=>({name,size:new TextEncoder().encode(content).length,arrayBuffer:async()=>new TextEncoder().encode(content).buffer});
 
+for (const reviewed of [false, true]) {
+ test('cover save ' + (reviewed ? 'receives a single review receipt and shows the decision after reopening' : 'refreshes the work with the committed file and revision'), async () => {
+  const {c,get,saved}=setup(),updates=[],writes=[];
+  const previous=c.WebNovelsAuth.api;
+  let changes=[];
+  c.WebNovelsAuth.api=async(path,options)=>{
+   if(path.includes('/works/'))return {work:{id:'10',version:'7',hasPublicationHistory:reviewed},changeRequests:changes};
+   if(path.includes('/files/cover?')){
+    writes.push(JSON.parse(options.body));
+    return reviewed?{reviewRequired:true,changeId:'change-1'}:{coverFileId:'file-1',version:'8'};
+   }
+   return previous(path,options);
+  };
+  c.CreatorWorks={coverSaved:(...args)=>updates.push(args)};
+  c.CreatorFileImage={dimensions(){}};
+  c.createImageBitmap=async()=>({width:600,height:900,close(){}});
+  get('creatorCoverCanvas').toBlob=done=>done(new Blob(['cropped']));
+  await c.CreatorFiles.open('10',{section:'cover'});
+  assert.equal(get('creatorCoverSave').disabled,true);
+  await get('creatorCoverInput').onchange({target:{files:[file('cover.png','original')]}});
+  await Promise.all([get('creatorCoverSave').onclick(),get('creatorCoverSave').onclick()]);
+  assert.equal(writes.length,1);assert.equal(writes[0].version,'7');
+  assert.equal([...saved.values()][0].state,reviewed?'IN_REVIEW':'COMMITTED');
+  assert.equal(get('creatorCoverSave').disabled,true);
+  assert.deepEqual(updates,reviewed?[]:[['10','file-1','8','u']]);
+  assert.match(get('creatorFilesMessage').textContent,reviewed?/접수했습니다/:/반영했습니다/);
+  if(reviewed){
+   changes=[{id:'change-1',kind:'file',decision:'APPROVE'}];
+   await c.CreatorFiles.open('10',{section:'cover'});
+   const row=get('creatorImportList').children[0];
+   assert.match(row.children[0].textContent,/승인·반영 완료/);
+   assert.ok(!row.children.some(item=>item.textContent.includes('재시도')));
+   saved.clear();changes=[{id:'old-change',kind:'file',decision:'REJECT',reason:'표지 글씨를 확인해주세요'}];
+   await c.CreatorFiles.open('10',{section:'cover'});
+   assert.match(get('creatorCoverPolicy').textContent,/최근 요청 결과: 반려 · 표지 글씨/);
+  }
+ });
+}
+
 test('cover shortcut opens only the cover section; switching tools preserves import jobs without executing them',async()=>{
  const s=setup();await s.c.CreatorFiles.open('10');await s.get('creatorFileInput').onchange({target:{files:[file('원고.txt','보존할 내용')]}});
  const original=[...s.saved.values()][0];

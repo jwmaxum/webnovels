@@ -75,19 +75,16 @@
     root.replaceChildren();el(root,'h2',titles[page]||'운영 관리');root.setAttribute?.('aria-busy','false');
     if(!actor()?.admin){notice(root,'관리자 로그인이 필요합니다.');return;}
     if(page==='settlements'&&actor()?.admin?.role==='SUPER_ADMIN'){
-      const commerce=el(root,'section');await window.LiveCommerce?.render(commerce,{role:'admin',isCurrent:valid});if(!valid())return;
-      const readiness=el(root,'section');await window.SettlementReadiness?.render(readiness,{admin:true,isCurrent:valid});if(!valid())return;
-      const payouts=el(root,'section',null,'admin-payouts-test');
-      await window.AdminPayoutsTest?.render(payouts,{isCurrent:valid});
-      if(!valid())return;
-      const providerTest=el(root,'section');await window.AdminPayoutProviderTest?.render(providerTest,{isCurrent:valid});
-      if(!valid())return;
+      const config=window.WEBNOVELS_CONFIG||{};
+      if(config.liveCommerceEnabled){await window.LiveCommerce?.render(el(root,'section'),{role:'admin',isCurrent:valid});if(!valid())return;}
+      if(config.settlementReadinessEnabled){await window.SettlementReadiness?.render(el(root,'section'),{admin:true,isCurrent:valid});if(!valid())return;}
+      if(config.settlementsTestEnabled){await window.AdminPayoutsTest?.render(el(root,'section',null,'admin-payouts-test'),{isCurrent:valid});if(!valid())return;}
       const review=el(root,'section',null,'admin-settlement-review');
       await window.AdminSettlementReview?.render(review,{isCurrent:valid});
       if(!valid())return;
     }
     const refresh=()=>render(root,page,{accountKind:page==='accounts'?kind:accountKind,caseSource:page==='cases'?source:caseSource,onNavigate,externalAccountTabs,isCurrent});
-    if(page==='settings'){settings(root);const providers=el(root,'section');await window.AdminProviderSettings?.render(providers,{isCurrent:valid});if(!valid())return;const payouts=el(root,'section');await window.AdminPayoutProviderTest?.render(payouts,{isCurrent:valid,settings:true});return;}
+    if(page==='settings'){settings(root);const providers=el(root,'section');await window.AdminProviderSettings?.render(providers,{isCurrent:valid});return;}
     if(page==='appeals'){
       notice(root,'이의제기 처리 기능을 준비하고 있습니다. 신고·제재 처리 기능의 운영 연결 후 접수·심사를 사용할 수 있습니다.');
       button(root,'신고·검수로 이동',()=>window.AdminOperations.navigate('cases'));return;
@@ -97,7 +94,6 @@
       const choices=[['author','작가','CREATOR_MGMT'],['reader','독자','USER_MGMT']].filter(x=>can('ACCOUNTS_READ')||can(x[2]));
       if(!choices.some(x=>x[0]===kind))kind=choices[0]?.[0];
       if(!externalAccountTabs)for(const [value,label] of choices)button(toolbar,label,()=>{if(!valid())return;if(onNavigate)return onNavigate(page,{accountKind:value});kind=value;offset=0;query='';refresh();},kind===value?'btn btn-primary btn-sm':'btn btn-outline btn-sm');
-      if(can('SUPER_ADMIN')||actor()?.admin?.role==='SUPER_ADMIN')button(toolbar,'가상 계정 수정·정지·삭제',()=>window.AdminOperations.navigate('virtual-accounts'));
     }
     if(page==='cases'){
       const choices=[['CONTENT_REVIEW','콘텐츠 검수','CONTENT_REVIEW'],['REPORT','신고','COMMENT_REPORT']].filter(x=>can('CASE_READ')||can(x[2]));

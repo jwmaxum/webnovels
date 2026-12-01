@@ -2,8 +2,7 @@
 // storage, HTML attributes, logs, or render a stored credential back into an input.
 (function(){
  'use strict';let generation=0,clearCurrent=()=>{};
- const specs={TOSS:{title:'토스 카드결제',fields:[['clientKey','클라이언트 키'],['secretKey','시크릿 키'],['merchantId','상점 ID (MID)']]},
-  PASS:{title:'PASS 본인확인 (PortOne)',fields:[['storeId','상점 ID'],['channelKey','채널 키'],['apiSecret','API Secret'],
+ const specs={PASS:{title:'PASS 본인확인 (PortOne)',fields:[['storeId','상점 ID'],['channelKey','채널 키'],['apiSecret','API Secret'],
    ['pgProvider','본인확인 업체',['DANAL','INICIS_UNIFIED']],['identifierType','본인 식별값',['CI','DI']],['hmacKey','CI/DI 변환키 (64자리 16진수)'],['keyVersion','변환키 버전']]}};
  const el=(p,t,text)=>{const n=document.createElement(t);if(text!==undefined)n.textContent=text;p.append(n);return n;};
  const errors={ADMIN_REAUTH_FAILED:'관리자 비밀번호를 확인해주세요.',ADMIN_FORBIDDEN:'최고 관리자만 설정할 수 있습니다.',
@@ -17,7 +16,7 @@
   root.replaceChildren();if(window.WebNovelsAuth?.getActor()?.admin?.role!=='SUPER_ADMIN')return;
   el(root,'h3','외부 서비스 연결 준비');
   const reload=el(root,'button','설정 새로고침');reload.type='button';reload.className='btn btn-outline btn-sm';reload.onclick=()=>render(root,{isCurrent});
-  el(root,'p','무료 베타에서는 결제와 PASS를 사용하지 않습니다. 계약 후 이곳에 키를 저장할 수 있습니다. 저장만으로 결제·본인확인이 시작되지 않습니다.');
+  el(root,'p','본인확인 서비스 계약 후 PASS 연결 정보를 입력할 수 있습니다.');
   const status=el(root,'p','설정 상태를 확인 중입니다…');status.setAttribute('role','status');
   let result;try{result=await window.WebNovelsAuth.api('/api/v2/admin/providers');}catch(e){if(valid())status.textContent=errors[e.code]||'설정 상태를 확인하지 못했습니다.';return;}
   if(!valid())return;status.textContent=result.keyReady?'키는 암호화하여 저장되며 저장된 값은 다시 표시하지 않습니다.':'키 저장을 준비 중입니다. 운영 담당자가 Cloudflare의 암호화 키와 버전을 먼저 설정해야 합니다.';
@@ -37,7 +36,7 @@
    const summary=el(form,'p'),inputs={};
    for(const [field,label,choices] of spec.fields){const wrapper=el(form,'label',label),input=el(wrapper,choices?'select':'input');
     input.name=field;input.setAttribute('aria-label',spec.title+' '+label);
-    if(choices){const empty=el(input,'option','기존 값 유지 / 선택');empty.value='';for(const value of choices){const o=el(input,'option',value);o.value=value;}}
+    if(choices){const empty=el(input,'option','기존 값 유지 / 선택');empty.value='';for(const value of choices){const o=el(input,'option',value);o.value=value;}input.value='';}
     else{input.type='password';input.autocomplete='new-password';input.spellcheck=false;input.maxLength=2048;input.placeholder='새 값 입력 (비워두면 기존 값 유지)';}
     inputs[field]=input;privateInputs.push(input);
    }
@@ -66,10 +65,6 @@
    }
    form.onsubmit=e=>{e.preventDefault();return submit('save');};clear.onclick=()=>submit('clear');
   }
-  const checklist=el(root,'ol');for(const s of ['사업자 계약 및 TEST/LIVE 키 발급',
-   'TEST 환경에서 결제·취소·환불 또는 본인확인 성공·취소·만료 검증',
-   '운영 약관·개인정보·환불 및 정산 준비 확인',
-   '검증한 설정 버전을 운영 담당자가 승인하고 서비스 기능 활성화'])el(checklist,'li',s);
  }
  window.AdminProviderSettings=Object.freeze({render,reset(){generation++;clearCurrent();clearCurrent=()=>{};}});
 })();

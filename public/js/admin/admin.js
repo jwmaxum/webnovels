@@ -295,20 +295,6 @@ window.loadSubAdminList = async function() {
   if (window.lucide) window.lucide.createIcons();
 };
 
-// ---- 시스템 설정 로드 ----
-async function loadSystemConfig() {
-  const config = window.WebNovelsAdmin ? await window.WebNovelsAdmin.fetchSystemConfig() : null;
-  if (config) {
-    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
-    setVal('cfgTossClientKey', config.toss_client_key);
-    setVal('cfgTossSecretKey', config.toss_secret_key);
-    setVal('cfgKcpSiteCode', config.kcp_site_code);
-    setVal('cfgTossMode', config.toss_mode);
-  }
-}
-
-
-
 // ----------------------------------------------------
 // CMS: 작품 연재 관리 (Content Operations Platform 실시간 DB 연동)
 // ----------------------------------------------------
@@ -416,7 +402,7 @@ async function renderAdminWorks() {
         </td>
         <td style="padding: 10px 12px;">
           <div style="display: flex; gap: 10px; align-items: center;">
-            <img src="${w.coverUrl || '/images/stormqueen_oath.jpg'}" style="width: 36px; height: 48px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border-color);" alt="">
+            <img src="${escapeHtml(getWorkCover(w))}" style="width: 36px; height: 48px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border-color);" alt="">
             <div>
               <div style="display: flex; align-items: center; gap: 5px;">
                 ${typeBadge}
@@ -677,7 +663,7 @@ window.openWorkSeriesDashboard = async function(workId) {
   if (titleEl) titleEl.innerHTML = `<i data-lucide="layout-dashboard" class="icon-indigo"></i> [${title}] 연재 상황 관제 Dashboard`;
 
   const authorName = (typeof work.author === 'object' ? work.author?.penName : work.author) || '작자미상';
-  const coverUrl = work.coverUrl || work.cover_image || '/images/stormqueen_oath.jpg';
+  const coverUrl = escapeHtml(getWorkCover(work));
   const contentType = work.contentType || work.content_type;
   const platformLabel = contentType === 'WEBTOON' ? '웹툰' : '웹소설';
   const genreLabel = Array.isArray(work.genre) ? work.genre.join(', ') : (work.genre || '판타지');
@@ -1250,24 +1236,6 @@ window.openChangePwModal = function(id, nickname) {
   openModal('modalChangeSubAdminPw');
 };
 
-// 시스템 설정 저장
-window.handleSaveSystemConfig = async function() {
-  if (guardLegacyAdminAction()) return;
-  const config = {
-    toss_client_key: document.getElementById('cfgTossClientKey')?.value,
-    toss_secret_key: document.getElementById('cfgTossSecretKey')?.value,
-    kcp_site_code: document.getElementById('cfgKcpSiteCode')?.value,
-    toss_mode: document.getElementById('cfgTossMode')?.value
-  };
-  const result = window.WebNovelsAdmin ? await window.WebNovelsAdmin.updateSystemConfig?.(config) : null;
-  showToast(result?.success ? '⚙️ PG/PASS 설정이 Supabase에 저장되었습니다!' : '설정 저장에 실패했습니다.');
-};
-
-// PG 핑 테스트
-window.handlePgPingTest = function() {
-  showToast('외부 결제·본인인증 연결 검증이 구현되지 않았습니다.');
-};
-
 // ============================================================
 // Admin Dashboard KPIs Loader (실시간 DB 연동 통계)
 // ----------------------------------------------------
@@ -1396,7 +1364,6 @@ window.switchAdminSubTab = function(tabName, shouldPushState = true) {
       loadSubAdminList();
     }
   } else if (tabName === 'security') {
-    if (typeof loadSystemConfig === 'function') loadSystemConfig();
     if (typeof loadAdminAuditLogs === 'function') loadAdminAuditLogs();
   }
 };

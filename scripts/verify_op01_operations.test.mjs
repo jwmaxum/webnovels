@@ -55,6 +55,22 @@ const navLinks=app=>app.nodes.adminOperationsNav.querySelectorAll('a,button');
 const last=app=>app.moduleCalls.at(-1);
 const denied=app=>assert.match(app.nodes.adminOperationsContent.textContent,/권한|접근/);
 
+test('production settings exclude sandbox tools and a missing live module offers a retry on the same ledger',async()=>{
+  const app=setup(),root=app.nodes.adminOperationsContent;
+  app.context.WEBNOVELS_CONFIG.adminCmsV2Enabled=true;
+  app.context.AdminTopups={leave(){},render:()=>assert.fail('unexpected TEST payments')};
+  await app.api.openRoute('/admin/settings?tab=service',false);
+  assert.match(root.textContent,/작품 발행 정책/);
+  assert.doesNotMatch(app.nodes.adminSectionTabs.textContent,/제한된 시험 도구/);
+  await app.api.openRoute('/admin/settings?tab=tools',false);denied(app);
+  await app.api.openRoute('/admin/finance?tab=refunds',false);
+  assert.equal(app.location.search,'?tab=payments');
+  assert.doesNotMatch(app.nodes.adminSectionTabs.textContent,/환불·포인트/);
+  assert.match(root.textContent,/금융 원장을 불러오지 못했습니다/);
+  app.context.AdminCryptoFinance={render:async(host,options)=>{host.textContent='live '+options.tab;}};
+  await root.querySelector('button').onclick();assert.equal(root.textContent,'live payments');
+});
+
 test('primary navigation has exactly six accessible groups with a single current group',async()=>{
   const app=setup();await app.api.openRoute('/admin/content?tab=works',false);
   const links=navLinks(app);

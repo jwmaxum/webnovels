@@ -918,21 +918,6 @@ async function deleteSubAdmin(subAdminId) {
   }
 }
 
-async function fetchSystemConfig() {
-  if (!supabaseClient) return null;
-  try {
-    const { data, error } = await supabaseClient
-      .from('system_config')
-      .select('*')
-      .eq('id', 'default')
-      .single();
-    if (!error && data) return data;
-    return null;
-  } catch (e) {
-    return null;
-  }
-}
-
 // ============================================================
 // 09. REALTIME BROADCAST SUBSCRIPTION
 // ============================================================
@@ -1331,7 +1316,6 @@ window.WebNovelsAdmin = {
   createSubAdmin,
   updateSubAdminPermissions,
   deleteSubAdmin,
-  fetchSystemConfig,
   setupRealtimeSubscriptions,
   fetchReportsFromDB,
   resolveReportInDB,

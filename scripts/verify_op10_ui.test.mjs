@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import worker from '../scheduler/worker.mjs';
-const code=readFileSync('public/js/admin/admin-payout-provider-test.js','utf8');
+const code=readFileSync('scripts/fixtures/admin-payout-provider-test.js','utf8');
 class Element{
  constructor(tag){this.tag=tag;this.children=[];this.value='';this.attrs={};this._text='';}
  append(...nodes){this.children.push(...nodes);}
@@ -42,9 +42,10 @@ test('prepare is explicit, retries reuse operation ID and uncertain jobs offer o
  f.data.items[0].state='UNKNOWN';await f.render();assert(!button(f,'TEST 1회 발송'));await button(f,'제공자 조회·대사').onclick();assert(f.calls.some(x=>x.body?.action==='reconcile'));
  f.data.items[0].destination='<img src=x onerror=alert(1)>';await f.render();assert.match(f.root.textContent,/<img/);assert(!all(f.root).some(x=>x.tag==='img'));
 });
-test('changed assets are loaded in role order and reset at session/navigation boundaries',()=>{
+test('retired payout sandbox is absent from the CMS and retains its isolated reset boundary',()=>{
  const loader=readFileSync('public/js/core/role-modules.js','utf8'),html=readFileSync('public/index.html','utf8');
- assert(loader.indexOf('admin-payout-provider-test.js?v=20261102op10')<loader.indexOf('admin-console.js?v=20261103op13'));
+ assert.doesNotMatch(loader,/admin-payout-provider-test\.js/);
+ assert.doesNotMatch(html,/formPgConfig|handlePgPingTest/);
  assert.match(html,/role-modules\.js\?v=[a-z0-9]+/);assert.match(html,/auth-session\.js\?v=[a-z0-9]+"/);
  for(const file of ['public/js/core/auth-session.js','public/js/admin/admin-console.js','public/js/admin/admin-operations.js'])assert(readFileSync(file,'utf8').includes('AdminPayoutProviderTest?.reset()'));
  assert(!/localStorage|sessionStorage|innerHTML|console\.log/.test(code));

@@ -65,9 +65,9 @@ test('reader card escapes stored text and rejects injected cover URLs and IDs',(
     genre:payload,author:payload,coverUrl:'https://example.test/" onerror="alert(1)',
     goldenBest:{reason:payload}},{badge:'GOLDEN',rank:'1" onclick="alert(1)'});
   assert.ok(!card.includes('<img src=x'));
-  assert.ok(card.includes('src="/images/stormqueen_oath.jpg"'));
+  assert.ok(card.includes('src="/images/cover-placeholder.png"'));
   assert.ok(!card.includes("openWorkDetailDirect('1');alert"));
-  assert.ok(card.includes('/images/stormqueen_oath.jpg'));
+  assert.ok(card.includes('/images/cover-placeholder.png'));
   assert.ok(card.includes('&lt;img'));
 });
 

@@ -118,7 +118,7 @@ window.normalizeSearchText = normalizeSearchText;
 
 // 작품 표지 이미지 URL 추출 헬퍼
 const getWorkCover = (w) => {
-  const fallback='/images/stormqueen_oath.jpg';
+  const fallback='/images/cover-placeholder.png';
   if (!w) return fallback;
   const raw = w.coverUrl || w.coverImageUrl || w.cover_image || w.coverImage || fallback;
   if (typeof raw!=='string' || /[<>"'`\\()\s\x00-\x1f\x7f]/.test(raw)) return fallback;

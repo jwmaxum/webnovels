@@ -1,4 +1,4 @@
-// External TEST acceptance only. No credentials or payment destination in storage.
+// Archived provider sandbox fixture for the TEST reconciliation contracts.
 (function(){
  'use strict';let generation=0,dispose=()=>{};
  const actor=()=>window.WebNovelsAuth?.getActor(),endpoint='/api/v2/admin/payout-provider-test';

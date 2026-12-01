@@ -26,13 +26,18 @@ export async function providerSettingsApi({request,user,actor,remote,rpc,fail,en
  const url=new URL(request.url);
  if([...url.searchParams.keys()].length)fail(400,'INVALID_QUERY');
  const call=(action,data={})=>rpc('manage_provider_settings',{p_user:user.id,p_action:action,p_data:data});
- if(request.method==='GET'){const result=await call('list');return {...result,keyReady:providerKeyReady(env),activationAvailable:false,readiness:operationsReadiness({env,items:result.items})};}
+ if(request.method==='GET'){
+  const result=await call('list'),items=result.items.filter(item=>item.provider==='PASS');
+  const {schemaVersion,liveReady,activationAvailable,checks}=operationsReadiness({env,items});
+  return {items,keyReady:providerKeyReady(env),activationAvailable,readiness:{schemaVersion,liveReady,activationAvailable,
+   checks:checks.filter(check=>['bank-identity','privacy-tax','hosted-recovery'].includes(check.id))}};
+ }
  if(request.method!=='POST')fail(405,'METHOD_NOT_ALLOWED');
  if(request.headers.get('origin')!==url.origin)fail(403,'ORIGIN_REQUIRED');
  if(!providerKeyReady(env))fail(503,'PROVIDER_KEY_REQUIRED');
  const data=await readBody(request,fail);
  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(k=>!['provider','mode','revision','values','password','action'].includes(k))||
-  !fields[data.provider]||!['TEST','LIVE'].includes(data.mode)||!revision(data.revision)||!['save','clear'].includes(data.action))fail(400,'INVALID_PROVIDER_SETTINGS');
+  data.provider!=='PASS'||!['TEST','LIVE'].includes(data.mode)||!revision(data.revision)||!['save','clear'].includes(data.action))fail(400,'INVALID_PROVIDER_SETTINGS');
  if(typeof data.password!=='string'||!data.password||data.password.length>1024||!user.email)fail(400,'ADMIN_REAUTH_REQUIRED');
  if(data.action==='save'&&!validateProviderValues(data.provider,data.mode,data.values))fail(400,'INVALID_PROVIDER_SETTINGS');
  if(data.action==='clear'&&data.values!==undefined)fail(400,'FIELD_NOT_ALLOWED');

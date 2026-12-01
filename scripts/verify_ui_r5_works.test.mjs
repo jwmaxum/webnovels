@@ -27,7 +27,7 @@ function fixture({path='/creator/works',responses=[]}={}){
     for(const child of node.childNodes||[])walk(child);
   };walk(parseFragment(html));},get innerHTML(){return this.html;},setAttribute(key,value){this.attrs[key]=String(value);},getAttribute(key){return this.attrs[key]??null;},append(node){this.children.push(node);},
     querySelector(selector){return this.querySelectorAll(selector)[0]||null;},querySelectorAll(selector){return all.filter(node=>selector.split(',').some(part=>matches(node,part.trim())));}};
-  const count=element(),other=new Map(),context={console,crypto:{randomUUID},location:{pathname:path},WEBNOVELS_CONFIG:{authorFilesEnabled:true,webtoonServiceEnabled:true},
+  const count=element(),other=new Map(),context={console,URL,crypto:{randomUUID},location:{pathname:path},WEBNOVELS_CONFIG:{authorFilesEnabled:true,webtoonServiceEnabled:true},
     sessionStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
     document:{getElementById:id=>id==='creatorWorksContainer'?root:id==='creatorWorksCount'?count:root.querySelector('#'+id)||other.get(id)||null,createElement:tag=>element({},tag)},
     WebNovelsAuth:{getActor:()=>who,api:async(path,options)=>{calls.push({path,options});const value=responses.shift();if(value instanceof Error)throw value;return value||{works:[],nextCursor:null};}},
@@ -37,6 +37,22 @@ function fixture({path='/creator/works',responses=[]}={}){
   return {context,root,count,calls,drafts,files,publications,navigations,confirms,responses,storage,ui:context.CreatorWorks,setActor:actor=>who=actor,setPath:path=>context.location.pathname=path};
 }
 const settingsValues=()=>[['title','수정 제목'],['description','수정 소개'],['genre','로맨스'],['tags','romance'],['rating','ALL'],['ai_usage_type','NONE'],['serial_state','ONGOING']];
+
+test('private managed cover uses the owner read route and ignores a signed result after switching accounts', async()=>{
+  const id='abcdef01-2345-4678-9012-3456789abcde',item=work({cover_image:'/api/v2/creator/files/public-cover/'+id});
+  for(const switched of [false,true]){
+    const pending=deferred(),app=fixture({responses:[{works:[item],nextCursor:null},pending.promise]});
+    await app.ui.loadFromRoute();
+    assert.equal(app.calls[1].path,'/api/v2/creator/files/read/'+id+'?workId='+item.id);
+    assert.doesNotMatch(app.root.innerHTML,/src="[^"]*public-cover/);
+    const node=app.root.querySelector('[data-private-cover]');
+    node.isConnected=true;let replacement;node.replaceWith=image=>{replacement=image;};
+    if(switched)app.setActor({userId:'other',author:{id:'90'}});
+    pending.resolve({url:'https://example.test/signed'});await new Promise(setImmediate);
+    if(switched)assert.equal(replacement,undefined);
+    else{assert.equal(replacement.src,'https://example.test/signed');assert.equal(replacement.dataset.workCover,item.id);}
+  }
+});
 
 test('real work card enters the existing draft chooser with exact bigint identity and exposes settings separately',async()=>{
   const app=fixture({responses:[{works:[work({content_type:'WEBTOON',cover_image:'/covers/real.webp'})],nextCursor:null}]});await app.ui.loadFromRoute();

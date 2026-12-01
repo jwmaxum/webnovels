@@ -48,7 +48,7 @@
    if(w.status==='REQUESTED'){write('정산 승인','approve',()=>({reason:reason(why)}),true);write('반려','reject',()=>({reason:reason(why)}),true);}
    if(!w.selected&&w.status==='APPROVED'){
     el(body,'ol').textContent='1. 송금 대상 확정 → 2. 관리자가 별도 송금 → 3. 증빙 확인 후 완료 기록';
-    el(body,'p','대상 확정 버튼은 은행 이체를 실행하지 않습니다. Toss 자동 지급은 별도 계약·검증 후 아래 외부 지급 TEST 영역에서 선택합니다.');
+    el(body,'p','지급 대상을 확정한 뒤 별도로 송금하고, 이체 결과와 증빙을 기록하세요.');
     write('수동 송금 대상 확정','start',()=>({reason:reason(why)}));write('반려','reject',()=>({reason:reason(why)}),true);
    }
    if(!w.selected&&w.status==='UNKNOWN'){el(body,'p','이전 미확인 건입니다. 이미 송금했을 수 있으므로 재송금하지 말고 원래 거래부터 확인하세요.');write('기존 미확인 건 인수','start',()=>({reason:reason(why)}));}

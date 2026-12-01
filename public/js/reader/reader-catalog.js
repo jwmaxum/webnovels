@@ -5,7 +5,7 @@
   const selectedLocale = () => window.ReaderI18n?.locale?.() || 'ko';
   const validId = value => /^[1-9]\d{0,18}$/.test(String(value)) && BigInt(value) <= 9223372036854775807n;
   const cover = value => typeof value === 'string' && /^(\/(?!\/)|https:\/\/)/.test(value) &&
-    !/[<>"'`()\\;\s]/.test(value) ? value : '/images/stormqueen_oath.jpg';
+    !/[<>"'`()\\;\s]/.test(value) ? value : '/images/cover-placeholder.png';
   function episode(row, locale = row?.localization?.locale) {
     if (!row) return null;
     const item = { ...row, id: String(row.id), workId: String(row.work_id),

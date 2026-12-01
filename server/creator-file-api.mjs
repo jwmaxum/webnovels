@@ -82,6 +82,6 @@ export async function creatorFileApi({request,env,actor,db,fetchImpl,base,servic
  await put(prepared.original,original,'application/octet-stream');
  if(derivative)await put(prepared.derivative,derivative,'image/jpeg');
  const committed=await rpc('commit',{},key);
- if(committed.reviewRequired)fail(409,'PUBLICATION_REVIEW_PENDING');
+ if(committed.reviewRequired)return {reviewRequired:true,changeId:committed.changeId};
  return committed.result;
 }

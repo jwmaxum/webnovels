@@ -28,10 +28,34 @@
   function navigate(path) { window.navigateTo(path); }
   function validRequest(seq,user) { return epoch===seq && actor()?.userId===user && /^\/(creator|author)(\/|$)/.test(location.pathname); }
   function cover(work) {
-    const url=work.cover_image?.startsWith('/api/v2/creator/files/public-cover/')&&work.visibility!=='PUBLIC'?null:work.cover_image;
-    return typeof url==='string' && /^(https:\/\/|\/(?!\/))/.test(url)
-      ? `<img class="cw-cover" src="${e(url)}" alt="${e(work.title)} 표지" loading="lazy">`
-      : `<div class="cw-cover cw-default-cover" role="img" aria-label="${e(work.title)} 기본 표지">${e(work.title)}</div>`;
+    const managed = /^\/api\/v2\/creator\/files\/public-cover\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(work.cover_image || '');
+    const privateId = managed && work.visibility !== 'PUBLIC' ? managed[1] : null;
+    const url = work.visibility !== 'PUBLIC' && work.cover_image?.startsWith?.('/api/v2/creator/files/public-cover/') ? null : work.cover_image;
+    const marker = `data-work-cover="${e(work.id)}"`;
+    return typeof url === 'string' && /^(https:\/\/|\/(?!\/))/.test(url)
+      ? `<img ${marker} class="cw-cover" src="${e(url)}" alt="${e(work.title)} 표지" loading="lazy">`
+      : `<div ${marker} ${privateId ? `data-private-cover="${privateId}"` : ''} class="cw-cover cw-default-cover" role="img" aria-label="${e(work.title)} 기본 표지">${e(work.title)}</div>`;
+  }
+  async function loadPrivateCover(node, seq, user) {
+    const {workCover, privateCover} = node.dataset;
+    try {
+      const {url} = await window.WebNovelsAuth.api('/api/v2/creator/files/read/' + privateCover + '?workId=' + workCover);
+      if (!validRequest(seq, user) || !node.isConnected || !url || new URL(url).protocol !== 'https:') return;
+      const img = document.createElement('img');
+      img.dataset.workCover = workCover; img.className = 'cw-cover'; img.alt = node.textContent + ' 표지';
+      img.src = url; node.replaceWith(img);
+    } catch { /* Keep the work title visible if the owner preview is unavailable. */ }
+  }
+  function loadPrivateCovers(seq, user) {
+    root().querySelectorAll('[data-private-cover]').forEach(node => loadPrivateCover(node, seq, user));
+  }
+  function coverSaved(workId, fileId, version, user) {
+    const work = [current, ...rows].find(item => item && String(item.id) === String(workId));
+    if (!work || !validRequest(epoch, user) || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(fileId)) return;
+    work.cover_image = '/api/v2/creator/files/public-cover/' + fileId;
+    work.version = version;
+    const node = root().querySelector('[data-work-cover="' + work.id + '"]');
+    if (node) { node.outerHTML = cover(work); loadPrivateCovers(epoch, user); }
   }
   function status(work) { return work.trashed_at?'휴지통':work.visibility==='PUBLIC'?'공개':'비공개 / 초안'; }
   const reviewed = work => work.hasPublicationHistory===true || work.visibility==='PUBLIC';
@@ -76,7 +100,7 @@
       const result=await api('?filter='+filter+'&after='+(append?cursor:'0'));
       if(!validRequest(seq,user))return;
       rows=append?[...rows,...result.works]:result.works;cursor=result.nextCursor;
-      root().innerHTML=listHTML();bindList(seq,user);
+      root().innerHTML=listHTML();bindList(seq,user);loadPrivateCovers(seq,user);
       const count=document.getElementById('creatorWorksCount');if(count)count.textContent=`불러온 작품: ${rows.length}개${cursor?' 이상':''}`;
     }catch(error){
       if(!validRequest(seq,user))return;
@@ -210,6 +234,7 @@
     try {
       const result=await api('/'+id);if(!validRequest(seq,user))return;
       current=result.work;root().innerHTML=detailHTML(current,result.episodes,tab,result.distributionEnabled===true);
+      loadPrivateCovers(seq,user);
       const form=root().querySelector('#cwSettings'),initial=form?formSnapshot(form):null;
       const leave=()=>{
         if(!validRequest(seq,user)||busy)return false;
@@ -315,5 +340,5 @@
     return loadList();
   }
   function reset(){window.CreatorDistribution?.reset();window.CreatorOperations?.reset();++epoch;current=null;rows=[];cursor=null;if(root()){root().innerHTML='<p>작가 로그인이 필요합니다.</p>';root().setAttribute?.('aria-busy','false');}}
-  window.CreatorWorks={loadFromRoute,create,reset,navigate,renderCard:card,renderDetail:detailHTML};
+  window.CreatorWorks={loadFromRoute,create,reset,navigate,coverSaved,renderCard:card,renderDetail:detailHTML};
 })();
