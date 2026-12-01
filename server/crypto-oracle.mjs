@@ -85,21 +85,27 @@ export function computeCryptoUnits(krwAmount, krwPrice, decimals) {
   };
 }
 
-export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = () => Date.now() } = {}) {
+export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = () => Date.now(), allowPartial = false } = {}) {
   const upbitUrl = env.CRYPTO_ORACLE_UPBIT_URL || 'https://api.upbit.com/v1/ticker?markets=KRW-TRX,KRW-SOL,KRW-AVAX,KRW-USDT,KRW-USDC';
   const cgUrl = env.CRYPTO_ORACLE_COINGECKO_URL || 'https://api.coingecko.com/api/v3/simple/price?ids=tron,solana,avalanche-2,binancecoin,tether,usd-coin&vs_currencies=krw';
 
   const prices = {};
   const sources = {};
   const fetchJson = async url => {
-    const res = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
-    if (!res.ok) return null;
-    return res.json();
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await fetchImpl(url, { headers: { Accept: 'application/json' }, signal: controller.signal, cf: { cacheTtl: 20, cacheEverything: true } });
+      return res.ok ? await res.json() : null;
+    } finally { clearTimeout(timeout); }
   };
 
-  const [upbitData, cgData] = await Promise.all([
+  const bithumbMarkets = {...UPBIT_MARKETS, 'KRW-BNB': 'BNB'};
+  const bithumbUrl = env.CRYPTO_ORACLE_BITHUMB_URL || 'https://api.bithumb.com/v1/ticker?markets=' + Object.keys(bithumbMarkets).join(',');
+  const [upbitData, cgData, bithumbData] = await Promise.all([
     fetchJson(upbitUrl).catch(() => null),
-    fetchJson(cgUrl).catch(() => null)
+    fetchJson(cgUrl).catch(() => null),
+    fetchJson(bithumbUrl).catch(() => null)
   ]);
 
   if (Array.isArray(upbitData)) {
@@ -109,6 +115,17 @@ export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = 
       if (currency && Number.isFinite(price) && price > 0) {
         prices[currency] = price;
         sources[currency] = 'upbit-krw';
+      }
+    }
+  }
+  if (Array.isArray(bithumbData)) {
+    for (const row of bithumbData) {
+      const currency = bithumbMarkets[row?.market];
+      const price = Number(row?.trade_price);
+      const age = now() - Number(row?.timestamp);
+      if (currency && !prices[currency] && Number.isFinite(price) && price > 0 && age >= -60000 && age <= 900000) {
+        prices[currency] = price;
+        sources[currency] = 'bithumb-krw';
       }
     }
   }
@@ -123,10 +140,9 @@ export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = 
     }
   }
 
-  for (const currency of SUPPORTED_CURRENCIES) {
-    if (!Number.isFinite(prices[currency]) || prices[currency] <= 0) {
-      throw Object.assign(Error(`Quote missing for ${currency}`), { code: 'PRICE_ORACLE_UNAVAILABLE', status: 503 });
-    }
+  const currencies = SUPPORTED_CURRENCIES.filter(currency => Number.isFinite(prices[currency]) && prices[currency] > 0);
+  if (!currencies.length || (!allowPartial && currencies.length !== SUPPORTED_CURRENCIES.length)) {
+    throw Object.assign(Error('Incomplete KRW market prices'), { code: 'PRICE_ORACLE_UNAVAILABLE', status: 503 });
   }
 
   const nowDate = new Date(now());
@@ -137,8 +153,8 @@ export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = 
     prices,
     sources,
     treasuryWallets: TREASURY_WALLETS,
-    currencies: SUPPORTED_CURRENCIES,
+    currencies,
     tiers: CRYPTO_TOPUP_TIERS,
-    assets: Object.values(CRYPTO_PAYMENT_ASSETS)
+    assets: Object.values(CRYPTO_PAYMENT_ASSETS).filter(asset => currencies.includes(asset.currency))
   };
 }

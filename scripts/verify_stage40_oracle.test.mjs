@@ -1,4 +1,14 @@
 import test from 'node:test';
+
+test('Bithumb fills live KRW markets during upstream outages and partial quotes cannot advertise stale assets', async () => {
+  const timestamp=Date.now();
+  const quotes=await fetchKstCryptoQuotes({now:()=>timestamp,allowPartial:true,fetchImpl:async url=>
+    url.includes('bithumb') ? Response.json([{market:'KRW-BNB',trade_price:900000,timestamp},
+      {market:'KRW-SOL',trade_price:100,timestamp:timestamp-3600000}]) : new Response(null,{status:429})});
+  assert.deepEqual(quotes.prices,{BNB:900000});
+  assert.equal(quotes.sources.BNB,'bithumb-krw');
+  assert.deepEqual(quotes.assets.map(asset=>asset.code),['BNB_BSC']);
+});
 import assert from 'node:assert/strict';
 import {
   TREASURY_WALLETS,

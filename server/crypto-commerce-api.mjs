@@ -25,10 +25,14 @@ export async function cryptoCommerceApi({ request, env, actor, db, readBody, fai
   if ([...url.searchParams.keys()].length) fail(400, 'INVALID_QUERY');
   const path = url.pathname;
   const rpc = async (name, body) => unwrapRpc(await db('rpc/' + name, {}, { method: 'POST', body }), fail);
+  const currentQuotes = async () => {
+    try { return await fetchKstCryptoQuotes({ fetchImpl, env, now, allowPartial: true }); }
+    catch { fail(503, 'PRICE_ORACLE_UNAVAILABLE'); }
+  };
 
   if (path === '/api/v2/crypto/quotes') {
     if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
-    return fetchKstCryptoQuotes({ fetchImpl, env, now });
+    return currentQuotes();
   }
 
   if (path === '/api/v2/crypto/summary') {
@@ -69,8 +73,9 @@ export async function cryptoCommerceApi({ request, env, actor, db, readBody, fai
     const tier = TIER_MAP.get(body.tierCode);
     const asset = CRYPTO_PAYMENT_ASSETS[body.assetCode];
     if (!tier || !asset) fail(400, 'INVALID_CRYPTO_ORDER');
-    const quotes = await fetchKstCryptoQuotes({ fetchImpl, env, now });
+    const quotes = await currentQuotes();
     const krwPrice = quotes.prices[asset.currency];
+    if (!krwPrice) fail(503, 'PRICE_ORACLE_UNAVAILABLE');
     const { unitsStr, amountDecimal } = computeCryptoUnits(tier.krwAmount, krwPrice, asset.decimals);
     return rpc('crypto_create_order', {
       p_user: who.userId,
