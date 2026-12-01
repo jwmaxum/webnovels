@@ -4,6 +4,7 @@
   const ids=['creatorHomeContent','creatorEarningsContent','creatorProfileContent'];
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const beta=()=>window.WEBNOVELS_CONFIG?.freeBetaEnabled===true;
+  const walletSettlements=()=>window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true;
   const analyticsV2=()=>window.WEBNOVELS_CONFIG?.creatorAnalyticsV2Enabled===true;
   const CHANNEL_LABELS={HOME:'홈',DISCOVER:'탐색',RANKING:'랭킹',NEW_BOOSTER:'신작 14일 부스터',SEARCH:'검색',SHARE:'공유 링크',NOTIFICATION:'알림함',EXTERNAL:'외부 유입',DIRECT:'직접 접속'};
   const active=()=>{
@@ -78,8 +79,8 @@
       window.CreatorSettlement?.updateBankSummary(data.bankRegistered===true);
       state.root.innerHTML=`<div class="author-section-heading"><div><h2>작가 대시보드</h2><p class="text-muted">${beta()?'작품 현황과 내 정보를 관리하세요.':'작품 현황과 수익, 내 정보를 한곳에서 관리하세요.'}</p></div><button type="button" class="btn btn-outline" id="adRefresh">새로고침</button></div>
         <div class="author-dashboard-stats">${[['내 작품',data.counts.works,'편'],['등록 회차',data.counts.episodes,'화'],['작성 중 원고',data.counts.drafts,'개'],...(beta()?[]:[['예상수익','집계 전','']])].map(([label,n,unit])=>`<div class="author-stat"><span>${esc(label)}</span><strong>${esc(n)}<small>${esc(unit)}</small></strong></div>`).join('')}</div>
-        <div class="author-dashboard-actions"><button type="button" class="btn btn-primary" data-go="works">작품 관리·원고 작성</button>${beta()?'':'<button type="button" class="btn btn-outline" data-go="earnings">수익 내역 조회</button>'}<button type="button" class="btn btn-outline" data-go="profile">${beta()?'내 정보·정산 준비':'내 정보·정산 계좌'}</button></div>
-        <p class="text-muted">${beta()?'내 정보·정산 준비에서 정산 정보 등록 상태를 확인하세요.':`정산 대상 회차의 포인트 판매 내역으로 수익을 집계합니다. ${data.bankRegistered?'정산 계좌가 등록되어 있습니다. 계좌 확인은 대기 중입니다.':'정산을 위한 본인 명의 계좌를 등록해주세요.'}`}</p>
+        <div class="author-dashboard-actions"><button type="button" class="btn btn-primary" data-go="works">작품 관리·원고 작성</button>${beta()&&!walletSettlements()?'':'<button type="button" class="btn btn-outline" data-go="earnings">수익 내역 조회</button>'}<button type="button" class="btn btn-outline" data-go="profile">${beta()?'내 정보·정산 준비':'내 정보·정산 계좌'}</button></div>
+        <p class="text-muted">${walletSettlements()?'수익 내역에서 정산 지갑을 등록하고 월별 명세서와 지급 상태를 확인할 수 있습니다.':beta()?'내 정보·정산 준비에서 정산 정보 등록 상태를 확인하세요.':`정산 대상 회차의 포인트 판매 내역으로 수익을 집계합니다. ${data.bankRegistered?'정산 계좌가 등록되어 있습니다. 계좌 확인은 대기 중입니다.':'정산을 위한 본인 명의 계좌를 등록해주세요.'}`}</p>
         <h3>최근 작품</h3><div class="author-recent-works">${data.recentWorks.length?data.recentWorks.map(w=>`<button type="button" class="btn btn-outline" data-work="${esc(w.id)}"><span>${esc(w.title)}</span><small>${w.visibility==='PUBLIC'?'공개':'비공개'}</small></button>`).join(''):'<p>첫 작품을 등록해보세요.</p>'}</div>`;
       state.root.querySelector('#adRefresh').onclick=home;
       state.root.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>window.switchCreatorTab(b.dataset.go));
@@ -90,6 +91,21 @@
   }
   async function earnings(month='',page=0,legacy=false){
     const state=begin(ids[1]);if(!state)return;
+    if(walletSettlements()&&window.CreatorSettlement){
+      const ledger=mk('section',null,'author-settlement');
+      state.root.replaceChildren(ledger);
+      await window.CreatorSettlement.mountLedger(ledger,{valid:state.valid});
+      if(!state.valid())return;
+      if(beta()&&!window.LiveCommerce?.active()&&window.WEBNOVELS_CONFIG?.settlementsTestEnabled!==true){
+        if(window.WEBNOVELS_CONFIG?.settlementReadinessEnabled&&window.SettlementReadiness){
+          const readiness=mk('section');state.root.append(readiness);
+          await window.SettlementReadiness.render(readiness,{isCurrent:state.valid});
+        }
+        return;
+      }
+      const other=mk('section');state.root.append(other);
+      state.root=other;
+    }
     if(window.LiveCommerce?.active()){await window.LiveCommerce.render(state.root,{role:'author',isCurrent:state.valid});return;}
     if(!legacy&&window.WEBNOVELS_CONFIG?.settlementsTestEnabled===true&&window.AuthorPayoutsTest){await window.AuthorPayoutsTest.render(state.root,{isCurrent:state.valid,onLegacy:()=>earnings(month,page,true)});if(state.valid())await window.SettlementReadiness?.render(state.root,{isCurrent:state.valid});return;}
     if(beta()){state.root.innerHTML='<h2>무료 베타 안내</h2><p>현재 무료 연재를 제공하며 결제·유료 후원·정산 기능은 추후 제공됩니다.</p>';await window.SettlementReadiness?.render(state.root,{isCurrent:state.valid});return;}

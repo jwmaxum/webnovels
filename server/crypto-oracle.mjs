@@ -88,9 +88,13 @@ export function computeCryptoUnits(krwAmount, krwPrice, decimals) {
   };
 }
 
-export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = () => Date.now(), allowPartial = false } = {}) {
+export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = () => Date.now(), allowPartial = false, maxAgeMs } = {}) {
   const upbitUrl = env.CRYPTO_ORACLE_UPBIT_URL || 'https://api.upbit.com/v1/ticker?markets=' + Object.keys(UPBIT_MARKETS).join(',');
-  const cgUrl = env.CRYPTO_ORACLE_COINGECKO_URL || 'https://api.coingecko.com/api/v3/simple/price?ids=' + Object.keys(COINGECKO_IDS).join(',') + '&vs_currencies=krw';
+  const cgUrl = env.CRYPTO_ORACLE_COINGECKO_URL || 'https://api.coingecko.com/api/v3/simple/price?ids=' + Object.keys(COINGECKO_IDS).join(',') + '&vs_currencies=krw' + (maxAgeMs ? '&include_last_updated_at=true' : '');
+  const fresh = timestamp => {
+    const age = now() - Number(timestamp);
+    return Number.isFinite(age) && age >= -60000 && age <= maxAgeMs;
+  };
 
   const prices = {};
   const sources = {};
@@ -115,7 +119,7 @@ export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = 
     for (const row of upbitData) {
       const currency = UPBIT_MARKETS[row?.market];
       const price = Number(row?.trade_price);
-      if (currency && Number.isFinite(price) && price > 0) {
+      if (currency && Number.isFinite(price) && price > 0 && (!maxAgeMs || fresh(row.trade_timestamp ?? row.timestamp))) {
         prices[currency] = price;
         sources[currency] = 'upbit-krw';
       }
@@ -126,7 +130,7 @@ export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = 
       const currency = bithumbMarkets[row?.market];
       const price = Number(row?.trade_price);
       const age = now() - Number(row?.timestamp);
-      if (currency && !prices[currency] && Number.isFinite(price) && price > 0 && age >= -60000 && age <= 900000) {
+      if (currency && !prices[currency] && Number.isFinite(price) && price > 0 && age >= -60000 && age <= (maxAgeMs ?? 900000)) {
         prices[currency] = price;
         sources[currency] = 'bithumb-krw';
       }
@@ -136,7 +140,7 @@ export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = 
     for (const [id, currency] of Object.entries(COINGECKO_IDS)) {
       if (prices[currency]) continue;
       const price = Number(cgData?.[id]?.krw);
-      if (Number.isFinite(price) && price > 0) {
+      if (Number.isFinite(price) && price > 0 && (!maxAgeMs || fresh(Number(cgData[id]?.last_updated_at) * 1000))) {
         prices[currency] = price;
         sources[currency] = 'coingecko-krw';
       }

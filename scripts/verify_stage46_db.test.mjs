@@ -207,3 +207,20 @@ test('stage46_admin_crypto_finance_overview returns full summary for SUPER_ADMIN
   assert.ok(overview.recentStatements.some(s => s.periodYm === currentKstYm));
   assert.ok(overview.recentReconciliations.some(r => r.reasonRef === 'STAGE46-FINANCE-SEED'));
 });
+
+test('first top-up reconciliation is private and differentiates pending observations from credited orders', async () => {
+  await db.exec(await readFile(new URL('../database/launch/036_confirmed_wallet_deposits.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/launch/043_first_topup_reconciliation.sql',import.meta.url),'utf8'));
+  const audit = id => query('select public.admin_first_crypto_topup_audit($1) result',[id]);
+  assert.equal((await audit(limited)).status,403);
+  await db.exec('set role service_role');
+  try {
+    await assert.rejects(db.query('select * from authoring.first_crypto_topup_audit'),/permission denied/);
+    assert.equal((await audit(admin)).status,'WAITING');
+  } finally { await db.exec('reset role'); }
+  for(const role of ['anon','authenticated']){
+    await db.exec('set role '+role);
+    try { await assert.rejects(audit(admin),/permission denied/); }
+    finally { await db.exec('reset role'); }
+  }
+});

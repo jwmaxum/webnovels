@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { onRequestGet as publicConfig } from '../functions/api/public-config.js';
 import { createSecureApi } from '../server/secure-api.mjs';
 import { computeSettlementTax, formatStatementText } from '../server/settlement-tax.mjs';
+import { CRYPTO_PAYMENT_ASSETS, TREASURY_WALLETS } from '../server/crypto-oracle.mjs';
 
 const uid = '11111111-1111-4111-8111-111111111111';
 const stmtId = '22222222-2222-4222-8222-222222222222';
@@ -158,7 +159,7 @@ test('admin reconcile route restricts access to active SUPER_ADMIN and forwards 
       rpcHandler: (fn, body) => {
         calls.push({ fn, body });
         if (fn === 'stage45_reconcile_ledger') return Response.json({ reconciliation: { id: stmtId, deltaKrw: 10000 }, replayed: false });
-        return Response.json({ statement: { id: stmtId, status: body.p_action === 'mark-paid' ? 'PAID' : 'APPROVED' } });
+        return Response.json({ statement: { id: stmtId, payoutMethod:'BANK', status: body.p_action === 'mark-paid' ? 'PAID' : 'APPROVED' } });
       }
     })
   });
@@ -184,4 +185,114 @@ test('admin reconcile route restricts access to active SUPER_ADMIN and forwards 
   );
   assert.equal(paidRes.status, 200);
   assert.equal((await paidRes.json()).statement.status, 'PAID');
+});
+
+const creatorStatements = '/api/v2/creator/settlement/statements';
+const adminSettlement = '/api/v2/admin/settlement/reconcile';
+const when = Date.parse('2026-12-01T04:00:00Z');
+const hash = '0x' + 'ab'.repeat(32);
+const blockHash = '0x' + 'cd'.repeat(32);
+const recipient = '0x' + '12'.repeat(20);
+const amountAtomic = '45454545';
+const topicAddress = a => '0x' + a.toLowerCase().slice(2).padStart(64,'0');
+const transferTopic = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+
+function cryptoFixture({currency='USDC', status='APPROVED', adminRole='SUPER_ADMIN', changes=()=>{}, stale=false}={}) {
+  const contract = CRYPTO_PAYMENT_ASSETS[currency+'_ETH'].contractAddress;
+  const stablecoin = {currency,network:'ETH',tokenContract:contract,recipient,amountAtomic};
+  const statement = {id:stmtId,status,payoutMethod:'CRYPTO_WALLET',payoutCurrency:currency,
+    stablecoin:status==='ISSUED'?null:stablecoin,approvedAt:new Date(when-120000).toISOString()};
+  const log = {blockNumber:'0x64',blockHash,transactionHash:hash,logIndex:'0x2',address:contract,removed:false,
+    topics:[transferTopic,topicAddress(TREASURY_WALLETS.EVM),topicAddress(recipient)],data:'0x'+BigInt(amountAtomic).toString(16).padStart(64,'0')};
+  const chain = {id:'0x1',receipt:{status:'0x1',transactionHash:hash,blockNumber:'0x64',blockHash,logs:[log]},
+    block:{number:'0x64',hash:blockHash,timestamp:'0x'+(when/1000).toString(16)},finalized:{number:'0x70'}};
+  changes(chain,statement);
+  const writes=[], lookups=[];
+  const db=makeFetch({adminRole,rpcHandler:(fn,body)=>{
+    assert.equal(fn,'stage45_payout_workflow');
+    if(body.p_action==='transfer-detail')return Response.json({statement});
+    writes.push(body);
+    return Response.json({statement:{...statement,status:body.p_action==='request'?'PAYOUT_REQUESTED':'PAID'}});
+  }});
+  const api=createSecureApi({now:()=>when,fetchImpl:async(url,init)=>{
+    const host=new URL(url).hostname;
+    if(host==='example.supabase.co')return db(url,init);
+    if(host==='api.upbit.com')return Response.json([{market:'KRW-'+currency,trade_price:1450.25,trade_timestamp:when-(stale?1800000:1000)}]);
+    if(host==='api.bithumb.com'||host==='api.coingecko.com')return Response.json({});
+    assert.equal(host,'rpc.test');
+    const {method,params}=JSON.parse(init.body);
+    lookups.push(method);
+    const result = method==='eth_chainId'?chain.id:method==='eth_getTransactionReceipt'?chain.receipt:
+      method==='eth_getBlockByNumber'?(params[0]==='finalized'?chain.finalized:chain.block):undefined;
+    assert.notEqual(result,undefined);
+    return Response.json({jsonrpc:'2.0',id:1,result});
+  }});
+  return {writes,lookups,run:(route,body)=>api(jsonReq(route,{method:'POST',body:{statementId:stmtId,...body}}),
+    {...baseEnv,CRYPTO_RPC_ETH_URL:'https://rpc.test'})};
+}
+
+test('stablecoin requests use server-sourced fresh KRW prices only for the saved currency', async()=>{
+  for(const currency of ['USDC','USDT']) {
+    const fixture=cryptoFixture({currency,status:'ISSUED'});
+    const res=await fixture.run(creatorStatements,{action:'request'});
+    assert.equal(res.status,200);
+    assert.deepEqual(fixture.writes[0].p_data,{statementId:stmtId,quoteCurrency:currency,rateKrw:'1450.25',
+      quotedAt:new Date(when).toISOString(),rateSource:'upbit-krw'});
+    assert.deepEqual(fixture.lookups,[]);
+  }
+  const unavailable=cryptoFixture({status:'ISSUED',stale:true});
+  assert.equal((await (await unavailable.run(creatorStatements,{action:'request'})).json()).error,'PRICE_ORACLE_UNAVAILABLE');
+  assert.equal((await unavailable.run(creatorStatements,{action:'request',rateKrw:'1'})).status,400);
+  assert.equal(unavailable.writes.length,0);
+});
+
+test('admin records exact finalized transfer event from the treasury, for either stablecoin',async()=>{
+  for(const currency of ['USDC','USDT']) {
+    const fixture=cryptoFixture({currency});
+    const res=await fixture.run(adminSettlement,{action:'mark-paid',txHash:hash});
+    assert.equal(res.status,200);
+    assert.deepEqual(fixture.writes[0].p_data,{statementId:stmtId,payoutRef:hash,transfer:{
+      network:'ETH',tokenContract:CRYPTO_PAYMENT_ASSETS[currency+'_ETH'].contractAddress.toLowerCase(),
+      recipient,amountAtomic,blockNumber:'100',logIndex:'2'}});
+    assert.equal(fixture.lookups.length,4);
+  }
+});
+
+test('unverified, mismatched or pre-approval transfers keep the approved statement unpaid',async()=>{
+  const cases=[
+    ['CHAIN_RPC_UNAVAILABLE',c=>{c.id='0x38';}],
+    ['TX_FAILED',c=>{c.receipt.status='0x0';}],
+    ['TX_NOT_FOUND',c=>{c.receipt=null;}],
+    ['TX_CONFIRMATIONS_PENDING',c=>{c.finalized.number='0x62';}],
+    ['TX_CONFIRMATIONS_PENDING',c=>{c.block.hash=hash;}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.block.timestamp='0x1';}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].address=recipient;}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].topics[1]=topicAddress(recipient);}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].topics[2]=topicAddress(TREASURY_WALLETS.EVM);}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].data='0x'+'0'.repeat(63)+'1';}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].removed=true;}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs.push({...c.receipt.logs[0],logIndex:'0x3'});}],
+    ['PAYOUT_REISSUE_REQUIRED',(_c,s)=>{s.stablecoin=null;}]
+  ];
+  for(const [expected,changes] of cases) {
+    const fixture=cryptoFixture({changes});
+    const res=await fixture.run(adminSettlement,{action:'mark-paid',txHash:hash});
+    assert.equal((await res.json()).error,expected);
+    assert.equal(fixture.writes.length,0);
+  }
+});
+
+test('payout verification requires authorized admin, approved snapshot and server evidence',async()=>{
+  const body={action:'mark-paid',txHash:hash};
+  const limited=cryptoFixture({adminRole:'SUB_ADMIN'});
+  assert.equal((await limited.run(adminSettlement,body)).status,403);
+  const premature=cryptoFixture({status:'PAYOUT_REQUESTED'});
+  assert.equal((await premature.run(adminSettlement,body)).status,409);
+  const clientProof=cryptoFixture();
+  assert.equal((await clientProof.run(adminSettlement,{...body,transfer:{amountAtomic:'9'}})).status,400);
+  assert.equal((await clientProof.run(adminSettlement,{action:'mark-paid',payoutRef:hash})).status,400);
+  const paid=cryptoFixture({status:'PAID',changes:(_c,s)=>{s.payoutRef=hash;}});
+  assert.equal((await paid.run(adminSettlement,body)).status,200);
+  assert.equal((await paid.run(adminSettlement,{...body,txHash:blockHash})).status,409);
+  for(const fixture of [limited,premature,clientProof,paid])assert.deepEqual([fixture.writes.length,fixture.lookups.length],[0,0]);
 });

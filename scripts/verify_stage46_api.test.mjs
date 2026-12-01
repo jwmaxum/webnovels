@@ -119,6 +119,7 @@ test('admin CMS jump, crypto-finance, notices, and policies enforce auth, Origin
         calls.push({ rpc, body });
         if (rpc === 'stage46_admin_jump') return Response.json({ query: body.p_query, matches: [{ kind: 'WORK', id: '1', href: '/admin/content?tab=works&workId=1' }] });
         if (rpc === 'stage46_admin_crypto_finance_overview') return Response.json({ ready: true, unmatchedPendingCount: 0, recentOrders: [], unmatchedDeposits: [], linkedWalletsByChain: [], settlementsByStatus: [], recentStatements: [], recentReconciliations: [] });
+        if (rpc === 'admin_first_crypto_topup_audit') return Response.json({status:'WAITING'});
         if (rpc === 'stage46_admin_notices') return Response.json({ ready: true, saved: body.p_action !== 'list', notices: [] });
         if (rpc === 'stage46_admin_policies') return Response.json({ ready: true, saved: body.p_action !== 'list', policies: [] });
         return Response.json({});
@@ -144,6 +145,7 @@ test('admin CMS jump, crypto-finance, notices, and policies enforce auth, Origin
   const financeRes = await handler(jsonReq('/api/v2/admin/cms/crypto-finance'), baseEnv);
   assert.equal(financeRes.status, 200);
   const financeBody = await financeRes.json();
+  assert.equal(financeBody.firstTopup.status,'WAITING');
   assert.equal(financeBody.oracleStatus.available, true);
   assert.equal(financeBody.quotes.prices.BNB, 880000);
   assert.equal(financeBody.testIsolation.activeTestFlags.pointsTestEnabled, true);

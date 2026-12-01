@@ -2,11 +2,42 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { setup, admin, reader } from './fixtures/stage17-db.mjs';
+import { createSecureApi } from '../server/secure-api.mjs';
+import { firstDepositQuery, firstOwnedThirdEpisodeQuery } from './reconcile-first-crypto-topup.mjs';
 
 let db;
 const j = JSON.stringify;
 const uid = () => crypto.randomUUID();
 const query = async (sql, args = []) => (await db.query(sql, args)).rows[0]?.result;
+
+// Each client has a separate authentication token and API instance. Only the account and database are shared.
+function signedInDevice(token) {
+  const env = {P0_API_ENABLED:'true', READER_SERVICE_ENABLED:'true', EPISODE_ENTITLEMENTS_ENABLED:'true',
+    NEXT_PUBLIC_SUPABASE_URL:'https://example.supabase.co', NEXT_PUBLIC_SUPABASE_ANON_KEY:'sb_publishable_test',
+    SUPABASE_URL:'https://example.supabase.co', SUPABASE_SECRET_KEY:'sb_secret_test'};
+  const api = createSecureApi({fetchImpl: async (input,init = {}) => {
+    const path = new URL(String(input)).pathname;
+    if (path === '/auth/v1/user') {
+      assert.equal(new Headers(init.headers).get('authorization'),'Bearer '+token);
+      return Response.json({id:reader,email_confirmed_at:'2026-01-01'});
+    }
+    if (path.endsWith('/p0_migration_status')) return Response.json([{phase:'locked'}]);
+    if (path.endsWith('/readers')) return Response.json([{id:1,auth_user_id:reader,status:'ACTIVE'}]);
+    if (path.endsWith('/authors') || path.endsWith('/admin_users')) return Response.json([]);
+    const b = JSON.parse(init.body);
+    assert.equal(b.p_user,reader);
+    if (path.endsWith('/rpc/stage41_episode_quote')) return Response.json(await query(
+      'select public.stage41_episode_quote($1,$2,$3,$4) result',[b.p_user,b.p_work_id,b.p_episode_id,b.p_episode_number]));
+    if (path.endsWith('/rpc/stage41_episode_content')) return Response.json(await query(
+      'select public.stage41_episode_content($1,$2) result',[b.p_user,b.p_episode_id]));
+    if (path.endsWith('/rpc/stage41_unlock_episode')) return Response.json(await query(
+      'select public.stage41_unlock_episode($1,$2) result',[b.p_user,j(b.p_data)]));
+    assert.fail('Unexpected upstream request '+path);
+  }});
+  return (path,body) => api(new Request('https://app.test'+path,{method:body?'POST':'GET',
+    headers:{Authorization:'Bearer '+token,Origin:'https://app.test','Content-Type':'application/json'},
+    ...(body ? {body:j(body)} : {})}),env);
+}
 
 let novelWorkId;
 let adultWorkId;
@@ -32,6 +63,8 @@ before(async () => {
   await db.exec(await readFile(new URL('../database/launch/031_episode_entitlements_rental_wuf_bundles.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../database/launch/039_points_only_episode_access.sql', import.meta.url), 'utf8'));
   await db.exec(await readFile(new URL('../database/launch/041_paid_reading_progress.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../database/launch/036_confirmed_wallet_deposits.sql', import.meta.url), 'utf8'));
+  await db.exec(await readFile(new URL('../database/launch/043_first_topup_reconciliation.sql', import.meta.url), 'utf8'));
 
   await db.query("update auth.users set email='reader@example.test' where id=$1", [reader]);
 
@@ -178,6 +211,7 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, retired
   await query('select public.member_wallet_consume_link($1,$2,$3,$4,$5,$6,$7) result', [
     reader, ch.challengeId, 'EVM', evmAddr, evmAddr, 'EVM', 'metamask'
   ]);
+  await query("select public.crypto_watch_cursor('AVAX_C',null,$1) result",[j({height:1})]);
   const ord = await query('select public.crypto_create_order($1,$2) result', [
     reader,
     j({
@@ -188,11 +222,16 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, retired
       expectedUnits: '250000000000000000', expectedAmountDecimal: '0.25', decimals: 18, priceSource: 'upbit-krw'
     })
   ]);
-  const dep = await query('select public.crypto_verify_deposit($1,$2) result', [
-    reader,
-    j({ orderId: ord.order.id, txHash: '0x' + '1'.repeat(64), fromAddress: evmAddr, toAddress: evmTreasury, receivedUnits: '250000000000000000', confirmations: 3 })
-  ]);
-  assert.equal(dep.balance, 10000);
+  const observed = {network:'AVAX_C',chain:'EVM',asset:'AVAX_AVAX_C',hash:'0x'+'1'.repeat(64),sender:evmAddr,
+    to:evmTreasury,units:'250000000000000000',time:new Date(Date.now()+1000).toISOString(),confirmations:3};
+  const observe = () => query('select public.crypto_watch_observe($1) result',[j(observed)]);
+  assert.equal((await observe()).status,'CREDITED');
+  assert.equal((await observe()).status,'DUPLICATE');
+  const deposit = (await db.query(firstDepositQuery)).rows[0];
+  assert.equal(deposit.order_id,ord.order.id);
+  assert.equal(deposit.received_amount_decimal,'0.25');
+  assert.equal(Number(deposit.credited_points),10000);
+  assert.equal(deposit.ledger_matches,true);
 
   const unlock = body => query('select public.stage41_unlock_episode($1,$2) result', [reader, j(body)]);
   const counts = () => db.query(`select (select count(*) from authoring.crypto_point_ledger) ledger,
@@ -254,15 +293,27 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, retired
   assert.equal(quote3AfterRent.own.upgradeDiscountPoints, 50);
   assert.equal(quote3AfterRent.own.finalPoints, 50);
 
-  const ownRes = await query('select public.stage41_unlock_episode($1,$2) result', [
-    reader,
-    j({ workId: String(novelWorkId), episodeId: String(epIds.get(3)), mode: 'OWN', idempotencyKey: uid() })
-  ]);
+  const desktop=signedInDevice('synthetic.desktop.session');
+  const purchased=await desktop('/api/v2/entitlements/unlock',{...target,mode:'OWN',expectedPoints:50,idempotencyKey:uid()});
+  assert.equal(purchased.status,200);
+  const ownRes=await purchased.json();
   assert.equal(ownRes.unlocked, true);
   assert.equal(ownRes.sourceType, 'UPGRADE_OWN');
   assert.equal(ownRes.pointsSpent, 50);
   assert.equal(ownRes.balance, 9900);
   assert.equal(ownRes.entitlement.grantType, 'OWN');
+  const beforeReopen=await counts();
+  const mobile=signedInDevice('synthetic.mobile.session');
+  const reopenedQuote=await mobile('/api/v2/entitlements/quote?episodeId='+target.episodeId);
+  assert.equal(reopenedQuote.status,200);
+  const reopened=await reopenedQuote.json();
+  assert.equal(reopened.accessGranted,true);
+  assert.equal(reopened.balance,ownRes.balance);
+  const chapter=await mobile('/api/v2/episodes/'+target.episodeId+'/content');
+  assert.equal(chapter.status,200);
+  assert.match((await chapter.json()).episode.content,/3화 본문/);
+  assert.deepEqual(await counts(),beforeReopen);
+  assert.deepEqual((await db.query(firstOwnedThirdEpisodeQuery)).rows,[{spend_entries:1,charge_matches:true}]);
 
   // 이미 영구 소장된 회차 재구매 차단
   const alreadyOwn = await query('select public.stage41_unlock_episode($1,$2) result', [
@@ -341,6 +392,24 @@ test('19+ paid work enforces adult gate before quote/unlock/content, and author 
   assert.equal(confirm.confirmed, true);
   const lockedAdult = await query('select public.stage41_episode_content($1,$2) result', [reader, adultEpId]);
   assert.equal(lockedAdult.error, 'EPISODE_LOCKED');
+
+  const desktop = signedInDevice('paid.desktop.session');
+  const otherDevice = signedInDevice('paid.mobile.session');
+  const quotePath = '/api/v2/entitlements/quote?episodeId='+adultEpId;
+  const before = await (await desktop(quotePath)).json();
+  assert.equal(before.own.finalPoints,100);
+  const result = await desktop('/api/v2/entitlements/unlock',{workId:String(adultWorkId),episodeId:String(adultEpId),
+    mode:'OWN',expectedPoints:100,idempotencyKey:uid()});
+  assert.equal(result.status,200);
+  const paid = await result.json();
+  assert.equal(paid.balance,before.balance-100);
+  const spendCount = async () => (await db.query("select count(*)::int as n from authoring.crypto_point_ledger where auth_user_id=$1 and entry_type='EPISODE_SPEND'",[reader])).rows[0].n;
+  const charges = await spendCount();
+  assert.equal((await otherDevice('/api/v2/episodes/'+adultEpId+'/content')).status,200);
+  const resumed = await (await otherDevice(quotePath)).json();
+  assert.equal(resumed.accessGranted,true);
+  assert.equal(resumed.balance,paid.balance);
+  assert.equal(await spendCount(),charges);
 
   // 비작가(reader)는 작품 가격 변경 불가, 작품 작가(admin)는 가능
   const forbiddenPolicy = await query('select public.stage41_set_work_pricing($1,$2,$3) result', [

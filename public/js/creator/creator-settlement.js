@@ -73,13 +73,13 @@
     return {root,value:()=>prepared?{...prepared}:null,clear,dispose:clear};
   }
   const LEDGER_ERRORS={SETTLEMENT_LEDGER_V2_NOT_ACTIVATED:'정산 원장 2.0 기능이 아직 활성화되지 않았습니다.',MINIMUM_PAYOUT_NOT_MET:'실지급 예정액이 최소 출금 기준(10,000원) 미만입니다.',PAYOUT_WALLET_REQUIRED:'크립토 정산 시 본인 명의로 연결된 활성 지갑과 호환 통화를 선택해야 합니다.',PAYOUT_REF_ALREADY_USED:'이미 사용된 지급 참조번호입니다.',STATEMENT_NOT_FOUND:'정산 명세서를 찾을 수 없습니다.',INVALID_STATEMENT_PERIOD:'정산 기준월(YYYY-MM)을 확인해주세요.',INVALID_TAX_PROFILE:'세무 구분과 정산 수령 방식을 확인해주세요.',INVALID_PAYOUT_STATE:'현재 명세서 상태에서는 요청을 처리할 수 없습니다.'};
-  const ledgerMsg=e=>LEDGER_ERRORS[e?.code||e?.message]||error(e);
+  const ledgerMsg=e=>window.SettlementTransfer?.errors[e?.code||e?.message]||LEDGER_ERRORS[e?.code||e?.message]||error(e);
   async function mountLedger(container,{valid:outerValid=()=>true}={}){
     if(!container||window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled!==true)return;
     const turn=epoch,user=actor()?.userId;
     const valid=()=>turn===epoch&&outerValid()&&container.isConnected!==false&&actor()?.userId===user&&actor()?.author?.status==='APPROVED';
     container.replaceChildren();
-    node(container,'h3','세무 설정 · 정산 명세서 & 출금 (Stage 45)');
+    node(container,'h3','수령 방법과 월별 정산');
     const status=node(container,'p','정산 원장을 불러오는 중입니다.','settlement-status');
     status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     try{
@@ -93,7 +93,7 @@
       let profile=profRes?.profile||{taxEntityType:'INDIVIDUAL',payoutMethod:'BANK',payoutCurrency:'KRW',payoutWalletId:null,authorShareBps:6250};
       let statements=Array.isArray(stmtRes?.statements)?stmtRes.statements:[];
       const reconciliations=Array.isArray(stmtRes?.reconciliations)?stmtRes.reconciliations:[];
-      const wallets=Array.isArray(walletsRes?.wallets)?walletsRes.wallets:[];
+      let wallets=Array.isArray(walletsRes?.wallets)?walletsRes.wallets:[];
 
       const form=node(container,'form',undefined,'settlement-ledger-form');
       const entityLabel=node(form,'label','세무 구분');
@@ -105,30 +105,50 @@
 
       const methodLabel=node(form,'label','수령 방식');
       const methodSelect=node(methodLabel,'select',undefined,'form-input');
-      for(const [val,txt] of [['BANK','원화 계좌 이체 (KRW)'],['CRYPTO_WALLET','연결 지갑 크립토 정산']]){
+      for(const [val,txt] of [['BANK','원화 계좌 이체 (KRW)'],['CRYPTO_WALLET','USDC · USDT 지갑 수령']]){
         const opt=node(methodSelect,'option',txt);opt.value=val;
       }
       methodSelect.value=profile.payoutMethod||'BANK';
 
       const curLabel=node(form,'label','정산 통화');
       const curSelect=node(curLabel,'select',undefined,'form-input');
-      for(const val of ['KRW','USDT','USDC','TRX','SOL','AVAX','BNB']){
+      for(const val of ['USDC','USDT']){
         const opt=node(curSelect,'option',val);opt.value=val;
       }
-      curSelect.value=profile.payoutCurrency||'KRW';
+      curSelect.value=['USDC','USDT'].includes(profile.payoutCurrency)?profile.payoutCurrency:'USDC';
 
-      const walletLabel=node(form,'label','수령 지갑 (크립토 선택 시)');
+      const walletLabel=node(form,'label','인증한 Ethereum 수령 지갑');
       const walletSelect=node(walletLabel,'select',undefined,'form-input');
-      node(walletSelect,'option','선택 안 함').value='';
-      for(const w of wallets){
-        const opt=node(walletSelect,'option',`${w.chain} · ${w.addressDisplay}`);opt.value=w.id;
+      const verifiedWallets=()=>wallets.filter(w=>w.chain==='EVM'&&window.SettlementTransfer.address(w.addressDisplay)&&w.verifiedAt);
+      function showWallets(selected){
+        walletSelect.replaceChildren();
+        node(walletSelect,'option','인증한 지갑 선택').value='';
+        for(const w of verifiedWallets())node(walletSelect,'option',w.addressDisplay).value=w.id;
+        walletSelect.value=verifiedWallets().some(w=>w.id===selected)?selected:'';
       }
-      walletSelect.value=profile.payoutWalletId||'';
+      showWallets(profile.payoutWalletId);
+      const walletHelp=node(form,'div');
+      node(walletHelp,'p','Ethereum 메인넷(ERC-20)으로 지급합니다. 연결 시 서명은 주소 소유 확인용이며 출금 권한을 부여하지 않습니다.');
+      node(walletHelp,'p','수령 지갑은 미리 등록할 수 있습니다. 국내 작가는 지갑 정산 신청 전에 PASS 본인확인이 필요하며, 외국인 작가는 외국인 정산 경로를 이용합니다.');
+      const linkButton=button(walletHelp,'지갑 연결·서명 인증',async()=>{
+        if(!valid()||linkButton.disabled)return;
+        linkButton.disabled=true;status.textContent='지갑에서 주소 소유 확인 메시지에 서명해주세요.';
+        try{
+          const linked=await window.WebNovelsWallet.linkWallet('EVM','작가 정산 지갑');
+          if(!valid())return;
+          if(!linked?.wallet){status.textContent='서명을 완료한 뒤 지갑을 다시 연결해주세요.';return;}
+          const list=await window.WebNovelsAuth.api('/api/v2/wallets');
+          if(!valid())return;
+          wallets=Array.isArray(list?.wallets)?list.wallets:[];
+          showWallets(linked.wallet.id);
+          status.textContent=walletSelect.value?'인증한 주소를 확인한 뒤 수령 설정을 저장하세요.':'인증한 지갑을 불러오지 못했습니다. 다시 조회해주세요.';
+        }catch(e){if(valid())status.textContent=ledgerMsg(e);}
+        finally{if(valid())linkButton.disabled=false;}
+      });
+      linkButton.disabled=window.WEBNOVELS_CONFIG?.walletAuthEnabled!==true||!window.WebNovelsWallet?.linkWallet;
       const syncMethodUI=()=>{
         const isWallet=methodSelect.value==='CRYPTO_WALLET';
-        walletLabel.hidden=!isWallet;
-        if(!isWallet){curSelect.value='KRW';walletSelect.value='';}
-        else if(curSelect.value==='KRW'){curSelect.value='USDT';}
+        walletLabel.hidden=walletHelp.hidden=curLabel.hidden=!isWallet;
       };
       methodSelect.onchange=syncMethodUI;
       syncMethodUI();
@@ -136,24 +156,29 @@
       const saveProfBtn=node(form,'button','세무·수령 설정 저장','btn btn-outline');
       saveProfBtn.type='submit';
       form.onsubmit=async event=>{
-        event.preventDefault();if(!valid())return;
+        event.preventDefault();if(!valid()||saveProfBtn.disabled)return;
+        const isWallet=methodSelect.value==='CRYPTO_WALLET';
+        if(isWallet&&!verifiedWallets().some(w=>w.id===walletSelect.value)){status.textContent='인증한 본인의 Ethereum 수령 지갑을 선택하세요.';return;}
         saveProfBtn.disabled=true;status.textContent='세무·수령 설정을 저장하는 중입니다.';
         try{
-          const payload={taxEntityType:entitySelect.value,payoutMethod:methodSelect.value,payoutCurrency:curSelect.value,...(methodSelect.value==='CRYPTO_WALLET'&&walletSelect.value?{payoutWalletId:walletSelect.value}:{})};
+          const payload={taxEntityType:entitySelect.value,payoutMethod:methodSelect.value,payoutCurrency:isWallet?curSelect.value:'KRW',...(isWallet?{payoutWalletId:walletSelect.value}:{})};
           const saved=await window.WebNovelsAuth.api('/api/v2/creator/settlement/tax-profile',{method:'POST',body:JSON.stringify(payload)});
           if(!valid())return;
-          profile=saved?.profile||profile;
-          status.textContent=`저장 완료: ${profile.taxEntityType} · ${profile.payoutMethod} (${profile.payoutCurrency})`;
+          if(!saved?.profile||saved.profile.payoutMethod!==payload.payoutMethod||saved.profile.payoutCurrency!==payload.payoutCurrency||(isWallet&&saved.profile.payoutWalletId!==payload.payoutWalletId))throw Error('UNCONFIRMED');
+          profile=saved.profile;
+          status.textContent=isWallet?'수령 지갑과 통화를 저장했습니다. 변경된 설정은 새로 산출하는 명세서에 적용됩니다.':'원화 계좌 수령 설정을 저장했습니다.';
         }catch(e){if(valid())status.textContent=ledgerMsg(e);}
         finally{if(valid())saveProfBtn.disabled=false;}
       };
 
       const genBar=node(container,'div',undefined,'settlement-generate-bar');
       const nowYm=new Date(Date.now()+9*3600000).toISOString().slice(0,7);
+      const closedMonth=new Date(Date.parse(nowYm+'-01T00:00:00Z')-86400000).toISOString().slice(0,7);
       const periodInput=node(node(genBar,'label','정산 기준월'),'input',undefined,'form-input');
-      periodInput.type='month';periodInput.value=nowYm;
+      periodInput.type='month';periodInput.value=closedMonth;
       const genBtn=node(genBar,'button','월별 명세서 산출','btn btn-primary');
       genBtn.type='button';
+      node(genBar,'p','이번 달은 예상 명세서를 조회할 수 있습니다. 지갑 정산은 해당 월 종료 후 신청하며, 적용 시세와 수령 수량은 신청 시 확정됩니다.');
 
       const tableWrap=node(container,'div',undefined,'author-table-scroll');
       const downloadStatement=s=>{
@@ -165,7 +190,9 @@
           `매출포인트: ${Number(s.grossPoints||0)}P | 배분율: ${(Number(s.authorShareBps||6250)/100).toFixed(2)}%`,
           `소급보정: ${Number(s.reconciliationAdjKrw||0)}원 | 배분총액: ${Number(s.grossKrw||0)}원`,
           `소득세: ${Number(s.incomeTaxKrw||0)}원 | 지방세: ${Number(s.localTaxKrw||0)}원 | VAT: ${Number(s.vatKrw||0)}원`,
-          `실지급액: ${Number(s.netPayableKrw||0)}원`
+          `실지급액: ${Number(s.netPayableKrw||0)}원`,
+          ...(window.SettlementTransfer.details(s)||[]).map(([label,value])=>label+' '+value),
+          ...(s.payoutRef?['송금 기록 '+s.payoutRef]:[])
         ].join('\n');
         const blob=new Blob([lines],{type:'text/plain;charset=utf-8'});
         const url=URL.createObjectURL(blob);
@@ -174,9 +201,12 @@
         setTimeout(()=>URL.revokeObjectURL(url),0);
       };
 
+      let tableVersion=0,statementBusy=false;
       const renderStatements=()=>{
         if(!valid())return;
-        const table=node(document.createElement('div'),'table','author-earnings-table');
+        const seq=++tableVersion;
+        const current=()=>valid()&&seq===tableVersion;
+        const table=node(document.createElement('div'),'table',undefined,'author-earnings-table');
         const thead=node(table,'thead'),hr=node(thead,'tr');
         for(const h of ['기준월','총 매출','배분액','세액/VAT','실지급액','상태','관리'])node(hr,'th',h);
         const tbody=node(table,'tbody');
@@ -188,50 +218,79 @@
           node(r,'td',Number(s.grossKrw||0).toLocaleString('ko-KR')+'원');
           const taxTxt=Number(s.vatKrw||0)>0?`+VAT ${Number(s.vatKrw).toLocaleString('ko-KR')}원`:`-${(Number(s.incomeTaxKrw||0)+Number(s.localTaxKrw||0)).toLocaleString('ko-KR')}원`;
           node(r,'td',taxTxt);
-          node(r,'td',Number(s.netPayableKrw||0).toLocaleString('ko-KR')+'원');
-          node(r,'td',`${s.status} (${s.payoutCurrency})`);
+          const net=node(r,'td',Number(s.netPayableKrw||0).toLocaleString('ko-KR')+'원');
+          const snapshot=window.SettlementTransfer.details(s);
+          if(snapshot){
+            const details=node(net,'details');node(details,'summary',snapshot[1][1]+' · 수령 정보');
+            window.SettlementTransfer.renderDetails(details,snapshot);
+          }else if(s.payoutMethod==='CRYPTO_WALLET'&&s.payoutWalletAddress){
+            node(net,'p',s.payoutCurrency+' · '+s.payoutWalletAddress);
+          }
+          if(s.payoutRef)node(net,'p','송금 기록 '+s.payoutRef);
+          node(r,'td',window.SettlementTransfer.states[s.status]||s.status);
           const tdAct=node(r,'td');
           if(s.status==='ISSUED'||s.status==='CANCELLED'){
-            button(tdAct,'출금 신청',async()=>{
-              if(!valid())return;
-              status.textContent='출금 신청을 처리하는 중입니다.';
+            const requestButton=button(tdAct,'정산 신청',async()=>{
+              if(!current()||statementBusy||requestButton.disabled)return;
+              statementBusy=true;requestButton.disabled=true;
+              let needsReload=false;
+              status.textContent='정산 신청을 처리하는 중입니다.';
               try{
                 const res=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements',{method:'POST',body:JSON.stringify({action:'request',statementId:s.id})});
-                if(!valid())return;
+                if(!current())return;
+                if(res?.statement?.id!==s.id||!['PAYOUT_REQUESTED','APPROVED','PAID'].includes(res.statement.status))throw Error('UNCONFIRMED');
                 statements=statements.map(x=>x.id===s.id?res.statement:x);
                 renderStatements();
-                status.textContent=`${s.periodYm} 출금 신청이 접수되었습니다.`;
-              }catch(e){if(valid())status.textContent=ledgerMsg(e);}
+                status.textContent=`${s.periodYm} 정산 상태 · ${window.SettlementTransfer.states[res.statement.status]}`;
+              }catch(e){
+                if(!current())return;
+                if(e?.code==='STATEMENT_CHANGED'){
+                  try{
+                    const updated=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements');
+                    if(!current())return;
+                    if(!Array.isArray(updated?.statements))throw Error('INVALID_STATEMENTS');
+                    statements=updated.statements;
+                    renderStatements();
+                  }catch{needsReload=true;if(current())status.textContent='명세서를 다시 불러오지 못했습니다. 수익 내역을 다시 열어 최신 금액을 확인하세요.';return;}
+                }
+                if(valid())status.textContent=ledgerMsg(e);
+              }finally{statementBusy=false;if(current())requestButton.disabled=needsReload;}
             });
+            if(s.payoutMethod==='CRYPTO_WALLET'&&s.periodYm>=nowYm){requestButton.disabled=true;node(tdAct,'p','기준월 종료 후 신청');}
           }else if(s.status==='PAYOUT_REQUESTED'){
-            button(tdAct,'신청 취소',async()=>{
-              if(!valid())return;
+            const cancelButton=button(tdAct,'신청 취소',async()=>{
+              if(!current()||statementBusy||cancelButton.disabled)return;
+              statementBusy=true;cancelButton.disabled=true;
               try{
                 const res=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements',{method:'POST',body:JSON.stringify({action:'cancel',statementId:s.id})});
-                if(!valid())return;
+                if(!current())return;
+                if(res?.statement?.id!==s.id||res.statement.status!=='CANCELLED')throw Error('UNCONFIRMED');
                 statements=statements.map(x=>x.id===s.id?res.statement:x);
                 renderStatements();
-              }catch(e){if(valid())status.textContent=ledgerMsg(e);}
+                status.textContent=`${s.periodYm} 정산 신청을 취소했습니다.`;
+              }catch(e){if(current())status.textContent=ledgerMsg(e);}
+              finally{statementBusy=false;if(current())cancelButton.disabled=false;}
             });
           }
-          button(tdAct,'명세서 저장',()=>downloadStatement(s));
+          button(tdAct,'명세서 저장',()=>{if(current())downloadStatement(s);});
         }
         tableWrap.replaceChildren(table);
       };
 
       genBtn.onclick=async()=>{
-        if(!valid())return;
+        if(!valid()||statementBusy||genBtn.disabled)return;
         const ym=String(periodInput.value||'').trim();
-        genBtn.disabled=true;status.textContent='정산 명세서를 산출하는 중입니다.';
+        statementBusy=true;genBtn.disabled=true;status.textContent='정산 명세서를 산출하는 중입니다.';
         try{
           const res=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements',{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({action:'generate',periodYm:ym})});
           if(!valid())return;
           const st=res?.statement;
-          if(st){statements=[st,...statements.filter(x=>x.id!==st.id)];}
+          if(!st?.id||st.periodYm!==ym)throw Error('UNCONFIRMED');
+          statements=[st,...statements.filter(x=>x.id!==st.id)];
           renderStatements();
-          status.textContent=res?.frozen?`${ym} 명세서는 이미 출금 처리 중이므로 기존 산출 내역을 유지합니다.`:`${ym} 정산 명세서를 산출했습니다.`;
+          status.textContent=res?.frozen?`${ym} 명세서는 이미 정산 처리 중이므로 기존 산출 내역을 유지합니다.`:`${ym} 정산 명세서를 산출했습니다.`;
         }catch(e){if(valid())status.textContent=ledgerMsg(e);}
-        finally{if(valid())genBtn.disabled=false;}
+        finally{statementBusy=false;if(valid())genBtn.disabled=false;}
       };
 
       renderStatements();
@@ -242,7 +301,7 @@
           node(recBox,'p',`${rc.periodYm} · ${rc.sourceLedger} · 보정 ${Number(rc.deltaKrw||0).toLocaleString('ko-KR')}원 (${rc.reasonRef})`);
         }
       }
-      status.textContent=`정산 명세서 ${statements.length}건 · 세무 ${profile.taxEntityType} · 수령 ${profile.payoutMethod}`;
+      status.textContent=`정산 명세서 ${statements.length}건 · 수령 통화 ${profile.payoutCurrency}`;
     }catch(e){
       if(valid())status.textContent=ledgerMsg(e);
     }
@@ -253,7 +312,14 @@
     root.replaceChildren();root.className='author-settlement';node(root,'h3','정산 본인 정보·서류 확인');
     const status=node(root,'p','등록 상태를 확인하는 중입니다.','settlement-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     let data=initial||await capability();if(!valid())return;
-    if(data.enabled!==true){status.textContent='정산 정보 등록을 준비 중입니다. 현재 결제·송금은 제공하지 않습니다.';return;}
+    if(data.enabled!==true){
+      status.textContent='정산 본인 정보·서류 등록을 준비 중입니다.';
+      if(window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true){
+        const ledgerRoot=node(root,'section');ledgerRoot.id='creatorSettlementLedgerSection';
+        await mountLedger(ledgerRoot,{valid});
+      }
+      return;
+    }
     const policy=data.policy||{},collectionEnabled=data.collectionEnabled===true;let application=data.application||null,revision=application?.revision||'0',pending=null,pendingWithdraw=null,busy=false;
     const labels={PENDING:'서류 확인 대기',APPROVED:'서류 확인 완료',NEEDS_CHANGES:'보완 필요',WITHDRAWN:'철회',EXPIRED:'서류 보관 만료'};
     const renderStatus=()=>{status.textContent=(application?labels[application.status]||'등록 상태 확인 필요':'아직 신청하지 않았습니다.')+(application?.reviewNote?' · '+application.reviewNote:'');};renderStatus();

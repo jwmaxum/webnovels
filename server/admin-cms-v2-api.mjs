@@ -88,6 +88,7 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
   if (path === '/api/v2/admin/cms/crypto-finance') {
     if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
     const overview = await rpc('stage46_admin_crypto_finance_overview', { p_admin: who.userId });
+    const firstTopup = await rpc('admin_first_crypto_topup_audit', { p_admin: who.userId });
     let quotes = null;
     let oracleStatus = { available: true };
     try {
@@ -97,6 +98,7 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
     }
     return {
       ...overview,
+      firstTopup,
       quotes,
       oracleStatus,
       treasuryWallets: TREASURY_WALLETS,

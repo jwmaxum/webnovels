@@ -4,39 +4,41 @@ import {verifyOnchainDeposit} from '../server/crypto-onchain.mjs';
 
 // Audit the first recorded deposit even if its order or ledger is inconsistent.
 // No caller-supplied hash, member identity, RPC URL or secret is printed.
-export const firstDepositQuery = `
-with first_deposit as (
- select * from authoring.crypto_deposits order by created_at,id limit 1
+export const firstDepositQuery = 'select * from authoring.first_crypto_topup_audit';
+
+// Inspect only the first funded member's current ownership and its originating spend.
+// A server-side ledger cannot identify which physical device displayed a chapter.
+export const firstOwnedThirdEpisodeQuery = `
+with owned as (
+ select e.id,e.auth_user_id,e.points_paid,e.bundle_order_id,b.paid_points as bundle_points
+ from authoring.first_crypto_topup_audit a
+ join authoring.crypto_deposit_orders o on o.id=a.order_id and a.ledger_matches
+ join authoring.episode_entitlements e on e.auth_user_id=o.auth_user_id and e.granted_at>=o.credited_at
+ join public.episodes ep on ep.id=e.episode_id and ep.episode_number=3
+ left join authoring.bundle_orders b on b.id=e.bundle_order_id and b.auth_user_id=e.auth_user_id
+ where e.grant_type='OWN' and e.revoked_at is null order by e.granted_at,e.id limit 1
 )
-select (select count(*) from authoring.crypto_deposit_orders) as orders,
- (select count(*) from authoring.crypto_observations) as observations,
- (select count(*) from authoring.crypto_point_ledger where entry_type='CRYPTO_DEPOSIT_CREDIT') as credits,
- d.tx_hash, o.asset_code, o.krw_amount, o.total_points, d.received_units, d.from_address, d.to_address,
- (o.status='CREDITED' and o.auth_user_id=d.auth_user_id and o.network=d.network and o.currency=d.currency
- and o.expected_units=d.received_units and o.total_points=d.credited_points
- and case when o.chain='EVM' then lower(o.treasury_address)=lower(d.to_address) else o.treasury_address=d.to_address end
- and exists(select from authoring.crypto_observations ob where ob.order_id=o.id and ob.status='CREDITED'
-   and ob.network=d.network and ob.asset=o.asset_code and ob.tx_hash=d.tx_hash and ob.units=d.received_units::numeric
-   and ob.confirmed_at between o.created_at and o.expires_at and ob.sender=d.from_address)
- and (select count(*)=1 and bool_and(l.auth_user_id=d.auth_user_id and l.delta_points=o.total_points
-   and l.detail->>'orderId'=o.id::text
-   and l.balance_after=(select sum(p.delta_points) from authoring.crypto_point_ledger p
-     where p.auth_user_id=l.auth_user_id and (p.created_at,p.id)<=(l.created_at,l.id)))
-   from authoring.crypto_point_ledger l where l.ref_type='CRYPTO_DEPOSIT' and l.ref_id=d.id
-   and l.entry_type='CRYPTO_DEPOSIT_CREDIT')) as ledger_matches
-from (values(1)) seed(i) left join first_deposit d on true
-left join authoring.crypto_deposit_orders o on o.id=d.order_id`;
+select count(l.id)::integer as spend_entries,
+ (count(l.id)=1 and bool_and(l.auth_user_id=o.auth_user_id and l.entry_type='EPISODE_SPEND'
+  and -l.delta_points=case when o.bundle_order_id is null then o.points_paid else o.bundle_points end)) as charge_matches
+from owned o left join authoring.crypto_point_ledger l
+ on l.ref_id=coalesce(o.bundle_order_id,o.id) and l.ref_type=case when o.bundle_order_id is null then 'EPISODE_ENTITLEMENT' else 'BUNDLE_ORDER' end
+group by o.id`;
 
 async function run() {
   const env = loadEnv();
-  const res = await fetch('https://api.supabase.com/v1/projects/'+connection(env).ref+'/database/query/read-only', {
+  async function read(query) {
+   const res = await fetch('https://api.supabase.com/v1/projects/'+connection(env).ref+'/database/query/read-only', {
     method:'POST', redirect:'error', signal:AbortSignal.timeout(25000),
-    headers:{Authorization:'Bearer '+managementToken(env),'Content-Type':'application/json'}, body:JSON.stringify({query:firstDepositQuery})
-  });
-  if (!res.ok) throw Error('DATABASE_READ_FAILED');
-  const [row] = await res.json();
+    headers:{Authorization:'Bearer '+managementToken(env),'Content-Type':'application/json'}, body:JSON.stringify({query})
+   });
+   if (!res.ok) throw Error('DATABASE_READ_FAILED');
+   return res.json();
+  }
+  const [row] = await read(firstDepositQuery);
   console.log('Orders:', row.orders, 'observations:', row.observations, 'deposit credits:', row.credits);
   if (!row.tx_hash) {
+    if (row.order_id || Number(row.credits) > 0) throw Error('CREDIT_WITHOUT_DEPOSIT');
     console.log(Number(row.observations) ? 'DEPOSIT_OBSERVED_AWAITING_CREDIT' : 'AWAITING_FIRST_DEPOSIT');
     process.exitCode=2;
     return;
@@ -49,6 +51,10 @@ async function run() {
   if (recorded.receivedUnits !== row.received_units || !sameAddress(recorded.toAddress,row.to_address)
       || !sameAddress(recorded.fromAddress,row.from_address)) throw Error('CHAIN_DEPOSIT_MISMATCH');
   console.log('RECONCILED', row.asset_code, row.krw_amount, 'KRW', row.total_points, 'points');
+  const [purchase]=await read(firstOwnedThirdEpisodeQuery);
+  if (!purchase) return console.log('AWAITING_THIRD_EPISODE_OWNERSHIP');
+  if (!purchase.charge_matches) throw Error('EPISODE_SPEND_MISMATCH');
+  console.log('THIRD_EPISODE_OWNERSHIP_RECONCILED', purchase.spend_entries, 'matching spend entry');
 }
 
 if (import.meta.main) run().catch(error=>{

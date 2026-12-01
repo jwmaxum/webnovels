@@ -25,7 +25,15 @@
 #view-admin-cms .settlement-review-values dt { font-weight: 650; }
 #view-admin-cms .settlement-review-image { display: block; max-width: 100%; height: auto; margin-block: 12px; }
 #view-creator .author-settlement :is(button, input, select, textarea, summary):focus-visible, #view-admin-cms .admin-settlement-review :is(button, input, select, textarea, summary):focus-visible { outline: 3px solid var(--border-focus); outline-offset: 3px; }
+#view-creator .settlement-transfer-facts, #view-admin-cms .settlement-transfer-facts { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 6px 15px; }
+#view-creator .settlement-transfer-facts dt, #view-admin-cms .settlement-transfer-facts dt { font-weight: 650; }
+#view-creator .settlement-transfer-facts dd, #view-admin-cms .settlement-transfer-facts dd { margin: 0; overflow-wrap: anywhere; }
+#view-admin-cms .settlement-transfer-card { border-top: 1px solid var(--border-default); padding-block: 16px; }
+#view-admin-cms .settlement-transfer-form, #view-creator .settlement-ledger-form { display: grid; max-width: 48rem; gap: 12px; }
+#view-admin-cms .settlement-transfer-form label, #view-creator .settlement-ledger-form label { display: grid; gap: 4px; }
+#view-admin-cms .settlement-transfer-form .form-input, #view-creator .settlement-ledger-form .form-input { min-width: 0; max-width: 100%; }
 @media (max-width: 600px) {
+  #view-creator .settlement-transfer-facts, #view-admin-cms .settlement-transfer-facts { grid-template-columns: 1fr; }
   #view-creator .author-settlement, #view-admin-cms .admin-settlement-review { padding: 16px 12px; }
   #view-creator .settlement-image-editor, #view-admin-cms .settlement-review-detail { padding: 12px; }
 }

@@ -158,6 +158,22 @@
     }
   }
 
+  function renderFirstTopup(wrap, audit) {
+    const section = el(wrap, 'section', null, 'co-panel');
+    el(section, 'h4', '첫 충전 대조');
+    const labels = {
+      WAITING: '첫 확정 입금을 기다리고 있습니다.',
+      OBSERVED: '입금이 관측되었습니다. 승인된 충전 주문을 기다리고 있습니다.',
+      MATCHED: '확정 입금·회원 주문·포인트 장부가 일치합니다.',
+      MISMATCH: '충전 기록이 일치하지 않습니다. 입금과 포인트 장부를 확인하세요.'
+    };
+    el(section, 'p', labels[audit?.status] || '대조 결과를 불러올 수 없습니다.');
+    if (!audit?.orderId) return;
+    el(section, 'p', '주문 ' + audit.orderId + (audit.reviewed ? ' · 관리자 승인 입금' : ''));
+    el(section, 'p', '주문 수량 ' + audit.expectedAmount + ' / 실입금 ' + (audit.receivedAmount ?? '미확인') + ' ' + audit.currency);
+    el(section, 'p', '예정 ' + Number(audit.expectedPoints).toLocaleString('ko-KR') + 'P / 지급 ' + Number(audit.creditedPoints || 0).toLocaleString('ko-KR') + 'P');
+  }
+
   async function renderDetected(wrap, valid, reload) {
     const section = el(wrap, 'section', null, 'co-panel');
     el(section, 'h4', '자동 감지 입금 검토');
@@ -300,6 +316,7 @@
       if (!valid()) return;
       statusEl.textContent = 'LIVE 온체인 입금 및 OP-16 정산 원장을 실시간 조회했습니다.';
       renderIsolationBanner(wrap, data.testIsolation);
+      renderFirstTopup(wrap, data.firstTopup);
       if (tab === 'reconciliation') {
         renderUnmatched(wrap, data, { isActive: valid, reload, statusEl });
         await renderDetected(wrap, valid, reload);

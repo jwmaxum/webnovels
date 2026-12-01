@@ -92,7 +92,7 @@
     "test:stage42": "node --test --test-concurrency=1 scripts/verify_stage42_db.test.mjs scripts/verify_stage42_api.test.mjs scripts/verify_stage42_ui.test.mjs",
     "test:stage43": "node --test --test-concurrency=1 scripts/verify_stage43_db.test.mjs scripts/verify_stage43_api.test.mjs scripts/verify_stage43_ui.test.mjs",
     "test:stage44": "node --test --test-concurrency=1 scripts/verify_stage44_db.test.mjs scripts/verify_stage44_api.test.mjs scripts/verify_stage44_ui.test.mjs",
-    "test:stage45": "node --test --test-concurrency=1 scripts/verify_stage45_db.test.mjs scripts/verify_stage45_api.test.mjs scripts/verify_stage45_ui.test.mjs",
+    "test:stage45": "node --test --test-concurrency=1 scripts/verify_stage45_db.test.mjs scripts/verify_stablecoin_settlements_db.test.mjs scripts/verify_stage45_api.test.mjs scripts/verify_stage45_ui.test.mjs",
     "test:stage46": "node --test --test-concurrency=1 scripts/verify_stage46_db.test.mjs scripts/verify_stage46_api.test.mjs scripts/verify_stage46_ui.test.mjs",
     "test:stage47": "node --test --test-concurrency=1 scripts/verify_stage47_db.test.mjs scripts/verify_stage47_api.test.mjs scripts/verify_stage47_worker.test.mjs",
     "test:stage48": "node --test --test-concurrency=1 scripts/verify_stage48_db.test.mjs scripts/verify_stage48_api.test.mjs scripts/verify_stage48_seo_and_gates.test.mjs",

@@ -178,7 +178,7 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
         return result instanceof Response?result:reply(result);
       }
       if (path === '/api/v2/creator/settlement/tax-profile' || path === '/api/v2/creator/settlement/statements' || path === '/api/v2/admin/settlement/reconcile') {
-        return reply(await settlementLedgerApi({ request, env, actor, db, readBody, fail }));
+        return reply(await settlementLedgerApi({ request, env, actor, db, readBody, fail, fetchImpl, now }));
       }
       if (path === '/api/v2/creator/analytics/overview' || path === '/api/v2/creator/analytics/work' || path === '/api/v2/reader/analytics/referral') {
         return reply(await creatorAnalyticsApi({ request, env, actor, db, readBody, fail }));

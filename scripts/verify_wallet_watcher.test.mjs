@@ -18,6 +18,8 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     await load('029_member_wallets_and_web3_auth.sql');
     await load('030_crypto_oracle_and_deposit_points.sql');
     for(let i=0;i<2;i++)await load('036_confirmed_wallet_deposits.sql');
+    for(let i=0;i<2;i++)await load('043_first_topup_reconciliation.sql');
+    assert.equal((await db.query(firstDepositQuery)).rows[0].order_id,null);
     await db.query("update auth.users set email='reader@example.test' where id=$1",[reader]);
     await db.query("update public.admin_users set role='SUPER_ADMIN' where auth_user_id=$1",[admin]);
     const sender='TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL';
@@ -89,6 +91,19 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     const audited=(await db.query(firstDepositQuery)).rows[0];
     assert.equal(audited.ledger_matches,true);
     assert.equal(audited.tx_hash,'a'.repeat(64));
+    assert.equal(audited.received_amount_decimal,'40');
+    assert.equal(Number(audited.credited_points),10000);
+    await db.exec('begin');
+    await db.query("update authoring.crypto_deposit_orders set credited_at=credited_at-interval '1 day' where id=$1",[second.id]);
+    const reviewed=(await db.query(firstDepositQuery)).rows[0];
+    assert.equal(reviewed.ref_type,'UNMATCHED_DEPOSIT');
+    assert.equal(reviewed.ledger_matches,true);
+    await db.exec('rollback');
+    await db.exec('begin');
+    // An independent audit flags inconsistent order data without modifying the ledger.
+    await db.query("update authoring.crypto_deposit_orders set total_points=total_points+1,bonus_points=bonus_points+1 where id=$1",[order.id]);
+    assert.equal((await db.query(firstDepositQuery)).rows[0].ledger_matches,false);
+    await db.exec('rollback');
     assert.deepEqual((await summary()).watchDelayedNetworks,['TRON']);
     assert.equal((await query('select public.crypto_create_order($1,$2) result',[reader,{network:'TRON'}])).error,'DEPOSIT_TRACKER_DELAYED');
     await cursor({ms:2},{ms:Date.now()});

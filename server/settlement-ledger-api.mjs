@@ -1,6 +1,8 @@
 // Cloudflare-compatible Web API for Stage 45: Crypto/KRW settlement ledger,
 // OP-16 retroactive reconciliation, automated tax statements, and bank/wallet payouts.
 // Zero node:* imports.
+import { fetchKstCryptoQuotes, TREASURY_WALLETS } from './crypto-oracle.mjs';
+import { verifySettlementTransfer } from './settlement-transfer.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -16,7 +18,7 @@ function unwrapRpc(res, fail) {
   return res;
 }
 
-export async function settlementLedgerApi({ request, env, actor, db, readBody, fail }) {
+export async function settlementLedgerApi({ request, env, actor, db, readBody, fail, fetchImpl = fetch, now = () => Date.now() }) {
   if (!settlementLedgerV2Enabled(env)) {
     fail(503, 'SETTLEMENT_LEDGER_V2_NOT_ACTIVATED');
   }
@@ -24,6 +26,14 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
+  const workflow = async (userId, action, data) => unwrapRpc(await db('rpc/stage45_payout_workflow', {}, {
+    method:'POST', body:{p_user:userId,p_action:action,p_data:data}
+  }), fail);
+  const detail = async (userId, statementId) => {
+    const {statement} = await workflow(userId, 'transfer-detail', {statementId});
+    if (statement?.id !== statementId.toLowerCase() || !['BANK','CRYPTO_WALLET'].includes(statement.payoutMethod)) fail(503,'DATABASE_UNAVAILABLE');
+    return statement;
+  };
 
   if (method !== 'GET' && method !== 'HEAD') {
     if (request.headers.get('origin') !== url.origin) {
@@ -54,6 +64,8 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         ...(body.payoutCurrency != null ? { payoutCurrency: String(body.payoutCurrency) } : {}),
         ...(body.payoutWalletId != null ? { payoutWalletId: String(body.payoutWalletId) } : {})
       };
+      if (pData.payoutMethod === 'CRYPTO_WALLET' &&
+          (!['USDC','USDT'].includes(pData.payoutCurrency) || !UUID_RE.test(pData.payoutWalletId))) fail(400,'INVALID_TAX_PROFILE');
       const res = await db('rpc/stage45_tax_profile', {}, {
         method: 'POST',
         body: { p_user: who.userId, p_action: 'set', p_data: pData }
@@ -95,11 +107,20 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         if (typeof body.statementId !== 'string' || !UUID_RE.test(body.statementId)) {
           fail(400, 'INVALID_PAYOUT_STATE');
         }
-        const res = await db('rpc/stage45_payout_workflow', {}, {
-          method: 'POST',
-          body: { p_user: who.userId, p_action: action, p_data: { statementId: body.statementId } }
-        });
-        return unwrapRpc(res, fail);
+        if (Object.keys(body).some(key => !['action','statementId'].includes(key))) fail(400,'INVALID_PAYOUT_STATE');
+        const pData = {statementId:body.statementId};
+        if (action === 'request') {
+          const statement = await detail(who.userId, body.statementId);
+          if (statement.payoutMethod === 'CRYPTO_WALLET' && statement.status === 'ISSUED') {
+            const currency = statement.payoutCurrency;
+            if (!['USDC','USDT'].includes(currency)) fail(409,'PAYOUT_REISSUE_REQUIRED');
+            const quote = await fetchKstCryptoQuotes({env, fetchImpl, now, allowPartial:true, maxAgeMs:300000})
+              .catch(() => fail(503,'PRICE_ORACLE_UNAVAILABLE'));
+            if (!Number.isFinite(quote.prices[currency]) || quote.prices[currency] <= 0) fail(503,'PRICE_ORACLE_UNAVAILABLE');
+            Object.assign(pData,{quoteCurrency:currency,rateKrw:String(quote.prices[currency]),quotedAt:quote.quotedAt,rateSource:quote.sources[currency]});
+          }
+        }
+        return workflow(who.userId, action, pData);
       }
       fail(400, 'INVALID_PAYOUT_STATE');
     }
@@ -121,7 +142,7 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         method: 'POST',
         body: { p_user: who.userId, p_action: 'list', p_data: authorId ? { authorId } : {} }
       });
-      return unwrapRpc(res, fail);
+      return {...unwrapRpc(res,fail),payoutTreasury:{network:'ETH',address:TREASURY_WALLETS.EVM}};
     }
 
     if (method === 'POST') {
@@ -172,15 +193,22 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         if (typeof body.statementId !== 'string' || !UUID_RE.test(body.statementId)) {
           fail(400, 'INVALID_PAYOUT_STATE');
         }
-        const pData = {
-          statementId: body.statementId,
-          ...(action === 'mark-paid' && body.payoutRef != null ? { payoutRef: String(body.payoutRef) } : {})
-        };
-        const res = await db('rpc/stage45_payout_workflow', {}, {
-          method: 'POST',
-          body: { p_user: who.userId, p_action: action, p_data: pData }
-        });
-        return unwrapRpc(res, fail);
+        const pData = {statementId:body.statementId};
+        if (action === 'mark-paid') {
+          if (Object.keys(body).some(key=>!['action','statementId','payoutRef','txHash'].includes(key))) fail(400,'INVALID_PAYOUT_TRANSFER');
+          const statement = await detail(who.userId,body.statementId);
+          if (statement.payoutMethod === 'CRYPTO_WALLET') {
+            if (body.payoutRef != null || typeof body.txHash !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(body.txHash)) fail(400,'INVALID_TX_HASH');
+            pData.payoutRef = body.txHash.toLowerCase();
+            if (statement.status === 'PAID' && statement.stablecoin && statement.payoutRef === pData.payoutRef) return {statement};
+            if (statement.status !== 'APPROVED') fail(409,'INVALID_PAYOUT_STATE');
+            pData.transfer = await verifySettlementTransfer({statement,txHash:pData.payoutRef,env,fetchImpl,fail});
+          } else {
+            if (body.txHash != null || typeof body.payoutRef !== 'string') fail(400,'INVALID_PAYOUT_TRANSFER');
+            pData.payoutRef = body.payoutRef;
+          }
+        }
+        return workflow(who.userId,action,pData);
       }
 
       fail(400, 'INVALID_RECONCILIATION');
