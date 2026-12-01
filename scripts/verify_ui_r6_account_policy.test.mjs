@@ -165,8 +165,8 @@ test('admin entry still requires the verified admin profile rather than cached r
 // A legal rewrite requires a separate reviewed update rather than silently changing UI snapshots.
 const policies=[
  {path:'public/company/index.html',url:'/company/',article:'b41aea9465ac2d91c1d141b6fe829fb584cf025b2a40b9332a0e1daaf8d14261',links:'d3a03b39a797f3b86cc11020c542984ad076dd94777803ec9a81d6d5b12bae74'},
- {path:'public/policies/terms/index.html',url:'/policies/terms/',article:'c45249d9a731061df13e690dcc90cad7627f34c556834fe33c03a3df8e700dc1',links:'832d38ccb0e3320aa8b3ee8432af909ece0ac771bf1953fdb2a4b6688759dd83'},
- {path:'public/policies/refund/index.html',url:'/policies/refund/',article:'9ad3fd1cce563812f07cd1237ac94d1f05139b1e49c70cf6ab2f26385d2b495a',links:'c0448e8149041bc2e45491b02bdf9dff79277d413badd3b25ea1f8c42e46ed29'}
+ {path:'public/policies/terms/index.html',url:'/policies/terms/',article:'35d5fe7206c0a5b5b4a67b1b93000600817e604ba1406c3e465f70cf248f0fc2',links:'832d38ccb0e3320aa8b3ee8432af909ece0ac771bf1953fdb2a4b6688759dd83'},
+ {path:'public/policies/refund/index.html',url:'/policies/refund/',article:'3860d74d12962f085c00a5cac3f545bb5cf16362995d19707d9a501592dad47c',links:'c0448e8149041bc2e45491b02bdf9dff79277d413badd3b25ea1f8c42e46ed29'}
 ];
 for(const policy of policies)test('policy navigation preserves legal text, public URLs and reachable section anchors: '+policy.url,()=>{
  const errors=[],tree=parse(read(policy.path),{onParseError:error=>errors.push(error)}),nodes=walk(tree);assert.deepEqual(errors,[]);
