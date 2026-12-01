@@ -1193,6 +1193,7 @@
                 <h3 class="small" style="margin:0 0 6px;">연결된 Web3 지갑 (Public 주소)</h3>
                 <p id="myWalletStatus" class="text-muted small" role="status"></p>
                 <div id="myWalletList"></div>
+                <p id="walletSignatureNotice" class="small" data-i18n="static.walletSignNotice">이 서명은 지갑 주소의 소유를 확인하는 데만 사용됩니다. 사이트에 출금이나 자산 전송 권한을 부여하지 않습니다.</p>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
                   <button type="button" class="btn btn-outline btn-sm" id="btnLinkEvmWallet" onclick="window.WebNovelsWallet?.linkWallet('EVM')">EVM (AVAX/ETH/BNB) 연결</button>
                   <button type="button" class="btn btn-outline btn-sm" id="btnLinkTronWallet" onclick="window.WebNovelsWallet?.linkWallet('TRON')">Tron 연결</button>
@@ -2665,7 +2666,8 @@
   <script src="/js/reader/reader-display.js?v=20261106mlar"></script>
   <script src="/js/reader/reader-rewards-test.js?v=20261102op06"></script>
   <script src="/js/shared/live-commerce.js?v=20261104op15"></script>
-  <script src="/js/reader/crypto-wallet-topup.js?v=20261201watch"></script>
+  <script defer src="/vendor/qrcode-generator/qrcode-2.0.4.js" integrity="sha384-e9EFD6BGC90bkW9aDV5xbbBfzwN7G8YImHao2lfLVKV/hPB0E0go+H3I64h7oHtA" crossorigin="anonymous"></script>
+  <script src="/js/reader/crypto-wallet-topup.js?v=20261201eth"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
   <script src="/js/reader/reader-discovery.js?v=20261129s43"></script>

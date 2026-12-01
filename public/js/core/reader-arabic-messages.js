@@ -2,6 +2,14 @@
 (function () {
   'use strict';
   window.ReaderArabicMessages = Object.freeze({
+    "static.walletSignNotice": "يُستخدم هذا التوقيع للتحقق من ملكيتك لعنوان المحفظة فقط. ولا يمنح الموقع إذنًا للسحب أو نقل الأصول.",
+    "static.depositNetwork": "شبكة الإيداع",
+    "static.depositAmount": "المبلغ الدقيق للإرسال",
+    "static.depositAddress": "عنوان الاستلام",
+    "static.depositQr": "رمز QR لعنوان الاستلام",
+    "static.depositQrHelp": "يحتوي رمز QR على العنوان فقط. تحقق من الشبكة والمبلغ الدقيق في محفظتك المرتبطة قبل الإرسال.",
+    "static.depositExpired": "انتهت صلاحية الطلب. أنشئ طلبًا جديدًا قبل الإرسال.",
+    "static.depositUntil": "آخر موعد للإرسال",
     "static.activeFilters": "عوامل التصفية النشطة",
     "static.adIntegration": "يجري إعداد خدمة الإعلانات",
     "static.adVerification": "يجري إعداد التحقق من الإعلانات",

@@ -20,3 +20,14 @@
 Solana는 수취 지갑과 USDT·USDC의 표준 연결 토큰 계좌를 직접 조회한다. 별도 토큰 계좌는 제공자의 소유 계좌 목록에서 발견하면 감시 시작 시점까지 소급 조회한다. 소유 계좌 열거를 제한하는 제공자를 사용하는 동안에는 표준 계좌로 송금을 안내한다.
 
 다음 운영 단계는 네트워크별 처리 지연과 검토 대기 시간 알림을 설정하고, 첫 실제 충전의 주문·입금·포인트 장부를 대조하는 것이다.
+
+## ETH 직접 입금과 첫 충전 대조
+
+Ethereum Mainnet의 ETH 직접 입금은 `ETH_ETH`로 구분한다. 주문 원가는 원화 시세로 고정하고 최소 단위(wei)로 올림한 뒤 같은 수량을 화면과 장부에 사용한다. 기존 여섯 상품의 지급 포인트는 각각 3,000P, 5,000P, 10,000P, 31,500P, 55,000P, 115,000P다.
+
+1. 037 이후 `038_native_eth_topup.sql`을 적용한다. ETH Worker를 배포한 뒤 `authoring.eth_native_watch_ready()`가 참인지 확인한다. 이 함수는 기존 ERC-20 감시 위치에서 이어서 네이티브 잔액·논스·코드까지 확인한 확정 블록과 최근 실행 시각을 검사한다. 준비가 끝난 뒤 ETH 신규 주문을 받는다.
+2. 전용 사업자가 발급한 BNB Smart Chain·Solana 메인넷 HTTPS 주소를 각각 `CRYPTO_RPC_BSC_URL`, `CRYPTO_RPC_SOLANA_URL`로 준비한다. `node scripts/check-wallet-rpc.mjs BSC`와 `node scripts/check-wallet-rpc.mjs SOLANA`로 메인넷 및 감시에 필요한 조회를 확인한다. BSC Worker의 BSC 비밀 바인딩과 HISTORY Worker의 Solana 비밀 바인딩을 각각 갱신하고 기존 커서에서 전진하는지 확인한다. ETH의 읽기 점검은 같은 명령의 인자로 `ETH`를 사용한다.
+3. 회원은 서재에서 지갑 주소 소유 확인 메시지에 서명한다. 충전 주문을 만든 뒤 연결한 지갑의 송금 화면에서 네트워크·자산·수량을 확인한다. 주문 QR에는 수취 주소만 담긴다. 네트워크 수수료를 별도로 확보하고 유효시간 안에 주문에 표시된 정확한 수량을 보낸다.
+4. 운영 환경에서 `node scripts/reconcile-first-crypto-topup.mjs`를 실행한다. 첫 입금의 주문, 확정 감지 기록, 입금 수량 및 포인트 장부 한 건을 비교한 뒤 체인에서 거래를 다시 읽는다. `RECONCILED`이면 성공이다. `AWAITING_FIRST_DEPOSIT`이면 실거래를 기다리고, 불일치하면 주문과 원장을 검토한다. 이 조회는 포인트를 변경하지 않는다.
+
+전용 URL이 준비되기 전에는 Solana 공식 공개 메인넷과 보조 노드를 사용한다. BNB 공식 dataseed는 블록과 계좌 상태 조회에 사용하고, `eth_getLogs`는 로그를 제공하는 두 노드에서 순서대로 시도한다. 운영과 같은 조회 경로는 `node scripts/check-wallet-rpc.mjs BSC --watcher`, `node scripts/check-wallet-rpc.mjs SOLANA --watcher`로 점검한다. 공개 RPC의 호출 한도가 반복되면 사업자가 발급한 프로젝트 전용 URL로 전환한다.

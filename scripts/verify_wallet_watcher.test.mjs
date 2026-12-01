@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setup,admin,reader} from './fixtures/stage17-db.mjs';
-import watcher,{runWatcher} from '../wallet-watcher/worker.mjs';
+import watcher,{runWatcher,watcherRpc} from '../wallet-watcher/worker.mjs';
+import {firstDepositQuery} from './reconcile-first-crypto-topup.mjs';
 import {scanEvm} from '../wallet-watcher/evm.mjs';
 import {scanTron,scanSolana,solanaEvents,standardSolanaAccounts} from '../wallet-watcher/history.mjs';
 import {base58Decode,base58Encode} from '../server/wallet-crypto.mjs';
@@ -61,6 +62,33 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     const reject={decision:'REJECT',observationId:list.find(x=>x.reason==='UNPROVEN_SENDER').id,note:'주문 증빙 없음'};
     assert.equal((await review(admin,reject)).status,'REJECTED');
     for(let i=0;i<2;i++)await load('037_wallet_watch_availability.sql');
+    for(let i=0;i<2;i++)await load('038_native_eth_topup.sql');
+    const ethOrderData={tierCode:'KRW_30000',krwAmount:30000,basePoints:30000,bonusPoints:1500,totalPoints:31500,
+      assetCode:'ETH_ETH',currency:'ETH',chain:'EVM',network:'ETH',treasuryAddress:wallets.EVM,decimals:18,
+      quotedKrwPrice:3200001,priceSource:'test',quotedAt:new Date().toISOString(),quotedAtKst:'2026-12-01T12:00:00+09:00',
+      expectedUnits:'9374997070313416',expectedAmountDecimal:'0.009374997070313416'};
+    const createEth=()=>query('select public.crypto_create_order($1,$2) result',[reader,ethOrderData]);
+    assert.equal((await createEth()).error,'DEPOSIT_TRACKER_DELAYED');
+    const checkpoint={height:20,blockTimeMs:Date.now()};
+    const ethCursor=(old,next)=>query("select public.crypto_watch_cursor('ETH',$1,$2) result",[old,next]);
+    await ethCursor(null,checkpoint);
+    assert.equal((await summary()).ethNativeWatchReady,false);
+    assert.equal((await createEth()).error,'DEPOSIT_TRACKER_DELAYED');
+    await ethCursor(checkpoint,{...checkpoint,nativeState:['0x0','0x0','0x']});
+    assert.equal((await summary()).ethNativeWatchReady,true);
+    const ethSender='0x'+'ab'.repeat(20);
+    await db.query("insert into authoring.member_wallets(auth_user_id,chain,address_normalized,address_display,wallet_label,provider_hint) values($1,'EVM',$2,$2,'ETH','test')",[reader,ethSender]);
+    const ethOrder=(await createEth()).order;
+    assert.equal(ethOrder.expectedAmountDecimal,ethOrderData.expectedAmountDecimal);
+    const ethEvent={network:'ETH',chain:'EVM',asset:'ETH_ETH',hash:'0x'+'7'.repeat(64),sender:ethSender,
+      to:wallets.EVM.toLowerCase(),units:ethOrderData.expectedUnits,time:new Date(Date.now()+1000).toISOString(),confirmations:2};
+    assert.equal((await obs({...ethEvent,hash:'0x'+'8'.repeat(64),units:'1'})).status,'REVIEW');
+    assert.equal((await obs(ethEvent)).status,'CREDITED');
+    assert.equal((await obs(ethEvent)).status,'DUPLICATE');
+    assert.equal((await summary()).balance,51500);
+    const audited=(await db.query(firstDepositQuery)).rows[0];
+    assert.equal(audited.ledger_matches,true);
+    assert.equal(audited.tx_hash,'a'.repeat(64));
     assert.deepEqual((await summary()).watchDelayedNetworks,['TRON']);
     assert.equal((await query('select public.crypto_create_order($1,$2) result',[reader,{network:'TRON'}])).error,'DEPOSIT_TRACKER_DELAYED');
     await cursor({ms:2},{ms:Date.now()});
@@ -87,6 +115,24 @@ test('checkpoint follows durable writes, including retries and overlapping ticks
   await run();assert.equal(saved,1);
 });
 
+test('watcher routes official BSC logs and Solana throttling to capable nodes; dedicated endpoints stay pinned',async(t)=>{
+  const hosts=[];
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    hosts.push(new URL(url).hostname);
+    assert.equal(init.redirect,'manual');
+    if (hosts.length===1) return new Response(null,{status:429});
+    return Response.json({result:[]});
+  });
+  await watcherRpc('SOLANA')('getSignaturesForAddress',[]);
+  assert.deepEqual(hosts,['api.mainnet-beta.solana.com','api.mainnet.solana.com']);
+  hosts.length=0;
+  await watcherRpc('BSC','https://bsc-dataseed1.bnbchain.org')('eth_getLogs',[]);
+  assert.deepEqual(hosts,['bsc-rpc.publicnode.com','bsc.rpc.blxrbdn.com']);
+  hosts.length=0;
+  await assert.rejects(watcherRpc('BSC','https://dedicated.example/private')('eth_getLogs',[]),/BSC_eth_getLogs_HTTP_429/);
+  assert.deepEqual(hosts,['dedicated.example']);
+});
+
 test('Workers fetch stops on redirects before any credentials can be forwarded',async(t)=>{
   let calls=0;
   t.mock.method(globalThis,'fetch',async(url,init)=>{
@@ -106,6 +152,8 @@ test('ETH finalized canonical token logs use actual sender, and a changed checkp
     if(method==='eth_getBlockByNumber'){
       const n=params[0]==='finalized'?21:Number(params[0]);return {number:'0x'+n.toString(16),hash:blockHash(n),timestamp:'0x1234'};
     }
+    if(method==='eth_getBalance' || method==='eth_getTransactionCount')return '0x0';
+    if(method==='eth_getCode')return '0x';
     if(method==='eth_getLogs')return [{address:assets.USDT_ETH.contractAddress,blockNumber:'0x14',blockHash:blockHash(20),
       transactionHash:hash,logIndex:'0x0',topics:[params[0].topics[0],'0x'+'0'.repeat(24)+sender,params[0].topics[2]],data:'0x'+'4'.padStart(64,'0')}];
     throw Error(method);
@@ -152,14 +200,15 @@ test('Solana scans the treasury and both mint ATAs when optional owner enumerati
   assert.deepEqual(seen,[wallets.SOLANA,...standardSolanaAccounts]);assert.equal(pos.ms,now*1000-30000);
 });
 
-test('BSC records successful external deposits and retains an untraceable range for retry',async()=>{
+for (const [network,chainId,finalized,asset] of [['ETH','0x1',21,'ETH_ETH'],['BSC','0x38',25,'BNB_BSC']])
+test(network+' records successful native deposits and retains an untraceable range for retry',async()=>{
   const treasury=wallets.EVM.toLowerCase(),sender='0x'+'a'.repeat(40),hash='0x'+'b'.repeat(64);
   const blockHash=h=>'0x'+h.toString(16).padStart(64,'0');
   let value=7,allowTrace=false;
   const rpc=async(method,params)=>{
-    if(method==='eth_chainId')return '0x38';
+    if(method==='eth_chainId')return chainId;
     if(method==='eth_getBlockByNumber'){
-      const h=params[0]==='finalized'?25:Number(params[0]);return {number:'0x'+h.toString(16),hash:blockHash(h),timestamp:'0x1234',
+      const h=params[0]==='finalized'?finalized:Number(params[0]);return {number:'0x'+h.toString(16),hash:blockHash(h),timestamp:'0x1234',
         transactions:params[1]?[{hash,to:treasury,from:sender,value:'0x7'}]:[]};
     }
     if(method==='eth_getBalance')return Number(params[1])===19?'0x0':'0x'+value.toString(16);
@@ -170,8 +219,9 @@ test('BSC records successful external deposits and retains an untraceable range 
     if(method==='debug_traceBlockByNumber' && allowTrace)return [{txHash:hash,result:{calls:[{type:'CALL',to:treasury,value:'0x2'}]}}];
     throw Error('TRACE_UNAVAILABLE');
   };
-  const scan=()=>scanEvm('BSC',{height:19,hash:blockHash(19)},rpc);
-  assert.equal((await scan()).events[0].units,'7');
+  const scan=()=>scanEvm(network,{height:19,hash:blockHash(19)},rpc);
+  const [native]=(await scan()).events;
+  assert.deepEqual([native.asset,native.sender,native.units],[asset,sender,'7']);
   value=9;await assert.rejects(scan(),/TRACE_UNAVAILABLE/);
   allowTrace=true;const event=(await scan()).events[0];assert.equal(event.units,'9');assert.equal(event.review,'INTERNAL_TRANSFER');
 });

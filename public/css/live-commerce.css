@@ -10,3 +10,7 @@
 .live-commerce button { min-height: 2.75rem; white-space: normal; }
 .live-commerce input, .live-commerce select { min-width: 0; max-width: 100%; }
 .live-commerce :focus-visible { outline: 3px solid var(--border-focus, #6e52ff); outline-offset: 3px; }
+.crypto-deposit-instructions { padding: 1rem; border: 1px solid var(--border-default); border-radius: .5rem; }
+.crypto-deposit-instructions dl { margin: 0; }
+.crypto-deposit-instructions dd { margin: .15rem 0 .75rem; overflow-wrap: anywhere; font-weight: 650; }
+.crypto-deposit-instructions img { max-width: 100%; height: auto; image-rendering: pixelated; }

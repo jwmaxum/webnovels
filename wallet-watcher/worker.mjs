@@ -1,7 +1,7 @@
 import {EVM_NETWORKS,scanEvm} from './evm.mjs';
 import {scanTron,scanSolana} from './history.mjs';
 const defaults={ETH:EVM_NETWORKS.ETH.url,BSC:EVM_NETWORKS.BSC.url,AVAX_C:EVM_NETWORKS.AVAX_C.url,
-  TRON:'https://api.trongrid.io',SOLANA:'https://solana-rpc.publicnode.com'};
+  TRON:'https://api.trongrid.io',SOLANA:'https://api.mainnet-beta.solana.com'};
 const rpcVar={ETH:'CRYPTO_RPC_ETH_URL',BSC:'CRYPTO_RPC_BSC_URL',AVAX_C:'CRYPTO_RPC_AVAX_URL',
   TRON:'CRYPTO_RPC_TRON_URL',SOLANA:'CRYPTO_RPC_SOLANA_URL'};
 
@@ -12,6 +12,40 @@ async function json(url,init) {
     if(!res.ok)throw Error('HTTP_'+res.status);
     return await res.json();
   } finally {clearTimeout(timeout);}
+}
+
+const publicBsc = ['https://bsc-dataseed.bnbchain.org', 'https://bsc-dataseed-public.bnbchain.org',
+  ...[1,2,3,4].map(i=>'https://bsc-dataseed'+i+'.bnbchain.org'), defaults.BSC, 'https://bsc.rpc.blxrbdn.com'];
+const publicSolana = [defaults.SOLANA,'https://api.mainnet.solana.com','https://solana-rpc.publicnode.com'];
+
+export function watcherRpcEndpoints(network,method,configured) {
+  const endpoint = configured?.replace(/\/$/,'');
+  if (network === 'BSC' && (!endpoint || publicBsc.includes(endpoint))) {
+    // The official dataseeds reject eth_getLogs. ERC-20 receipts use log-capable nodes.
+    if (method === 'eth_getLogs') return [defaults.BSC,'https://bsc.rpc.blxrbdn.com'];
+    if (method === 'debug_traceBlockByNumber') return [defaults.BSC];
+    return [...new Set([endpoint || publicBsc[0], defaults.BSC])];
+  }
+  if (network === 'SOLANA' && (!endpoint || publicSolana.includes(endpoint))) {
+    return [...new Set([endpoint || defaults.SOLANA,...publicSolana])];
+  }
+  if (configured) return [configured];
+  return network === 'AVAX_C' ? [defaults.AVAX_C,'https://avalanche-c-chain-rpc.publicnode.com'] : [defaults[network]];
+}
+
+export function watcherRpc(network,configured) {
+  return async(method,params)=>{
+    const errors=[];
+    for(const endpoint of watcherRpcEndpoints(network,method,configured)) {
+      try {
+        const data=await json(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+        if(data.error || data.result==null)throw Error('CHAIN_READ_FAILED');
+        return data.result;
+      }catch(error){ errors.push(/^HTTP_\d{3}$/.test(error.message)?error.message:'CHAIN_READ_FAILED'); }
+    }
+    throw Error([network,method,...errors].join('_'));
+  };
 }
 export async function runWatcher({network,db,scan}) {
   let {position}=await db('crypto_watch_cursor',{p_stream:network});
@@ -42,26 +76,7 @@ export default {
   const endpoint=env[rpcVar[network]]||defaults[network];
   const headers={'Content-Type':'application/json'};
   const post=(body,h=headers)=>({method:'POST',headers:h,body:JSON.stringify(body)});
-  const requestRpc=async(url,method,params)=>{
-    const data=await json(url,post({jsonrpc:'2.0',id:1,method,params}));
-    if(data.error || data.result==null)throw Error('CHAIN_READ_FAILED_'+method);
-    return data.result;
-  };
-  const rpc=async(method,params)=>{
-    if(env[rpcVar[network]])return requestRpc(endpoint,method,params);
-    let primary=endpoint,secondary;
-    if(network==='BSC' && method!=='eth_getLogs' && method!=='debug_traceBlockByNumber'){
-      primary='https://bsc-dataseed-public.bnbchain.org';secondary=endpoint;
-    }else if(network==='BSC' && method==='eth_getLogs')secondary='https://bsc.rpc.blxrbdn.com';
-    else if(network==='AVAX_C')secondary='https://avalanche-c-chain-rpc.publicnode.com';
-    else if(network==='SOLANA')secondary='https://api.mainnet.solana.com';
-    try{return await requestRpc(primary,method,params);}
-    catch(first){
-      if(!secondary)throw Error(network+'_'+method+'_'+first.message);
-      try{return await requestRpc(secondary,method,params);}
-      catch(second){throw Error(network+'_'+method+'_'+first.message+'_'+second.message);}
-    }
-  };
+  const rpc=watcherRpc(network,env[rpcVar[network]]);
   const tron=(path,body)=>json(endpoint.replace(/\/$/,'')+path,body?post(body):{});
   const db=(name,body)=>json(base+'/rest/v1/rpc/'+name,post(body,{...headers,apikey:env.SUPABASE_SECRET_KEY,
     ...(env.SUPABASE_SECRET_KEY.startsWith('eyJ')?{Authorization:'Bearer '+env.SUPABASE_SECRET_KEY}:{})}));

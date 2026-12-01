@@ -82,7 +82,7 @@
       const thead = el(el(table, 'thead'), 'tr');
       for (const h of ['통화', '원화 단가(KRW)', '출처']) el(thead, 'th', h).scope = 'col';
       const tbody = el(table, 'tbody');
-      for (const cur of ['TRX', 'SOL', 'AVAX', 'BNB', 'USDT', 'USDC']) {
+      for (const cur of ['TRX', 'SOL', 'AVAX', 'BNB', 'USDT', 'USDC', 'ETH']) {
         const tr = el(tbody, 'tr');
         el(tr, 'td', cur);
         el(tr, 'td', data.quotes.prices[cur] ? formatKrw(data.quotes.prices[cur]) : '시세 확인 중');

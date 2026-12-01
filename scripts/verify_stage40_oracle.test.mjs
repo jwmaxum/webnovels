@@ -20,12 +20,16 @@ import {
   formatKstTimestamp
 } from '../server/crypto-oracle.mjs';
 
-test('treasury wallets, 6 supported currencies (no Metal), and KRW tier schedule match finalized policy', () => {
+test('treasury wallets, native ETH and all six KRW bonus tiers match the published policy', () => {
   assert.equal(TREASURY_WALLETS.TRON, 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM');
   assert.equal(TREASURY_WALLETS.SOLANA, '2S8a69dX8MZxnMr2tHmg3N6x8sc7GRud5CkaVywaBeGQ');
   assert.equal(TREASURY_WALLETS.EVM, '0x1b2F836E623A87144C3dC22b0bd94344eC9CbDdA');
 
-  assert.deepEqual([...SUPPORTED_CURRENCIES], ['TRX', 'SOL', 'AVAX', 'BNB', 'USDT', 'USDC']);
+  assert.deepEqual([...SUPPORTED_CURRENCIES], ['TRX', 'SOL', 'AVAX', 'BNB', 'USDT', 'USDC', 'ETH']);
+  assert.deepEqual(CRYPTO_TOPUP_TIERS.map(t => [t.krwAmount, t.totalPoints]),
+    [[3000,3000],[5000,5000],[10000,10000],[30000,31500],[50000,55000],[100000,115000]]);
+  assert.equal(CRYPTO_PAYMENT_ASSETS.ETH_ETH.contractAddress, null);
+  assert.equal(CRYPTO_PAYMENT_ASSETS.ETH_ETH.decimals, 18);
   assert.ok(!SUPPORTED_CURRENCIES.includes('METAL'));
   assert.ok(!Object.values(CRYPTO_PAYMENT_ASSETS).some(a => a.currency === 'METAL'));
 
@@ -61,6 +65,7 @@ test('fetchKstCryptoQuotes aggregates Upbit/CoinGecko KRW prices with KST +09:00
     fetchImpl: async url => {
       if (url.includes('upbit')) {
         return Response.json([
+          { market: 'KRW-ETH', trade_price: 3200001 },
           { market: 'KRW-TRX', trade_price: 250 },
           { market: 'KRW-SOL', trade_price: 280000 },
           { market: 'KRW-AVAX', trade_price: 40000 },
@@ -74,6 +79,9 @@ test('fetchKstCryptoQuotes aggregates Upbit/CoinGecko KRW prices with KST +09:00
   assert.equal(quotes.quotedAtKst, '2026-11-28T18:00:00+09:00');
   assert.equal(quotes.prices.TRX, 250);
   assert.equal(quotes.prices.BNB, 800000);
+  assert.equal(quotes.prices.ETH, 3200001);
+  assert.deepEqual(computeCryptoUnits(3000, quotes.prices.ETH, 18),
+    { unitsStr: '937499707031342', amountDecimal: '0.000937499707031342' });
   assert.equal(quotes.sources.TRX, 'upbit-krw');
   assert.equal(quotes.sources.BNB, 'coingecko-krw');
 

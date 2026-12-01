@@ -36,6 +36,35 @@
     return ERROR_MESSAGES[err?.code] || window.WebNovelsAuth?.message?.(err) || err?.message || '요청을 처리하지 못했습니다.';
   }
 
+  const networkNames = { ETH: 'Ethereum Mainnet', BSC: 'BNB Smart Chain', AVAX_C: 'Avalanche C-Chain', SOLANA: 'Solana Mainnet', TRON: 'Tron Mainnet' };
+  const label = (key, fallback) => window.ReaderI18n?.t('static.' + key) || fallback;
+
+  function depositInstructions(parent, order) {
+    if (!(Date.parse(order.expiresAt) > Date.now())) {
+      el(parent, 'p', label('depositExpired', '주문 유효시간이 지났습니다. 추가로 송금하려면 새 주문을 만드세요.'));
+      return;
+    }
+    const card = el(parent, 'section', null, 'crypto-deposit-instructions');
+    const fields = el(card, 'dl');
+    function field(key, fallback, value) {
+      el(fields, 'dt', label(key, fallback));
+      el(fields, 'dd', value).dir = 'ltr';
+    }
+    field('depositNetwork', '입금 네트워크', networkNames[order.network] || order.network);
+    field('depositAmount', '정확한 입금 수량', order.expectedAmountDecimal + ' ' + order.currency);
+    field('depositAddress', '수취 주소', order.treasuryAddress);
+    if (order.expiresAt) field('depositUntil', '송금 기한', new Date(order.expiresAt).toLocaleTimeString(window.ReaderI18n?.locale(), {timeZoneName:'short'}));
+    if (typeof window.qrcode === 'function') {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(order.treasuryAddress, 'Byte');
+      qr.make();
+      const img = el(card, 'img');
+      img.alt = label('depositQr', '수취 주소 QR코드');
+      img.src = qr.createDataURL(5, 20);
+      el(card, 'p', label('depositQrHelp', 'QR코드에는 주소만 담겨 있습니다. 연결한 지갑에서 위 네트워크와 수량을 확인하고 보내세요.'));
+    }
+  }
+
   function reset() {
     clearTimeout(refreshTimer);
     generation++;
@@ -90,7 +119,8 @@
 
     status.textContent = `시세 기준(KST): ${quotes.quotedAtKst}`;
     let selectedTier = (quotes.tiers.find(t => t.recommended) || quotes.tiers[0]).code;
-    let selectedAsset = quotes.assets[0].code;
+    const delayed = asset => summary.watchDelayedNetworks?.includes(asset.network) ||
+      (asset.code === 'ETH_ETH' && summary.ethNativeWatchReady !== true);
     let busy = false;
     let orderRevision = 0;
 
@@ -98,7 +128,7 @@
     const balValue = el(balCard, 'strong', `현재 보유 포인트: ${Number(summary.balance || 0).toLocaleString('ko-KR')}P`);
 
     const controls = el(wrap, 'div', null, 'mb-3');
-    el(controls, 'label', '충전 금액 티어 선택', 'small');
+    el(controls, 'label', '충전 금액 티어 선택', 'small').htmlFor = 'cryptoTierSelect';
     const tierSelect = el(controls, 'select', null, 'form-control mb-2');
     tierSelect.id = 'cryptoTierSelect';
     for (const t of quotes.tiers) {
@@ -107,15 +137,15 @@
       if (t.code === selectedTier) opt.selected = true;
     }
 
-    el(controls, 'label', '결제 코인 및 네트워크 선택 (TRX·SOL·AVAX·BNB·USDT·USDC)', 'small');
+    el(controls, 'label', '결제 코인 및 네트워크 선택', 'small').htmlFor = 'cryptoAssetSelect';
     const assetSelect = el(controls, 'select', null, 'form-control mb-2');
     assetSelect.id = 'cryptoAssetSelect';
+    const firstAvailable = quotes.assets.find(a => !delayed(a));
     for (const a of quotes.assets) {
-      const delayed = summary.watchDelayedNetworks?.includes(a.network);
-      const opt = el(assetSelect, 'option', `${a.label} · 1 ${a.currency} = ₩${Number(quotes.prices[a.currency] || 0).toLocaleString('ko-KR')}${delayed ? ' · 입금 확인 지연' : ''}`);
-      opt.disabled = !!delayed;
+      const opt = el(assetSelect, 'option', `${a.label} · 1 ${a.currency} = ₩${Number(quotes.prices[a.currency] || 0).toLocaleString('ko-KR')}${delayed(a) ? ' · 입금 확인 지연' : ''}`);
+      opt.disabled = !!delayed(a);
       opt.value = a.code;
-      if (!delayed && a.code === selectedAsset) opt.selected = true;
+      if (a === firstAvailable) opt.selected = true;
     }
 
     const preview = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
@@ -129,7 +159,7 @@
       const price = quotes.prices[asset.currency];
       const linked = (summary.linkedWallets || []).filter(w => w.chain === asset.chain);
       previewAmount.textContent = `예상 입금 수량: 약 ${formatUnitsApprox(tier.krwAmount, price, asset.decimals)} ${asset.currency} (${tier.totalPoints.toLocaleString('ko-KR')}P 지급)`;
-      previewTreasury.textContent = `수취 지갑(${asset.network}): ${asset.treasuryAddress}`;
+      previewTreasury.textContent = '정확한 입금 수량과 수취 주소는 충전 주문을 만들면 표시됩니다.';
       previewWallet.textContent = linked.length
         ? `매칭된 내 발신 지갑(${asset.chain}): ${linked.map(w => w.addressDisplay).join(', ')}`
         : `⚠️ ${asset.chain} 체인의 연결된 회원 지갑이 없습니다. 내 서재에서 지갑을 먼저 연결해주세요.`;
@@ -142,7 +172,7 @@
     actionFeedback.setAttribute('role', 'status');
 
     const createBtn = el(wrap, 'button', '시세 고정 충전 주문 생성 (15분 유효)', 'btn btn-primary mb-3');
-    const canOrder = () => quotes.assets.some(a => !summary.watchDelayedNetworks?.includes(a.network));
+    const canOrder = () => !delayed(quotes.assets.find(a => a.code === assetSelect.value) || firstAvailable || quotes.assets[0]);
     createBtn.disabled = !canOrder();
     createBtn.type = 'button';
     createBtn.id = 'cryptoCreateOrderBtn';
@@ -198,15 +228,16 @@
       el(ordersList, 'h3', '최근 코인 충전 주문 내역', 'small');
       for (const o of orders.slice(0, 10)) {
         el(ordersList, 'p', `${o.quotedAtKst} · ${o.expectedAmountDecimal} ${o.currency} (${o.network}) · ${o.totalPoints}P · 상태: ${o.status}`, 'small');
-        if (o.status === 'PENDING' && tracked(o)) {
-          el(ordersList, 'p', `연결한 지갑에서 ${o.network} 네트워크로 정확히 ${o.expectedAmountDecimal} ${o.currency}를 보내세요. 받는 주소 ${o.treasuryAddress}. 입금 확정 후 포인트가 자동 반영됩니다.`, 'small');
+        if (o.status === 'PENDING') {
+          depositInstructions(ordersList, o);
+          if (tracked(o)) el(ordersList, 'p', '입금 확정 후 포인트가 자동 반영됩니다.', 'small');
         }
       }
     };
     renderOrders();
 
     createBtn.onclick = async () => {
-      if (!valid() || busy) return;
+      if (!valid() || busy || !canOrder()) return;
       orderRevision++;
       busy = true;
       createBtn.disabled = true;

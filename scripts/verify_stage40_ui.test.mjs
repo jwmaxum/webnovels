@@ -5,9 +5,10 @@ import { readFile } from 'node:fs/promises';
 import { parse } from 'parse5';
 
 const read = p => readFile(new URL('../' + p, import.meta.url), 'utf8');
-const [html, topupSrc] = await Promise.all([
+const [html, topupSrc, qrSrc] = await Promise.all([
   read('public/index.html'),
-  read('public/js/reader/crypto-wallet-topup.js')
+  read('public/js/reader/crypto-wallet-topup.js'),
+  read('public/vendor/qrcode-generator/qrcode-2.0.4.js')
 ]);
 
 class Element {
@@ -44,7 +45,9 @@ test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, 
   assert.ok(ids.includes('cryptoTopupPanel'));
   assert.ok(nodes.some(n => attr(n, 'data-crypto-commerce-entry') !== undefined));
 
-  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261201watch', 'auth-session.js?v=20261130s48']) {
+  assert.ok(html.indexOf('id="walletSignatureNotice"') < html.indexOf('id="btnLinkEvmWallet"'));
+  assert.match(html, /서명은 지갑 주소의 소유를 확인[^<]*출금이나 자산 전송 권한을 부여하지 않습니다/);
+  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261201eth', 'auth-session.js?v=20261130s48']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });
@@ -74,7 +77,7 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
           watchStartedAt:autoMode ? {TRON:'2026-11-01T00:00:00Z'} : {}, recentOrders: [], recentLedger: [] };
         if (path === '/api/v2/crypto/orders') {
           created.push(JSON.parse(opts.body));
-          return { order: { id: 'ord-1', currency: 'TRX', network: 'TRON', expectedAmountDecimal: '40', treasuryAddress: 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM', totalPoints: 10000, status: 'PENDING', createdAt:'2026-11-28T09:00:00Z',quotedAtKst: '2026-11-28T18:00:00+09:00' } };
+          return { order: { id: 'ord-1', currency: 'TRX', network: 'TRON', expectedAmountDecimal: '40', treasuryAddress: 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM', totalPoints: 10000, status: 'PENDING', expiresAt:new Date(Date.now()+900000).toISOString(), createdAt:'2026-11-28T09:00:00Z',quotedAtKst: '2026-11-28T18:00:00+09:00' } };
         }
         if (path === '/api/v2/crypto/orders/verify') {
           verified.push(JSON.parse(opts.body));
@@ -96,6 +99,7 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   };
   ctx.window = ctx;
   vm.createContext(ctx);
+  vm.runInContext(qrSrc, ctx);
   vm.runInContext(topupSrc, ctx);
 
   // Disabled gate hides panel
@@ -111,6 +115,12 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
 
   await findById(root, 'cryptoCreateOrderBtn').onclick();
   assert.equal(created.length, 1);
+  const image = node => node.tagName === 'IMG' ? node : node.children?.map(image).find(Boolean);
+  const expectedQr = ctx.qrcode(0,'M');
+  expectedQr.addData('TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM','Byte');
+  expectedQr.make();
+  assert.equal(image(root).src, expectedQr.createDataURL(5,20));
+  assert.match(root.textContent,/입금 네트워크Tron Mainnet정확한 입금 수량40 TRX수취 주소TYyj/);
 
   findById(root, 'cryptoPendingOrderSelect').value = 'ord-1';
   findById(root, 'cryptoTxHashInput').value = 'd'.repeat(64);

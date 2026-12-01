@@ -46,6 +46,22 @@
       "sha256": "462ef8041fc970e3615a20a9dd2b2e3047a073b2da729ef4f02b634bba8b7b83",
       "integrity": "sha384-ETfVLWAUsU3zp3SpnQsPDbAyrF6jYv2w8aNYo6KtY2JuyxXhzYLOL7e0ATbLSIHP",
       "bytes": 33044
+    },
+    {
+      "name": "qrcode-generator",
+      "version": "2.0.4",
+      "path": "public/vendor/qrcode-generator/qrcode-2.0.4.js",
+      "licensePath": "public/vendor/qrcode-generator/LICENSE",
+      "source": {
+        "version": "2.0.4",
+        "registry": "https://registry.npmjs.org/qrcode-generator/2.0.4",
+        "integrity": "sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==",
+        "tarball": "https://registry.npmjs.org/qrcode-generator/-/qrcode-generator-2.0.4.tgz",
+        "license": "MIT"
+      },
+      "sha256": "79ec86f82856005b1c887905cfccfcfbec3821ca61c7fd5a952faa5f778f791c",
+      "integrity": "sha384-e9EFD6BGC90bkW9aDV5xbbBfzwN7G8YImHao2lfLVKV/hPB0E0go+H3I64h7oHtA",
+      "bytes": 56694
     }
   ]
 }

@@ -5,7 +5,7 @@ export const TREASURY_WALLETS = Object.freeze({
   EVM: '0x1b2F836E623A87144C3dC22b0bd94344eC9CbDdA'
 });
 
-export const SUPPORTED_CURRENCIES = Object.freeze(['TRX', 'SOL', 'AVAX', 'BNB', 'USDT', 'USDC']);
+export const SUPPORTED_CURRENCIES = Object.freeze(['TRX', 'SOL', 'AVAX', 'BNB', 'USDT', 'USDC', 'ETH']);
 
 export const CRYPTO_TOPUP_TIERS = Object.freeze([
   Object.freeze({ code: 'KRW_3000', krwAmount: 3000, basePoints: 3000, bonusPoints: 0, totalPoints: 3000, recommended: false, label: '3,000원 (3,000P)' }),
@@ -29,10 +29,12 @@ export const CRYPTO_PAYMENT_ASSETS = Object.freeze({
   USDT_BSC: Object.freeze({ code: 'USDT_BSC', currency: 'USDT', chain: 'EVM', network: 'BSC', label: 'USDT (BEP-20)', decimals: 18, contractAddress: '0x55d398326f99059fF775485246999027B3197955', minConfirmations: 6, treasuryAddress: TREASURY_WALLETS.EVM }),
   USDC_BSC: Object.freeze({ code: 'USDC_BSC', currency: 'USDC', chain: 'EVM', network: 'BSC', label: 'USDC (BEP-20)', decimals: 18, contractAddress: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d', minConfirmations: 6, treasuryAddress: TREASURY_WALLETS.EVM }),
   USDT_ETH: Object.freeze({ code: 'USDT_ETH', currency: 'USDT', chain: 'EVM', network: 'ETH', label: 'USDT (Ethereum ERC-20)', decimals: 6, contractAddress: '0xdAC17F958D2ee523a2206206994597C13D831ec7', minConfirmations: 2, treasuryAddress: TREASURY_WALLETS.EVM }),
-  USDC_ETH: Object.freeze({ code: 'USDC_ETH', currency: 'USDC', chain: 'EVM', network: 'ETH', label: 'USDC (Ethereum ERC-20)', decimals: 6, contractAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', minConfirmations: 2, treasuryAddress: TREASURY_WALLETS.EVM })
+  USDC_ETH: Object.freeze({ code: 'USDC_ETH', currency: 'USDC', chain: 'EVM', network: 'ETH', label: 'USDC (Ethereum ERC-20)', decimals: 6, contractAddress: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', minConfirmations: 2, treasuryAddress: TREASURY_WALLETS.EVM }),
+  ETH_ETH: Object.freeze({ code: 'ETH_ETH', currency: 'ETH', chain: 'EVM', network: 'ETH', label: 'ETH (Ethereum Mainnet)', decimals: 18, contractAddress: null, minConfirmations: 2, treasuryAddress: TREASURY_WALLETS.EVM })
 });
 
 const UPBIT_MARKETS = Object.freeze({
+  'KRW-ETH': 'ETH',
   'KRW-TRX': 'TRX',
   'KRW-SOL': 'SOL',
   'KRW-AVAX': 'AVAX',
@@ -41,6 +43,7 @@ const UPBIT_MARKETS = Object.freeze({
 });
 
 const COINGECKO_IDS = Object.freeze({
+  ethereum: 'ETH',
   tron: 'TRX',
   solana: 'SOL',
   'avalanche-2': 'AVAX',
@@ -86,8 +89,8 @@ export function computeCryptoUnits(krwAmount, krwPrice, decimals) {
 }
 
 export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = () => Date.now(), allowPartial = false } = {}) {
-  const upbitUrl = env.CRYPTO_ORACLE_UPBIT_URL || 'https://api.upbit.com/v1/ticker?markets=KRW-TRX,KRW-SOL,KRW-AVAX,KRW-USDT,KRW-USDC';
-  const cgUrl = env.CRYPTO_ORACLE_COINGECKO_URL || 'https://api.coingecko.com/api/v3/simple/price?ids=tron,solana,avalanche-2,binancecoin,tether,usd-coin&vs_currencies=krw';
+  const upbitUrl = env.CRYPTO_ORACLE_UPBIT_URL || 'https://api.upbit.com/v1/ticker?markets=' + Object.keys(UPBIT_MARKETS).join(',');
+  const cgUrl = env.CRYPTO_ORACLE_COINGECKO_URL || 'https://api.coingecko.com/api/v3/simple/price?ids=' + Object.keys(COINGECKO_IDS).join(',') + '&vs_currencies=krw';
 
   const prices = {};
   const sources = {};

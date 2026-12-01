@@ -2,6 +2,14 @@
 (() => {
   const languages = ['ko', 'en', 'ja', 'zh-Hans'];
   const entries = {
+    walletSignNotice: ["이 서명은 지갑 주소의 소유를 확인하는 데만 사용됩니다. 사이트에 출금이나 자산 전송 권한을 부여하지 않습니다.","This signature only verifies ownership of your wallet address. It gives the site no permission to withdraw or transfer assets.","この署名はウォレットアドレスの所有確認にのみ使用されます。サイトに出金や資産移転の権限は付与されません。","此签名仅用于验证钱包地址的所有权，不会授予网站提款或转移资产的权限。"],
+    depositNetwork: ["입금 네트워크","Deposit network","入金ネットワーク","入金网络"],
+    depositAmount: ["정확한 입금 수량","Exact amount to send","正確な送金数量","准确转账数量"],
+    depositAddress: ["수취 주소","Receiving address","受取アドレス","收款地址"],
+    depositQr: ["수취 주소 QR코드","Receiving address QR code","受取アドレスのQRコード","收款地址二维码"],
+    depositQrHelp: ["QR코드에는 주소만 담겨 있습니다. 연결한 지갑에서 위 네트워크와 수량을 확인하고 보내세요.","The QR code contains the address only. Check the network and exact amount in your linked wallet before sending.","QRコードにはアドレスのみが含まれます。連携したウォレットでネットワークと数量を確認して送金してください。","二维码仅包含地址。请在已连接的钱包中核对网络和准确数量后再转账。"],
+    depositExpired: ["주문 유효시간이 지났습니다. 추가로 송금하려면 새 주문을 만드세요.","This quote expired. Create a new order before sending funds.","注文の有効期限が切れました。送金する前に新しい注文を作成してください。","订单已过期。请在转账前创建新订单。"],
+    depositUntil: ["송금 기한","Send by","送金期限","转账截止时间"],
     language: ['표시 언어', 'Display language', '表示言語', '显示语言'],
     languageAuto: ['자동', 'Auto', '自動', '自动'],
     skip: ['본문으로 이동', 'Skip to content', '本文へ移動', '跳转到正文'],
