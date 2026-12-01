@@ -149,6 +149,22 @@ test('BSC records successful external deposits and retains an untraceable range 
   allowTrace=true;const event=(await scan()).events[0];assert.equal(event.units,'9');assert.equal(event.review,'INTERNAL_TRANSFER');
 });
 
+test('Avalanche finalized token log windows respect the public node 100-block limit without gaps',async()=>{
+  const ranges=[],id=n=>'0x'+n.toString(16).padStart(64,'0');
+  const rpc=async(method,params)=>{
+    if(method==='eth_chainId')return '0xa86a';
+    if(method==='eth_getBlockByNumber'){
+      const n=params[0]==='finalized'?300:Number(params[0]);return {number:'0x'+n.toString(16),hash:id(n),timestamp:'0x1234'};
+    }
+    if(method==='eth_getCode')return '0x';
+    if(['eth_getBalance','eth_getTransactionCount'].includes(method))return '0x0';
+    if(method==='eth_getLogs'){ranges.push([Number(params[0].fromBlock),Number(params[0].toBlock)]);return [];}
+    throw Error(method);
+  };
+  const batch=await scanEvm('AVAX_C',{height:40,hash:id(40)},rpc);
+  assert.deepEqual(ranges,[[41,140],[141,240],[241,280]]);assert.equal(batch.next.height,280);
+});
+
 test('observation review API rejects member access and wrong-origin decisions before database writes',async()=>{
   const call=(role,method,origin)=>cryptoCommerceApi({request:new Request('https://app.test/api/v2/crypto/observations',{
     method,headers:{origin}}),env:{CRYPTO_COMMERCE_ENABLED:'true',P0_API_ENABLED:'true'},

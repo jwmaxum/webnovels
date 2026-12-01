@@ -1,7 +1,7 @@
 import {EVM_NETWORKS,scanEvm} from './evm.mjs';
 import {scanTron,scanSolana} from './history.mjs';
 const defaults={ETH:EVM_NETWORKS.ETH.url,BSC:EVM_NETWORKS.BSC.url,AVAX_C:EVM_NETWORKS.AVAX_C.url,
-  TRON:'https://api.trongrid.io',SOLANA:'https://api.mainnet-beta.solana.com'};
+  TRON:'https://api.trongrid.io',SOLANA:'https://solana-rpc.publicnode.com'};
 const rpcVar={ETH:'CRYPTO_RPC_ETH_URL',BSC:'CRYPTO_RPC_BSC_URL',AVAX_C:'CRYPTO_RPC_AVAX_URL',
   TRON:'CRYPTO_RPC_TRON_URL',SOLANA:'CRYPTO_RPC_SOLANA_URL'};
 
@@ -42,10 +42,21 @@ export default {
   const endpoint=env[rpcVar[network]]||defaults[network];
   const headers={'Content-Type':'application/json'};
   const post=(body,h=headers)=>({method:'POST',headers:h,body:JSON.stringify(body)});
-  const rpc=async(method,params)=>{
-    const data=await json(endpoint,post({jsonrpc:'2.0',id:1,method,params}));
+  const requestRpc=async(url,method,params)=>{
+    const data=await json(url,post({jsonrpc:'2.0',id:1,method,params}));
     if(data.error || data.result==null)throw Error('CHAIN_READ_FAILED_'+method);
     return data.result;
+  };
+  const rpc=async(method,params)=>{
+    if(env[rpcVar[network]])return requestRpc(endpoint,method,params);
+    let primary=endpoint,secondary;
+    if(network==='BSC' && method!=='eth_getLogs' && method!=='debug_traceBlockByNumber'){
+      primary='https://bsc-dataseed-public.bnbchain.org';secondary=endpoint;
+    }else if(network==='BSC' && method==='eth_getLogs')secondary='https://bsc.rpc.blxrbdn.com';
+    else if(network==='AVAX_C')secondary='https://avalanche-c-chain-rpc.publicnode.com';
+    else if(network==='SOLANA')secondary='https://api.mainnet-beta.solana.com';
+    try{return await requestRpc(primary,method,params);}
+    catch(error){if(!secondary)throw error;return requestRpc(secondary,method,params);}
   };
   const tron=(path,body)=>json(endpoint.replace(/\/$/,'')+path,body?post(body):{});
   const db=(name,body)=>json(base+'/rest/v1/rpc/'+name,post(body,{...headers,apikey:env.SUPABASE_SECRET_KEY,

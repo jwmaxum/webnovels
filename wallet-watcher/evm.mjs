@@ -30,6 +30,7 @@ export async function scanEvm(network, cursor, rpc) {
   let end = Math.min(start + config.span, head);
   const native = coins.find(a=>!a.contractAddress);
   const events = [];
+  let nativeState;
   async function at(height,full=false) {
     const b=await block(hex(height),full);
     requireValue(Number(b?.number)===height && txId.test(b.hash) && Number(b.timestamp)>0);
@@ -45,7 +46,8 @@ export async function scanEvm(network, cursor, rpc) {
     // cannot have received a positive native transfer without a corresponding debit.
     const snapshot = async h => Promise.all(['eth_getBalance','eth_getTransactionCount','eth_getCode']
       .map(method=>rpc(method,[treasury,hex(h)])));
-    const [a,b]=await Promise.all([snapshot(start),snapshot(end)]);
+    const [a,b]=await Promise.all([cursor.nativeState??snapshot(start),snapshot(end)]);
+    nativeState=b;
     requireValue([...a.slice(0,2),...b.slice(0,2)].every(x=>/^0x[0-9a-f]+$/i.test(x)) &&
       [a[2],b[2]].every(x=>/^0x[0-9a-f]*$/i.test(x)));
     if (a[2]!=='0x' || b[2]!=='0x' || a[0]!==b[0] || a[1]!==b[1]) {
@@ -72,6 +74,7 @@ export async function scanEvm(network, cursor, rpc) {
           direct+=BigInt(tx.value);
         }
         const after=await snapshot(h);
+        nativeState=after;
         if (after[1]!==a[1] || a[2]!=='0x' || after[2]!=='0x' || BigInt(after[0])-BigInt(a[0])!==direct) {
           // Reconcile internal transfers before checkpointing this block. An unavailable
           // trace provider causes a retry, never an invented sender or skipped receipt.
@@ -101,9 +104,14 @@ export async function scanEvm(network, cursor, rpc) {
     }
   }
   const tokens=new Map(coins.filter(a=>a.contractAddress).map(a=>[a.contractAddress.toLowerCase(),a]));
-  const logs=await rpc('eth_getLogs',[{fromBlock:hex(start+1),toBlock:hex(end),address:[...tokens.keys()],
-    topics:[transfer,null,'0x'+treasury.slice(2).padStart(64,'0')]}]);
-  requireValue(Array.isArray(logs));
+  const logs=[];
+  const logSpan=network==='AVAX_C'?100:config.span;
+  for(let from=start+1;from<=end;from+=logSpan){
+    const page=await rpc('eth_getLogs',[{fromBlock:hex(from),toBlock:hex(Math.min(end,from+logSpan-1)),address:[...tokens.keys()],
+      topics:[transfer,null,'0x'+treasury.slice(2).padStart(64,'0')]}]);
+    requireValue(Array.isArray(page));
+    logs.push(...page);
+  }
   const groups=new Map(), seen=new Set();
   for(const row of logs) {
     const coin=tokens.get(row.address.toLowerCase()),height=Number(row.blockNumber);
@@ -122,5 +130,5 @@ export async function scanEvm(network, cursor, rpc) {
     else groups.set(key,event(canonical,coin,row.transactionHash,sender,units));
   }
   events.push(...groups.values());
-  return {next:position(await at(end)),events};
+  return {next:{...position(await at(end)),...(nativeState?{nativeState}:{})},events};
 }
