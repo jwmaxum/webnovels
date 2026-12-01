@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {setup,admin,reader} from './fixtures/stage17-db.mjs';
-import {runWatcher} from '../wallet-watcher/worker.mjs';
+import watcher,{runWatcher} from '../wallet-watcher/worker.mjs';
 import {scanEvm} from '../wallet-watcher/evm.mjs';
 import {scanTron,solanaEvents} from '../wallet-watcher/history.mjs';
 import {CRYPTO_PAYMENT_ASSETS as assets,TREASURY_WALLETS as wallets} from '../server/crypto-oracle.mjs';
@@ -78,6 +78,17 @@ test('checkpoint follows durable writes, including retries and overlapping ticks
   const run=()=>runWatcher({network:'ETH',db,scan:async()=>({events:[{}],next:{height:11}})});
   await assert.rejects(run(),/outage/);assert.equal(saved,0);
   await run();assert.equal(saved,1);
+});
+
+test('Workers fetch stops on redirects before any credentials can be forwarded',async(t)=>{
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    assert.equal(new URL(url).hostname,'fixture.supabase.co');
+    assert.equal(init.redirect,'manual');calls++;
+    return new Response(null,{status:302,headers:{location:'https://other.example'}});
+  });
+  await assert.rejects(watcher.scheduled({scheduledTime:0},{WATCH_NETWORK:'ETH',SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture'}),/HTTP_302/);
+  assert.equal(calls,1);
 });
 
 test('ETH finalized canonical token logs use actual sender, and a changed checkpoint stops the scan',async()=>{

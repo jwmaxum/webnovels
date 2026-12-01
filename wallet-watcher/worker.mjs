@@ -8,7 +8,7 @@ const rpcVar={ETH:'CRYPTO_RPC_ETH_URL',BSC:'CRYPTO_RPC_BSC_URL',AVAX_C:'CRYPTO_R
 async function json(url,init) {
   const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),10000);
   try {
-    const res=await fetch(url,{...init,redirect:'error',signal:abort.signal});
+    const res=await fetch(url,{...init,redirect:'manual',signal:abort.signal});
     if(!res.ok)throw Error('HTTP_'+res.status);
     return await res.json();
   } finally {clearTimeout(timeout);}
