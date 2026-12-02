@@ -193,8 +193,11 @@
       navigate('works',{...options,workId:undefined,workSearch,workStatus,offset:nextOffset},c);
     search.onsubmit=event=>{event.preventDefault();return loadWorks(0,q.value.trim(),filter.value);};
     if(options.workSearch||options.workStatus&&options.workStatus!=='ALL')button(search,'초기화',()=>loadWorks(0,'','ALL'));
-    if(can('CURATION_WRITE'))button(root,'추천 콘텐츠 관리',()=>{if(current(c))return window.AdminOperations?.navigate('curation');});
-    if(can('CONTENT_REVIEW'))button(root,'공개본 변경 검토 열기',()=>{if(current(c))return window.AdminOperations?.navigate('cases');});
+    if(can('CURATION_WRITE'))button(root,'추천 콘텐츠 관리',()=>{if(current(c)&&can('CURATION_WRITE'))return window.AdminOperations?.navigate('curation');});
+    if(can('CONTENT_REVIEW')){
+      status(root,'신규 회차의 최초 발행은 작가가 직접 진행합니다. 공개본 변경 요청은 검토함에서 확인하세요.');
+      button(root,'공개본 변경 검토 열기',()=>{if(current(c)&&can('CONTENT_REVIEW'))return window.AdminOperations?.navigate('cases');});
+    }
     status(root,result.works.length?`${Math.floor(offset/30)+1}페이지 · 작품 ${result.works.length}개`:'검색 조건에 맞는 작품이 없습니다.');
     for(const item of result.works){
       const card=el(root,'article',null,'co-panel workflow-card');
