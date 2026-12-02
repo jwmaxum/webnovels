@@ -26,6 +26,11 @@
 #view-admin-cms .admin-overview-card :is(h3, strong) { margin: 0; color: var(--text-strong); font-size: 17px; line-height: 1.6; }
 #view-admin-cms .admin-overview-card :is(p, small) { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.7; }
 #view-admin-cms .admin-overview-card :is(a, button) { margin-top: auto; min-height: 44px; }
+#view-admin-cms .admin-work-queues .admin-overview-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); margin-top: 12px; }
+#view-admin-cms .admin-work-queues a.admin-overview-card { border-color: var(--border-strong); }
+#view-admin-cms .admin-work-queues a.admin-overview-card:is(:hover, :focus-visible) { border-color: var(--border-focus); }
+#view-admin-cms .admin-work-queues .admin-overview-card strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+#view-admin-cms .admin-work-queues > p:empty { margin: 0; }
 #view-admin-cms .admin-preparation-state { margin-block: 16px; padding: 16px; border-left: 3px solid var(--text-info); border-radius: 6px; background: var(--bg-subtle); color: var(--text-primary); line-height: 1.8; overflow-wrap: anywhere; }
 #view-admin-cms .admin-preparation-state h3 { margin: 0 0 8px; color: var(--text-strong); }
 #view-admin-cms .admin-preparation-state p { margin-block: 8px; }

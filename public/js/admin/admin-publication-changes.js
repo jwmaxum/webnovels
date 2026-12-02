@@ -38,7 +38,7 @@
     }
     if(item.kind==='publication'&&data.episodeNumber)node(section,'p','수정 요청 회차: '+data.episodeNumber+'화');
   }
-  async function render(root,valid) {
+  async function render(root,valid,{pendingOnly=false}={}) {
     if(window.WEBNOVELS_CONFIG?.publicationChangeReviewEnabled!==true)return;
     reset();const turn=generation,user=actor()?.userId,current=()=>turn===generation&&actor()?.userId===user&&allowed()&&valid();
     if(!allowed()){node(root,'p','공개 후 변경 검토 권한이 필요합니다.');return;}
@@ -49,8 +49,13 @@
     const api=async(action,data={},write=false)=>window.WebNovelsAuth.api('/api/v2/admin/workflow?'+new URLSearchParams({action,...(!write?data:{})}),write?{method:'POST',body:JSON.stringify(data)}:undefined);
     try {
       const result=await api('publication-changes');if(!current())return;
-      const summary=()=>{status.textContent=result.changes.length?`불러온 ${result.changes.length}건 · 검토 대기 ${result.changes.filter(item=>!item.decision).length}건 · 최근 최대 100건`:'검토할 요청이 없습니다.';};summary();
-      for(const item of result.changes) {
+      const changes=pendingOnly?result.changes.filter(item=>!item.decision):result.changes;
+      const summary=()=>{
+        const pending=changes.filter(item=>!item.decision).length;
+        status.textContent=pendingOnly?(pending?`검토 대기 ${pending}건 표시 · 오래된 요청부터 최대 100건`:'검토 대기 중인 변경 요청이 없습니다.'):
+          changes.length?`불러온 ${changes.length}건 · 검토 대기 ${pending}건 · 최대 100건`:'검토할 요청이 없습니다.';
+      };summary();
+      for(const item of changes) {
         const card=node(section,'article');card.className='workflow-card';node(card,'h4',item.title+' · '+(labels[item.kind]||'변경 검토'));const decisionStatus=node(card,'p',item.decision==='APPROVE'?'승인 완료':item.decision==='REJECT'?'반려 완료':'검토 대기');
         const button=node(card,'button','변경 내용 확인');button.type='button';button.className='btn btn-outline btn-sm';
         const body=node(card,'div');button.onclick=async()=>{
@@ -93,6 +98,7 @@
           finally{if(current())body.setAttribute('aria-busy','false');}
         };
       }
+      if(pendingOnly)return;
       const minorDetails=node(section,'details');minorDetails.className='admin-minor-edits';
       node(minorDetails,'summary','소폭 수정 자동 반영 감사 이력 (5% 이하·작가의 말)');
       const minorBody=node(minorDetails,'div');

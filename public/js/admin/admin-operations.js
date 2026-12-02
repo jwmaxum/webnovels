@@ -139,6 +139,45 @@
     const panel = el(root(), 'section', null, 'admin-overview-grid'); panel.setAttribute('aria-label', '업무 바로가기');
     for (const group of groups()) if (group.key !== 'home') link(panel, group.label, group.href, 'admin-overview-card');
   }
+  function dashboardTotals(parent, result) {
+    for (const [key, label] of [['works', '작품'], ['readers', '독자'], ['authors', '작가'],
+    ['pendingReviews', '대기 검수'], ['pendingReports', '대기 신고'], ['failedSchedules', '예약 실패']])
+      el(parent, 'p', `${label}: ${result[key]}`);
+  }
+  async function workQueues(isCurrent) {
+    const section = el(root(), 'section', null, 'admin-work-queues');
+    el(section, 'h3', '처리 대기');
+    const status = el(section, 'p', '처리할 건수를 불러오는 중입니다…'); status.setAttribute('role', 'status');
+    const cards = el(section, 'div', null, 'admin-overview-grid');
+    async function load() {
+      status.textContent = '처리할 건수를 불러오는 중입니다…';
+      try {
+        const { queues } = await window.WebNovelsAuth.api('/api/v2/admin/cms/work-queues');
+        if (!isCurrent()) return;
+        if (!queues || typeof queues !== 'object' || Array.isArray(queues)) throw Error('INVALID_QUEUES');
+        for (const [key, label, href, allowed] of [
+          ['publicationChanges', '미처리 변경 요청', '/admin/inbox?tab=cases&source=CONTENT_REVIEW&status=PENDING', can('CONTENT_REVIEW')],
+          ['support', '처리할 회원 문의', '/admin/inbox?tab=support&status=NEEDS_ACTION', can('CASE_READ')],
+          ['deposits', '입금 대조 대기', '/admin/finance?tab=reconciliation&status=PENDING_REVIEW', own()?.role === 'SUPER_ADMIN'],
+          ['payouts', '승인 대기 정산', '/admin/finance?tab=payouts&status=PAYOUT_REQUESTED', own()?.role === 'SUPER_ADMIN']
+        ]) {
+          if (!allowed || !Object.hasOwn(queues, key)) continue;
+          const count = queues[key];
+          if (!Number.isSafeInteger(count) || count < 0) throw Error('INVALID_QUEUE_COUNT');
+          const card = link(cards, label, href, 'admin-overview-card');
+          el(card, 'strong', count.toLocaleString('ko-KR') + '건');
+        }
+        status.textContent = '';
+        if (!cards.children.length) section.hidden = true;
+      } catch {
+        if (!isCurrent()) return;
+        cards.replaceChildren();
+        status.textContent = '처리 대기 건수를 불러오지 못했습니다.';
+        button(status, '다시 불러오기', () => { if (isCurrent()) return load(); });
+      }
+    }
+    await load();
+  }
   function prepared(title, text, href, label) {
     const panel = el(root(), 'section', null, 'admin-preparation-state'); el(panel, 'h3', title); el(panel, 'p', text);
     if (href) link(panel, label, href, 'btn btn-outline');
@@ -183,7 +222,9 @@
         const loaded = await ensureAdminCryptoFinance();
         if (!isCurrent()) return;
         if (loaded && window.AdminCryptoFinance) {
-          root().replaceChildren(); await window.AdminCryptoFinance.render(root(), { tab: page, isCurrent, onNavigate: openRoute }); return;
+          root().replaceChildren(); await window.AdminCryptoFinance.render(root(), {
+            tab: page, pendingOnly: page === 'reconciliation' && route.params.status === 'PENDING_REVIEW', isCurrent, onNavigate: openRoute
+          }); return;
         }
         root().replaceChildren(); message('금융 원장을 불러오지 못했습니다. 다시 시도해주세요.');
         const retry=el(root(),'button','다시 시도','btn btn-outline');retry.type='button';retry.onclick=()=>render();return;
@@ -210,7 +251,9 @@
         root().replaceChildren(); prepared('운영 상태 확인', '기존 베타 운영 현황과 문의는 통합처리함의 한 화면에서 확인합니다.',
           '/admin/inbox?tab=support', '문의·운영 현황 열기'); return;
       }
-      if (page === 'beta-operations') { await window.AdminBetaOperations.render(root(), { isCurrent }); return; }
+      if (page === 'beta-operations') {
+        await window.AdminBetaOperations.render(root(), { needsAction: route.params.status === 'NEEDS_ACTION' && route.tab === 'support', isCurrent }); return;
+      }
       if (page === 'virtual-accounts') {
         if (window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true) {
           root().replaceChildren();
@@ -241,7 +284,7 @@
       }
       if (window.AdminWorkflow?.active() && ['cases', 'appeals', 'accounts', 'works', 'curation', 'audit'].includes(page)) {
         await window.AdminWorkflow.render(root(), page, {
-          ...(page === 'cases' ? { source } : {}), ...(page === 'accounts' ? { accountKind: kind } : {}),
+          ...(page === 'cases' ? { source, pendingChanges: source === 'CONTENT_REVIEW' && route.params.status === 'PENDING' } : {}), ...(page === 'accounts' ? { accountKind: kind } : {}),
           ...(['cases', 'appeals', 'accounts', 'audit'].includes(page) ? { offset } : {}), ...(page === 'audit' ? { target: route.params.target } : {}), isCurrent,
           ...(page === 'works' ? { workId: route.params.workId, workSearch: route.params.q, workStatus: route.params.status, offset } : {}),
           onNavigate: workflowNavigate, externalAccountTabs: true
@@ -254,9 +297,26 @@
         }
         await window.AdminConsole.render(root(), page, {
           accountKind: page === 'accounts' ? kind : undefined,
-          caseSource: page === 'cases' ? source : undefined, onNavigate: workflowNavigate, externalAccountTabs: true, isCurrent
+          caseSource: page === 'cases' ? source : undefined,
+          pendingPayouts: page === 'settlements' && route.params.status === 'PAYOUT_REQUESTED',
+          onNavigate: workflowNavigate, externalAccountTabs: true, isCurrent
         });
         if (page === 'dashboard' && isCurrent()) overview(); return;
+      }
+      if (page === 'dashboard' && window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true) {
+        root().replaceChildren();
+        el(root(), 'h3', '운영 현황');
+        const queues = workQueues(isCurrent);
+        const totals = el(root(), 'div');
+        overview();
+        try {
+          const dashboard = await api('dashboard');
+          if (isCurrent()) dashboardTotals(totals, dashboard);
+        } catch {
+          if (isCurrent()) el(totals, 'p', '전체 운영 현황을 불러오지 못했습니다.');
+        }
+        await queues;
+        return;
       }
       let result;
       if (page === 'accounts') {
@@ -274,9 +334,7 @@
       root().replaceChildren();
       if (page === 'dashboard') {
         el(root(), 'h3', '운영 현황');
-        for (const [key, label] of [['works', '작품'], ['readers', '독자'], ['authors', '작가'],
-        ['pendingReviews', '대기 검수'], ['pendingReports', '대기 신고'], ['failedSchedules', '예약 실패']])
-          el(root(), 'p', `${label}: ${result[key]}`);
+        dashboardTotals(root(), result);
         overview();
       } else if (page === 'accounts') {
         el(root(), 'h3', '계정 지원 · 조회');

@@ -122,10 +122,11 @@
     }
   }
 
-  function renderUnmatched(wrap, data, { isActive, reload, statusEl }) {
+  function renderUnmatched(wrap, data, { isActive, reload, statusEl, pendingOnly = false }) {
     const sec = el(wrap, 'section', null, 'co-panel');
-    el(sec, 'h4', `3. 미매칭 입금 예외 관제함 (대기 ${Number(data.unmatchedPendingCount || 0)}건)`);
-    const rows = Array.isArray(data.unmatchedDeposits) ? data.unmatchedDeposits : [];
+    const items = Array.isArray(data.unmatchedDeposits) ? data.unmatchedDeposits : [];
+    const rows = pendingOnly ? items.filter(item => item.status === 'PENDING_REVIEW') : items;
+    el(sec, 'h4', pendingOnly ? `미매칭 입금 ${rows.length}건 표시 · 최대 100건` : `3. 미매칭 입금 예외 관제함 (대기 ${Number(data.unmatchedPendingCount || 0)}건)`);
     if (!rows.length) {
       el(sec, 'p', '검토가 필요한 미매칭 입금이 없습니다.', 'small text-muted');
       return;
@@ -182,7 +183,7 @@
     try {
       const { observations } = await window.WebNovelsAuth.api('/api/v2/crypto/observations');
       if (!valid()) return;
-      status.textContent = observations.length ? `검토 대기 ${observations.length}건 표시` : '검토할 확정 입금이 없습니다.';
+      status.textContent = observations.length ? `검토 대기 ${observations.length}건 표시 · 최대 100건` : '검토할 확정 입금이 없습니다.';
       for (const item of observations) {
         const row = el(section, 'article', null, 'co-panel');
         el(row, 'strong', `${item.asset} · ${formatTime(item.confirmedAt)}`);
@@ -287,7 +288,7 @@
     }
   }
 
-  async function render(root, { tab = 'payments', isCurrent = () => true, onNavigate } = {}) {
+  async function render(root, { tab = 'payments', pendingOnly = false, isCurrent = () => true, onNavigate } = {}) {
     leave();
     if (!root) return;
     activeRoot = root;
@@ -306,12 +307,22 @@
     }
 
     const wrap = el(root, 'section', null, 'admin-crypto-finance');
-    el(wrap, 'h3', tab === 'reconciliation' ? '온체인 미매칭 입금·원장 대사 관제' : tab === 'refunds' ? '크립토/포인트 환불·예외 관제' : '온체인 입금·실시간 시세 관제');
-    const statusEl = el(wrap, 'p', '온체인 입금·시세·정산 원장 현황을 불러오는 중입니다…', 'text-muted small');
+    el(wrap, 'h3', pendingOnly ? '입금 대조 대기' : tab === 'reconciliation' ? '온체인 미매칭 입금·원장 대사 관제' : tab === 'refunds' ? '크립토/포인트 환불·예외 관제' : '온체인 입금·실시간 시세 관제');
+    const statusEl = el(wrap, 'p', pendingOnly ? '대조할 입금을 불러오는 중입니다…' : '온체인 입금·시세·정산 원장 현황을 불러오는 중입니다…', 'text-muted small');
     statusEl.setAttribute('role', 'status');
 
-    const reload = () => render(root, { tab, isCurrent, onNavigate });
+    const reload = () => render(root, { tab, pendingOnly, isCurrent, onNavigate });
     try {
+      if (pendingOnly) {
+        const { unmatched } = await window.WebNovelsAuth.api('/api/v2/admin/crypto/unmatched');
+        if (!valid()) return;
+        if (!Array.isArray(unmatched)) throw Error('INVALID_UNMATCHED_DEPOSITS');
+        statusEl.textContent = '';
+        renderUnmatched(wrap, { unmatchedDeposits: unmatched }, { isActive: valid, reload, statusEl, pendingOnly });
+        await renderDetected(wrap, valid, reload);
+        if (valid()) btn(wrap, '입금 대조 새로고침', reload);
+        return;
+      }
       const data = await window.WebNovelsAuth.api('/api/v2/admin/cms/crypto-finance');
       if (!valid()) return;
       statusEl.textContent = 'LIVE 온체인 입금 및 OP-16 정산 원장을 실시간 조회했습니다.';

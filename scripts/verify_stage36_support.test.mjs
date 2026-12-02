@@ -8,6 +8,20 @@ const migration=await readFile(new URL('../database/authoring/026_beta_support.s
 const fail=(status,code)=>{throw Object.assign(Error(code),{status,code});};
 const form=(patch={})=>({requestId:randomUUID(),category:'BUG',title:'저장 오류 문의',message:'원고 저장 이후 확인이 필요합니다.',...patch});
 
+test('the combined action queue is an admin-only, paginated read', async () => {
+ const calls=[];
+ const invoke=(path,admin={is_active:true,role:'SUB_ADMIN',permissions:['CASE_READ']})=>betaSupportApi({
+  user:{id:reader},actor:{userId:reader,admin},fail,request:new Request('https://site.test/api/v2/'+path),
+  rpc:async(name,p)=>{calls.push({name,p});return {items:[],nextOffset:null};}
+ });
+ await invoke('admin/support?status=NEEDS_ACTION&category=BUG&offset=20');
+ assert.deepEqual(calls,[{name:'admin_support_action_queue',p:{p_admin:reader,p_offset:20,p_category:'BUG'}}]);
+ await assert.rejects(invoke('support?status=NEEDS_ACTION'),e=>e.code==='INVALID_SUPPORT_REQUEST');
+ await assert.rejects(invoke('admin/support?status=NEEDS_ACTION',{is_active:true,role:'SUB_ADMIN',permissions:[]}),e=>e.code==='ADMIN_FORBIDDEN');
+ await assert.rejects(invoke('admin/support?status=NEEDS_ACTION&category=UNKNOWN'),e=>e.code==='INVALID_SUPPORT_REQUEST');
+ assert.equal(calls.length,1);
+});
+
 test('support API validates identity, exact origin, JSON stream limits and allowlisted fields before RPC',async()=>{
  const calls=[];
  const context={user:{id:reader},actor:{userId:reader,reader:{status:'ACTIVE'}},fail,

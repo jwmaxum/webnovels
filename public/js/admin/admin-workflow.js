@@ -236,6 +236,12 @@
     root.replaceChildren();root.setAttribute?.('aria-busy','true');status(root,'운영 정보를 불러오는 중입니다…');
     const source=options.source||'CONTENT_REVIEW',kind=options.accountKind||'reader',offset=options.offset||0;
     try{
+      if(page==='cases'&&source==='CONTENT_REVIEW'&&options.pendingChanges){
+        root.replaceChildren();
+        if(can('CONTENT_REVIEW'))await window.AdminPublicationChanges?.render(root,()=>current(c),{pendingOnly:true});
+        else status(root,'공개 후 변경 검토 권한이 필요합니다.');
+        return;
+      }
       let result,assignees=[],works=[];
       if(page==='cases'){
         [result,{assignees}]=await Promise.all([api('cases',{source,offset}),api('assignees',{source})]);

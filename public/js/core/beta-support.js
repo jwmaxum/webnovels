@@ -3,6 +3,7 @@
   'use strict';
   const categories = { QUESTION: '이용 문의', BUG: '오류 제보', IDEA: '개선 제안', COPYRIGHT: '저작권 분쟁', WITHDRAWAL: '탈퇴 요청' };
   const statuses = { OPEN: '접수', IN_REVIEW: '검토 중', WAITING_USER: '추가 답변 요청', RESOLVED: '답변 완료', CLOSED: '종결', CANCELLED: '취소' };
+  const needsAction = 'NEEDS_ACTION', needsActionLabel = '처리 대기 (접수·검토 중)';
   const terminal = new Set(['RESOLVED', 'CLOSED', 'CANCELLED']);
   const roots = new Map();
   let returnFocus = null, fieldSequence = 0;
@@ -36,7 +37,7 @@
     input.value = Object.keys(choices)[0]; return input;
   }
   function date(value) { const time = new Date(value); return Number.isNaN(time.getTime()) ? '' : time.toLocaleString('ko-KR'); }
-  const statusName = (status, admin) => status === 'WAITING_USER' ? (admin ? '회원 답변 대기' : '내 답변 필요') : statuses[status] || '상태 확인 필요';
+  const statusName = (status, admin) => status === 'WAITING_USER' ? (admin ? '회원 답변 대기' : '내 답변 필요') : status === needsAction && admin ? needsActionLabel : statuses[status] || '상태 확인 필요';
   function statusBadge(parent, status, admin) {
     const badge = el(parent, 'span', statusName(status, admin), 'beta-support-badge beta-support-status');
     badge.setAttribute('data-support-status', statuses[status] ? status : 'UNKNOWN'); return badge;
@@ -129,13 +130,13 @@
     if (!state.admin) button(toolbar, '새 문의', () => showCreate(state), true);
     button(toolbar, '새로고침', () => showList(state, offset));
     const filters = el(state.root, 'div', null, 'beta-support-filters');
-    const status = select(filters, '처리 상태', 'status', { '': '전체 상태', ...statuses }); status.value = state.status;
+    const status = select(filters, '처리 상태', 'status', { '': '전체 상태', ...(state.admin ? { [needsAction]: needsActionLabel } : {}), ...statuses }); status.value = state.status;
     status.onchange = () => { state.status = status.value; showList(state); };
     if (state.admin) {
       const category = select(filters, '문의 유형', 'category', { '': '전체 유형', ...categories }); category.value = state.category;
       category.onchange = () => { state.category = category.value; showList(state); };
       const queue = el(state.root, 'nav', null, 'beta-support-queue-tabs'); queue.setAttribute('aria-label', '문의 처리 단계');
-      for (const [value, label] of [['', '전체'], ['OPEN', '새 문의'], ['IN_REVIEW', '검토 중'], ['WAITING_USER', '회원 답변 대기'], ['RESOLVED', '답변 완료']]) {
+      for (const [value, label] of [['', '전체'], [needsAction, '처리 대기'], ['OPEN', '새 문의'], ['IN_REVIEW', '검토 중'], ['WAITING_USER', '회원 답변 대기'], ['RESOLVED', '답변 완료']]) {
         const tab = button(queue, label, () => { if (!current(state, seq)) return; state.status = value; return showList(state); });
         tab.setAttribute('aria-pressed', String(state.status === value));
       }
@@ -259,7 +260,7 @@
     if (roots.has(root)) dispose(roots.get(root));
     root.replaceChildren();
     if (!canRead(!!options.admin)) { notice(root, options.admin ? '처리함 조회 권한이 필요합니다.' : '로그인한 회원은 문의·피드백을 이용할 수 있습니다. 먼저 로그인해 주세요.'); return; }
-    const state = { root, admin: !!options.admin, user: actor().userId, isCurrent: options.isCurrent || (() => true), alive: true, seq: 0, busy: false, retry: null, status: '', category: '' };
+    const state = { root, admin: !!options.admin, user: actor().userId, isCurrent: options.isCurrent || (() => true), alive: true, seq: 0, busy: false, retry: null, status: options.admin && options.needsAction ? needsAction : '', category: '' };
     roots.set(root, state); await showList(state);
   }
   function close() {

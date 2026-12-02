@@ -91,6 +91,32 @@ test('admin-cms-v2-api.mjs contains zero node:* imports and fails closed when di
   assert.equal((await offRes.json()).error, 'ADMIN_CMS_V2_NOT_ACTIVATED');
 });
 
+test('home queues read as the verified actor and adapt to enabled processing routes', async () => {
+  const path = '/api/v2/admin/cms/work-queues';
+  const calls = [];
+  const queues = { publicationChanges: 0, support: 2, deposits: 3, payouts: 1 };
+  const handler = createSecureApi({ fetchImpl: makeFetch({ rpcHandler: (name, body) => {
+    calls.push({ name, body });
+    return Response.json({ queues });
+  } }) });
+  const env = {
+    ...baseEnv, AUTHOR_PUBLICATION_REVIEW_ENABLED: 'true', ADMIN_WORKFLOW_ENABLED: 'true',
+    CRYPTO_COMMERCE_ENABLED: 'true', SETTLEMENT_LEDGER_V2_ENABLED: 'true'
+  };
+  const response = await handler(jsonReq(path), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { queues });
+  assert.deepEqual(calls.at(-1), { name: 'admin_home_queues', body: {
+    p_admin: adminUid, p_publication: true, p_deposits: true, p_payouts: true
+  } });
+  assert.equal((await handler(jsonReq(path), baseEnv)).status, 200);
+  assert.deepEqual(calls.at(-1).body, { p_admin: adminUid, p_publication: false, p_deposits: false, p_payouts: false });
+  assert.equal((await handler(jsonReq(path, { auth: false }), env)).status, 401);
+  assert.equal((await handler(jsonReq(path + '?p_admin=' + adminUid), env)).status, 400);
+  assert.equal((await handler(jsonReq(path, { method: 'POST' }), env)).status, 405);
+  assert.equal(calls.length, 2);
+});
+
 test('public notices endpoint allows GET notices/policies and rejects bad queries/methods', async () => {
   const handler = createSecureApi({
     fetchImpl: makeFetch({

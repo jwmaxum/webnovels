@@ -14,12 +14,12 @@
   function button(parent,label,action,cls='btn btn-outline btn-sm'){const b=el(parent,'button',label,cls);b.type='button';b.onclick=action;return b;}
   const date=value=>value?new Date(value).toLocaleString('ko-KR'):'—';
   function notice(root,text){return el(root,'p',text,'cms-notice');}
-  async function settlementTransfers(root, isCurrent){
+  async function settlementTransfers(root, isCurrent, pendingOnly=false){
     const endpoint='/api/v2/admin/settlement/reconcile';
     const display=window.SettlementTransfer;
     const valid=()=>isCurrent()&&actor()?.admin?.role==='SUPER_ADMIN'&&actor().admin.is_active===true;
     if(!valid()||!display)return;
-    el(root,'h3','USDC · USDT 정산 요청');
+    el(root,'h3',pendingOnly?'USDC · USDT 승인 대기 정산':'USDC · USDT 정산 요청');
     const status=notice(root,'정산 요청을 조회하고 있습니다.');status.setAttribute('role','status');
     let busy=false,version=0;
     const refresh=button(root,'정산 요청 새로고침',()=>load());
@@ -33,9 +33,10 @@
         const result=await window.WebNovelsAuth.api(endpoint);
         if(!valid()||seq!==version)return;
         if(!Array.isArray(result?.statements))throw Error('INVALID_STATEMENTS');
-        const statements=result.statements.filter(s=>s.payoutMethod==='CRYPTO_WALLET'&&['PAYOUT_REQUESTED','APPROVED','PAID','CANCELLED'].includes(s.status));
+        const states=pendingOnly?['PAYOUT_REQUESTED']:['PAYOUT_REQUESTED','APPROVED','PAID','CANCELLED'];
+        const statements=result.statements.filter(s=>s.payoutMethod==='CRYPTO_WALLET'&&states.includes(s.status));
         const treasuries=Array.isArray(result.payoutTreasuries)?result.payoutTreasuries:[result.payoutTreasury];
-        status.textContent=message||(statements.length?`정산 신청 내역 ${statements.length}건`:'접수된 지갑 정산 요청이 없습니다.');
+        status.textContent=message||(statements.length?`정산 신청 내역 ${statements.length}건`:pendingOnly?'승인 대기 중인 정산 요청이 없습니다.':'접수된 지갑 정산 요청이 없습니다.');
         for(const s of statements){
           const card=el(rows,'article',null,'settlement-transfer-card');
           el(card,'h4',`${s.periodYm} · ${s.authorPenName||'작가 '+s.authorId} · ${display.states[s.status]}`);
@@ -146,7 +147,7 @@
       '운영 준비: 문의 연락처, 신고 처리 기준, 백업 복원과 장애 알림',
       '정산 지급: 거래 원장 대조, 지급 정책, 중복 지급 방지 및 송금 결과 확인'])el(list,'li',item);
   }
-  async function render(root,page,{accountKind,caseSource,onNavigate,externalAccountTabs=false,isCurrent=()=>true}={}){
+  async function render(root,page,{accountKind,caseSource,pendingPayouts=false,onNavigate,externalAccountTabs=false,isCurrent=()=>true}={}){
     window.LiveCommerce?.reset();window.SettlementReadiness?.reset();
     window.AdminSettlementReview?.reset();
     window.AdminPayoutsTest?.leave();window.AdminPayoutProviderTest?.reset();
@@ -156,6 +157,12 @@
     if(caseSource&&source!==caseSource){source=caseSource;offset=0;}
     root.replaceChildren();el(root,'h2',titles[page]||'운영 관리');root.setAttribute?.('aria-busy','false');
     if(!actor()?.admin){notice(root,'관리자 로그인이 필요합니다.');return;}
+    if(page==='settlements'&&pendingPayouts){
+      if(actor().admin.role==='SUPER_ADMIN'&&window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true){
+        await settlementTransfers(el(root,'section',null,'admin-settlement-review'),valid,true);
+      }else notice(root,'승인 대기 정산을 조회할 수 없습니다.');
+      return;
+    }
     if(page==='settlements'&&actor()?.admin?.role==='SUPER_ADMIN'){
       const config=window.WEBNOVELS_CONFIG||{};
       if(config.settlementLedgerV2Enabled===true){await settlementTransfers(el(root,'section',null,'admin-settlement-review'),valid);if(!valid())return;}

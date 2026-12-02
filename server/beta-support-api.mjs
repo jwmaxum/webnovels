@@ -35,7 +35,9 @@ export async function betaSupportApi({request,user,actor,rpc,fail}){
    const id=url.searchParams.get('id');if(!UUID.test(id||''))fail(400,'INVALID_SUPPORT_REQUEST');return call({id:id.toLowerCase()});
   }
   const offset=url.searchParams.get('offset')||'0',status=url.searchParams.get('status'),category=url.searchParams.get('category');
-  if(!/^(0|[1-9]\d{0,5})$/.test(offset)||status!==null&&!statuses.includes(status)||category!==null&&!categories.includes(category))fail(400,'INVALID_SUPPORT_REQUEST');
+  const actionQueue=admin&&status==='NEEDS_ACTION';
+  if(!/^(0|[1-9]\d{0,5})$/.test(offset)||status!==null&&!statuses.includes(status)&&!actionQueue||category!==null&&!categories.includes(category))fail(400,'INVALID_SUPPORT_REQUEST');
+  if(actionQueue)return rpc('admin_support_action_queue',{p_admin:user.id,p_offset:Number(offset),p_category:category});
   return call({offset:Number(offset),...(status?{status}:{}),...(category?{category}:{})});
  }
  if(request.headers.get('origin')!==url.origin)fail(403,'ORIGIN_REQUIRED');

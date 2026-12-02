@@ -55,6 +55,59 @@ const navLinks=app=>app.nodes.adminOperationsNav.querySelectorAll('a,button');
 const last=app=>app.moduleCalls.at(-1);
 const denied=app=>assert.match(app.nodes.adminOperationsContent.textContent,/권한|접근/);
 
+test('operations home links all four count cards to their corresponding pending lists',async()=>{
+  const queues={publicationChanges:0,support:2,deposits:4,payouts:1};
+  const app=setup({handler:url=>url.endsWith('/work-queues')?{queues}:{works:8}});
+  app.context.WEBNOVELS_CONFIG.adminCmsV2Enabled=true;
+  app.context.AdminCryptoFinance={render:async(root,options)=>{root.cryptoOptions=options;}};
+  await app.api.openRoute('/admin',false);
+  const root=app.nodes.adminOperationsContent;
+  const cards=root.querySelectorAll('a').slice(0,4);
+  assert.deepEqual(cards.map(card=>[card.href,card.querySelector('strong')?.textContent]),[
+    ['/admin/inbox?tab=cases&source=CONTENT_REVIEW&status=PENDING','0건'],
+    ['/admin/inbox?tab=support&status=NEEDS_ACTION','2건'],
+    ['/admin/finance?tab=reconciliation&status=PENDING_REVIEW','4건'],
+    ['/admin/finance?tab=payouts&status=PAYOUT_REQUESTED','1건']
+  ]);
+  const click={preventDefault(){}};
+  await cards[0].onclick(click);
+  assert.equal(last(app).options.pendingChanges,true);
+  await app.api.openRoute('/admin',false);
+  await cards[1].onclick(click);
+  assert.equal(last(app).options.needsAction,true);
+  await cards[2].onclick(click);
+  assert.equal(root.cryptoOptions.tab,'reconciliation');
+  assert.equal(root.cryptoOptions.pendingOnly,true);
+  await cards[3].onclick(click);
+  assert.equal(last(app).page,'settlements');
+  assert.equal(last(app).options.pendingPayouts,true);
+  assert.equal(app.location.search,'?tab=payouts&status=PAYOUT_REQUESTED');
+  await app.api.openRoute('/admin/finance?tab=payouts',false);
+  assert.equal(last(app).options.pendingPayouts,false);
+});
+
+test('a failed or late queue response does not show fictitious zero counts or stale financial data',async()=>{
+  const response=deferred();
+  let loads=0;
+  const app=setup({
+    permissions:['OPERATIONS_READ','CASE_READ'],
+    handler:url=>url.endsWith('/work-queues')?(++loads===1?Promise.reject(Error('offline')):response.promise):{works:8}
+  });
+  app.context.WEBNOVELS_CONFIG.adminCmsV2Enabled=true;
+  await app.api.openRoute('/admin',false);
+  const root=app.nodes.adminOperationsContent;
+  assert.match(root.textContent,/처리 대기 건수를 불러오지 못했습니다/);
+  assert.doesNotMatch(root.textContent,/0건/);
+  const retry=root.querySelectorAll('button').find(button=>button.textContent==='다시 불러오기');
+  const loaded=retry.onclick();
+  await app.api.openRoute('/admin/inbox?tab=support',false);
+  response.resolve({queues:{support:999,deposits:800}});await loaded;
+  assert.doesNotMatch(root.textContent,/999|800/);
+  await app.api.openRoute('/admin',false);
+  assert.match(root.textContent,/999건/);
+  assert.doesNotMatch(root.textContent,/800건/);
+});
+
 test('production settings exclude sandbox tools and a missing live module offers a retry on the same ledger',async()=>{
   const app=setup(),root=app.nodes.adminOperationsContent;
   app.context.WEBNOVELS_CONFIG.adminCmsV2Enabled=true;

@@ -83,6 +83,83 @@ after(async () => {
   await db?.close();
 });
 
+test('operations home counts follow queue status and underlying permissions', async () => {
+  for (const path of ['authoring/026_beta_support', 'launch/036_confirmed_wallet_deposits']) {
+    await db.exec(await readFile(new URL('../database/' + path + '.sql', import.meta.url), 'utf8'));
+  }
+  await db.exec("insert into authoring.migrations(version) values('launch-047') on conflict do nothing");
+  const migration = await readFile(new URL('../database/launch/048_admin_home_queues.sql', import.meta.url), 'utf8');
+  await db.exec(migration);
+  await db.exec(migration);
+
+  const callsFor = (who, publication = true, deposits = true, payouts = true) =>
+    query('select public.admin_home_queues($1,$2,$3,$4) result', [who, publication, deposits, payouts]);
+  const supportFor = (who, offset = 0, category = null) =>
+    query('select public.admin_support_action_queue($1,$2,$3) result', [who, offset, category]);
+  await db.exec('begin');
+  try {
+    const expected = (await callsFor(admin)).queues;
+    await db.query(`insert into authoring.publication_changes(user_id,work_id,kind,arguments,baseline,candidate)
+      select $1,$2,'WORK',jsonb_build_object('case',n),'{}','{}' from generate_series(1,3) n`, [admin, workId]);
+    await db.query(`insert into authoring.publication_change_decisions(change_id,admin_user_id,decision,reason,result)
+      select id,$1,case when arguments->>'case'='2' then 'APPROVE' else 'REJECT' end,'Fixture decision','{}'
+      from authoring.publication_changes where work_id=$2 and arguments->>'case' in ('2','3')`, [admin, workId]);
+    await db.query(`insert into authoring.support_cases(owner_id,category,title,status,updated_at)
+      select $1,case when n<=20 then 'BUG' else 'QUESTION' end,'Fixture support case '||n,
+      case when n<=20 then 'OPEN' when n=21 then 'IN_REVIEW' when n=22 then 'WAITING_USER' else 'RESOLVED' end,
+      now()+n*interval '1 second' from generate_series(1,23) n`, [reader]);
+    await db.exec(`insert into authoring.crypto_observations(network,asset,tx_hash,recipient,units,confirmed_at,confirmations,status,reason)
+      values('TRON','TRX','fixture-review','test',20,now(),20,'REVIEW','UNMATCHED'),
+      ('TRON','TRX','fixture-credited','test',20,now(),20,'CREDITED','MATCHED')`);
+    await db.query("update authoring.crypto_unmatched_deposits set status='RESOLVED_REJECTED' where order_id=$1", [orderId]);
+    const afterDeposit = (await callsFor(admin)).queues.deposits;
+    assert.equal(afterDeposit, expected.deposits, 'one resolved legacy item offsets one new automatic review');
+    await db.query("update authoring.crypto_unmatched_deposits set status='PENDING_REVIEW' where order_id=$1", [orderId]);
+    await db.query(`insert into authoring.settlement_statements(author_id,period_ym,tax_entity_type,payout_method,payout_currency,
+      gross_points,author_share_bps,gross_krw,net_payable_krw,status,idempotency_key)
+      select id,s.period,'FOREIGN',s.method,s.currency,1000,7000,700,700,s.status,gen_random_uuid()
+      from public.authors cross join (values
+       ('2022-01','CRYPTO_WALLET','USDC','PAYOUT_REQUESTED'),('2022-02','CRYPTO_WALLET','USDT','APPROVED'),
+       ('2022-03','BANK','KRW','PAYOUT_REQUESTED')) s(period,method,currency,status) where auth_user_id=$1`, [admin]);
+    const counts = {
+      publicationChanges: expected.publicationChanges + 1, support: expected.support + 21,
+      deposits: expected.deposits + 1, payouts: expected.payouts + 1
+    };
+    assert.deepEqual((await callsFor(admin)).queues, counts);
+    assert.deepEqual((await callsFor(admin, false, false, false)).queues, { support: counts.support });
+    assert.equal((await callsFor(reader)).error, 'ADMIN_FORBIDDEN');
+    assert.equal((await callsFor(limited)).error, 'ADMIN_FORBIDDEN');
+    await db.query("update public.admin_users set permissions='[\"OPERATIONS_READ\",\"CONTENT_REVIEW\"]' where auth_user_id=$1", [limited]);
+    assert.deepEqual((await callsFor(limited)).queues, { publicationChanges: counts.publicationChanges });
+    assert.equal((await supportFor(limited)).error, 'ADMIN_FORBIDDEN');
+    await db.query("update public.admin_users set permissions='[\"DASHBOARD\",\"CASE_READ\"]' where auth_user_id=$1", [limited]);
+    assert.deepEqual((await callsFor(limited)).queues, { support: counts.support });
+    const first = await supportFor(limited);
+    assert.equal(first.items.length, 20);
+    assert.equal(first.items[0].status, 'IN_REVIEW');
+    assert.equal(first.nextOffset, 20);
+    const second = await supportFor(limited, first.nextOffset);
+    assert.deepEqual(second.items.map(item => item.status), ['OPEN']);
+    assert.equal(second.nextOffset, null);
+    assert.equal((await supportFor(limited, 0, 'BUG')).items.length, 20);
+    assert.equal((await supportFor(limited, 0, 'UNKNOWN')).error, 'INVALID_SUPPORT_REQUEST');
+    await db.query("update auth.users set banned_until=now()+interval '1 hour' where id=$1", [limited]);
+    assert.equal((await callsFor(limited)).error, 'ADMIN_FORBIDDEN');
+    for (const role of ['anon', 'authenticated']) {
+      const acl = await query(`select jsonb_build_array(
+        has_function_privilege($1,'public.admin_home_queues(uuid,boolean,boolean,boolean)','execute'),
+        has_function_privilege($1,'public.admin_support_action_queue(uuid,integer,text)','execute')
+      ) result`, [role]);
+      assert.deepEqual(acl, [false, false]);
+    }
+    await db.exec('set local role service_role');
+    assert.deepEqual((await callsFor(admin)).queues, counts);
+    assert.equal((await supportFor(admin)).nextOffset, 20);
+  } finally {
+    await db.exec('rollback');
+  }
+});
+
 test('explicit grants deny anon/authenticated direct table and RPC access', async () => {
   const roleRun = async (role, fn) => {
     await db.exec('set role ' + role);

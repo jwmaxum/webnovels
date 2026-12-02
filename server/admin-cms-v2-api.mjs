@@ -1,4 +1,7 @@
 import { fetchKstCryptoQuotes, TREASURY_WALLETS, CRYPTO_TOPUP_TIERS } from './crypto-oracle.mjs';
+import { adminWorkflowEnabled } from './admin-workflow-api.mjs';
+import { cryptoCommerceEnabled } from './crypto-commerce-api.mjs';
+import { settlementLedgerV2Enabled } from './settlement-ledger-api.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOTICE_ACTIONS = new Set(['list', 'create', 'update', 'publish', 'archive']);
@@ -75,6 +78,16 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
   if ([...url.searchParams.keys()].length) fail(400, 'INVALID_QUERY');
   const who = await actor();
   if (!who?.admin?.is_active) fail(403, 'ADMIN_FORBIDDEN');
+
+  if (path === '/api/v2/admin/cms/work-queues') {
+    if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
+    return rpc('admin_home_queues', {
+      p_admin: who.userId,
+      p_publication: adminWorkflowEnabled(env) && env.AUTHOR_PUBLICATION_REVIEW_ENABLED === 'true',
+      p_deposits: cryptoCommerceEnabled(env),
+      p_payouts: settlementLedgerV2Enabled(env)
+    });
+  }
 
   if (path === '/api/v2/admin/cms/jump') {
     if (request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
