@@ -18,7 +18,8 @@ function fixtures(url, options, { bscWrong = false, solUnavailable = false } = {
   const target = new URL(url);
   const body = JSON.parse(options.body);
   assert.equal(options.method, 'POST');
-  assert.equal(options.redirect, 'error');
+  if(options.redirect==='error')throw TypeError('Unsupported redirect mode on the deployed compatibility date');
+  assert.equal(options.redirect, 'manual');
   if (target.hostname === 'tron.test') {
     if (target.pathname === '/walletsolidity/getaccount') return Response.json({address:body.address,balance:1250000});
     assert.equal(target.pathname, '/walletsolidity/triggerconstantcontract');
@@ -72,6 +73,18 @@ test('wrong chain and a single unavailable asset are marked unavailable, never z
     assert.equal(row.status,'UNAVAILABLE');assert.equal(row.balance,null);assert.equal(row.observedAt,null);
   }
   assert.ok(balances.filter(row=>row.network!=='BSC'&&row.code!=='SOL_SOLANA').every(row=>row.status==='OK'));
+});
+
+test('a redirect from a configured provider is rejected without following it',async()=>{
+  const calls=[];
+  const result=await readTreasuryBalances({env,now:clock,fetchImpl:async(url,options)=>{
+    calls.push(new URL(url).hostname);
+    if(new URL(url).hostname==='tron.test')return Response.redirect('https://untrusted.test/',302);
+    return fixtures(url,options);
+  }});
+  assert.ok(result.balances.filter(row=>row.network==='TRON').every(row=>row.status==='UNAVAILABLE'));
+  assert.ok(result.balances.filter(row=>row.network!=='TRON').every(row=>row.status==='OK'));
+  assert.ok(!calls.includes('untrusted.test'));
 });
 
 test('treasury API is a super-admin GET and ignores browser-supplied addresses by rejecting parameters',async()=>{

@@ -65,16 +65,17 @@ test('trash context accepts only bounded read queries and reuses the verified ad
 });
 test('published work trash requires deletion privileges and two independent password checks',async()=>{
  const good={requestId:id,reason:'중복 발행 정리',workId:'10',version:'3',password:'synthetic password',passwordConfirmation:'synthetic password'};
- const run=async({data=good,who=actor,origin='https://example.test',failSecond=false,events=[]}={})=>{
+ const run=async({data=good,who=actor,origin='https://example.test',failSecond=false,redirect=false,events=[]}={})=>{
   const request=new Request('https://example.test/api/v2/admin/workflow?action=work-trash',{
    method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)});
   let logins=0;
   return adminWorkflowApi({request,env,actor:async()=>who,authenticatedUser:async()=>({id,email:'admin@example.test'}),
    readBody:req=>req.json(),fail,base:'https://db.example.test',serviceHeaders:{apikey:'synthetic key'},
    fetchImpl:async(url,options)=>{
-    assert.equal(options.redirect,'error');events.push(url.pathname);
+    assert.equal(options.redirect,'manual');events.push(url.pathname);
     if(url.pathname.endsWith('/token')){
      assert.deepEqual(JSON.parse(options.body),{email:'admin@example.test',password:good.password});
+     if(redirect)return Response.redirect('https://untrusted.test/',302);
      if(++logins===2&&failSecond)return Response.json({}, {status:401});
      return Response.json({access_token:'synthetic-'+logins,user:{id}});
     }
@@ -94,6 +95,8 @@ test('published work trash requires deletion privileges and two independent pass
  }
  const rejected=[];await assert.rejects(run({events:rejected,failSecond:true}),{code:'ADMIN_REAUTH_FAILED'});
  assert.deepEqual(rejected,['/auth/v1/token','/auth/v1/logout','/auth/v1/token']);
+ const redirected=[];await assert.rejects(run({events:redirected,redirect:true}),{code:'ADMIN_REAUTH_FAILED'});
+ assert.deepEqual(redirected,['/auth/v1/token']);
  const events=[];assert.equal((await run({events})).workId,'10');
  assert.deepEqual(events,['/auth/v1/token','/auth/v1/logout','/auth/v1/token','/auth/v1/logout','rpc/admin_work_trash']);
  for(const admin of [

@@ -28,10 +28,14 @@ function tronAccountParameter(address) {
 }
 async function post(fetchImpl, url, body, signal) {
   const response = await fetchImpl(url, {
-    method: 'POST', redirect: 'error', signal,
+    // Treat redirects as ordinary non-OK responses across Workers compatibility dates.
+    method: 'POST', redirect: 'manual', signal,
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   });
-  requireValue(response.ok);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw Error('BALANCE_READ_FAILED');
+  }
   const data = await response.json();
   requireValue(data && typeof data === 'object' && !Array.isArray(data) && !data.error && !data.Error);
   return data;

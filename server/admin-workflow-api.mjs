@@ -84,7 +84,7 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     const user=await authenticatedUser();
     if(user.id!==who.userId||!user.email)fail(403,'ADMIN_REAUTH_FAILED');
     const authRequest=(path,options)=>fetchImpl(new URL(path,base),{
-      ...options,redirect:'error',signal:AbortSignal.timeout(8000),
+      ...options,redirect:'manual',signal:AbortSignal.timeout(8000),
       headers:{apikey:serviceHeaders.apikey,'Content-Type':'application/json',...options.headers}
     });
     async function checkPassword(value){
