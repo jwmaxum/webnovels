@@ -2,6 +2,7 @@ import { fetchKstCryptoQuotes, TREASURY_WALLETS, CRYPTO_TOPUP_TIERS } from './cr
 import { adminWorkflowEnabled } from './admin-workflow-api.mjs';
 import { cryptoCommerceEnabled } from './crypto-commerce-api.mjs';
 import { settlementLedgerV2Enabled } from './settlement-ledger-api.mjs';
+import { loadTreasuryBalances } from './treasury-balances.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOTICE_ACTIONS = new Set(['list', 'create', 'update', 'publish', 'archive']);
@@ -87,6 +88,12 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
       p_deposits: cryptoCommerceEnabled(env),
       p_payouts: settlementLedgerV2Enabled(env)
     });
+  }
+
+  if (path === '/api/v2/admin/cms/treasury-balances') {
+    if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
+    if (who.admin.role !== 'SUPER_ADMIN') fail(403, 'ADMIN_FORBIDDEN');
+    return loadTreasuryBalances({ env, fetchImpl, now });
   }
 
   if (path === '/api/v2/admin/cms/jump') {

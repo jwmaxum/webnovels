@@ -21,7 +21,7 @@
     if (typeof document === 'undefined' || !document.head?.appendChild) return Promise.resolve(false);
     cryptoFinanceLoader = new Promise(resolve => {
       const s = document.createElement('script');
-      s.src = '/js/admin/admin-crypto-finance.js?v=20261201watch';
+      s.src = '/js/admin/admin-crypto-finance.js?v=20261202treasury';
       s.async = false;
       s.onload = () => { if (!window.AdminCryptoFinance) cryptoFinanceLoader = null; resolve(!!window.AdminCryptoFinance); };
       s.onerror = () => { cryptoFinanceLoader = null; resolve(false); };
@@ -254,7 +254,10 @@
           '/admin/inbox?tab=support', '문의·운영 현황 열기'); return;
       }
       if (page === 'beta-operations') {
-        await window.AdminBetaOperations.render(root(), { needsAction: route.params.status === 'NEEDS_ACTION' && route.tab === 'support', isCurrent }); return;
+        await window.AdminBetaOperations.render(root(), {
+          needsAction: route.params.status === 'NEEDS_ACTION' && route.tab === 'support',
+          caseId: route.tab === 'support' ? route.params.caseId : undefined, isCurrent
+        }); return;
       }
       if (page === 'virtual-accounts') {
         if (window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true) {

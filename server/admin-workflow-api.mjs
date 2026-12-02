@@ -6,7 +6,8 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const decimal=(value,zero=false)=>typeof value==='string' && (zero?/^(0|[1-9]\d{0,18})$/:/^[1-9]\d{0,18}$/).test(value) && BigInt(value)<=9223372036854775807n;
 const sources=['CONTENT_REVIEW','COMMENT_REPORT','REPORT'];
 const reads={cases:['source','offset'],appeals:['offset'],assignees:['source'],accounts:['kind','offset'],
-  'account-support':['kind','accountId'],'work-list':['q','offset','status'],'work-detail':['workId'],curation:[],preview:['at'],audit:['offset','target']};
+  'account-support':['kind','accountId'],'work-list':['q','offset','status'],'work-detail':['workId'],
+  'work-trash-context':['workId','section','offset'],curation:[],preview:['at'],audit:['offset','target']};
 const writes={
   'case-update':['source','caseId','revision','assigneeId','priority','dueAt','evidence','duplicateId','targetVersion'],
   'case-resolve':['source','caseId','revision','decision'],
@@ -72,7 +73,8 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     if(['cases','assignees'].includes(action)&&!sources.includes(data.source))invalid();
     if(['accounts','account-support'].includes(action)&&!['reader','author'].includes(data.kind))invalid();
     if(action==='account-support'&&!data.accountId)invalid();
-    if(action==='work-detail'&&!data.workId)invalid();
+    if(['work-detail','work-trash-context'].includes(action)&&!data.workId)invalid();
+    if(action==='work-trash-context'&&data.section&&!['ALL','AUDIT','PURCHASES','SUPPORT'].includes(data.section))invalid();
   }
   if(action==='work-trash'){
     const {password,passwordConfirmation,workId,version,requestId,reason}=data;
@@ -112,7 +114,10 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     return result;
   }
   const directory=action==='work-detail'||action==='work-list'&&Object.keys(data).length>0;
-  const result=directory
+  const result=action==='work-trash-context'
+    ? await db('rpc/admin_trashed_work_context',{}, {method:'POST',body:{p_admin:who.userId,p_work:data.workId,
+      p_section:data.section||'ALL',p_offset:Number(data.offset||0)}})
+    : directory
     ? await db('rpc/admin_work_browse',{}, {method:'POST',body:{p_admin:who.userId,p_query:data.q||'',p_offset:Number(data.offset||0),
       p_status:data.status||'ALL',p_work:data.workId||null}})
     : await db('rpc/stage17_admin',{}, {method:'POST',body:{p_user:who.userId,p_action:action,p_data:data}});

@@ -58,10 +58,12 @@
     if (!actor()?.admin || (!can('OPERATIONS_READ') && !can('CASE_READ'))) { el(root, 'p', '베타 운영을 조회할 권한이 없습니다.'); return; }
     const state = { root, user: actor().userId, isCurrent: options.isCurrent || (() => true), seq: 0 };
     roots.set(root, state);
-    if (options.needsAction) {
+    if (options.needsAction || options.caseId) {
       const support = el(root, 'section', null, 'beta-operations-panel'); state.support = support;
       if (!can('CASE_READ')) { el(support, 'p', '문의 지원함은 처리함 조회 권한이 필요합니다.', 'beta-support-note'); return; }
-      await window.BetaSupport.render(support, { admin: true, needsAction: true, isCurrent: () => current(state, state.seq) });
+      await window.BetaSupport.render(support, {
+        admin: true, needsAction: options.needsAction, caseId: options.caseId, isCurrent: () => current(state, state.seq)
+      });
       return;
     }
     el(root, 'h2', '베타 운영');

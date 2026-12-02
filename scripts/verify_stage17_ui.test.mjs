@@ -60,6 +60,26 @@ test('published-work deletion is visible by capability, and both password fields
  await draft.api.render(draft.root,'works',{workId:'10'});
  assert.doesNotMatch(text(draft.root),/발행작 삭제/);
 });
+test('trashed work detail shows authorized records and opens the linked support case',async()=>{
+ const trashedAt='2026-12-02T00:00:00Z',pages={total:1,offset:0,nextOffset:null};
+ const app=setup({handler:call=>{
+  if(call.action==='work-detail')return {work:{...workItem,state:'TRASH',status:'DRAFT',trashedAt,canTrash:false}};
+  if(call.action==='work-trash-context')return {workId:'10',trashedAt,
+   audit:{...pages,items:[{id,source:'ADMIN',operator:'관리자',reason:'정리 사유',at:trashedAt}]},
+   purchases:{...pages,points:'100',items:[{id,kind:'EPISODE',method:'OWN',points:'100',state:'REVOKED',episodeNumber:3,at:trashedAt}]},
+   support:{...pages,items:[{id,title:'연결 문의',status:'OPEN',at:trashedAt}]}};
+  return read(call.action);
+ }});
+ let navigated;
+ app.context.AdminOperations={openRoute:path=>{navigated=path;}};
+ await app.api.render(app.root,'works',{workId:'10',workStatus:'TRASH'});
+ assert.match(text(app.root),/정리 사유/);
+ assert.match(text(app.root),/3화 · 소장 · 100P · 열람권 취소/);
+ assert.match(text(app.root),/관련 회원 문의 · 1건/);
+ const link=app.root.querySelectorAll('a').find(node=>node.textContent==='문의 열기');
+ await link.onclick({preventDefault(){}});
+ assert.equal(navigated,'/admin/inbox?tab=support&caseId='+id);
+});
 test('work directory retains filter controls and page after inspecting a record',async()=>{
  const t=setup();
  const buttonNamed=label=>t.root.querySelectorAll('button').find(n=>n.textContent===label);

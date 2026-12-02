@@ -261,7 +261,9 @@
     root.replaceChildren();
     if (!canRead(!!options.admin)) { notice(root, options.admin ? '처리함 조회 권한이 필요합니다.' : '로그인한 회원은 문의·피드백을 이용할 수 있습니다. 먼저 로그인해 주세요.'); return; }
     const state = { root, admin: !!options.admin, user: actor().userId, isCurrent: options.isCurrent || (() => true), alive: true, seq: 0, busy: false, retry: null, status: options.admin && options.needsAction ? needsAction : '', category: '' };
-    roots.set(root, state); await showList(state);
+    roots.set(root, state);
+    if(state.admin&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(options.caseId||''))await showDetail(state,options.caseId);
+    else await showList(state);
   }
   function close() {
     const modal = document.getElementById('betaSupportModal'), root = document.getElementById('betaSupportContent');

@@ -47,6 +47,15 @@ test('reader sees actual case identity, current status and next action while mes
  const badge=app.root.querySelector('[data-support-status]');assert.equal(badge.getAttribute('data-support-status'),'WAITING_USER');assert.match(text(app.root),/대화·처리 이력/);assert.equal(app.root.querySelector('section').getAttribute('aria-busy'),'false');
 });
 
+test('a linked trash support entry opens the verified admin case directly',async()=>{
+ const app=fixture({admin:true});
+ await app.context.AdminBetaOperations.render(app.root,{caseId:id});
+ assert.equal(app.calls.length,1);
+ assert.equal(app.calls[0].action,'detail');
+ assert.equal(app.calls[0].url.searchParams.get('id'),id);
+ assert.match(text(app.root),/문의 검토/);
+});
+
 test('typed admin queue filters retain the selected category and list counts describe only the loaded page',async()=>{
  const app=fixture({admin:true,api:call=>({items:[],nextOffset:null})});await app.render();
  field(app.root,'category').value='COPYRIGHT';await field(app.root,'category').onchange();await ticks();

@@ -4,6 +4,13 @@
 
   let generation = 0;
   let activeRoot = null;
+  let stopBalanceRefresh = () => {};
+  const balanceNetworks = {
+    TRX: ['TRON'], SOL: ['SOLANA'], AVAX: ['AVAX_C'], BNB: ['BSC'],
+    USDT: ['ETH', 'AVAX_C', 'BSC', 'TRON', 'SOLANA'],
+    USDC: ['ETH', 'AVAX_C', 'BSC', 'SOLANA'], ETH: ['ETH']
+  };
+  const networkLabels = { ETH: 'Ethereum', AVAX_C: 'Avalanche C-Chain', BSC: 'BNB Smart Chain', TRON: 'Tron', SOLANA: 'Solana' };
 
   const actor = () => window.WebNovelsAuth?.getActor?.();
   const enabled = () => window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true;
@@ -41,6 +48,8 @@
 
   function leave() {
     generation++;
+    stopBalanceRefresh();
+    stopBalanceRefresh = () => {};
     if (activeRoot) activeRoot.replaceChildren();
   }
 
@@ -65,7 +74,7 @@
     el(banner, 'p', summaryText, 'small text-muted');
   }
 
-  function renderQuotesAndTreasuries(wrap, data) {
+  function renderQuotesAndTreasuries(wrap, data, valid) {
     const sec = el(wrap, 'section', null, 'co-panel');
     el(sec, 'h4', '1. UTC+9(KST) 실시간 코인 시세 및 3대 수취 지갑');
     const treasuries = data.treasuryWallets || {};
@@ -74,22 +83,77 @@
       el(tList, 'dt', chain);
       el(tList, 'dd', addr || '미설정');
     }
-    if (data.quotes?.prices) {
-      el(sec, 'p', `시세 기준(KST): ${data.quotes.quotedAtKst || '-'}`, 'small text-muted');
-      const tableWrap = el(sec, 'div', null, 'cms-table-wrap');
-      const table = el(tableWrap, 'table', null, 'members-table');
-      const thead = el(el(table, 'thead'), 'tr');
-      for (const h of ['통화', '원화 단가(KRW)', '출처']) el(thead, 'th', h).scope = 'col';
-      const tbody = el(table, 'tbody');
-      for (const cur of ['TRX', 'SOL', 'AVAX', 'BNB', 'USDT', 'USDC', 'ETH']) {
-        const tr = el(tbody, 'tr');
-        el(tr, 'td', cur);
-        el(tr, 'td', data.quotes.prices[cur] ? formatKrw(data.quotes.prices[cur]) : '시세 확인 중');
-        el(tr, 'td', data.quotes.sources?.[cur] || '—');
+    el(sec, 'p', data.quotes?.quotedAtKst ? `시세 기준 (KST) ${data.quotes.quotedAtKst}` : '실시간 시세 조회 대기 중', 'small text-muted');
+    const tableWrap = el(sec, 'div', null, 'cms-table-wrap');
+    tableWrap.setAttribute('tabindex', '0');
+    tableWrap.setAttribute('aria-label', '시세 및 네트워크별 관리 지갑 잔액');
+    const table = el(tableWrap, 'table', null, 'members-table');
+    const thead = el(el(table, 'thead'), 'tr');
+    for (const h of ['통화', '원화 단가(KRW)', '출처', '관리 지갑 잔액']) el(thead, 'th', h).scope = 'col';
+    const tbody = el(table, 'tbody');
+    const cells = new Map();
+    for (const [currency, chains] of Object.entries(balanceNetworks)) {
+      const tr = el(tbody, 'tr');
+      el(tr, 'th', currency).scope = 'row';
+      el(tr, 'td', data.quotes?.prices?.[currency] ? formatKrw(data.quotes.prices[currency]) : '시세 확인 중');
+      el(tr, 'td', data.quotes?.sources?.[currency] || '—');
+      const cell = el(tr, 'td');
+      const list = el(cell, 'ul', null, 'treasury-balance-list');
+      for (const chain of chains) {
+        const row = el(list, 'li');
+        el(row, 'span', networkLabels[chain]);
+        cells.set(currency + ':' + chain, {
+          currency, amount: el(row, 'strong', '확인 중'), stamp: el(row, 'small')
+        });
       }
-    } else {
-      el(sec, 'p', `실시간 시세 조회 대기 중 (${data.oracleStatus?.error || 'PRICE_ORACLE_UNAVAILABLE'})`, 'small text-muted');
     }
+    refreshTreasury(sec, cells, () => valid() && isSuperAdmin());
+  }
+
+  function refreshTreasury(parent, cells, valid) {
+    const note = el(parent, 'p', '온체인 확정 잔액을 조회하고 있습니다.', 'small text-muted');
+    const refresh = btn(parent, '지갑 잔액 새로고침', load);
+    const lastGood = new Map();
+    let busy = false, timer;
+    const visible = () => document.visibilityState !== 'hidden';
+    const clear = () => window.clearTimeout?.(timer);
+    const visibility = () => { if (visible()) void load(); else clear(); };
+    document.addEventListener?.('visibilitychange', visibility);
+    stopBalanceRefresh = () => { clear(); document.removeEventListener?.('visibilitychange', visibility); };
+    async function load() {
+      if (!valid() || !visible() || busy) return;
+      clear(); busy = true; refresh.disabled = true;
+      let balances = new Map();
+      try {
+        const result = await window.WebNovelsAuth.api('/api/v2/admin/cms/treasury-balances');
+        if (!valid()) return;
+        if (!Array.isArray(result?.balances) || !Number.isFinite(Date.parse(result.checkedAt))) throw Error('INVALID_BALANCES');
+        balances = new Map(result.balances.filter(row => row?.status === 'OK' &&
+          typeof row.balance === 'string' && /^\d{1,78}(\.\d{1,18})?$/.test(row.balance) &&
+          Number.isFinite(Date.parse(row.observedAt))).map(row => [row.currency + ':' + row.network, row]));
+        const verified = [...cells.keys()].filter(key => balances.has(key)).length;
+        note.textContent = `온체인 확정 잔액 ${verified}/${cells.size}개 조회 · ${formatTime(result.checkedAt)} KST · 30초마다 갱신`;
+      } catch (error) {
+        if (!valid()) return;
+        if (error?.status === 401 || error?.status === 403) lastGood.clear();
+        note.textContent = '온체인 잔액을 조회하지 못했습니다. 지갑 잔액 새로고침으로 다시 확인할 수 있습니다.';
+      } finally {
+        busy = false;
+        if (valid()) {
+          for (const [key, cell] of cells) {
+            const verified = balances.get(key);
+            if (verified) lastGood.set(key, verified);
+            const row = verified || lastGood.get(key);
+            cell.amount.textContent = row ? row.balance + ' ' + cell.currency : '조회 불가';
+            cell.stamp.textContent = row ? (verified ? '확인 ' : '갱신 실패 · 마지막 확인 ') + formatTime(row.observedAt) + ' KST'
+              + (verified && row.height ? ' · ' + (row.network === 'SOLANA' ? '슬롯 ' : '블록 ') + row.height : '') : '';
+          }
+          refresh.disabled = false;
+          if (visible()) timer = window.setTimeout?.(load, 30000);
+        }
+      }
+    }
+    void load();
   }
 
   function renderOrders(wrap, data) {
@@ -333,9 +397,9 @@
         await renderDetected(wrap, valid, reload);
         if (!valid()) return;
         renderSettlements(wrap, data, onNavigate);
-        renderQuotesAndTreasuries(wrap, data);
+        renderQuotesAndTreasuries(wrap, data, valid);
       } else {
-        renderQuotesAndTreasuries(wrap, data);
+        renderQuotesAndTreasuries(wrap, data, valid);
         renderOrders(wrap, data);
         renderUnmatched(wrap, data, { isActive: valid, reload, statusEl });
         renderSettlements(wrap, data, onNavigate);

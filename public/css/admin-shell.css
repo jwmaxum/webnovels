@@ -34,6 +34,10 @@
 #view-admin-cms .workflow-delete-panel { margin-block: 16px; padding: 12px; border: 1px solid var(--border-strong); border-radius: 8px; }
 #view-admin-cms .workflow-delete-panel > button { min-height: 44px; }
 #view-admin-cms .workflow-delete-panel form[hidden] { display: none; }
+#view-admin-cms .treasury-balance-list { min-width: 15rem; display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+#view-admin-cms .treasury-balance-list li { display: grid; gap: 1px; }
+#view-admin-cms .treasury-balance-list strong { color: var(--text-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#view-admin-cms .treasury-balance-list small { color: var(--text-secondary); }
 #view-admin-cms .admin-preparation-state { margin-block: 16px; padding: 16px; border-left: 3px solid var(--text-info); border-radius: 6px; background: var(--bg-subtle); color: var(--text-primary); line-height: 1.8; overflow-wrap: anywhere; }
 #view-admin-cms .admin-preparation-state h3 { margin: 0 0 8px; color: var(--text-strong); }
 #view-admin-cms .admin-preparation-state p { margin-block: 8px; }

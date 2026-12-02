@@ -160,6 +160,65 @@ test('operations home counts follow queue status and underlying permissions', as
   }
 });
 
+test('trash context separates audit, paid ledger, and work-linked support permissions', async () => {
+  for (const name of ['046_admin_published_work_trash','047_admin_work_filters','049_admin_work_deletion']) {
+    await db.exec(await readFile(new URL(`../database/launch/${name}.sql`, import.meta.url), 'utf8'));
+  }
+  await db.exec("insert into authoring.migrations(version) values('launch-039'),('launch-050') on conflict do nothing");
+  const migration = await readFile(new URL('../database/launch/051_admin_trash_context.sql', import.meta.url), 'utf8');
+  await db.exec(migration);await db.exec(migration);
+  const readContext = (who, id=workId, section='ALL', offset=0) => query(
+    'select public.admin_trashed_work_context($1,$2,$3,$4) result',[who,id,section,offset]);
+  const single=uid(),bundle=uid();
+  await db.exec('begin');
+  try {
+    assert.equal((await readContext(admin)).error,'WORK_NOT_FOUND');
+    await db.query("update authoring.work_state set trashed_at=now(),visibility='PRIVATE' where work_id=$1",[workId]);
+    await db.query(`insert into authoring.workflow_events(actor_user_id,action,target,work_id,reason)
+      values($1,'WORK_TRASH','WORK:'||$2::text,$2::bigint,'중복 작품 정리')`,[admin,workId]);
+    await db.query(`with change as (
+      insert into authoring.publication_changes(user_id,work_id,kind,arguments,baseline,candidate)
+      values($2,$3,'work','{"action":"trash"}','{}','{}') returning id
+     ) insert into authoring.publication_change_decisions(change_id,admin_user_id,decision,reason,result)
+      select id,$1,'APPROVE','작가 삭제 요청 승인','{}' from change`,[admin,reader,workId]);
+    await db.query(`insert into authoring.support_cases(owner_id,category,title,work_id,status,updated_at)
+      select $1,'QUESTION','검증 문의 '||n,$2,'OPEN',now()+n*interval '1 second' from generate_series(1,21)n`,[reader,workId]);
+    await db.query("insert into authoring.support_cases(owner_id,category,title) values($1,'QUESTION','다른 문의')",[reader]);
+    await db.query(`insert into authoring.episode_entitlements(id,auth_user_id,work_id,episode_id,grant_type,source_type,points_paid,revoked_at)
+      values($1,$2,$3,$4,'OWN','SINGLE',120,now())`,[single,reader,workId,episodeId]);
+    await db.query(`insert into authoring.bundle_orders(id,auth_user_id,work_id,bundle_kind,grant_type,episode_ids,list_points,discount_points,paid_points,idempotency_key)
+      values($1,$2,$3,'BUNDLE_ALL','RENTAL_72H',array[$4::bigint],110,10,100,$5)`,[bundle,reader,workId,episodeId,uid()]);
+    await db.query(`insert into authoring.episode_entitlements(auth_user_id,work_id,episode_id,grant_type,source_type,points_paid,
+      granted_at,expires_at,bundle_order_id)
+      values($1,$2,$3,'RENTAL_72H','BUNDLE',100,now()-interval '4 days',now()-interval '1 day',$4),
+       ($1,$2,$3,'WUF_72H','WUF',0,now()-interval '4 days',now()-interval '1 day',null)`,[reader,workId,episodeId,bundle]);
+    await db.query(`insert into authoring.crypto_point_ledger(auth_user_id,entry_type,delta_points,balance_after,ref_type,ref_id)
+      values($1,'EPISODE_SPEND',-120,100,'EPISODE_ENTITLEMENT',$2),($1,'EPISODE_SPEND',-100,0,'BUNDLE_ORDER',$3)`,[reader,single,bundle]);
+
+    const result=await readContext(admin);
+    assert.ok(result.trashedAt);
+    assert.deepEqual(result.audit.items.map(row=>row.source).sort(),['ADMIN','APPROVED_REQUEST']);
+    assert.equal(result.purchases.total,2);
+    assert.equal(result.purchases.points,'220');
+    assert.deepEqual(Object.fromEntries(result.purchases.items.map(row=>[row.id,row.state])),{[single]:'REVOKED',[bundle]:'EXPIRED'});
+    assert.equal(result.support.total,21);
+    assert.equal(result.support.items.length,20);
+    assert.equal(result.support.nextOffset,20);
+    assert.deepEqual((await readContext(admin,workId,'SUPPORT',20)).support.items.map(row=>row.title),['검증 문의 1']);
+    assert.doesNotMatch(JSON.stringify(result),new RegExp(reader));
+    assert.equal((await readContext(reader)).error,'ADMIN_FORBIDDEN');
+    await db.query("update public.admin_users set permissions='[\"WORK_DELETE\",\"CASE_READ\"]' where auth_user_id=$1",[limited]);
+    const allowed=await readContext(limited);
+    assert.equal(allowed.support.total,21);
+    assert.ok(!allowed.purchases&&!allowed.audit);
+    assert.equal((await readContext(limited,workId,'PURCHASES')).error,'ADMIN_FORBIDDEN');
+    await db.exec('savepoint acl_check; set local role anon');
+    await assert.rejects(readContext(admin),error=>error.code==='42501');
+    await db.exec('rollback to acl_check; set local role service_role');
+    assert.equal((await readContext(admin)).purchases.total,2);
+  } finally { await db.exec('rollback'); }
+});
+
 test('explicit grants deny anon/authenticated direct table and RPC access', async () => {
   const roleRun = async (role, fn) => {
     await db.exec('set role ' + role);

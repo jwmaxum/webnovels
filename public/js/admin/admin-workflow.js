@@ -74,6 +74,7 @@
         el(parent,'h4',item.title);
         const done=status(parent,'작품을 휴지통으로 옮겼습니다.');
         done.setAttribute('tabindex','-1');done.focus();
+        button(parent,'휴지통 기록 보기',()=>navigate('works',{...c.options,workStatus:'TRASH',offset:0,workId:item.id},c));
         auditLink(parent,'WORK:'+item.id,c);
       }catch(error){
         if(!current(c))return;
@@ -223,6 +224,84 @@
   function backToWorks(parent,c){
     return button(parent,'목록으로 돌아가기',()=>navigate('works',{...c.options,workId:undefined},c));
   }
+  async function trashContext(parent,item,c){
+    const panel=el(parent,'section',null,'workflow-trash-records');
+    el(panel,'h4','휴지통 기록');
+    el(panel,'p','휴지통 이동 '+date(item.trashedAt));
+    const body=el(panel,'div');
+    const sections=[
+      ['audit','삭제 이력',row=>[row.source==='ADMIN'?'관리자 삭제':'작가 삭제 요청 승인',row.operator||'처리자 정보 없음',date(row.at),row.reason]],
+      ['purchases','포인트 구매 이력',row=>[
+        row.kind==='EPISODE'?`${row.episodeNumber}화`:`묶음 · ${row.rights}개 회차`,
+        row.method==='OWN'?'소장':'대여',row.points+'P',
+        ({ACTIVE:'열람권 유지',EXPIRED:'열람권 만료',REVOKED:'열람권 취소',MIXED:'회차별 상태 다름',UNKNOWN:'상태 확인 필요'})[row.state],
+        date(row.at),`구매 ID ${row.id}`]],
+      ['support','관련 회원 문의',row=>[row.title,
+        ({OPEN:'접수',IN_REVIEW:'검토 중',WAITING_USER:'회원 답변 대기',RESOLVED:'답변 완료',CLOSED:'종결',CANCELLED:'취소'})[row.status],
+        date(row.at)]]
+    ];
+    const validPage=page=>page&&Array.isArray(page.items)&&Number.isSafeInteger(page.total)&&Number.isSafeInteger(page.offset);
+    function drawSection(host,key,title,describe,page){
+      host.replaceChildren();
+      el(host,'h5',title+' · '+page.total+'건');
+      if(key==='purchases')el(host,'p',`장부 차감 ${page.points}P · 소장·대여 열람권 기록`);
+      if(!page.items.length)el(host,'p','기록이 없습니다.');
+      else{
+        const list=el(host,'ul');
+        for(const row of page.items){
+          const entry=el(list,'li');
+          el(entry,'p',describe(row).filter(Boolean).join(' · '));
+          if(key==='support'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id||'')){
+            const anchor=el(entry,'a','문의 열기','btn btn-outline btn-sm');
+            const href='/admin/inbox?tab=support&caseId='+encodeURIComponent(row.id);
+            anchor.href=href;anchor.setAttribute('aria-label',row.title+' 문의 열기');
+            anchor.onclick=event=>{
+              if(!current(c)||!window.AdminOperations?.openRoute||event?.ctrlKey||event?.altKey||event?.shiftKey||event?.metaKey||event?.button>0)return;
+              event?.preventDefault();return window.AdminOperations.openRoute(href);
+            };
+          }
+        }
+      }
+      const navigation=el(host,'div');
+      const feedback=status(host,'');
+      let busy=false;
+      async function loadPage(offset){
+        if(!current(c)||busy)return;busy=true;host.setAttribute('aria-busy','true');
+        feedback.textContent='기록을 확인하고 있습니다…';
+        try{
+          const result=await api('work-trash-context',{workId:item.id,section:key.toUpperCase(),offset});
+          if(!current(c))return;
+          if(result?.workId!==item.id||!validPage(result[key]))throw Error('INVALID_TRASH_CONTEXT');
+          drawSection(host,key,title,describe,result[key]);
+        }catch{if(current(c))feedback.textContent='기록을 불러오지 못했습니다. 다시 눌러 확인해 주세요.';}
+        finally{busy=false;if(current(c))host.setAttribute('aria-busy','false');}
+      }
+      if(page.offset>0)button(navigation,'이전 기록',()=>loadPage(Math.max(0,page.offset-20)));
+      if(Number.isInteger(page.nextOffset))button(navigation,'다음 기록',()=>loadPage(page.nextOffset));
+    }
+    async function load(){
+      if(!current(c))return;
+      body.replaceChildren();status(body,'삭제 이력과 관련 기록을 확인하고 있습니다…');
+      try{
+        const result=await api('work-trash-context',{workId:item.id});
+        if(!current(c))return;
+        if(result?.workId!==item.id||!result.trashedAt)throw Error('INVALID_TRASH_CONTEXT');
+        body.replaceChildren();
+        let allowed=0;
+        for(const [key,title,describe] of sections){
+          if(!validPage(result[key]))continue;
+          allowed++;
+          drawSection(el(body,'section',null,'co-panel'),key,title,describe,result[key]);
+        }
+        if(!allowed)status(body,'삭제 사유, 구매 및 문의 내역은 해당 조회 권한이 필요합니다.');
+      }catch{
+        if(!current(c))return;
+        body.replaceChildren();status(body,'휴지통 기록을 불러오지 못했습니다.');
+        button(body,'다시 불러오기',load);
+      }
+    }
+    await load();
+  }
   function workDetail(root,item,c){
     if(item?.id!==c.options.workId)throw Error('INVALID_WORK_DETAIL');
     backToWorks(root,c);
@@ -237,6 +316,7 @@
     if(item.description)el(card,'p',item.description);
     if(item.canTrash===true&&canDeleteWorks())publishedWorkTrash(card,item,c);
     auditLink(card,'WORK:'+item.id,c);
+    if(item.trashedAt)return trashContext(card,item,c);
     if(!item.trashedAt&&can('CONTENT_MODERATE')){
       const restricted=item.moderation==='RESTRICTED';
       form(card,restricted?'작품 제한 해제':'작품 노출 제한','moderate',()=>()=>({workId:item.id,version:item.version,decision:restricted?'UNRESTRICT':'RESTRICT'}),c);
@@ -288,7 +368,7 @@
           if(can('ACCOUNT_MODERATE')&&['ACTIVE','APPROVED','SUSPENDED'].includes(item.status))form(card,item.status==='SUSPENDED'?'계정 정지 해제':'계정 정지','account-moderate',()=>()=>({kind,accountId:item.id,expectedStatus:item.status,decision:item.status==='SUSPENDED'?'RESTORE':'SUSPEND'}),c);
         }
       }else if(page==='works'){
-        if(options.workId)workDetail(root,result.work,c);
+        if(options.workId)await workDetail(root,result.work,c);
         else workDirectory(root,result,c,offset);
       }else if(page==='curation'){
         status(root,'편집 추천은 최근 7일 독자 랭킹과 별개입니다. 미리보기는 지정 시각의 예약과 현재 공개 적격성을 함께 확인합니다.');

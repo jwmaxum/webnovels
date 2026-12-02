@@ -55,6 +55,14 @@ test('work filters and detail are validated and use the administrator work brows
  for(const query of ['', '&workId=0','&workId=10&q=title','&workId=9223372036854775808'])await assert.rejects(invoke('work-detail',{query}),{status:400});
  await assert.rejects(invoke('work-detail',{query:'&workId=10',result:{error:'WORK_NOT_FOUND',status:404}}),{status:404});
 });
+test('trash context accepts only bounded read queries and reuses the verified administrator identity',async()=>{
+ const result=await invoke('work-trash-context',{query:'&workId=10&section=SUPPORT&offset=20'});
+ assert.deepEqual(result.calls,[{path:'rpc/admin_trashed_work_context',body:{p_admin:id,p_work:'10',p_section:'SUPPORT',p_offset:20}}]);
+ for(const query of ['&section=ALL','&workId=10&section=ANY','&workId=10&offset=100001','&workId=10&p_admin='+id])
+  await assert.rejects(invoke('work-trash-context',{query}),{status:400});
+ await assert.rejects(invoke('work-trash-context',{query:'&workId=10',method:'POST'}),{status:405});
+ await assert.rejects(invoke('work-trash-context',{query:'&workId=10',result:{error:'WORK_NOT_FOUND',status:404}}),{status:404});
+});
 test('published work trash requires deletion privileges and two independent password checks',async()=>{
  const good={requestId:id,reason:'중복 발행 정리',workId:'10',version:'3',password:'synthetic password',passwordConfirmation:'synthetic password'};
  const run=async({data=good,who=actor,origin='https://example.test',failSecond=false,events=[]}={})=>{
