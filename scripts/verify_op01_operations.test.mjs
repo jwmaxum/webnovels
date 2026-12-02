@@ -81,6 +81,25 @@ test('primary navigation has exactly six accessible groups with a single current
   assert.equal(last(app).page,'works');assert.equal(app.nodes.adminOperationsShell.hidden,false);
   assert.ok(app.nodes.adminConsoleIdentity.textContent.includes('운영자'));
 });
+test('work detail navigation, explicit list return and browser history keep the same filters and page',async()=>{
+  const app=setup();
+  await app.api.openRoute('/admin/content?tab=works&offset=30&status=TRASH&q=Fantasy%2FStory',false);
+  const list=app.location.pathname+app.location.search;
+  const original=last(app).options;
+  assert.deepEqual([original.workSearch,original.workStatus,original.offset,original.workId],['Fantasy/Story','TRASH',30,undefined]);
+  await original.onNavigate('works',{...original,workId:'10'});
+  const detail=app.location.pathname+app.location.search;
+  assert.notEqual(detail,list);
+  assert.deepEqual([last(app).options.workSearch,last(app).options.workStatus,last(app).options.offset,last(app).options.workId],['Fantasy/Story','TRASH',30,'10']);
+  await app.api.refresh();
+  assert.equal(last(app).options.workId,'10');
+  await last(app).options.onNavigate('works',{...last(app).options,workId:undefined});
+  assert.equal(app.location.pathname+app.location.search,list);
+  await app.api.openRoute(detail,false);
+  assert.equal(last(app).options.workId,'10');
+  await app.api.openRoute(list,false);
+  assert.deepEqual([last(app).options.workSearch,last(app).options.workStatus,last(app).options.offset,last(app).options.workId],['Fantasy/Story','TRASH',30,undefined]);
+});
 
 test('member kind and sub-tabs are permission filtered while explicit denied routes never fall back',async()=>{
   const app=setup({permissions:['CREATOR_MGMT']});

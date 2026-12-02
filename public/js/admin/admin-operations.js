@@ -146,6 +146,12 @@
   function workflowNavigate(next, options = {}) {
     const model = navigation.parse('/admin/' + next); if (!model.valid) return;
     const params = {}; for (const key of ['source', 'offset', 'target']) if (options[key] != null && options[key] !== '') params[key] = String(options[key]);
+    if (next === 'works') {
+      if (options.workId) params.workId = options.workId;
+      if (options.workSearch) params.q = options.workSearch;
+      if (options.workStatus && options.workStatus !== 'ALL') params.status = options.workStatus;
+      if (Number(options.offset) === 0) delete params.offset;
+    }
     const value = { ...model, params, source: options.source || model.source };
     if (next === 'accounts') { value.tab = options.accountKind || kind; value.kind = value.tab; }
     const href = navigation.path(value); if (href) return openRoute(href);
@@ -237,7 +243,7 @@
         await window.AdminWorkflow.render(root(), page, {
           ...(page === 'cases' ? { source } : {}), ...(page === 'accounts' ? { accountKind: kind } : {}),
           ...(['cases', 'appeals', 'accounts', 'audit'].includes(page) ? { offset } : {}), ...(page === 'audit' ? { target: route.params.target } : {}), isCurrent,
-          ...(page === 'works' && route.params.workId ? { workSearch: route.params.workId } : {}),
+          ...(page === 'works' ? { workId: route.params.workId, workSearch: route.params.q, workStatus: route.params.status, offset } : {}),
           onNavigate: workflowNavigate, externalAccountTabs: true
         }); return;
       }

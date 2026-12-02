@@ -12,7 +12,8 @@ const first=async db=>(await call(db,admin,'cases',{source:'CONTENT_REVIEW'})).c
 test('published work moves to trash once while author drafts and creator review paths stay separate',async()=>{
  const {db}=await setup({nativeAccessPolicy:true});
  try{
-  for(const path of ['authoring/015_webtoon','authoring/021_manuscript_documents','authoring/022_publication_change_review','launch/046_admin_published_work_trash']){
+  for(const path of ['authoring/015_webtoon','authoring/021_manuscript_documents','authoring/022_publication_change_review',
+   'launch/046_admin_published_work_trash','launch/047_admin_work_filters']){
    const sql=await readFile(new URL('../database/'+path+'.sql',import.meta.url),'utf8');
    await db.exec(sql);
    if(path.startsWith('launch/'))await db.exec(sql);
@@ -28,9 +29,23 @@ test('published work moves to trash once while author drafts and creator review 
   await db.exec("update public.works set status='PUBLISHED' where id=10; update authoring.work_state set visibility='PUBLIC' where work_id=10; insert into authoring.publication_history(work_id) values(10) on conflict do nothing");
   const published=(await work(admin,'get','10')).work;
   const list=async(who,term)=>(await one(db,'select public.admin_work_directory($1,$2,0) as result',[who,term])).result;
+  const browse=async(who,term,status,offset=0,workId=null)=>(await one(db,
+   'select public.admin_work_browse($1,$2,$3,$4,$5) as result',[who,term,offset,status,workId])).result;
   assert.deepEqual((await list(admin,'10')).works.map(item=>item.id),['10']);
   assert.equal((await list(limited,'10')).error,'ADMIN_FORBIDDEN');
   assert.equal((await list(admin,'미발행')).works[0].id,draft.id);
+  assert.deepEqual((await browse(admin,'10','PUBLIC')).works.map(row=>row.state),['PUBLIC']);
+  assert.deepEqual((await browse(admin,'미발행','TRASH')).works.map(row=>row.id),[draft.id]);
+  assert.deepEqual((await browse(admin,'미발행','PUBLIC')).works,[]);
+  await db.exec("update authoring.work_state set moderation_state='RESTRICTED',moderation_reason='검증용 제한' where work_id=10");
+  assert.deepEqual((await browse(admin,'10','PUBLIC')).works,[]);
+  assert.deepEqual((await browse(admin,'10','RESTRICTED')).works.map(row=>row.id),['10']);
+  const privateDetail=await browse(admin,'다른 검색어','TRASH',60,'10');
+  assert.equal(privateDetail.work.state,'RESTRICTED');assert.equal(privateDetail.work.contentType,'NOVEL');
+  assert.equal((await browse(limited,'','ALL',0,'10')).error,'ADMIN_FORBIDDEN');
+  assert.equal((await browse(admin,'','ALL',0,'9007199254740993')).error,'WORK_NOT_FOUND');
+  assert.equal((await browse(admin,'','UNKNOWN')).error,'INVALID_QUERY');
+  await db.exec("update authoring.work_state set moderation_state='CLEAR',moderation_reason=null where work_id=10");
   const episodeCount=(await one(db,'select count(*)::int as n from public.episodes where work_id=10')).n;
   const pendingEpisode=(await one(db,"update public.episodes set status='SCHEDULED',scheduled_at=now()+interval '1 day' where id=(select max(id) from public.episodes where work_id=10) returning id")).id;
   assert.equal((await work(admin,'list',null)).works.find(item=>item.id==='10').hasPublicationHistory,true);
@@ -47,7 +62,20 @@ test('published work moves to trash once while author drafts and creator review 
   assert.equal((await one(db,"select count(*)::int as n from authoring.workflow_events where action='WORK_TRASH' and work_id=10")).n,1);
   for(const role of ['anon','authenticated']){
    assert.equal((await one(db,"select has_function_privilege($1,'public.admin_work_trash(uuid,bigint,bigint,uuid,text)','execute') as allowed",[role])).allowed,false);
+   assert.equal((await one(db,"select has_function_privilege($1,'public.admin_work_browse(uuid,text,integer,text,bigint)','execute') as allowed",[role])).allowed,false);
   }
+  // Later records must not push eligible results off the first filtered page.
+  for(let i=0;i<33;i++){
+   const item=(await work(reader,'create',null,{title:'페이지 확인 '+i,contentType:'NOVEL'},randomUUID())).work;
+   if(i<31){
+    await db.query("update public.works set status='PUBLISHED' where id=$1",[item.id]);
+    await db.query("update authoring.work_state set visibility='PUBLIC' where work_id=$1",[item.id]);
+   }
+  }
+  const first=await browse(admin,'페이지 확인','PUBLIC'),second=await browse(admin,'페이지 확인','PUBLIC',30);
+  assert.equal(first.works.length,30);assert.equal(first.nextOffset,30);
+  assert.equal(second.works.length,1);assert.equal(second.nextOffset,null);
+  assert(!first.works.some(item=>item.id===second.works[0].id));
  }finally{await db.close();}
 });
 const visible=async db=>db.exec(`insert into authoring.publication_versions(episode_id,work_id,title,content) values(100,10,'공개 원고','공개 내용');

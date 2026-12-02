@@ -177,6 +177,57 @@
       return()=>({placementId:id,revision:item?.revision||'0',workId:work.value,slot:slot.value,position:Number(position.value),startsAt:utc(start.value),endsAt:utc(end.value),enabled:enabled.checked});
     },c);
   }
+  const workStateLabels={PUBLIC:'공개',RESTRICTED:'제한',TRASH:'휴지통',PRIVATE:'비공개'};
+  const workFilters=[['ALL','전체'],['PUBLIC','공개'],['RESTRICTED','제한'],['TRASH','휴지통']];
+  const workState=item=>workStateLabels[item.state]||'상태 확인 필요';
+  function workDirectory(root,result,c,offset){
+    const {options}=c;
+    const search=el(root,'form',null,'workflow-form');
+    search.setAttribute('aria-label','작품 검색 및 상태 필터');
+    const q=field(search,'작품명·작가·작품 ID',options.workSearch||'','search');
+    q.maxLength=100;
+    const filter=select(search,'작품 상태',workFilters,options.workStatus||'ALL');
+    const apply=el(search,'button','검색·필터 적용','btn btn-outline btn-sm');
+    apply.type='submit';
+    const loadWorks=(nextOffset,workSearch=options.workSearch,workStatus=options.workStatus)=>
+      navigate('works',{...options,workId:undefined,workSearch,workStatus,offset:nextOffset},c);
+    search.onsubmit=event=>{event.preventDefault();return loadWorks(0,q.value.trim(),filter.value);};
+    if(options.workSearch||options.workStatus&&options.workStatus!=='ALL')button(search,'초기화',()=>loadWorks(0,'','ALL'));
+    if(can('CURATION_WRITE'))button(root,'추천 콘텐츠 관리',()=>{if(current(c))return window.AdminOperations?.navigate('curation');});
+    if(can('CONTENT_REVIEW'))button(root,'공개본 변경 검토 열기',()=>{if(current(c))return window.AdminOperations?.navigate('cases');});
+    status(root,result.works.length?`${Math.floor(offset/30)+1}페이지 · 작품 ${result.works.length}개`:'검색 조건에 맞는 작품이 없습니다.');
+    for(const item of result.works){
+      const card=el(root,'article',null,'co-panel workflow-card');
+      el(card,'h4',item.title);
+      el(card,'p',`${[item.author,workState(item),'#'+item.id].filter(Boolean).join(' · ')}`);
+      const view=button(card,'작품 상세',()=>navigate('works',{...options,workId:item.id},c));
+      view.setAttribute('aria-label',item.title+' 작품 상세');
+    }
+    if(offset>0)button(root,'이전 작품 목록',()=>loadWorks(Math.max(0,offset-30)));
+    if(result.nextOffset!=null)button(root,'다음 작품 목록',()=>loadWorks(result.nextOffset));
+  }
+  function backToWorks(parent,c){
+    return button(parent,'목록으로 돌아가기',()=>navigate('works',{...c.options,workId:undefined},c));
+  }
+  function workDetail(root,item,c){
+    if(item?.id!==c.options.workId)throw Error('INVALID_WORK_DETAIL');
+    backToWorks(root,c);
+    const card=el(root,'article',null,'co-panel workflow-card');
+    const title=el(card,'h4',item.title);
+    title.setAttribute('tabindex','-1');title.focus?.();
+    const info=el(card,'dl');
+    for(const [label,value] of [['작품 ID',item.id],['작가',item.author||'미등록'],['작품 상태',workState(item)],
+      ['유형',item.contentType==='WEBTOON'?'웹툰':item.contentType==='NOVEL'?'웹소설':'미등록'],['등록 회차',item.episodeCount]]){
+      el(info,'dt',label);el(info,'dd',value);
+    }
+    if(item.description)el(card,'p',item.description);
+    auditLink(card,'WORK:'+item.id,c);
+    if(!item.trashedAt&&can('CONTENT_MODERATE')){
+      const restricted=item.moderation==='RESTRICTED';
+      form(card,restricted?'작품 제한 해제':'작품 노출 제한','moderate',()=>()=>({workId:item.id,version:item.version,decision:restricted?'UNRESTRICT':'RESTRICT'}),c);
+    }
+    if(!item.trashedAt&&actor()?.admin?.role==='SUPER_ADMIN'&&['PUBLISHED','ONGOING','PAUSED','COMPLETED'].includes(item.status))publishedWorkTrash(card,item,c);
+  }
   async function render(root,page,options={}){
     if(!active())return;window.AdminPublicationChanges?.reset();host=root;const c={turn:++turn,user:actor()?.userId,page,options,isCurrent:options.isCurrent||(()=>true)};context=c;
     root.replaceChildren();root.setAttribute?.('aria-busy','true');status(root,'운영 정보를 불러오는 중입니다…');
@@ -188,8 +239,9 @@
       }else if(page==='curation'){
         [result,{works}]=await Promise.all([api('curation'),api('work-list')]);
       }else if(page==='works'){
-        result=await api('work-list',{q:options.workSearch||'',offset});
-      }else result=await api(page==='works'?'work-list':page,page==='accounts'?{kind,offset}:page==='audit'?{offset,target:options.target||''}:page==='appeals'?{offset}:{});
+        result=options.workId?await api('work-detail',{workId:options.workId}):
+          await api('work-list',{q:options.workSearch||'',status:options.workStatus||'ALL',offset});
+      }else result=await api(page,page==='accounts'?{kind,offset}:page==='audit'?{offset,target:options.target||''}:page==='appeals'?{offset}:{});
       if(!current(c))return;root.replaceChildren();el(root,'h3',({cases:'신고·검수 사건 처리',appeals:'이의제기와 후속 조치',accounts:'계정 지원',works:'콘텐츠 상태·제재',curation:'기간별 편집 추천',audit:'통합 감사 기록'})[page]);
       if(page==='cases'){
         if(can('CONTENT_REVIEW'))await window.AdminPublicationChanges?.render(root,()=>current(c));
@@ -216,24 +268,8 @@
           if(can('ACCOUNT_MODERATE')&&['ACTIVE','APPROVED','SUSPENDED'].includes(item.status))form(card,item.status==='SUSPENDED'?'계정 정지 해제':'계정 정지','account-moderate',()=>()=>({kind,accountId:item.id,expectedStatus:item.status,decision:item.status==='SUSPENDED'?'RESTORE':'SUSPEND'}),c);
         }
       }else if(page==='works'){
-        const search=el(root,'form',null,'workflow-form');
-        const q=field(search,'작품명·작가·작품 ID',options.workSearch||'','search');q.maxLength=100;
-        const searchButton=el(search,'button','작품 검색','btn btn-outline btn-sm');searchButton.type='submit';
-        const loadWorks=(nextOffset,workSearch=options.workSearch||'')=>current(c)&&render(root,page,{...options,workSearch,offset:nextOffset});
-        search.onsubmit=event=>{event.preventDefault();return loadWorks(0,q.value.trim());};
-        if(can('CURATION_WRITE'))button(root,'추천 콘텐츠 관리',()=>{if(current(c))return window.AdminOperations?.navigate('curation');});
-        if(can('CONTENT_REVIEW')){
-          const review=el(root,'section',null,'co-panel workflow-card');el(review,'h4','공개본 변경 요청');
-          status(review,'이미 공개된 작품·회차의 수정·삭제 요청은 변경 검토함에서 확인합니다. 신규 회차의 최초 발행은 작가가 직접 진행합니다.');
-          button(review,'공개본 변경 검토 열기',()=>{if(current(c)&&can('CONTENT_REVIEW'))return window.AdminOperations?.navigate('cases');});
-        }
-        if(!result.works.length)status(root,'검색 조건에 맞는 작품이 없습니다.');
-        for(const item of result.works){const card=el(root,'article',null,'co-panel workflow-card');el(card,'h4',`${item.title} · ${item.id}`);el(card,'p',`${item.author||''} · ${item.trashedAt?'휴지통':item.status} · ${item.moderation}`);auditLink(card,'WORK:'+item.id,c);
-          if(!item.trashedAt&&can('CONTENT_MODERATE'))form(card,item.moderation==='RESTRICTED'?'작품 제한 해제':'작품 노출 제한','moderate',()=>()=>({workId:item.id,version:item.version,decision:item.moderation==='RESTRICTED'?'UNRESTRICT':'RESTRICT'}),c);
-          if(actor()?.admin?.role==='SUPER_ADMIN'&&['PUBLISHED','ONGOING','PAUSED','COMPLETED'].includes(item.status))publishedWorkTrash(card,item,c);
-        }
-        if(offset>0)button(root,'이전 작품 목록',()=>loadWorks(Math.max(0,offset-30)));
-        if(result.nextOffset!=null)button(root,'다음 작품 목록',()=>loadWorks(result.nextOffset));
+        if(options.workId)workDetail(root,result.work,c);
+        else workDirectory(root,result,c,offset);
       }else if(page==='curation'){
         status(root,'편집 추천은 최근 7일 독자 랭킹과 별개입니다. 미리보기는 지정 시각의 예약과 현재 공개 적격성을 함께 확인합니다.');
         const at=field(root,'미리보기 시각 (현재 기기 시간)',local(new Date()),'datetime-local'),preview=el(root,'section');
@@ -252,8 +288,13 @@
         if(!result.events.length)status(root,'감사 기록이 없습니다.');
         for(const item of result.events){const card=el(root,'article',null,'co-panel workflow-card');el(card,'h4',`${item.action} · ${item.target}`);el(card,'p',`${date(item.created_at)} · ${item.origin} · 처리자 ${item.actor}`);el(card,'p',item.reason);if(item.detail&&Object.keys(item.detail).length)el(card,'pre',JSON.stringify(item.detail,null,2));}
       }
-      pager(result,c);
-    }catch(error){if(current(c)){root.replaceChildren();status(root,'조회 실패: '+(error.code||error.message||'요청 실패'));button(root,'다시 불러오기',()=>render(root,page,options));}}
+      if(page!=='works')pager(result,c);
+    }catch(error){if(current(c)){
+      root.replaceChildren();
+      if(page==='works'&&options.workId)backToWorks(root,c);
+      status(root,error.code==='WORK_NOT_FOUND'?'작품을 찾을 수 없습니다.':'조회 실패: '+(error.code||error.message||'요청 실패'));
+      if(error.code!=='WORK_NOT_FOUND')button(root,'다시 불러오기',()=>render(root,page,options));
+    }}
     finally{if(current(c))root.setAttribute?.('aria-busy','false');}
   }
   function reset(){window.AdminPublicationChanges?.reset();window.AdminRecovery?.reset();turn++;context=null;if(host)host.replaceChildren();host=null;}

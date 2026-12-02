@@ -6,7 +6,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const decimal=(value,zero=false)=>typeof value==='string' && (zero?/^(0|[1-9]\d{0,18})$/:/^[1-9]\d{0,18}$/).test(value) && BigInt(value)<=9223372036854775807n;
 const sources=['CONTENT_REVIEW','COMMENT_REPORT','REPORT'];
 const reads={cases:['source','offset'],appeals:['offset'],assignees:['source'],accounts:['kind','offset'],
-  'account-support':['kind','accountId'],'work-list':['q','offset'],curation:[],preview:['at'],audit:['offset','target']};
+  'account-support':['kind','accountId'],'work-list':['q','offset','status'],'work-detail':['workId'],curation:[],preview:['at'],audit:['offset','target']};
 const writes={
   'case-update':['source','caseId','revision','assigneeId','priority','dueAt','evidence','duplicateId','targetVersion'],
   'case-resolve':['source','caseId','revision','decision'],
@@ -50,6 +50,7 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
   if('accountId' in data&&!(data.kind==='reader'?UUID.test(data.accountId||''):decimal(data.accountId)))invalid();
   if('target' in data&&(data.target.length>100||/[\x00-\x1f]/.test(data.target)))invalid();
   if('q' in data&&(data.q.length>100||/[\x00-\x1f]/.test(data.q)))invalid();
+  if('status' in data&&!['ALL','PUBLIC','RESTRICTED','TRASH'].includes(data.status))invalid();
   if('at' in data&&!timestamp(data.at))invalid();
   if(write) {
     if(writes[action].some(key=>!(key in data)))invalid();
@@ -70,6 +71,7 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     if(['cases','assignees'].includes(action)&&!sources.includes(data.source))invalid();
     if(['accounts','account-support'].includes(action)&&!['reader','author'].includes(data.kind))invalid();
     if(action==='account-support'&&!data.accountId)invalid();
+    if(action==='work-detail'&&!data.workId)invalid();
   }
   if(action==='work-trash'){
     const {password,passwordConfirmation,workId,version,requestId,reason}=data;
@@ -108,9 +110,10 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     if(result?.workId!==workId||!result.trashedAt||!decimal(result.version))fail(503,'WORKFLOW_UNAVAILABLE');
     return result;
   }
-  const directory=action==='work-list'&&('q' in data||'offset' in data);
+  const directory=action==='work-detail'||action==='work-list'&&Object.keys(data).length>0;
   const result=directory
-    ? await db('rpc/admin_work_directory',{}, {method:'POST',body:{p_admin:who.userId,p_query:data.q||'',p_offset:Number(data.offset||0)}})
+    ? await db('rpc/admin_work_browse',{}, {method:'POST',body:{p_admin:who.userId,p_query:data.q||'',p_offset:Number(data.offset||0),
+      p_status:data.status||'ALL',p_work:data.workId||null}})
     : await db('rpc/stage17_admin',{}, {method:'POST',body:{p_user:who.userId,p_action:action,p_data:data}});
   if(result?.error)fail([400,403,404,409].includes(result.status)?result.status:503,result.error);
   if(!result||typeof result!=='object'||Array.isArray(result))fail(503,'WORKFLOW_UNAVAILABLE');

@@ -18,8 +18,9 @@ const text=node=>node.textContent+' '+node.children.map(text).join(' ');
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 const caseItem={id,source:'CONTENT_REVIEW',label:'<script>untrusted</script>',status:'PENDING',target:'WORK:10',createdAt:'2026-10-09T00:00:00Z',
  workflow:{revision:'0',assigneeId:null,priority:'NORMAL',dueAt:null,evidence:'검토 근거',duplicateId:null}};
+const workItem={id:'10',title:'작품',state:'PUBLIC',status:'PUBLISHED',version:'1',moderation:'CLEAR',contentType:'NOVEL',episodeCount:2};
 const read=(action)=>({cases:{cases:[caseItem]},assignees:{assignees:[]},appeals:{appeals:[]},accounts:{accounts:[{id,name:'독자',status:'ACTIVE'}]},
- 'account-support':{linked:true,emailConfirmed:true,authBlocked:false,status:'ACTIVE'},'work-list':{works:[{id:'10',title:'작품',status:'PUBLISHED',version:'1',moderation:'CLEAR'}]},
+ 'account-support':{linked:true,emailConfirmed:true,authBlocked:false,status:'ACTIVE'},'work-list':{works:[workItem]},'work-detail':{work:workItem},
  curation:{placements:[]},preview:{placements:[]},audit:{events:[],missingSources:[]}})[action]||{};
 function setup({permission,handler,enabled=true}={}){
  const root=new Node('div'),calls=[];let who={userId:id,admin:{role:permission?'SUB_ADMIN':'SUPER_ADMIN',is_active:true,permissions:permission||[]}};
@@ -33,11 +34,11 @@ const submit=form=>form.onsubmit({preventDefault(){}});
 const reason=form=>{findField(form,'조치 사유 (3~500자)').value='자료 확인 완료';};
 test('only a super admin can see published-work deletion, and both password fields clear on submit',async()=>{
  const limited=setup({permission:['CONTENT_METADATA_READ','CONTENT_MODERATE']});
- await limited.api.render(limited.root,'works');
+ await limited.api.render(limited.root,'works',{workId:'10'});
  assert.doesNotMatch(text(limited.root),/발행작 삭제/);
  const done=deferred();
  const t=setup({handler:call=>call.action==='work-trash'?done.promise:read(call.action)});
- await t.api.render(t.root,'works');
+ await t.api.render(t.root,'works',{workId:'10'});
  const form=t.root.querySelectorAll('form').find(f=>findField(f,'삭제 사유 (3~500자)'));
  findField(form,'삭제 사유 (3~500자)').value='운영 검토 완료';
  const first=findField(form,'관리자 비밀번호 (1차)'),second=findField(form,'관리자 비밀번호 다시 입력 (2차)');
@@ -48,6 +49,27 @@ test('only a super admin can see published-work deletion, and both password fiel
  assert.equal(t.calls.filter(x=>x.action==='work-trash').length,1);
  done.resolve({workId:'10',trashedAt:'2026-12-02T00:00:00Z'});await request;
  assert.match(text(t.root),/작품을 휴지통으로 옮겼습니다/);
+});
+test('work directory retains filter controls and page after inspecting a record',async()=>{
+ const t=setup();
+ const buttonNamed=label=>t.root.querySelectorAll('button').find(n=>n.textContent===label);
+ const request=()=>new URL(t.calls.at(-1).url,'https://example.test').searchParams;
+ await t.api.render(t.root,'works',{workSearch:'판타지',workStatus:'PUBLIC',offset:30});
+ assert.match(text(t.root),/2페이지/);
+ await buttonNamed('작품 상세').onclick();
+ assert.equal(request().get('action'),'work-detail');assert.equal(request().get('workId'),'10');
+ assert.equal(request().get('q'),null);
+ assert.match(text(t.root),/등록 회차/);
+ await buttonNamed('목록으로 돌아가기').onclick();
+ assert.deepEqual([...request()], [['action','work-list'],['q','판타지'],['status','PUBLIC'],['offset','30']]);
+ const form=t.root.querySelectorAll('form')[0];
+ assert.equal(findField(form,'작품명·작가·작품 ID').value,'판타지');
+ assert.equal(findField(form,'작품 상태').value,'PUBLIC');
+ findField(form,'작품 상태').value='TRASH';
+ await submit(form);
+ assert.equal(request().get('status'),'TRASH');assert.equal(request().get('offset'),'0');
+ await buttonNamed('초기화').onclick();
+ assert.equal(request().get('status'),'ALL');assert.equal(request().get('q'),'');
 });
 test('read-only cases render untrusted text, metadata and paging without mutation or private draft controls',async()=>{
  const t=setup({permission:['CASE_READ']});await t.api.render(t.root,'cases');

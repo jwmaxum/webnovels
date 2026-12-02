@@ -46,6 +46,15 @@ test('all mutation payloads keep typed identifiers and service failures retain s
  await assert.rejects(invoke('case-update',{data:payload,result:{status:409,error:'CASE_CONFLICT'}}),{status:409,code:'CASE_CONFLICT'});
  await assert.rejects(invoke('cases',{query:'&source=REPORT',result:null}),{status:503});
 });
+test('work filters and detail are validated and use the administrator work browser',async()=>{
+ const list=await invoke('work-list',{query:'&q=%ED%8C%90%ED%83%80%EC%A7%80%2F%EB%A1%9C%EB%A7%A8%EC%8A%A4&status=RESTRICTED&offset=30'});
+ assert.deepEqual(list.calls,[{path:'rpc/admin_work_browse',body:{p_admin:id,p_query:'판타지/로맨스',p_status:'RESTRICTED',p_offset:30,p_work:null}}]);
+ const detail=await invoke('work-detail',{query:'&workId=9007199254740993'});
+ assert.deepEqual(detail.calls,[{path:'rpc/admin_work_browse',body:{p_admin:id,p_query:'',p_status:'ALL',p_offset:0,p_work:'9007199254740993'}}]);
+ for(const query of ['&status=UNKNOWN','&status=PUBLIC&status=TRASH','&offset=-30','&q=%0a'])await assert.rejects(invoke('work-list',{query}),{status:400});
+ for(const query of ['', '&workId=0','&workId=10&q=title','&workId=9223372036854775808'])await assert.rejects(invoke('work-detail',{query}),{status:400});
+ await assert.rejects(invoke('work-detail',{query:'&workId=10',result:{error:'WORK_NOT_FOUND',status:404}}),{status:404});
+});
 test('published work trash requires a super admin and two independent password checks',async()=>{
  const good={requestId:id,reason:'중복 발행 정리',workId:'10',version:'3',password:'synthetic password',passwordConfirmation:'synthetic password'};
  const run=async({data=good,who=actor,origin='https://example.test',failSecond=false,events=[]}={})=>{

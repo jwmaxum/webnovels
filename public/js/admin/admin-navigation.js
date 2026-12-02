@@ -27,10 +27,12 @@
     const day=value.slice(0,10);return new Date(day).toISOString().slice(0,10)===day;
   };
   const targets=/^(?:WORK|EPISODE|AUTHOR|READER|APPEAL|CONTENT_REVIEW|COMMENT_REPORT|REPORT|author|reader):(.+)$/;
+  const workStatus=value=>['ALL','PUBLIC','RESTRICTED','TRASH'].includes(value);
   const filters=Object.freeze({
     source,kind:value=>['reader','author'].includes(value),accountId:identifier,caseId:identifier,workId:value=>decimal(value)&&value!=='0',episodeId:value=>decimal(value)&&value!=='0',changeId:identifier,
     target:value=>{const match=value.match(targets);return !!match&&identifier(match[1]);},
     offset:value=>/^(0|[1-9][0-9]{0,5})$/.test(value)&&Number(value)<=100000,status:value=>/^[A-Z][A-Z0-9_]{0,39}$/.test(value),
+    q:value=>value.length<=100&&!/[\x00-\x1f\x7f]/.test(value),
     priority:value=>['LOW','NORMAL','HIGH','URGENT'].includes(value),assignee:value=>uuid.test(value)||['all','me','unassigned','UNASSIGNED'].includes(value),after:date,before:date,at:date
   });
   const failure=()=>Object.freeze({valid:false,error:'INVALID_ADMIN_ROUTE'});
@@ -52,9 +54,12 @@
     for(const key of Object.keys(filters)){
       if(key==='kind'||key==='source')continue;
       if(key==='accountId'&&group.key!=='members')continue;
+      if(key==='q'&&tab.page!=='works')continue;
       if(!model.params||!Object.hasOwn(model.params,key))continue;
       const value=model.params[key];if(value===undefined)continue;
-      if(typeof value!=='string'||!filters[key](value))return null;params.set(key,key==='accountId'?value.toLowerCase():value);
+      if(typeof value!=='string'||!filters[key](value)||key==='status'&&tab.page==='works'&&!workStatus(value))return null;
+      if(key==='q'&&!value.trim())continue;
+      params.set(key,key==='accountId'?value.toLowerCase():key==='q'?value.trim():value);
     }
     if(tab.page==='cases'&&!source(params.get('source')))return null;
     const query=params.toString();return (group.key==='home'?'/admin':'/admin/'+group.key)+(query?'?'+query:'');
@@ -62,7 +67,9 @@
   function parse(input,options){
     const origin=originFor(options);if(!origin)return failure();
     let raw;if(typeof input==='string')raw=input;else if(input instanceof URL)raw=input.href;else return failure();
-    if(!raw||raw.length>2048||raw.startsWith('//')||/[\\\x00-\x20\x7f]/.test(raw)||/%(?:2f|5c|2e)/i.test(raw)||/%(?![0-9a-f]{2})/i.test(raw)||/(?:^|\/)\.{1,2}(?:\/|[?#]|$)/.test(raw))return failure();
+    if(!raw||raw.length>2048||raw.startsWith('//')||/[\\\x00-\x20\x7f]/.test(raw)||/%(?![0-9a-f]{2})/i.test(raw))return failure();
+    const pathPart=raw.split(/[?#]/,1)[0];
+    if(/%(?:2f|5c|2e)/i.test(pathPart)||/(?:^|\/)\.{1,2}(?:\/|$)/.test(pathPart))return failure();
     if(/^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw)&&!/^https?:\/\/[^/]/.test(raw))return failure();
     if(!raw.startsWith('/')&&!/^[A-Za-z][A-Za-z0-9+.-]*:/.test(raw))raw='/admin/'+raw;
     let url;try{url=new URL(raw,origin);}catch{return failure();}
@@ -80,6 +87,7 @@
         if(!defined||!tabFor(group,value))return failure();tabKey=value;explicit=true;continue;
       }
       if(!Object.hasOwn(filters,name)){dropped.push(name);continue;}
+      if(name==='q'){params.q=value;continue;}
       if(value.length>200||!filters[name](value))return failure();params[name]=value;
     }
     if(group.key!=='members'&&params.kind){delete params.kind;dropped.push('kind');}
@@ -94,11 +102,19 @@
       if(params.accountId)explicit=true;
     }
     const tab=tabFor(group,tabKey);if(!tab)return failure();
+    if(Object.hasOwn(params,'q')){
+      if(tab.page!=='works'){delete params.q;dropped.push('q');}
+      else {
+        if(!filters.q(params.q))return failure();
+        if(params.q.trim())params.q=params.q.trim();else delete params.q;
+      }
+    }
+    if(tab.page==='works'&&params.status&&!workStatus(params.status))return failure();
     if(forcedSource&&params.source&&params.source!==forcedSource)return failure();
     const chosenSource=tab.page==='cases'?(forcedSource||params.source||'CONTENT_REVIEW'):undefined;
     if(chosenSource)params.source=chosenSource;
     else if(params.source){delete params.source;dropped.push('source');}
-    const model={valid:true,group:group.key,tab:tab.key,page:tab.page,...(kind?{kind}:{}),...(chosenSource?{source:chosenSource}:{}),params:Object.freeze({...params}),legacy:!!alias,explicit,droppedParams:Object.freeze([...new Set(dropped)])};
+    const model={valid:true,group:group.key,tab:tab.key,page:tab.page,...(kind?{kind}:{}),...(chosenSource?{source:chosenSource}:{}),params:Object.freeze({...params}),legacy:!!alias,explicit,droppedParams:Object.freeze([...url.searchParams.keys()].filter(key=>dropped.includes(key)))};
     const href=canonical(model);return href?Object.freeze({...model,href}):failure();
   }
   function path(model){return canonical(model);}

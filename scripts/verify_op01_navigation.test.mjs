@@ -114,6 +114,16 @@ test('irrelevant kind/source filters do not bleed into another page',()=>{
   assert.deepEqual(plain(model.params),{});
   assert.deepEqual(Array.from(model.droppedParams),['kind','source']);
 });
+test('work detail URLs round-trip list search, status and offset including title punctuation',()=>{
+  const detail=navigation.path({group:'content',tab:'works',params:{q:' 판타지/로맨스 +. ',status:'RESTRICTED',offset:'30',workId:'10'}});
+  const parsed=navigation.parse(detail);
+  assert.equal(parsed.valid,true);
+  assert.deepEqual(plain(parsed.params),{q:'판타지/로맨스 +.',status:'RESTRICTED',offset:'30',workId:'10'});
+  assert.equal(parsed.href,detail);
+  assert.equal(navigation.parse('/admin/content?tab=works&status=PENDING').valid,false);
+  assert.equal(navigation.parse('/admin/%2fworks?q=allowed').valid,false);
+  assert.equal(navigation.parse('/admin/content?tab=works&q=%00').valid,false);
+});
 
 test('member detail links keep a profile ID within the selected author or reader tab',()=>{
   const author=navigation.parse('/admin/authors?accountId=17&q=private%40example.com');
