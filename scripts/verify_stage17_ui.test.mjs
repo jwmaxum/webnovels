@@ -80,6 +80,58 @@ test('trashed work detail shows authorized records and opens the linked support 
  await link.onclick({preventDefault(){}});
  assert.equal(navigated,'/admin/inbox?tab=support&caseId='+id);
 });
+test('private restore requires a fresh purchase and schedule review, then links to the audit record',async()=>{
+ const trashedAt='2026-12-02T00:00:00Z';
+ const review={workId:'10',trashedAt,version:'2',reviewToken:'a'.repeat(64),purchaseCount:2,purchasePoints:'220',
+  schedules:{pending:1,running:1,cancelled:2,failed:0,published:1,legacy:1,archivedLegacy:0}};
+ let restoreAttempts=0,nav;
+ function handler(call){
+  if(call.action==='work-detail')return {work:{...workItem,trashedAt,state:'TRASH',canTrash:false}};
+  if(call.action==='work-trash-context')return {workId:'10',trashedAt};
+  if(call.action==='work-restore-check')return review;
+  if(call.action==='work-restore'){
+   const data=JSON.parse(call.options.body);
+   assert.equal(data.confirmed,true);assert.equal(data.reviewToken,review.reviewToken);
+   assert.equal(data.reason,'운영 복원 완료');
+   if(++restoreAttempts===1)throw Error('RESTORE_REVIEW_CHANGED');
+   return {workId:'10',visibility:'PRIVATE',restoredAt:trashedAt};
+  }
+ }
+ const denied=setup({permission:['WORK_DELETE'],handler});
+ await denied.api.render(denied.root,'works',{workId:'10'});
+ assert.doesNotMatch(text(denied.root),/구매·예약 상태 확인/);
+ const t=setup({handler});
+ const named=label=>t.root.querySelectorAll('button').find(node=>node.textContent===label);
+ const options={workId:'10',workStatus:'TRASH',workSearch:'작품',offset:30,onNavigate:(page,state)=>{nav={page,state};}};
+ await t.api.render(t.root,'works',options);
+ assert.equal(named('비공개로 복원'),undefined);
+ await named('구매·예약 상태 확인').onclick();
+ assert.match(text(t.root),/구매 2건 · 장부 차감 220P/);
+ assert.match(text(t.root),/처리 중 1건/);
+ assert.equal(named('비공개로 복원'),undefined);
+ review.schedules.running=0;
+ await named('구매·예약 상태 확인').onclick();
+ let form=t.root.querySelectorAll('form')[0];
+ findField(form,'복원 사유 (3~500자)').value='운영 복원 완료';
+ await submit(form);assert.equal(restoreAttempts,0);
+ form.querySelectorAll('input')[0].checked=true;
+ await submit(form);
+ assert.match(text(t.root),/상태가 변경되었습니다/);
+ assert.equal(named('비공개로 복원'),undefined);
+ review.reviewToken='b'.repeat(64);
+ await named('구매·예약 상태 확인').onclick();
+ form=t.root.querySelectorAll('form')[0];
+ assert.equal(findField(form,'복원 사유 (3~500자)').value,'운영 복원 완료');
+ assert.equal(form.querySelectorAll('input')[0].checked,false);
+ form.querySelectorAll('input')[0].checked=true;
+ await submit(form);assert.equal(restoreAttempts,2);
+ assert.match(text(t.root),/비공개로 복원했습니다/);
+ await named('관련 감사 기록').onclick();
+ assert.equal(nav.page,'audit');assert.equal(nav.state.target,'WORK:10');
+ await named('목록으로 돌아가기').onclick();
+ assert.equal(nav.page,'works');assert.equal(nav.state.workId,undefined);
+ assert.equal(nav.state.workStatus,'TRASH');assert.equal(nav.state.offset,30);assert.equal(nav.state.workSearch,'작품');
+});
 test('work directory retains filter controls and page after inspecting a record',async()=>{
  const t=setup();
  const buttonNamed=label=>t.root.querySelectorAll('button').find(n=>n.textContent===label);

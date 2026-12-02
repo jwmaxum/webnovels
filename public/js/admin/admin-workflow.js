@@ -302,6 +302,84 @@
     }
     await load();
   }
+  function privateWorkRestore(card,item,c){
+    const panel=el(card,'section',null,'co-panel workflow-card');
+    el(panel,'h5','비공개 복원');
+    const check=button(panel,'구매·예약 상태 확인',load);
+    const note=status(panel,'');
+    const body=el(panel,'div');
+    const mayRestore=()=>current(c)&&actor()?.admin?.role==='SUPER_ADMIN';
+    let busy=false,savedReason='';
+    const scheduleLabels={pending:'대기',running:'처리 중',cancelled:'취소',failed:'실패',published:'발행 완료',legacy:'이전 방식의 활성 예약',archivedLegacy:'이전 방식의 취소 기록'};
+    const count=value=>Number.isSafeInteger(value)&&value>=0;
+    function draw(review){
+      const {purchaseCount,purchasePoints,schedules}=review;
+      el(body,'p',`구매 ${purchaseCount}건 · 장부 차감 ${purchasePoints}P`);
+      el(body,'p',Object.entries(scheduleLabels).map(([key,label])=>`${label} ${schedules[key]}건`).join(' · '));
+      el(body,'p','비공개로 복원하면 독자에게 공개되지 않습니다. 기존 구매와 열람권을 보존하고, 남은 대기 예약은 취소합니다.');
+      if(schedules.running){note.textContent='처리 중인 예약이 끝나면 상태를 다시 확인해 주세요.';return;}
+      const f=el(body,'form',null,'workflow-form');
+      const reason=field(f,'복원 사유 (3~500자)',savedReason,'textarea');
+      reason.minLength=3;reason.maxLength=500;reason.required=true;
+      const label=el(f,'label');
+      const confirmation=el(label,'input');confirmation.type='checkbox';confirmation.required=true;
+      el(label,'span',' 구매와 예약 상태를 확인했습니다.');
+      const save=el(f,'button','비공개로 복원','btn btn-outline btn-sm');save.type='submit';
+      let pending=null;
+      f.onsubmit=async event=>{
+        event.preventDefault();
+        if(!mayRestore()||busy)return;
+        savedReason=reason.value.trim();
+        if(savedReason.length<3||savedReason.length>500||!confirmation.checked){
+          note.textContent='복원 사유를 입력하고 구매와 예약 상태를 확인해 주세요.';
+          (savedReason.length<3||savedReason.length>500?reason:confirmation).focus();return;
+        }
+        if(!pending||pending.reason!==savedReason)pending={workId:item.id,version:review.version,
+          reviewToken:review.reviewToken,confirmed:true,reason:savedReason,requestId:crypto.randomUUID()};
+        busy=true;save.disabled=true;check.disabled=true;note.textContent='비공개 복원 중입니다…';
+        try{
+          const result=await api('work-restore',pending,true);
+          if(!mayRestore())return;
+          if(result?.workId!==item.id||result.visibility!=='PRIVATE'||!result.restoredAt)throw Error('WORKFLOW_UNAVAILABLE');
+          card.replaceChildren();el(card,'h4',item.title);
+          const done=status(card,'비공개로 복원했습니다. 기존 구매와 열람권은 보존됩니다.');
+          done.setAttribute('tabindex','-1');done.focus();
+          button(card,'복원된 작품 상세 보기',()=>navigate('works',c.options,c));
+          auditLink(card,'WORK:'+item.id,c);
+        }catch(error){
+          if(!mayRestore())return;
+          const code=error?.code||error?.message;
+          if(['RESTORE_REVIEW_CHANGED','SCHEDULE_RUNNING','WORK_CONFLICT','WORK_NOT_FOUND'].includes(code)){
+            body.replaceChildren();
+            note.textContent='작품 또는 구매·예약 상태가 변경되었습니다. 상태를 다시 확인해 주세요.';
+            check.disabled=false;check.focus();
+          }else if(code==='ADMIN_FORBIDDEN'){
+            body.replaceChildren();note.textContent='최고 관리자 권한이 필요합니다.';
+          }else{
+            note.textContent='복원 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인할 수 있습니다.';
+            save.disabled=false;save.focus();
+          }
+        }finally{busy=false;save.disabled=false;check.disabled=false;}
+      };
+      reason.focus();
+    }
+    async function load(){
+      if(!mayRestore()||busy)return;
+      busy=true;check.disabled=true;body.replaceChildren();note.textContent='구매와 예약 상태를 확인하고 있습니다…';
+      try{
+        const review=await api('work-restore-check',{workId:item.id});
+        if(!mayRestore())return;
+        if(review?.workId!==item.id||!review.trashedAt||!/^\d+$/.test(review.version||'')||!count(review.purchaseCount)||
+          !/^\d+$/.test(review.purchasePoints||'')||!/^[0-9a-f]{64}$/.test(review.reviewToken||'')||
+          !Object.keys(scheduleLabels).every(key=>count(review.schedules?.[key])))throw Error('WORKFLOW_UNAVAILABLE');
+        note.textContent='';draw(review);
+      }catch(error){
+        if(!mayRestore())return;
+        note.textContent=({WORK_NOT_FOUND:'휴지통에 없는 작품입니다. 목록을 갱신해 주세요.',
+          ADMIN_FORBIDDEN:'최고 관리자 권한이 필요합니다.'})[error?.code||error?.message]||'구매와 예약 상태를 불러오지 못했습니다.';
+      }finally{busy=false;check.disabled=false;}
+    }
+  }
   function workDetail(root,item,c){
     if(item?.id!==c.options.workId)throw Error('INVALID_WORK_DETAIL');
     backToWorks(root,c);
@@ -316,7 +394,10 @@
     if(item.description)el(card,'p',item.description);
     if(item.canTrash===true&&canDeleteWorks())publishedWorkTrash(card,item,c);
     auditLink(card,'WORK:'+item.id,c);
-    if(item.trashedAt)return trashContext(card,item,c);
+    if(item.trashedAt){
+      if(actor()?.admin?.role==='SUPER_ADMIN')privateWorkRestore(card,item,c);
+      return trashContext(card,item,c);
+    }
     if(!item.trashedAt&&can('CONTENT_MODERATE')){
       const restricted=item.moderation==='RESTRICTED';
       form(card,restricted?'작품 제한 해제':'작품 노출 제한','moderate',()=>()=>({workId:item.id,version:item.version,decision:restricted?'UNRESTRICT':'RESTRICT'}),c);
@@ -386,7 +467,7 @@
         const target=field(root,'대상 필터 (예: WORK:10 / APPEAL:UUID)',options.target||'');button(root,'필터 적용',()=>navigate(page,{...options,target:target.value.trim(),offset:0},c));
         if(result.missingSources?.length)status(root,'이 환경에서 미설치된 감사 원천: '+result.missingSources.join(', '));
         if(!result.events.length)status(root,'감사 기록이 없습니다.');
-        for(const item of result.events){const card=el(root,'article',null,'co-panel workflow-card');el(card,'h4',`${item.action} · ${item.target}`);el(card,'p',`${date(item.created_at)} · ${item.origin} · 처리자 ${item.actor}`);el(card,'p',item.reason);if(item.detail&&Object.keys(item.detail).length)el(card,'pre',JSON.stringify(item.detail,null,2));}
+        for(const item of result.events){const card=el(root,'article',null,'co-panel workflow-card');el(card,'h4',`${item.action==='WORK_RESTORE'?'비공개 복원':item.action} · ${item.target}`);el(card,'p',`${date(item.created_at)} · ${item.origin} · 처리자 ${item.actor}`);el(card,'p',item.reason);if(item.detail&&Object.keys(item.detail).length)el(card,'pre',JSON.stringify(item.detail,null,2));}
       }
       if(page!=='works')pager(result,c);
     }catch(error){if(current(c)){

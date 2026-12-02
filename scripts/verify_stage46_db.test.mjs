@@ -160,20 +160,27 @@ test('operations home counts follow queue status and underlying permissions', as
   }
 });
 
-test('trash context separates audit, paid ledger, and work-linked support permissions', async () => {
+test('trash context separates audit, paid ledger, and work-linked support permissions before private restoration', async () => {
   for (const name of ['046_admin_published_work_trash','047_admin_work_filters','049_admin_work_deletion']) {
     await db.exec(await readFile(new URL(`../database/launch/${name}.sql`, import.meta.url), 'utf8'));
   }
   await db.exec("insert into authoring.migrations(version) values('launch-039'),('launch-050') on conflict do nothing");
   const migration = await readFile(new URL('../database/launch/051_admin_trash_context.sql', import.meta.url), 'utf8');
   await db.exec(migration);await db.exec(migration);
+  const restoreMigration = await readFile(new URL('../database/launch/052_admin_private_work_restore.sql', import.meta.url), 'utf8');
+  await db.exec(restoreMigration);await db.exec(restoreMigration);
   const readContext = (who, id=workId, section='ALL', offset=0) => query(
     'select public.admin_trashed_work_context($1,$2,$3,$4) result',[who,id,section,offset]);
-  const single=uid(),bundle=uid();
+  const check = (who=admin) => query('select public.admin_work_restore_check($1,$2) result',[who,workId]);
+  const single=uid(),bundle=uid(),request=uid(),reason='비공개 복원 확인';
+  const restore = (review, who=admin, nonce=request, why=reason) => query(
+    'select public.admin_work_restore($1,$2,$3,$4,$5,$6) result',[who,workId,review.version,review.reviewToken,nonce,why]);
   await db.exec('begin');
   try {
     assert.equal((await readContext(admin)).error,'WORK_NOT_FOUND');
+    assert.equal((await check()).error,'WORK_NOT_FOUND');
     await db.query("update authoring.work_state set trashed_at=now(),visibility='PRIVATE' where work_id=$1",[workId]);
+    const beforePurchase=await check();
     await db.query(`insert into authoring.workflow_events(actor_user_id,action,target,work_id,reason)
       values($1,'WORK_TRASH','WORK:'||$2::text,$2::bigint,'중복 작품 정리')`,[admin,workId]);
     await db.query(`with change as (
@@ -216,6 +223,65 @@ test('trash context separates audit, paid ledger, and work-linked support permis
     await assert.rejects(readContext(admin),error=>error.code==='42501');
     await db.exec('rollback to acl_check; set local role service_role');
     assert.equal((await readContext(admin)).purchases.total,2);
+    assert.equal((await check(limited)).error,'ADMIN_FORBIDDEN');
+    assert.equal((await check(reader)).error,'ADMIN_FORBIDDEN');
+    const paid=await check();
+    assert.equal(paid.purchaseCount,2);assert.equal(paid.purchasePoints,'220');
+    assert.equal((await restore(paid,limited)).error,'ADMIN_FORBIDDEN');
+    assert.equal((await restore(beforePurchase)).error,'RESTORE_REVIEW_CHANGED');
+    await db.exec('reset role');
+    for(const role of ['anon','authenticated']){
+      await db.exec(`savepoint restore_acl; set local role ${role}`);
+      await assert.rejects(check(),error=>error.code==='42501');
+      await db.exec(`rollback to restore_acl; set local role ${role}`);
+      await assert.rejects(restore(paid),error=>error.code==='42501');
+      await db.exec('rollback to restore_acl; release savepoint restore_acl');
+    }
+
+    const version=uid(),job=uid();
+    await db.query(`insert into authoring.publication_versions(id,episode_id,work_id,title,content)
+      values($1,$2,$3,'보존 발행본','보존 원고 본문')`,[version,episodeId,workId]);
+    await db.query('insert into authoring.publication_heads(episode_id,version_id) values($1,$2)',[episodeId,version]);
+    const legacy=(await db.query(`insert into public.episodes(work_id,episode_number,title,status,scheduled_at)
+      values($1,2,'이전 예약','SCHEDULED',now()+interval '1 day') returning id`,[workId])).rows[0].id;
+    await db.query(`insert into authoring.schedules(id,episode_id,version_id,due_at,status,lease_token,lease_until)
+      values($1,$2,$3,now(),'RUNNING',$1,now()+interval '1 minute')`,[job,episodeId,version]);
+    const running=await check();
+    assert.deepEqual(running.schedules,{pending:0,running:1,cancelled:0,failed:0,published:0,legacy:1,archivedLegacy:0});
+    assert.equal((await restore(running)).error,'SCHEDULE_RUNNING');
+    await db.query("update authoring.schedules set status='PENDING',lease_token=null,lease_until=null where id=$1",[job]);
+    assert.equal((await restore(running)).error,'RESTORE_REVIEW_CHANGED');
+    const review=await check();
+    assert.equal(review.schedules.pending,1);
+    await db.query("update authoring.schedules set due_at=due_at+interval '1 day' where id=$1",[job]);
+    assert.equal((await restore(review)).error,'RESTORE_REVIEW_CHANGED');
+    const refreshed=await check();
+    assert.equal((await restore({...refreshed,version:'999'})).error,'WORK_CONFLICT');
+    await db.exec('set local role service_role');
+    const restored=await restore(refreshed);
+    assert.equal(restored.visibility,'PRIVATE');
+    assert.equal(restored.version,String(BigInt(refreshed.version)+1n));
+    assert.deepEqual(await restore(refreshed),restored);
+    assert.equal((await restore(refreshed,admin,request,'다른 복원 사유')).error,'IDEMPOTENCY_CONFLICT');
+    assert.equal((await restore(refreshed,admin,uid())).error,'WORK_CONFLICT');
+    assert.equal((await check()).error,'WORK_NOT_FOUND');
+    const audit=await query("select public.stage17_admin($1,'audit',jsonb_build_object('target','WORK:'||$2::text)) result",[admin,workId]);
+    const matches=audit.events.filter(e=>e.action==='WORK_RESTORE');
+    assert.equal(matches.length,1);assert.equal(matches[0].actor,admin);assert.equal(matches[0].reason,reason);
+    assert.equal(matches[0].created_at,restored.restoredAt);
+    assert.equal(matches[0].detail.purchasePoints,'220');assert.equal(matches[0].detail.schedulesBefore.pending,1);
+    await db.exec('reset role');
+    const state=await query(`select jsonb_build_object('visibility',s.visibility,'trashedAt',s.trashed_at,'status',w.status,
+      'visible',authoring.stage8_visible(w.id,$2),'head',(select version_id from authoring.publication_heads where episode_id=$2),
+      'entitlements',(select count(*) from authoring.episode_entitlements where work_id=$1),
+      'points',(select -sum(delta_points) from authoring.crypto_point_ledger where ref_id in ($3,$4)),
+      'scheduledJob',(select status from authoring.schedules where id=$5),
+      'legacyStatus',(select status from public.episodes where id=$6),
+      'legacyDue',(select scheduled_at from public.episodes where id=$6),
+      'archive',(select count(*) from authoring.cancelled_episode_schedules where episode_id=$6)) result
+      from authoring.work_state s join public.works w on w.id=s.work_id where w.id=$1`,[workId,episodeId,single,bundle,job,legacy]);
+    assert.deepEqual(state,{visibility:'PRIVATE',trashedAt:null,status:'DRAFT',visible:false,head:version,
+      entitlements:3,points:220,scheduledJob:'CANCELLED',legacyStatus:'DRAFT',legacyDue:null,archive:1});
   } finally { await db.exec('rollback'); }
 });
 

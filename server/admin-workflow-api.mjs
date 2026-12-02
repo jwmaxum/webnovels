@@ -7,7 +7,7 @@ const decimal=(value,zero=false)=>typeof value==='string' && (zero?/^(0|[1-9]\d{
 const sources=['CONTENT_REVIEW','COMMENT_REPORT','REPORT'];
 const reads={cases:['source','offset'],appeals:['offset'],assignees:['source'],accounts:['kind','offset'],
   'account-support':['kind','accountId'],'work-list':['q','offset','status'],'work-detail':['workId'],
-  'work-trash-context':['workId','section','offset'],curation:[],preview:['at'],audit:['offset','target']};
+  'work-trash-context':['workId','section','offset'],'work-restore-check':['workId'],curation:[],preview:['at'],audit:['offset','target']};
 const writes={
   'case-update':['source','caseId','revision','assigneeId','priority','dueAt','evidence','duplicateId','targetVersion'],
   'case-resolve':['source','caseId','revision','decision'],
@@ -15,6 +15,7 @@ const writes={
   'appeal-followup':['appealId','decision','targetVersion'],
   moderate:['workId','version','decision'],
   'work-trash':['workId','version','password','passwordConfirmation'],
+  'work-restore':['workId','version','reviewToken','confirmed'],
   'account-moderate':['kind','accountId','expectedStatus','decision'],
   'curation-save':['placementId','revision','workId','slot','position','startsAt','endsAt','enabled'],
   'draft-read':['source','caseId','draftId']
@@ -34,6 +35,7 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
   if(!who.admin?.is_active||!['SUPER_ADMIN','ADMIN','SUB_ADMIN'].includes(who.admin.role))fail(403,'ADMIN_REQUIRED');
   if(action==='work-trash'&&!['SUPER_ADMIN','ADMIN'].includes(who.admin.role)&&
     !(who.admin.role==='SUB_ADMIN'&&who.admin.permissions?.includes('WORK_DELETE')))fail(403,'ADMIN_FORBIDDEN');
+  if((action==='work-restore-check'||action==='work-restore')&&who.admin.role!=='SUPER_ADMIN')fail(403,'ADMIN_FORBIDDEN');
   if(action==='curation-save'&&await siteDisplayInstalled((name,body)=>db('rpc/'+name,{}, {method:'POST',body})))fail(409,'SITE_DISPLAY_REQUIRED');
   let data={};
   if(write) {
@@ -66,6 +68,7 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     if(['appeal-followup','case-update'].includes(action)&&(typeof data.targetVersion!=='string'||data.targetVersion.length>100))invalid();
     if(action==='account-moderate'&&!['ACTIVE','APPROVED','SUSPENDED'].includes(data.expectedStatus))invalid();
     if(action==='draft-read'&&data.source!=='CONTENT_REVIEW')invalid();
+    if(action==='work-restore'&&(data.confirmed!==true||typeof data.reviewToken!=='string'||!/^[0-9a-f]{64}$/.test(data.reviewToken)))invalid();
     if(action==='curation-save'&&(!['HOME_RECOMMENDED','HOME_SPOTLIGHT'].includes(data.slot)||
       !Number.isInteger(data.position)||data.position<1||data.position>8||typeof data.enabled!=='boolean'||
       !timestamp(data.startsAt)||!timestamp(data.endsAt)||Date.parse(data.endsAt)<=Date.parse(data.startsAt)))invalid();
@@ -73,7 +76,7 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     if(['cases','assignees'].includes(action)&&!sources.includes(data.source))invalid();
     if(['accounts','account-support'].includes(action)&&!['reader','author'].includes(data.kind))invalid();
     if(action==='account-support'&&!data.accountId)invalid();
-    if(['work-detail','work-trash-context'].includes(action)&&!data.workId)invalid();
+    if(['work-detail','work-trash-context','work-restore-check'].includes(action)&&!data.workId)invalid();
     if(action==='work-trash-context'&&data.section&&!['ALL','AUDIT','PURCHASES','SUPPORT'].includes(data.section))invalid();
   }
   if(action==='work-trash'){
@@ -113,14 +116,19 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     if(result?.workId!==workId||!result.trashedAt||!decimal(result.version))fail(503,'WORKFLOW_UNAVAILABLE');
     return result;
   }
-  const directory=action==='work-detail'||action==='work-list'&&Object.keys(data).length>0;
-  const result=action==='work-trash-context'
-    ? await db('rpc/admin_trashed_work_context',{}, {method:'POST',body:{p_admin:who.userId,p_work:data.workId,
-      p_section:data.section||'ALL',p_offset:Number(data.offset||0)}})
-    : directory
-    ? await db('rpc/admin_work_browse',{}, {method:'POST',body:{p_admin:who.userId,p_query:data.q||'',p_offset:Number(data.offset||0),
-      p_status:data.status||'ALL',p_work:data.workId||null}})
-    : await db('rpc/stage17_admin',{}, {method:'POST',body:{p_user:who.userId,p_action:action,p_data:data}});
+  const rpc=(name,body)=>db('rpc/'+name,{}, {method:'POST',body});
+  let result;
+  if(action==='work-restore-check')result=await rpc('admin_work_restore_check',{p_admin:who.userId,p_work:data.workId});
+  else if(action==='work-restore')result=await rpc('admin_work_restore',{
+    p_admin:who.userId,p_work:data.workId,p_version:data.version,p_review:data.reviewToken,p_request:data.requestId,p_reason:data.reason.trim()
+  });
+  else if(action==='work-trash-context')result=await rpc('admin_trashed_work_context',{
+    p_admin:who.userId,p_work:data.workId,p_section:data.section||'ALL',p_offset:Number(data.offset||0)
+  });
+  else if(action==='work-detail'||action==='work-list'&&Object.keys(data).length>0)result=await rpc('admin_work_browse',{
+    p_admin:who.userId,p_query:data.q||'',p_offset:Number(data.offset||0),p_status:data.status||'ALL',p_work:data.workId||null
+  });
+  else result=await rpc('stage17_admin',{p_user:who.userId,p_action:action,p_data:data});
   if(result?.error)fail([400,403,404,409].includes(result.status)?result.status:503,result.error);
   if(!result||typeof result!=='object'||Array.isArray(result))fail(503,'WORKFLOW_UNAVAILABLE');
   return result;

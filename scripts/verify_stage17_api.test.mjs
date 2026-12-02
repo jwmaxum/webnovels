@@ -63,6 +63,25 @@ test('trash context accepts only bounded read queries and reuses the verified ad
  await assert.rejects(invoke('work-trash-context',{query:'&workId=10',method:'POST'}),{status:405});
  await assert.rejects(invoke('work-trash-context',{query:'&workId=10',result:{error:'WORK_NOT_FOUND',status:404}}),{status:404});
 });
+test('private restore requires a highest-admin preview, confirmation and same-origin mutation',async()=>{
+ const query='&workId=9007199254740993',reviewToken='a'.repeat(64);
+ const preview=await invoke('work-restore-check',{query});
+ assert.deepEqual(preview.calls,[{path:'rpc/admin_work_restore_check',body:{p_admin:id,p_work:'9007199254740993'}}]);
+ const data={requestId:id,reason:'  복원 검토 완료  ',workId:'9007199254740993',version:'3',reviewToken,confirmed:true};
+ const write=await invoke('work-restore',{data});
+ assert.deepEqual(write.calls,[{path:'rpc/admin_work_restore',body:{p_admin:id,p_work:data.workId,p_version:'3',p_review:reviewToken,p_request:id,p_reason:'복원 검토 완료'}}]);
+ for(const role of ['ADMIN','SUB_ADMIN']){
+  const who={...actor,admin:{...actor.admin,role,permissions:['WORK_DELETE','AUDIT_READ']}};
+  await assert.rejects(invoke('work-restore-check',{query,who}),{status:403});
+  await assert.rejects(invoke('work-restore',{data,who}),{status:403});
+ }
+ for(const invalid of [{confirmed:false},{confirmed:'true'},{reviewToken:''},{version:3},{visibility:'PUBLIC'},{p_admin:id}]){
+  await assert.rejects(invoke('work-restore',{data:{...data,...invalid}}),{status:400});
+ }
+ await assert.rejects(invoke('work-restore',{data,origin:'https://other.test'}),{status:403});
+ await assert.rejects(invoke('work-restore-check',{query:query+'&workId=5'}),{status:400});
+ await assert.rejects(invoke('work-restore',{data,result:{error:'RESTORE_REVIEW_CHANGED',status:409}}),{status:409,code:'RESTORE_REVIEW_CHANGED'});
+});
 test('published work trash requires deletion privileges and two independent password checks',async()=>{
  const good={requestId:id,reason:'중복 발행 정리',workId:'10',version:'3',password:'synthetic password',passwordConfirmation:'synthetic password'};
  const run=async({data=good,who=actor,origin='https://example.test',failSecond=false,redirect=false,events=[]}={})=>{
