@@ -8,6 +8,11 @@ const networks = {
   TRON: 'CRYPTO_RPC_TRON_URL', SOLANA: 'CRYPTO_RPC_SOLANA_URL'
 };
 const assets = Object.values(CRYPTO_PAYMENT_ASSETS);
+const treasuryPublicEndpoints = {
+  ETH: ['https://ethereum.drpc.org', 'https://public-ethereum-mainnet.rpcnode.dev', EVM_NETWORKS.ETH.url],
+  SOLANA: ['https://api.mainnet.solana.com', 'https://solana.api.pocket.network',
+    'https://public-solana-mainnet.rpcnode.dev', 'https://solana-rpc.publicnode.com']
+};
 const solanaGenesis = '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
 const commitment = { commitment: 'finalized' };
 const requireValue = condition => { if (!condition) throw Error('BALANCE_READ_FAILED'); };
@@ -91,10 +96,10 @@ function tronReader(call) {
     return { units: hexUnits(result.constant_result[0]), height: null };
   };
 }
-async function provider(network, endpoint, fetchImpl) {
+async function provider(network, endpoint, fetchImpl, timeout) {
   const url = new URL(endpoint);
   requireValue(url.protocol === 'https:' && !url.username && !url.password && !url.hash);
-  const signal = AbortSignal.timeout(6500);
+  const signal = AbortSignal.timeout(timeout);
   if (network === 'TRON') {
     const call = (path, body) => {
       const target = new URL(url);
@@ -112,13 +117,18 @@ async function provider(network, endpoint, fetchImpl) {
 }
 
 async function networkBalances(network, env, fetchImpl, now) {
-  const candidates = watcherRpcEndpoints(network, 'getBalance', env[networks[network]]);
-  const endpoints = [...new Set([candidates[0], candidates.at(-1)])].filter(Boolean);
+  const configured = env[networks[network]];
+  const endpoints = configured
+    ? watcherRpcEndpoints(network, 'getBalance', configured)
+    : treasuryPublicEndpoints[network] || watcherRpcEndpoints(network, 'getBalance');
   const rows = assets.filter(asset => asset.network === network);
   const values = new Map();
+  const deadline = Date.now() + 12000;
   for (const endpoint of endpoints) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
     let read;
-    try { read = await provider(network, endpoint, fetchImpl); } catch { continue; }
+    try { read = await provider(network, endpoint, fetchImpl, Math.min(remaining, configured ? 6500 : 3500)); } catch { continue; }
     await Promise.all(rows.filter(asset => !values.has(asset.code)).map(async asset => {
       try {
         const { units, height } = await read(asset);
@@ -137,7 +147,13 @@ async function networkBalances(network, env, fetchImpl, now) {
 }
 
 export async function readTreasuryBalances({ env = {}, fetchImpl = fetch, now = Date.now } = {}) {
-  const groups = await Promise.all(Object.keys(networks).map(network => networkBalances(network, env, fetchImpl, now)));
+  let budget = 42;
+  const read = (...args) => {
+    requireValue(budget > 0);
+    budget--;
+    return fetchImpl(...args);
+  };
+  const groups = await Promise.all(Object.keys(networks).map(network => networkBalances(network, env, read, now)));
   return { balances: groups.flat(), checkedAt: new Date(now()).toISOString(), refreshSeconds: 30 };
 }
 

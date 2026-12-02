@@ -87,6 +87,27 @@ test('a redirect from a configured provider is rejected without following it',as
   assert.ok(!calls.includes('untrusted.test'));
 });
 
+test('public RPC fallback keeps verified balances while retrying only the missing assets',async()=>{
+  const visited=[];
+  const options={...env};delete options.CRYPTO_RPC_ETH_URL;delete options.CRYPTO_RPC_SOLANA_URL;
+  const result=await readTreasuryBalances({env:options,now:clock,fetchImpl:async(url,request)=>{
+    const host=new URL(url).hostname,body=JSON.parse(request.body);
+    visited.push([host,body.method]);
+    if(['ethereum.drpc.org','api.mainnet.solana.com'].includes(host))return new Response('',{status:429});
+    if(host==='public-ethereum-mainnet.rpcnode.dev')return fixtures('https://eth.test',request);
+    if(host==='solana.api.pocket.network'){
+      if(body.method==='getTokenAccountsByOwner')return Response.json({error:{code:-32010}});
+      return fixtures('https://solana.test',request);
+    }
+    if(host==='public-solana-mainnet.rpcnode.dev')return fixtures('https://solana.test',request);
+    return fixtures(url,request);
+  }});
+  assert.ok(result.balances.every(row=>row.status==='OK'));
+  const retried=visited.filter(([host])=>host==='public-solana-mainnet.rpcnode.dev').map(([,method])=>method);
+  assert.deepEqual(retried,['getGenesisHash','getTokenAccountsByOwner','getTokenAccountsByOwner']);
+  assert.ok(!visited.some(([host])=>host==='solana-rpc.publicnode.com'));
+});
+
 test('treasury API is a super-admin GET and ignores browser-supplied addresses by rejecting parameters',async()=>{
   let calls=0;
   const fetchImpl=async(...args)=>{calls++;return fixtures(...args);};
