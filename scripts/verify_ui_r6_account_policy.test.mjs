@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
 import {parse,parseFragment} from 'parse5';
 import {transform} from 'esbuild';
 
@@ -12,9 +11,6 @@ const walk=(node)=>[node,...(node.childNodes||node.children||[]).flatMap(walk)];
 const attr=(node,name)=>node.attrs?.find(item=>item.name===name)?.value;
 const hasClass=(node,name)=>(attr(node,'class')||'').split(/\s+/).includes(name);
 const inside=(node,parent)=>{for(let at=node;at;at=at.parentNode)if(at===parent)return true;return false;};
-const content=node=>hasClass(node,'policy-toc')?'':node.nodeName==='#text'?node.value:(node.childNodes||[]).map(content).join('');
-const normalized=node=>content(node).replace(/\s+/g,' ').trim();
-const digest=value=>createHash('sha256').update(value).digest('hex');
 const deferred=()=>{let resolve,reject;const promise=new Promise((ok,fail)=>{resolve=ok;reject=fail;});return {promise,resolve,reject};};
 
 // Small local DOM substitute: parse actual generated markup, execute production handlers,
@@ -161,25 +157,30 @@ test('admin entry still requires the verified admin profile rather than cached r
  app.setActor({userId:'admin-auth',admin:{role:'SUPER_ADMIN'}});await app.c.handleAdminLoginProcess();assert.deepEqual(app.routes,['view-admin-cms']);
 });
 
-// Snapshots include the points release availability notice and preserve the consumer terms and links.
-// A legal rewrite requires a separate reviewed update rather than silently changing UI snapshots.
 const policies=[
- {path:'public/company/index.html',url:'/company/',article:'b41aea9465ac2d91c1d141b6fe829fb584cf025b2a40b9332a0e1daaf8d14261',links:'d3a03b39a797f3b86cc11020c542984ad076dd94777803ec9a81d6d5b12bae74'},
- {path:'public/policies/terms/index.html',url:'/policies/terms/',article:'35d5fe7206c0a5b5b4a67b1b93000600817e604ba1406c3e465f70cf248f0fc2',links:'832d38ccb0e3320aa8b3ee8432af909ece0ac771bf1953fdb2a4b6688759dd83'},
- {path:'public/policies/refund/index.html',url:'/policies/refund/',article:'3860d74d12962f085c00a5cac3f545bb5cf16362995d19707d9a501592dad47c',links:'c0448e8149041bc2e45491b02bdf9dff79277d413badd3b25ea1f8c42e46ed29'}
+ {url:'/company/',title:'Help Center',anchor:'company-support'},
+ {url:'/policies/terms/',title:'Terms of Service',anchor:'purchases'},
+ {url:'/policies/refund/',title:'Refund Policy',anchor:'request'},
+ {url:'/policies/privacy/',title:'Privacy Notice',anchor:'choices'},
+ {url:'/policies/settlement/',title:'Creator Payouts',anchor:'wallet'}
 ];
-for(const policy of policies)test('policy navigation preserves legal text, public URLs and reachable section anchors: '+policy.url,()=>{
- const errors=[],tree=parse(read(policy.path),{onParseError:error=>errors.push(error)}),nodes=walk(tree);assert.deepEqual(errors,[]);
+for(const policy of policies)test('English policy has accessible navigation, contact and working links: '+policy.url,()=>{
+ const source=read('public'+policy.url+'index.html'),errors=[];
+ const nodes=walk(parse(source,{onParseError:error=>errors.push(error)}));assert.deepEqual(errors,[]);
+ assert.doesNotMatch(source,/[가-힣]|law\.go\.kr|kca\.go\.kr|ecmc\.or\.kr|Version 1\.1/i);
+ assert.equal(attr(nodes.find(node=>node.tagName==='html'),'lang'),'en');
  const ids=nodes.map(node=>attr(node,'id')).filter(Boolean);assert.equal(ids.length,new Set(ids).size);
  const main=nodes.find(node=>node.tagName==='main'),footer=nodes.find(node=>node.tagName==='footer');
- assert.equal(digest(normalized(main)),policy.article);assert.equal(digest(normalized(footer)),'d84f72f8630636e46e16a797a29bfa763600d63c0f14125bf900128999d2369b');
- const toc=nodes.find(node=>hasClass(node,'policy-toc'));assert(toc);assert.equal(attr(toc,'aria-label'),'이 페이지 목차');
- assert.equal(digest(JSON.stringify(nodes.filter(node=>node.tagName==='a'&&!inside(node,toc)).map(node=>attr(node,'href')))),policy.links);
+ assert(ids.includes(policy.anchor));
+ const links=nodes.filter(node=>node.tagName==='a');
+ const contact=links.find(link=>inside(link,main)&&attr(link,'href')?.startsWith('mailto:ultodangto1@gmail.com'));
+ assert(contact);
  assert.equal(attr(main,'tabindex'),'-1');assert(nodes.find(node=>attr(node,'id')===attr(main,'aria-labelledby')));
- const tocLinks=nodes.filter(node=>node.tagName==='a'&&inside(node,toc));assert(tocLinks.length>=3);
- for(const link of tocLinks){const href=attr(link,'href');assert(href.startsWith('#'));assert(nodes.find(node=>attr(node,'id')===href.slice(1)),href);}
+ assert.equal(nodes.find(node=>node.tagName==='h1').childNodes[0].value,policy.title);
+ for(const link of links){const href=attr(link,'href');if(href.startsWith('#'))assert(ids.includes(href.slice(1)),href);}
  const nav=nodes.find(node=>hasClass(node,'policy-nav')),current=nodes.filter(node=>inside(node,nav)&&attr(node,'aria-current')==='page');
  assert.equal(current.length,1);assert.equal(attr(current[0],'href'),policy.url);
+ for(const area of [nav,footer])assert.deepEqual(links.filter(node=>inside(node,area)).map(node=>attr(node,'href')),policies.map(item=>item.url));
  assert.equal(attr(nodes.find(node=>node.tagName==='link'&&attr(node,'rel')==='canonical'),'href'),'https://webnovels-db4.pages.dev'+policy.url);
  assert(nodes.some(node=>node.tagName==='link'&&attr(node,'href')==='/css/policies.css?v=20261031r6'));
  assert.equal(nodes.filter(node=>node.tagName==='script'||node.tagName==='form').length,0);

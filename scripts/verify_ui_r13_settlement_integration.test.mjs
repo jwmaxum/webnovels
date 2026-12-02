@@ -22,11 +22,12 @@ test('settlement styles parse and remain isolated; beta hides bank form without 
  assert.match(css,/touch-action:\s*none/);assert.match(css,/max-width:\s*100%/);assert.match(css,/:focus-visible/);
  assert.match(await read('public/css/free-beta.css'),/#adBankForm:not\(\[data-settlement-registration="true"\]\)/);
 });
-test('public preparation notice has valid anchors and distinguishes RRN/tax and pending overseas conditions',async()=>{
+test('English payout notice covers verified wallets and previously submitted records',async()=>{
  const errors=[],html=await read('public/policies/settlement/index.html'),nodes=walk(parse(html,{onParseError:e=>errors.push(e)}));assert.deepEqual(errors,[]);
  const ids=nodes.map(n=>attr(n,'id')).filter(Boolean);assert.equal(ids.length,new Set(ids).size);
  for(const n of nodes.filter(n=>n.tagName==='a'&&attr(n,'href')?.startsWith('#')))assert(ids.includes(attr(n,'href').slice(1)));
- assert.match(html,/전체 주민등록번호는 현재 신청에서 받지 않습니다/);assert.match(html,/인도 뭄바이/);assert.match(html,/최대 7일/);assert.match(html,/최대 90일/);assert.match(html,/신규 계좌·본인 정보·신분증 제출을 받지 않습니다/);
+ assert.equal(attr(nodes.find(n=>n.tagName==='html'),'lang'),'en');
+ for(const marker of [/Ethereum and Avalanche C-Chain/,/TRON supports USDT/,/up to 7 days/,/up to 90 days/,/withdraw a previous submission/,/mailto:ultodangto1@gmail\.com/])assert.match(html,marker);
  assert.equal(nodes.filter(n=>['script','form','input'].includes(n.tagName)).length,0);
 });
 test('retention cleanup runs with new collection closed and exposes no public trigger',async()=>{

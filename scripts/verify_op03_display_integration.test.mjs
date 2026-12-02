@@ -98,7 +98,7 @@ test('display integration ships unique labelled workspaces, protected legal node
   for(const form of nodes.filter(node=>node.tagName==='form'))assert(!nodes.some(parent=>parent!==form&&parent.tagName==='form'&&inside(form,parent)),'nested form');
   const footer=nodes.find(node=>(attr(node,'class')||'').split(' ').includes('legal-footer'));assert(inside(byId('readerDisplayFooterNote'),footer));
   const footerLinks=nodes.filter(node=>node.tagName==='a'&&inside(node,footer)).map(node=>attr(node,'href'));
-  for(const href of ['/company/','/policies/terms/','/policies/refund/','/policies/settlement/','mailto:ultodangto1@gmail.com'])assert(footerLinks.includes(href),href);
+  for(const href of ['/company/','/policies/terms/','/policies/refund/','/policies/privacy/','/policies/settlement/','mailto:ultodangto1@gmail.com'])assert(footerLinks.includes(href),href);
   assert(footerLinks.every(href=>!href.startsWith('tel:')));
   assert(!nodes.some(node=>node.tagName==='address'&&inside(node,footer)));
   assert(nodes.some(node=>attr(node,'data-beta-support-open')!==undefined),'existing support entry remains');
