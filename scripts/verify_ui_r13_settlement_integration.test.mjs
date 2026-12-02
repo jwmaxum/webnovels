@@ -27,7 +27,8 @@ test('English payout notice covers verified wallets and previously submitted rec
  const ids=nodes.map(n=>attr(n,'id')).filter(Boolean);assert.equal(ids.length,new Set(ids).size);
  for(const n of nodes.filter(n=>n.tagName==='a'&&attr(n,'href')?.startsWith('#')))assert(ids.includes(attr(n,'href').slice(1)));
  assert.equal(attr(nodes.find(n=>n.tagName==='html'),'lang'),'en');
- for(const marker of [/Ethereum and Avalanche C-Chain/,/TRON supports USDT/,/up to 7 days/,/up to 90 days/,/withdraw a previous submission/,/mailto:ultodangto1@gmail\.com/])assert.match(html,marker);
+ for(const marker of [/Ethereum and Avalanche C-Chain/,/TRON supports USDT/,/statement records your registered wallet address/,
+  /sends USDC or USDT to that wallet/,/up to 7 days/,/up to 90 days/,/withdraw a previous submission/,/mailto:ultodangto1@gmail\.com/])assert.match(html,marker);
  assert.equal(nodes.filter(n=>['script','form','input'].includes(n.tagName)).length,0);
 });
 test('retention cleanup runs with new collection closed and exposes no public trigger',async()=>{
