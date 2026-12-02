@@ -10,6 +10,11 @@
   const workId=value=>decimal(value)&&value!=='0';
   const blockNames={hero:'대표 추천',recommendations:'추천 작품 목록',latest:'최신 연재',ranking:'인기 랭킹',notice:'공지·안내'};
   const menuNames={home:'홈',novel:'웹소설',webtoon:'웹툰',recommendations:'추천',ranking:'랭킹'};
+  const exclusionNames={DISABLED:'노출 설정 꺼짐',STARTS_LATER:'선정 노출 시작 전',ENDED:'선정 노출 기간 종료',
+    WORK_NOT_FOUND:'작품 없음',WORK_TRASHED:'휴지통에 있는 작품',WORK_RESTRICTED:'운영자 노출 제한',
+    WORK_NOT_PUBLISHED:'작품 발행 전',WORK_PRIVATE:'비공개 작품',NO_PUBLIC_EPISODE:'공개 회차 없음',
+    NOT_PUBLICLY_ELIGIBLE:'독자 공개 조건 미충족'};
+  const exclusionName=code=>Object.hasOwn(exclusionNames,code)?exclusionNames[code]:exclusionNames.NOT_PUBLICLY_ELIGIBLE;
   const clone=value=>JSON.parse(JSON.stringify(value));
   const kst=value=>value&&Number.isFinite(Date.parse(value))?new Date(Date.parse(value)+9*3600000).toISOString().slice(0,16):'';
   const utc=value=>{if(!value)return null;if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))throw Error('한국 시간의 날짜와 시각을 확인해주세요.');
@@ -21,7 +26,7 @@
   const timestamp=value=>value===null||typeof value==='string'&&Number.isFinite(Date.parse(value));
   let owner=null,generation=0,dispose=()=>{},state=null;
   const fresh=()=>({document:null,revision:null,dirty:false,conflict:false,canEdit:false,pending:null,preview:null,reason:'',
-    cards:new Map(),query:{q:'',type:'ALL',offset:0},legacyOffset:0,server:null,settingsOpen:false,releasesOpen:false,legacyOpen:false,publishMode:'NOW',publishStart:kst(new Date(Date.now()+3600000).toISOString()),publishEnd:'',previewAt:kst(new Date().toISOString()),message:''});
+    cards:new Map(),query:{q:'',type:'ALL',offset:0},legacyOffset:0,server:null,settingsOpen:false,releasesOpen:false,legacyOpen:false,publishMode:'NOW',publishStart:kst(new Date(Date.now()+3600000).toISOString()),publishEnd:'',message:''});
   const el=(parent,tag,value,cls)=>{const node=document.createElement(tag);if(value!=null)node.textContent=String(value);if(cls)node.className=cls;parent.append(node);return node;};
   function button(parent,label,action,primary=false){const node=el(parent,'button',label,primary?'btn btn-primary':'btn btn-outline');node.type='button';node.onclick=action;return node;}
   function field(parent,label,type='text',value='',max){const wrap=el(parent,'label',null,'display-field');el(wrap,'span',label);
@@ -57,7 +62,14 @@
     root.replaceChildren();dispose=()=>root.replaceChildren();
     if(!allowed()){status(root,'이 추천·전시 화면을 볼 권한이 없습니다.');return;}
     let feedback,controls=[],protectedControls=new Set(),busy=false,searchTurn=0,publishControl=null,previewControl=null,sectionNode=null,selectionNodes=new Map();
-    let livePanel,published,publishRead=0;
+    let livePanel,published,publishRead=0,previewHost,previewRead=0;
+    const planKey=()=>[state.publishMode,state.publishMode==='SCHEDULED'?state.publishStart:'',state.publishEnd].join('|');
+    const verifiedPlan=()=>state.preview?.revision===state.revision&&state.preview.plan===planKey();
+    function clearPreview(){
+      previewRead++;state.preview=null;
+      if(publishControl)publishControl.disabled=true;
+      previewHost?.replaceChildren();
+    }
     function drawPublished(){
       if(!livePanel)return;
       livePanel.replaceChildren();
@@ -96,13 +108,13 @@
       draw();void refreshPublished();
     }catch(error){if(current()){root.replaceChildren();status(root,errorText(error));button(root,'다시 불러오기',()=>render(root,{isCurrent}));}}
     function editable(){return current()&&state.canEdit&&!state.pending&&!state.conflict;}
-    function changed(){state.dirty=true;state.preview=null;if(publishControl)publishControl.disabled=true;if(previewControl)previewControl.disabled=true;}
+    function changed(){state.dirty=true;clearPreview();if(previewControl)previewControl.disabled=true;}
     function change(fn,focusId){if(!editable())return;fn();changed();draw();(selectionNodes.get(focusId)||sectionNode)?.focus?.({preventScroll:true});}
     function move(rows,index,direction){const focusId=rows===state.document.selections?rows[index]?.id:null;change(()=>{const target=index+direction;if(target>=0&&target<rows.length)[rows[index],rows[target]]=[rows[target],rows[index]];},focusId);}
     async function mutate(action,payload){
       if(!current()||!state.canEdit||state.conflict||busy)return;
       if(!state.pending){
-        if(action==='publish'&&(state.dirty||state.preview?.revision!==state.revision)){feedback.textContent='현재 초안을 저장하고 미리보기를 확인한 뒤 발행해주세요.';return;}
+        if(action==='publish'&&(state.dirty||!verifiedPlan())){feedback.textContent='초안과 발행 시각을 확인하고 다시 비교한 뒤 발행해주세요.';return;}
         const invalid=controls.find(node=>node.checkValidity?.()===false);if(invalid){invalid.reportValidity?.();feedback.textContent='입력값의 형식과 길이를 확인해주세요.';return;}
         if(state.reason.trim().length<3||state.reason.length>500){feedback.textContent='변경 사유를 3~500자로 입력해주세요.';return;}
         if(!validDocument(state.document)){feedback.textContent='선정 목록, 날짜, 메뉴와 공지의 형식·길이를 확인해주세요. 전시 문구에 꺾쇠(<, >)와 HTML 태그는 사용할 수 없습니다.';return;}
@@ -132,23 +144,23 @@
       if(!state.canEdit)status(section,'조회 전용입니다. 전시 내용을 변경할 수 없습니다.');
       if(state.conflict){const reload=button(section,'최신 초안 불러오기',()=>{if(!current())return;state.document=null;state.dirty=false;state.conflict=false;state.preview=null;return render(root,{isCurrent});});reload.disabled=busy||!!state.pending;}
       if(state.pending){status(section,'결과 미확인 요청이 보관되어 있습니다. 새 변경을 만들지 않고 같은 요청을 확인합니다.');const retry=button(section,'같은 요청 다시 확인',()=>mutate(state.pending.action,()=>({})),true);retry.disabled=busy||state.conflict||!state.canEdit;}
-      const layout=el(section,'div',null,'display-editor-grid');searchPanel(layout);selectionPanel(layout);
-      const settings=el(section,'details',null,'display-details');settings.open=state.settingsOpen;settings.ontoggle=()=>{if(current())state.settingsOpen=settings.open;};el(settings,'summary','홈 블록·공지·메뉴·푸터 편집');documentSettings(settings);
       const actions=el(section,'section',null,'display-panel');el(actions,'h4','저장·미리보기·발행');
       const reason=field(actions,'변경 사유 (3~500자)','textarea',state.reason,500);reason.oninput=()=>{state.reason=reason.value;};reason.minLength=3;controls.push(reason);
       const toolbar=el(actions,'div',null,'display-actions');const save=button(toolbar,'초안 저장',()=>{state.reason=reason.value;return mutate('save',()=>({revision:state.revision,document:clone(state.document)}));},true);save.disabled=!editable();
-      const previewTime=field(actions,'미리보기 시각 (한국 시간 KST)','datetime-local',state.previewAt);previewTime.oninput=()=>{state.previewAt=previewTime.value;state.preview=null;};controls.push(previewTime);
-      const preview=button(toolbar,'저장한 초안 미리보기',()=>previewDraft(previewTime.value));previewControl=preview;preview.disabled=!current()||busy||!!state.pending||state.conflict||state.dirty;
-      const mode=select(actions,'발행 방식',[['NOW','지금 발행'],['SCHEDULED','예약 발행']],state.publishMode,next=>{if(!editable())return;state.publishMode=next;if(next==='SCHEDULED'&&(!state.publishStart||Date.parse(utc(state.publishStart))<=Date.now()))state.publishStart=kst(new Date(Date.now()+3600000).toISOString());draw();});controls.push(mode);
+      const preview=button(toolbar,'저장한 초안 미리보기',previewDraft);previewControl=preview;preview.disabled=!current()||busy||!!state.pending||state.conflict||state.dirty;
+      const mode=select(actions,'발행 방식',[['NOW','지금 발행'],['SCHEDULED','예약 발행']],state.publishMode,next=>{if(!editable())return;state.publishMode=next;if(next==='SCHEDULED'&&(!state.publishStart||Date.parse(state.publishStart+'+09:00')<=Date.now()))state.publishStart=kst(new Date(Date.now()+3600000).toISOString());clearPreview();draw();});controls.push(mode);
       el(actions,'p','지금 발행은 실제 실행 시각을 사용합니다. 예약 발행은 한국 시간으로 입력하세요.','display-hint');
       const starts=field(actions,'발행 시작 (한국 시간 KST)','datetime-local',state.publishMode==='SCHEDULED'?state.publishStart:''),ends=field(actions,'발행 종료 (선택·한국 시간 KST)','datetime-local',state.publishEnd);
       if(state.publishMode==='NOW')protectedControls.add(starts);
-      starts.oninput=()=>state.publishStart=starts.value;ends.oninput=()=>state.publishEnd=ends.value;controls.push(starts,ends);
-      const publish=button(toolbar,'확인한 초안 발행·예약',()=>{state.reason=reason.value;return mutate('publish',()=>{const startsAt=state.publishMode==='NOW'?new Date().toISOString():utc(starts.value),endsAt=utc(ends.value);if(!startsAt||endsAt&&Date.parse(endsAt)<=Date.parse(startsAt))throw Error('발행 시작과 종료 시각을 확인해주세요.');return {revision:state.revision,startsAt,endsAt};});},true);
-      publishControl=publish;publish.disabled=!editable()||state.dirty||state.preview?.revision!==state.revision;
-      if(state.preview?.revision===state.revision)previewPanel(section,state.preview);
+      starts.oninput=()=>{state.publishStart=starts.value;clearPreview();};ends.oninput=()=>{state.publishEnd=ends.value;clearPreview();};controls.push(starts,ends);
+      const publish=button(toolbar,'확인한 초안 발행·예약',()=>{state.reason=reason.value;return mutate('publish',()=>{const startsAt=state.publishMode==='NOW'?new Date().toISOString():utc(starts.value),endsAt=utc(ends.value);if(!startsAt||state.publishMode==='SCHEDULED'&&Date.parse(startsAt)<=Date.now()||endsAt&&Date.parse(endsAt)<=Date.parse(startsAt))throw Error('발행 시작과 종료 시각을 확인해주세요.');return {revision:state.revision,startsAt,endsAt};});},true);
+      publishControl=publish;publish.disabled=!editable()||state.dirty||!verifiedPlan();
+      previewHost=el(section,'div');
+      if(verifiedPlan())previewPanel(previewHost,state.preview);
+      const layout=el(section,'div',null,'display-editor-grid');searchPanel(layout);selectionPanel(layout);
+      const settings=el(section,'details',null,'display-details');settings.open=state.settingsOpen;settings.ontoggle=()=>{if(current())state.settingsOpen=settings.open;};el(settings,'summary','홈 블록·공지·메뉴·푸터 편집');documentSettings(settings);
       releases(section,reason);
-      controls.forEach(node=>{node.disabled=!editable()||protectedControls.has(node);});previewTime.disabled=busy||!!state.pending||state.conflict;
+      controls.forEach(node=>{node.disabled=!editable()||protectedControls.has(node);});
     }
     function bind(parent,label,type,value,max,write){const node=field(parent,label,type,value,max);controls.push(node);node.oninput=()=>{if(!editable())return;write(node.value);changed();};return node;}
     function toggle(parent,label,value,write){const node=check(parent,label,value,next=>{if(editable()){write(next);changed();}});controls.push(node);return node;}
@@ -157,7 +169,7 @@
     }}
     function workSummary(parent,card,id){const panel=el(parent,'div',null,'display-work-summary');el(panel,'strong',typeof card?.title==='string'?card.title:'작품 #'+id);
       el(panel,'p',`작품 ID ${id} · ${typeof card?.author==='string'?card.author:typeof card?.author_name==='string'?card.author_name:'작가 정보 확인 필요'} · ${card?.content_type==='WEBTOON'?'웹툰':'웹소설'}`);
-      if(card?.eligible===false)el(panel,'p','현재 공개 제외: '+(card.exclusionReason||'현재 공개 조건 미충족'),'display-hint');return panel;}
+      if(card?.eligible===false)el(panel,'p','현재 공개 제외: '+exclusionName(card.exclusionReason),'display-hint');return panel;}
     function add(card){if(!editable()||!workId(card?.id))return;if(state.document.selections.some(row=>row.workId===card.id)){feedback.textContent='이미 선정한 작품입니다.';return;}if(state.document.selections.length>=200){feedback.textContent='선정 작품은 최대 200개입니다.';return;}
       state.cards.set(card.id,card);const id=crypto.randomUUID();change(()=>state.document.selections.push({id,workId:card.id,home:'NONE',startsAt:null,endsAt:null,enabled:true,caption:''}),id);}
     function searchPanel(parent){const panel=el(parent,'section',null,'display-panel');el(panel,'h4','작품 검색·선정');const form=el(panel,'form',null,'display-form');form.setAttribute('aria-label','추천 작품 검색');
@@ -198,11 +210,65 @@
       const footer=el(parent,'section',null,'display-panel');el(footer,'h4','이용 안내·정책·고객지원');el(footer,'p','다음 링크에서 현재 공개 중인 안내와 정책을 확인할 수 있습니다.','display-hint');const links=el(footer,'div',null,'display-required-links');for(const [path,label]of [['/company/','이용 안내·고객지원'],['/policies/terms/','이용약관'],['/policies/privacy/','개인정보처리방침'],['/policies/refund/','환불정책'],['/policies/settlement/','정산 안내']]){const link=el(links,'a',label);link.href=path;}
       bind(footer,'푸터 추가 안내 (최대 300자)','textarea',state.document.footerNote,300,next=>state.document.footerNote=next);
     }
-    async function previewDraft(value){if(!current()||busy||state.pending||state.dirty||state.conflict)return;let at;try{at=utc(value);if(!at)throw Error('미리보기 시각을 입력해주세요.');}catch(error){feedback.textContent=error.message;return;}
-      const revision=state.revision;feedback.textContent='저장한 초안의 실제 공개 적격성을 확인하는 중입니다…';try{const result=await api('preview',{revision,at,offset:0});if(!current()||state.dirty||state.revision!==revision)return;
-        if(result.revision!==revision||Date.parse(result.at)!==Date.parse(at)||result.public?.ready!==true||!Array.isArray(result.public.items)||result.public.items.length>24||result.public.items.some(card=>!workId(card?.id))||!Array.isArray(result.excluded))throw Error('INVALID_PREVIEW');state.preview=result;for(const card of result.public.items)if(workId(card.id))state.cards.set(card.id,card);state.message='저장한 초안의 미리보기를 확인했습니다. 현재 공개 적격성 기준이며 미래 작품 공개를 보장하지 않습니다.';draw();
-      }catch(error){if(current())feedback.textContent=errorText(error);}}
-    function previewPanel(parent,result){const panel=el(parent,'section',null,'display-preview');panel.setAttribute('tabindex','-1');el(panel,'h4','관리자 전용 미리보기');el(panel,'p','확인 시각: '+date(result.at));
+    async function previewDraft(){
+      if(!current()||busy||state.pending||state.dirty||state.conflict)return;
+      clearPreview();
+      const revision=state.revision,plan=planKey(),read=previewRead;
+      const relevant=()=>current()&&read===previewRead&&!state.dirty&&state.revision===revision&&planKey()===plan;
+      let at;
+      try{
+        at=state.publishMode==='NOW'?new Date().toISOString():utc(state.publishStart);
+        const endsAt=utc(state.publishEnd);
+        if(!at||state.publishMode==='SCHEDULED'&&Date.parse(at)<=Date.now()||endsAt&&Date.parse(endsAt)<=Date.parse(at))throw Error('발행 시작과 종료 시각을 확인해주세요.');
+      }catch(error){feedback.textContent=error.message;return;}
+      feedback.textContent='현재 공개 목록과 발행 예정안을 비교하고 있습니다…';
+      try{
+        const result=await api('preview',{revision,at,compare:true});
+        if(!relevant())return;
+        const validList=items=>Array.isArray(items)&&items.length<=200&&items.every(card=>workId(card?.id)&&typeof card.title==='string');
+        if(result.revision!==revision||Date.parse(result.at)!==Date.parse(at)||!Number.isFinite(Date.parse(result.asOf))||
+          result.public?.ready!==true||!validList(result.current)||!validList(result.public.items)||!Array.isArray(result.excluded))throw Error('INVALID_PREVIEW');
+        state.preview={...result,plan};
+        state.message='현재 공개 목록과 발행 예정안을 비교했습니다. 예정안은 조회 시점의 작품 공개 조건을 반영합니다.';
+        draw();
+      }catch(error){if(relevant())feedback.textContent=errorText(error);}
+    }
+    function comparison(panel,result){
+      const now=result.current,planned=result.public.items;
+      const positions=items=>new Map(items.map((item,index)=>[item.id,index+1]));
+      const oldRanks=positions(now),newRanks=positions(planned);
+      const excluded=new Map(result.excluded.map(item=>[item.workId,item.reason]));
+      const added=planned.filter(item=>!oldRanks.has(item.id)).length;
+      const removed=now.filter(item=>!newRanks.has(item.id)).length;
+      const moved=planned.filter(item=>oldRanks.has(item.id)&&oldRanks.get(item.id)!==newRanks.get(item.id)).length;
+      el(panel,'p',`추가 ${added}개 · 제외 ${removed}개 · 순번 변경 ${moved}개`);
+      const grid=el(panel,'div',null,'display-editor-grid');
+      for(const [heading,items,currentList,when] of [['현재 공개 목록',now,true,result.asOf],['발행 예정안',planned,false,result.at]]){
+        const lane=el(grid,'section',null,'display-panel');
+        el(lane,'h5',heading+' · '+items.length+'개');el(lane,'p',date(when),'display-hint');
+        if(!items.length)el(lane,'p',currentList?'공개 중인 작품이 없습니다.':'이 시각에 공개 가능한 선정 작품이 없습니다. 다른 인기작으로 자동 대체하지 않습니다.');
+        const list=el(lane,'ol',null,'display-comparison-list');
+        for(const item of items){
+          const row=el(list,'li');el(row,'strong',item.title);
+          const old=oldRanks.get(item.id),next=newRanks.get(item.id);
+          if(!next)el(row,'small','제외 · '+(excluded.has(item.id)?exclusionName(excluded.get(item.id)):'초안 선정 목록에서 제외'));
+          else if(!old)el(row,'small','추가');
+          else if(old!==next)el(row,'small',`순번 변경 ${old} → ${next}`);
+          if(!currentList&&item.caption)el(row,'p',item.caption);
+        }
+      }
+      if(result.excluded.length){
+        el(panel,'h5','예정안 노출 제외 · '+result.excluded.length+'개');
+        const list=el(panel,'ul',null,'display-comparison-list');
+        for(const item of result.excluded){
+          const title=state.cards.get(item.workId)?.title||'작품 #'+item.workId;
+          el(list,'li',title+' · '+exclusionName(item.reason));
+        }
+      }
+    }
+    function previewPanel(parent,result){const panel=el(parent,'section',null,'display-preview');panel.setAttribute('tabindex','-1');el(panel,'h4','발행 전 추천 목록 비교');
+      comparison(panel,result);
+      el(panel,'h4','홈·메뉴 미리보기');
       const menu=el(panel,'nav',null,'display-required-links');menu.setAttribute('aria-label','미리보기 공개 메뉴');for(const row of result.public.menus||[])if(row.visible)el(menu,'span',row.label);
       const home=result.public.home;for(const block of result.public.blocks||[]){if(!block.enabled)continue;const item=el(panel,'section',null,'display-work');el(item,'h5',block.title||blockNames[block.key]);
         if(block.key==='hero')el(item,'p',home?.hero?.title||'이 시각의 대표 추천 없음');
@@ -211,11 +277,6 @@
         else if(block.key==='ranking')el(item,'p','공개 화면의 실제 열람 랭킹을 표시하는 영역입니다. 추천 선정과 별개입니다.');
         else if(block.key==='notice')for(const notice of result.public.notices||[]){el(item,'strong',notice.title);el(item,'p',notice.body,'display-notice');}
       }
-      el(panel,'h5','추천 페이지 · 저장 순서');
-      if(!result.public.items.length)status(panel,'이 시각에 공개 가능한 선정 작품이 없습니다. 다른 인기작으로 자동 대체하지 않습니다.');
-      const list=el(panel,'ol',null,'display-selected');for(const card of result.public.items){const item=el(list,'li',null,'display-work');workSummary(item,card,card.id);if(card.caption)el(item,'p',card.caption);}
-      if(result.excluded.length){el(panel,'h5','현재 공개 제외');for(const item of result.excluded)el(panel,'p','작품 #'+item.workId+' · '+item.reason);}
-      el(panel,'p','추천 페이지 첫 24개를 확인합니다. 전체 선정 목록과 홈의 대표·추천 노출은 같은 전시 문서를 사용합니다.','display-hint');
       if(result.public.footerNote)el(panel,'p',result.public.footerNote,'display-notice');
       el(panel,'p','필수 회사·고객지원·약관·개인정보·환불·정산 링크는 계속 유지됩니다.','display-hint');
       panel.focus?.({preventScroll:true});

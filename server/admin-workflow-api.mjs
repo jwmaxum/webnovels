@@ -31,7 +31,8 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
   for(const key of url.searchParams.keys())if(!allowed.includes(key)||url.searchParams.getAll(key).length!==1)fail(400,'INVALID_QUERY');
   const who=await actor();
   if(!who.admin?.is_active||!['SUPER_ADMIN','ADMIN','SUB_ADMIN'].includes(who.admin.role))fail(403,'ADMIN_REQUIRED');
-  if(action==='work-trash'&&who.admin.role!=='SUPER_ADMIN')fail(403,'ADMIN_FORBIDDEN');
+  if(action==='work-trash'&&!['SUPER_ADMIN','ADMIN'].includes(who.admin.role)&&
+    !(who.admin.role==='SUB_ADMIN'&&who.admin.permissions?.includes('WORK_DELETE')))fail(403,'ADMIN_FORBIDDEN');
   if(action==='curation-save'&&await siteDisplayInstalled((name,body)=>db('rpc/'+name,{}, {method:'POST',body})))fail(409,'SITE_DISPLAY_REQUIRED');
   let data={};
   if(write) {

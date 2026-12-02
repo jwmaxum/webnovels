@@ -30,6 +30,7 @@
     return cryptoFinanceLoader;
   }
   const can = permission => own()?.role === 'SUPER_ADMIN' || own()?.permissions?.includes(permission);
+  const canDeleteWorks = () => own()?.role === 'ADMIN' || can('WORK_DELETE');
   const testToolsEnabled = () => ['pointsTestEnabled','chargingTestEnabled','settlementsTestEnabled']
     .some(flag => window.WEBNOVELS_CONFIG?.[flag] === true);
   const combinedLedger = () => window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true &&
@@ -42,7 +43,8 @@
             key === 'cases' ? (can('CASE_READ') || can('CONTENT_REVIEW') || can('COMMENT_REPORT')) :
               key === 'appeals' ? can('CASE_READ') :
                 key === 'accounts' ? (can('ACCOUNTS_READ') || can('USER_MGMT') || can('CREATOR_MGMT')) :
-                  ['works', 'content-pages'].includes(key) ? (can('CONTENT_METADATA_READ') || can('WORK_MGMT') || can('CURATION_WRITE')) :
+                  ['works', 'content-pages'].includes(key) ? (can('CONTENT_METADATA_READ') || can('WORK_MGMT') || can('CURATION_WRITE')
+                    || key === 'works' && window.WEBNOVELS_CONFIG?.adminWorkflowEnabled === true && canDeleteWorks()) :
                     key === 'episodes' ? (can('CONTENT_METADATA_READ') || can('EPISODE_MGMT')) :
                       ['payments', 'refunds', 'reconciliation'].includes(key) ? own()?.role === 'SUPER_ADMIN' :
                         key === 'settlements' ? (can('SETTLEMENTS_READ') || can('AUTHOR_SETTLEMENT')) :

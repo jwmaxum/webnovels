@@ -28,6 +28,9 @@
 #view-admin-cms .display-details > :not(summary) { margin-inline: 16px; margin-bottom: 16px; }
 #view-admin-cms .display-preview { margin-top: 20px; padding: 18px; border: 2px solid var(--selected-fg); border-radius: 10px; background: var(--bg-elevated); }
 #view-admin-cms .display-preview :is(p, li) { line-height: 1.8; overflow-wrap: anywhere; }
+#view-admin-cms .display-comparison-list { margin-block: 8px 0; padding-inline-start: 1.6rem; }
+#view-admin-cms .display-comparison-list li { padding-block: 8px; border-bottom: 1px solid var(--border-default); }
+#view-admin-cms .display-comparison-list small { display: block; color: var(--text-secondary); }
 #view-admin-cms .display-values { display: grid; grid-template-columns: minmax(100px, 150px) minmax(0, 1fr); gap: 8px 16px; margin-block: 12px; font-size: 14px; line-height: 1.8; }
 #view-admin-cms .display-values dt { color: var(--text-secondary); font-weight: 650; }
 #view-admin-cms .display-values dd { min-width: 0; margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }

@@ -40,6 +40,19 @@ test('private draft preview may contain unpublished selections while anonymous p
   const f=admin({action:'preview',body:{revision:'0',at:'2026-11-01T00:00:00.123456+00:00'},result:{revision:'0',at:'2026-11-01T00:00:00.123456+00:00',public:draft,excluded:[]}});assert.equal((await f.run()).public.items.length,1);
   await assert.rejects(siteDisplayPublicApi({request:new Request('https://app.test/api/v2/display'),rpc:async()=>draft,fail}),error=>error.status===503);
 });
+test('comparison returns up to the full selection limit through the private preview action only',async()=>{
+  const at='2090-11-01T00:00:00Z';
+  const items=Array.from({length:29},(_,i)=>work(String(i+1)));
+  const base={revision:'0',at,asOf:'2026-12-02T00:00:00Z',current:[{id:'1',title:'Actual live work',body:'private'}],
+    public:{...feed(),limit:200,items,total:items.length},excluded:[]};
+  const options={action:'preview',body:{revision:'0',at,compare:true},result:base};
+  const f=admin(options),comparison=await f.run();
+  assert.deepEqual(f.calls,[{name:'admin_site_display_compare',payload:{p_user:userId,p_revision:'0',p_at:at}}]);
+  assert.equal(comparison.public.items.length,29);
+  assert.deepEqual(comparison.current,[{id:'1',title:'Actual live work'}]);
+  await rejected(admin({...options,body:{...options.body,offset:24}}),400);
+  await rejected(admin({...options,who:null}),403);
+});
 test('public endpoint accepts pagination/types only and never a draft, future clock or work search',async()=>{
   for(const query of ['at=2999-01-01','draft=1','action=preview','q=anotherwork','offset=-1','offset=100001','offset=0&offset=24','type=ADULT']){
     let calls=0;await assert.rejects(siteDisplayPublicApi({request:new Request('https://app.test/api/v2/display?'+query),rpc:async()=>{calls++;return feed();},fail}),error=>error.status===400);assert.equal(calls,0);

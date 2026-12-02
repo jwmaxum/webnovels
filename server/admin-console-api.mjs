@@ -7,6 +7,7 @@ const PERMISSIONS=new Set(['OPERATIONS_READ','ACCOUNTS_READ','CONTENT_METADATA_R
 export async function adminConsoleApi({request,user,actor,remote,rpc,fail,env={}}) {
   if(!actor.admin?.is_active)fail(403,'ADMIN_FORBIDDEN');
   const url=new URL(request.url),action=url.searchParams.get('action')||'dashboard';
+  const workflowRoles=adminWorkflowEnabled(env)&&env.ADMIN_CMS_V2_ENABLED==='true';
   if(action==='curation-update'&&adminWorkflowEnabled(env))fail(409,'ADMIN_WORKFLOW_REQUIRED');
   let data={};
   if(READS.has(action)){
@@ -47,7 +48,8 @@ export async function adminConsoleApi({request,user,actor,remote,rpc,fail,env={}
     }else{
     if(!body||Array.isArray(body)||typeof body!=='object'||Object.keys(body).some(k=>!['adminId','revision','permissions','reason','password'].includes(k))||
       !/^[0-9a-f-]{36}$/i.test(body.adminId||'')||!/^[0-9a-f]{32}$/.test(body.revision||'')||
-      !Array.isArray(body.permissions)||body.permissions.length>PERMISSIONS.size||body.permissions.some(p=>!PERMISSIONS.has(p))||
+      !Array.isArray(body.permissions)||body.permissions.length>PERMISSIONS.size+Number(workflowRoles)||
+      body.permissions.some(p=>!PERMISSIONS.has(p)&&!(workflowRoles&&p==='WORK_DELETE'))||
       typeof body.reason!=='string'||body.reason.trim().length<3||body.reason.length>500)fail(400,'INVALID_PERMISSIONS');
     if(typeof body.password!=='string'||!body.password||body.password.length>1024||!user.email)fail(400,'ADMIN_REAUTH_REQUIRED');
     // Reauthenticate the current verified administrator, never a client-supplied email/UUID.
@@ -61,5 +63,6 @@ export async function adminConsoleApi({request,user,actor,remote,rpc,fail,env={}
     const {password,...safe}=body;data=safe;
     }
   }else fail(400,'INVALID_ACTION');
+  if(action==='role-update'&&workflowRoles)return rpc('admin_update_workflow_permissions',{p_user:user.id,p_data:data});
   return rpc('launch_admin_console',{p_user:user.id,p_action:action,p_data:data});
 }

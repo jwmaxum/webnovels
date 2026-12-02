@@ -31,6 +31,9 @@
 #view-admin-cms .admin-work-queues a.admin-overview-card:is(:hover, :focus-visible) { border-color: var(--border-focus); }
 #view-admin-cms .admin-work-queues .admin-overview-card strong { font-size: 24px; font-variant-numeric: tabular-nums; }
 #view-admin-cms .admin-work-queues > p:empty { margin: 0; }
+#view-admin-cms .workflow-delete-panel { margin-block: 16px; padding: 12px; border: 1px solid var(--border-strong); border-radius: 8px; }
+#view-admin-cms .workflow-delete-panel > button { min-height: 44px; }
+#view-admin-cms .workflow-delete-panel form[hidden] { display: none; }
 #view-admin-cms .admin-preparation-state { margin-block: 16px; padding: 16px; border-left: 3px solid var(--text-info); border-radius: 6px; background: var(--bg-subtle); color: var(--text-primary); line-height: 1.8; overflow-wrap: anywhere; }
 #view-admin-cms .admin-preparation-state h3 { margin: 0 0 8px; color: var(--text-strong); }
 #view-admin-cms .admin-preparation-state p { margin-block: 8px; }

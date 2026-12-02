@@ -237,14 +237,16 @@
           notice(panel,'원장 대조 → 정산 확정 → 지급 승인 → 송금 결과 확인 순서로 연결할 예정입니다. 현재 승인·지급 상태 변경은 제공하지 않습니다. 계좌번호와 지급 비밀정보는 표시하지 않습니다.');
         }
       }else if(page==='roles'){
+        const rolePermissions=window.WEBNOVELS_CONFIG?.adminCmsV2Enabled&&window.WEBNOVELS_CONFIG?.adminWorkflowEnabled
+          ? [...permissions,['WORK_DELETE','발행작 삭제']] : permissions;
         notice(root,'최고 관리자가 서브관리자의 업무 권한을 저장할 수 있습니다. 저장 시 현재 관리자 비밀번호를 다시 확인합니다. 인증 연결이 필요한 관리자는 권한을 설정해도 로그인할 수 없습니다.');
         for(const item of items){
           const card=el(root,'article',null,'co-panel cms-role');el(card,'h3',item.nickname||'관리자');
           el(card,'p',`${item.role==='SUPER_ADMIN'?'최고 관리자':item.role==='SUB_ADMIN'?'서브관리자':item.role} · ${item.is_active?'활성':'비활성'} · ${item.linked?'인증 연결됨':'인증 연결 필요'}`);
           if(item.role!=='SUB_ADMIN'){notice(card,'최고 관리자 및 다른 관리자 유형은 이 화면에서 변경하지 않습니다.');continue;}
           const form=el(card,'form'),grid=el(form,'div',null,'cms-permissions'),checks=[];
-          for(const [value,label] of permissions){const field=el(grid,'label'),input=el(field,'input');input.type='checkbox';input.value=value;input.checked=(item.permissions||[]).includes(value);checks.push(input);el(field,'span',label);}
-          const legacy=(item.permissions||[]).filter(p=>!permissions.some(([value])=>value===p));
+          for(const [value,label] of rolePermissions){const field=el(grid,'label'),input=el(field,'input');input.type='checkbox';input.value=value;input.checked=(item.permissions||[]).includes(value);checks.push(input);el(field,'span',label);}
+          const legacy=(item.permissions||[]).filter(p=>!rolePermissions.some(([value])=>value===p));
           if(legacy.length)notice(form,'보존되는 기존 권한: '+legacy.join(', ')+'. 아래 선택을 해제해도 이 기존 권한은 유지됩니다.');
           const reasonLabel=el(form,'label','변경 사유'),reason=el(reasonLabel,'input');reason.required=true;reason.minLength=3;reason.maxLength=500;reason.type='text';
           const passLabel=el(form,'label','현재 최고 관리자 비밀번호'),password=el(passLabel,'input');password.type='password';password.autocomplete='current-password';password.required=true;password.maxLength=1024;

@@ -55,7 +55,7 @@ test('work filters and detail are validated and use the administrator work brows
  for(const query of ['', '&workId=0','&workId=10&q=title','&workId=9223372036854775808'])await assert.rejects(invoke('work-detail',{query}),{status:400});
  await assert.rejects(invoke('work-detail',{query:'&workId=10',result:{error:'WORK_NOT_FOUND',status:404}}),{status:404});
 });
-test('published work trash requires a super admin and two independent password checks',async()=>{
+test('published work trash requires deletion privileges and two independent password checks',async()=>{
  const good={requestId:id,reason:'중복 발행 정리',workId:'10',version:'3',password:'synthetic password',passwordConfirmation:'synthetic password'};
  const run=async({data=good,who=actor,origin='https://example.test',failSecond=false,events=[]}={})=>{
   const request=new Request('https://example.test/api/v2/admin/workflow?action=work-trash',{
@@ -88,6 +88,10 @@ test('published work trash requires a super admin and two independent password c
  assert.deepEqual(rejected,['/auth/v1/token','/auth/v1/logout','/auth/v1/token']);
  const events=[];assert.equal((await run({events})).workId,'10');
  assert.deepEqual(events,['/auth/v1/token','/auth/v1/logout','/auth/v1/token','/auth/v1/logout','rpc/admin_work_trash']);
+ for(const admin of [
+  {...actor.admin,role:'ADMIN',permissions:[]},
+  {...actor.admin,role:'SUB_ADMIN',permissions:['WORK_DELETE']}
+ ])assert.equal((await run({who:{...actor,admin}})).workId,'10');
 });
 test('workflow activation closes every legacy mutation bypass but leaves role reauthentication console intact',async()=>{
  for(const action of ['case-resolve','appeal-resolve','moderate','curate','role-update','account-moderate']){
@@ -102,6 +106,32 @@ test('workflow activation closes every legacy mutation bypass but leaves role re
  const result=await stage9AppealApi({request:new Request('https://example.test/api/v2/appeals?action=my'),env,actor:async()=>({userId:id,author:{id:'7'}}),fail,
   db:async(path,q,{body})=>{calls.push({path,body});return {appeals:[]};}});
  assert.deepEqual(result.appeals,[]);assert.deepEqual(calls,[{path:'rpc/stage17_my_appeals',body:{p_user:id}}]);
+});
+test('work deletion can only be delegated through the reauthenticated role console',async()=>{
+ const pass='synthetic';
+ const data={adminId:id,revision:'1'.repeat(32),permissions:['WORK_DELETE'],reason:'운영 권한 변경'};
+ const events=[];
+ const run=who=>adminConsoleApi({
+  request:new Request('https://example.test/api/v2/admin/console?action=role-update',{
+   method:'POST',headers:{Origin:'https://example.test','Content-Type':'application/json'},body:JSON.stringify({...data,password:pass})
+  }),
+  actor:who,user:{id,email:'admin@example.test'},env:{...env,ADMIN_CMS_V2_ENABLED:'true'},fail,
+  remote:async(path,{body})=>{
+   events.push(path);
+   if(path.includes('/logout'))return new Response(null,{status:204});
+   assert.deepEqual(JSON.parse(body),{email:'admin@example.test',password:pass});
+   return Response.json({access_token:'synthetic-token',user:{id}});
+  },
+  rpc:async(name,body)=>{
+   events.push(name);
+   assert.deepEqual(body,{p_user:id,p_data:data});
+   return {saved:true};
+  }
+ });
+ await assert.rejects(run({...actor,admin:{...actor.admin,role:'ADMIN'}}),{code:'ADMIN_FORBIDDEN'});
+ assert.deepEqual(events,[]);
+ assert.equal((await run(actor)).saved,true);
+ assert.deepEqual(events,['/auth/v1/token?grant_type=password','/auth/v1/logout?scope=local','admin_update_workflow_permissions']);
 });
 test('scheduled public recommendation projection preserves real rankings and excludes private fields',async()=>{
  const work={id:'10',author_id:'7',status:'PUBLISHED',rating:'ALL',content_type:'NOVEL',ranking_readers:6,title:'편집 선정',content:'PRIVATE'};

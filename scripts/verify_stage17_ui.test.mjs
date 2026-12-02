@@ -18,7 +18,7 @@ const text=node=>node.textContent+' '+node.children.map(text).join(' ');
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 const caseItem={id,source:'CONTENT_REVIEW',label:'<script>untrusted</script>',status:'PENDING',target:'WORK:10',createdAt:'2026-10-09T00:00:00Z',
  workflow:{revision:'0',assigneeId:null,priority:'NORMAL',dueAt:null,evidence:'검토 근거',duplicateId:null}};
-const workItem={id:'10',title:'작품',state:'PUBLIC',status:'PUBLISHED',version:'1',moderation:'CLEAR',contentType:'NOVEL',episodeCount:2};
+const workItem={id:'10',title:'작품',state:'PUBLIC',status:'PUBLISHED',version:'1',moderation:'CLEAR',contentType:'NOVEL',episodeCount:2,canTrash:true};
 const read=(action)=>({cases:{cases:[caseItem]},assignees:{assignees:[]},appeals:{appeals:[]},accounts:{accounts:[{id,name:'독자',status:'ACTIVE'}]},
  'account-support':{linked:true,emailConfirmed:true,authBlocked:false,status:'ACTIVE'},'work-list':{works:[workItem]},'work-detail':{work:workItem},
  curation:{placements:[]},preview:{placements:[]},audit:{events:[],missingSources:[]}})[action]||{};
@@ -32,14 +32,17 @@ function setup({permission,handler,enabled=true}={}){
 const findField=(form,label)=>form.querySelectorAll('input,select,textarea').find(x=>x.attributes['aria-label']===label);
 const submit=form=>form.onsubmit({preventDefault(){}});
 const reason=form=>{findField(form,'조치 사유 (3~500자)').value='자료 확인 완료';};
-test('only a super admin can see published-work deletion, and both password fields clear on submit',async()=>{
+test('published-work deletion is visible by capability, and both password fields clear on submit',async()=>{
  const limited=setup({permission:['CONTENT_METADATA_READ','CONTENT_MODERATE']});
  await limited.api.render(limited.root,'works',{workId:'10'});
  assert.doesNotMatch(text(limited.root),/발행작 삭제/);
  const done=deferred();
  const t=setup({handler:call=>call.action==='work-trash'?done.promise:read(call.action)});
  await t.api.render(t.root,'works',{workId:'10'});
+ const toggle=t.root.querySelectorAll('button').find(node=>node.textContent==='발행작 삭제');
  const form=t.root.querySelectorAll('form').find(f=>findField(f,'삭제 사유 (3~500자)'));
+ assert.equal(form.hidden,true);
+ toggle.onclick();assert.equal(form.hidden,false);
  findField(form,'삭제 사유 (3~500자)').value='운영 검토 완료';
  const first=findField(form,'관리자 비밀번호 (1차)'),second=findField(form,'관리자 비밀번호 다시 입력 (2차)');
  first.value='test secret';second.value='wrong';
@@ -49,6 +52,13 @@ test('only a super admin can see published-work deletion, and both password fiel
  assert.equal(t.calls.filter(x=>x.action==='work-trash').length,1);
  done.resolve({workId:'10',trashedAt:'2026-12-02T00:00:00Z'});await request;
  assert.match(text(t.root),/작품을 휴지통으로 옮겼습니다/);
+ const granted=setup({permission:['WORK_DELETE'],handler:call=>call.action==='work-detail'?
+   {work:{...workItem,status:'DRAFT',state:'RESTRICTED'}}:read(call.action)});
+ await granted.api.render(granted.root,'works',{workId:'10'});
+ assert.match(text(granted.root),/발행작 삭제/);
+ const draft=setup({handler:()=>({work:{...workItem,status:'DRAFT',state:'PRIVATE',canTrash:false}})});
+ await draft.api.render(draft.root,'works',{workId:'10'});
+ assert.doesNotMatch(text(draft.root),/발행작 삭제/);
 });
 test('work directory retains filter controls and page after inspecting a record',async()=>{
  const t=setup();

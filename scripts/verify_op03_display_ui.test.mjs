@@ -38,11 +38,11 @@ function setup({doc=document(),revision='0',canEdit=true,permissions,handler,rel
   const get=()=>({ready:true,draft:{revision:server.revision,document:clone(server.document)},releases:clone(server.releases),capabilities:{canEdit},legacyAvailable:true,selectionCards:server.document.selections.map(row=>card(row.workId))});
   const c={URL,Date,BigInt,console,fetch:fetchPublished,crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++serial).padStart(12,'0')}`},document:{createElement:tag=>new Node(tag)},WebNovelsAuth:{getActor:()=>actor,api:async(url,options)=>{
     const action=new URL(url,'https://app.test').searchParams.get('action'),body=JSON.parse(options.body),call={action,body,url,options};calls.push(call);
-    if(handler){const response=await handler(action,body,{server,get,calls});if(response!==undefined)return response;}
+    if(handler){const response=await handler(action,body,{server,get,calls});if(response!==undefined)return action==='preview'?{asOf:body.at,current:[],...response}:response;}
     if(action==='get')return get();
     if(action==='search')return {items:[card('1'),card('2')],offset:body.offset,limit:50,total:2,hasMore:false,nextOffset:null};
     if(action==='legacy')return {items:[{work:card('3'),origins:['HOME_RECOMMENDED']}],offset:body.offset,limit:50,total:1,hasMore:false,nextOffset:null};
-    if(action==='preview')return {revision:body.revision,at:body.at,public:{ready:true,revision:'0',items:server.document.selections.filter(row=>row.enabled).slice(0,24).map(row=>card(row.workId,{caption:row.caption})),home:{hero:null,featured:[]},blocks:[],notices:[],menus:[],footerNote:''},excluded:[]};
+    if(action==='preview')return {revision:body.revision,at:body.at,asOf:body.at,current:[],public:{ready:true,revision:'0',items:server.document.selections.filter(row=>row.enabled).map(row=>card(row.workId,{caption:row.caption})),home:{hero:null,featured:[]},blocks:[],notices:[],menus:[],footerNote:''},excluded:[]};
     if(action==='save'){server.document=clone(body.document);server.revision=String(BigInt(server.revision)+1n);return {...get(),saved:true};}
     if(action==='publish'){server.releases.unshift({id:releaseId,startsAt:body.startsAt,endsAt:body.endsAt,createdAt:new Date().toISOString(),reason:body.reason,stopped:false,cancelled:false});return {...get(),saved:true};}
     if(action==='stop'){server.releases.find(row=>row.id===body.releaseId).stopped=true;return get();}
@@ -132,8 +132,12 @@ test('publish requires the saved current revision preview and an explicit reason
   const app=setup({revision:'9007199254740993'});await app.render();reason(app);await btn(app.root,'확인한 초안 발행·예약').onclick();assert.equal(app.calls.filter(call=>call.action==='publish').length,0);
   await btn(app.root,'저장한 초안 미리보기').onclick();assert.equal(btn(app.root,'확인한 초안 발행·예약').disabled,false);
   enter(field(app.root,'발행 방식'),'SCHEDULED');
-  enter(field(app.root,'발행 시작 (한국 시간 KST)'),'2026-11-03T15:00');enter(field(app.root,'발행 종료 (선택·한국 시간 KST)'),'2026-11-04T15:00');reason(app);await btn(app.root,'확인한 초안 발행·예약').onclick();
-  const sent=app.calls.find(call=>call.action==='publish').body;assert.equal(sent.revision,'9007199254740993');assert.equal(sent.startsAt,'2026-11-03T06:00:00.000Z');assert.equal(sent.endsAt,'2026-11-04T06:00:00.000Z');assert.match(sent.requestId,/^[0-9a-f-]{36}$/);
+  assert.equal(btn(app.root,'확인한 초안 발행·예약').disabled,true);
+  enter(field(app.root,'발행 시작 (한국 시간 KST)'),'2090-11-03T15:00');enter(field(app.root,'발행 종료 (선택·한국 시간 KST)'),'2090-11-04T15:00');
+  await btn(app.root,'저장한 초안 미리보기').onclick();
+  assert.equal(app.calls.filter(call=>call.action==='preview').at(-1).body.at,'2090-11-03T06:00:00.000Z');
+  reason(app);await btn(app.root,'확인한 초안 발행·예약').onclick();
+  const sent=app.calls.find(call=>call.action==='publish').body;assert.equal(sent.revision,'9007199254740993');assert.equal(sent.startsAt,'2090-11-03T06:00:00.000Z');assert.equal(sent.endsAt,'2090-11-04T06:00:00.000Z');assert.match(sent.requestId,/^[0-9a-f-]{36}$/);
 });
 
 test('immediate publication takes its first-click time after a long editing session and retries that exact time',async()=>{
@@ -158,13 +162,35 @@ test('editing any display document field invalidates preview and publishing at c
 
 test('blocked selection preview displays exclusions and an empty state without substitute works',async()=>{
   const doc=document();doc.selections=[selection()];const app=setup({doc,handler(action,body){if(action==='preview')return {revision:body.revision,at:body.at,public:{ready:true,items:[],home:{hero:null,featured:[]}},excluded:[{selectionId,workId:'1',reason:'WORK_RESTRICTED'}]};}});
-  await app.render();await btn(app.root,'저장한 초안 미리보기').onclick();assert.match(app.root.textContent,/WORK_RESTRICTED/);assert.match(app.root.textContent,/다른 인기작으로 자동 대체하지/);assert.equal(app.calls.filter(call=>call.action==='search').length,0);
+  await app.render();await btn(app.root,'저장한 초안 미리보기').onclick();assert.match(app.root.textContent,/운영자 노출 제한/);assert.match(app.root.textContent,/다른 인기작으로 자동 대체하지/);assert.equal(app.calls.filter(call=>call.action==='search').length,0);
 });
 
 test('preview reflects the server menu/block order and text-only notices/footer',async()=>{
   const app=setup({handler(action,body){if(action==='preview')return {revision:body.revision,at:body.at,public:{ready:true,items:[],home:{hero:null,featured:[]},menus:[{key:'ranking',label:'독자 랭킹',visible:true},{key:'home',label:'우리 홈',visible:true},{key:'novel',label:'숨긴 메뉴',visible:false}],blocks:[{key:'notice',title:'먼저 보는 공지',enabled:true},{key:'ranking',title:'실제 랭킹',enabled:true},{key:'latest',title:'숨긴 블록',enabled:false}],notices:[{title:'공지 제목',body:'<b>일반 텍스트</b>'}],footerNote:'운영 안내'},excluded:[]};}});
   await app.render();await btn(app.root,'저장한 초안 미리보기').onclick();const preview=all(app.root).find(node=>node.getAttribute('tabindex')==='-1'&&node.className==='display-preview');assert(preview);assert.match(preview.textContent,/<b>일반 텍스트<\/b>/);assert.match(preview.textContent,/운영 안내/);assert.doesNotMatch(preview.textContent,/숨긴 메뉴|숨긴 블록/);
-  const visible=all(preview).filter(node=>node.tag==='span').map(node=>node._text);assert.deepEqual(visible,['독자 랭킹','우리 홈']);const headings=all(preview).filter(node=>node.tag==='h5').map(node=>node._text);assert.deepEqual(headings.slice(0,2),['먼저 보는 공지','실제 랭킹']);assert.equal(all(preview).filter(node=>node.tag==='b').length,0);
+  const visible=all(preview).filter(node=>node.tag==='span').map(node=>node._text);assert.deepEqual(visible,['독자 랭킹','우리 홈']);const headings=all(preview).filter(node=>node.tag==='h5').map(node=>node._text);assert.deepEqual(headings.slice(-2),['먼저 보는 공지','실제 랭킹']);assert.equal(all(preview).filter(node=>node.tag==='b').length,0);
+});
+
+test('comparison shows both lists, changes and individual reasons beyond the first public page',async()=>{
+  const shared=Array.from({length:25},(_,i)=>card(String(i+6)));
+  const app=setup({handler(action,body){if(action==='preview')return {
+    revision:body.revision,at:body.at,current:[card('1'),card('2'),card('3'),...shared],
+    public:{ready:true,items:[card('2'),card('1'),card('4'),...shared],home:{}},
+    excluded:[{workId:'3',reason:'WORK_TRASHED'},{workId:'5',reason:'STARTS_LATER'}]
+  };}});
+  await app.render();
+  await btn(app.root,'저장한 초안 미리보기').onclick();
+  assert.equal(app.calls.at(-1).body.compare,true);
+  assert.match(app.root.textContent,/현재 공개 목록 · 28개/);
+  assert.match(app.root.textContent,/발행 예정안 · 28개/);
+  assert.match(app.root.textContent,/추가 1개 · 제외 1개 · 순번 변경 2개/);
+  assert.match(app.root.textContent,/순번 변경 2 → 1/);
+  assert.match(app.root.textContent,/휴지통에 있는 작품/);
+  assert.match(app.root.textContent,/선정 노출 시작 전/);
+  assert.equal(all(app.root).filter(node=>node.tag==='strong'&&node._text==='작품 30').length,2);
+  enter(field(app.root,'발행 종료 (선택·한국 시간 KST)'),'2090-11-04T15:00');
+  assert.equal(btn(app.root,'확인한 초안 발행·예약').disabled,true);
+  assert.doesNotMatch(app.root.textContent,/발행 전 추천 목록 비교/);
 });
 
 test('notices use plain text and only allowlisted paths; protected home/footer cannot be removed',async()=>{

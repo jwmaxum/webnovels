@@ -13,16 +13,36 @@ test('published work moves to trash once while author drafts and creator review 
  const {db}=await setup({nativeAccessPolicy:true});
  try{
   for(const path of ['authoring/015_webtoon','authoring/021_manuscript_documents','authoring/022_publication_change_review',
-   'launch/046_admin_published_work_trash','launch/047_admin_work_filters']){
+   'launch/046_admin_published_work_trash','launch/047_admin_work_filters','launch/049_admin_work_deletion']){
    const sql=await readFile(new URL('../database/'+path+'.sql',import.meta.url),'utf8');
    await db.exec(sql);
    if(path.startsWith('launch/'))await db.exec(sql);
   }
+  await db.exec(`create schema if not exists launch_recovery;
+    create table launch_recovery.admin_permission_audit(actor_id uuid,target_id uuid,reason text,before_value jsonb,after_value jsonb);
+    create function public.launch_account_actor(p_user uuid) returns jsonb language sql stable as $$
+      select jsonb_build_object('admin',jsonb_build_object('role',role,'is_active',is_active))
+      from public.admin_users where auth_user_id=p_user
+    $$`);
+  const roleData=async permissions=>{
+   const target=await one(db,`select id,md5(jsonb_build_array(permissions,role,is_active,auth_user_id,updated_at)::text) revision
+     from public.admin_users where auth_user_id=$1`,[limited]);
+   return {adminId:target.id,revision:target.revision,permissions,reason:'운영 작업 권한 검토'};
+  };
+  const grant=async (who,data)=>(await one(db,'select public.admin_update_workflow_permissions($1,$2) as result',[who,data])).result;
+  const approval=await roleData(['WORK_DELETE','CONTENT_REVIEW']);
+  assert.equal((await grant(limited,approval)).error,'ADMIN_FORBIDDEN');
+  assert.deepEqual(await grant(admin,approval),{saved:true});
+  assert.equal((await grant(admin,approval)).error,'CONFLICT');
+  assert.deepEqual((await one(db,'select after_value from launch_recovery.admin_permission_audit')).after_value.permissions,['CONTENT_REVIEW','WORK_DELETE']);
+  assert.deepEqual(await grant(admin,await roleData(['CONTENT_REVIEW'])),{saved:true});
+  assert.deepEqual((await one(db,'select permissions from public.admin_users where auth_user_id=$1',[limited])).permissions,['CONTENT_REVIEW']);
   const work=async (who,action,workId,data={},key=null)=>(await one(db,'select public.creator_works($1,$2,$3,$4,$5) as result',[who,action,workId,JSON.stringify(data),key])).result;
   const erase=async(who,workId,version,requestId,reason='운영 검토 완료')=>(await one(db,'select public.admin_work_trash($1,$2,$3,$4,$5) as result',[who,workId,version,requestId,reason])).result;
   const created=await work(reader,'create',null,{title:'아직 미발행',contentType:'NOVEL'},randomUUID());
   const draft=created.work;
   assert.equal((await work(reader,'list',null)).works.find(item=>item.id===draft.id).hasPublicationHistory,false);
+  assert.equal((await browseWork(draft.id)).work.canTrash,false);
   assert.equal((await work(admin,'trash',draft.id,{version:draft.version})).error,'WORK_NOT_FOUND');
   assert.equal((await erase(admin,draft.id,draft.version,randomUUID())).error,'WORK_NOT_PUBLIC');
   assert.ok((await work(reader,'trash',draft.id,{version:draft.version})).work.trashed_at);
@@ -31,6 +51,8 @@ test('published work moves to trash once while author drafts and creator review 
   const list=async(who,term)=>(await one(db,'select public.admin_work_directory($1,$2,0) as result',[who,term])).result;
   const browse=async(who,term,status,offset=0,workId=null)=>(await one(db,
    'select public.admin_work_browse($1,$2,$3,$4,$5) as result',[who,term,offset,status,workId])).result;
+  async function browseWork(id,who=admin){return (await one(db,
+   "select public.admin_work_browse($1,'',0,'ALL',$2) as result",[who,id])).result;}
   assert.deepEqual((await list(admin,'10')).works.map(item=>item.id),['10']);
   assert.equal((await list(limited,'10')).error,'ADMIN_FORBIDDEN');
   assert.equal((await list(admin,'미발행')).works[0].id,draft.id);
@@ -42,6 +64,14 @@ test('published work moves to trash once while author drafts and creator review 
   assert.deepEqual((await browse(admin,'10','RESTRICTED')).works.map(row=>row.id),['10']);
   const privateDetail=await browse(admin,'다른 검색어','TRASH',60,'10');
   assert.equal(privateDetail.work.state,'RESTRICTED');assert.equal(privateDetail.work.contentType,'NOVEL');
+  assert.equal(privateDetail.work.canTrash,true);
+  await db.query("update public.admin_users set role='ADMIN',permissions='[]' where auth_user_id=$1",[limited]);
+  assert.equal((await browseWork('10',limited)).work.canTrash,true);
+  await db.query("update public.admin_users set role='SUB_ADMIN',permissions='[\"WORK_DELETE\"]' where auth_user_id=$1",[limited]);
+  assert.equal((await browseWork('10',limited)).work.canTrash,true);
+  await db.query("update public.admin_users set permissions='[\"CONTENT_METADATA_READ\"]' where auth_user_id=$1",[limited]);
+  assert.equal((await browseWork('10',limited)).work.canTrash,false);
+  await db.query("update public.admin_users set permissions='[\"CONTENT_REVIEW\"]' where auth_user_id=$1",[limited]);
   assert.equal((await browse(limited,'','ALL',0,'10')).error,'ADMIN_FORBIDDEN');
   assert.equal((await browse(admin,'','ALL',0,'9007199254740993')).error,'WORK_NOT_FOUND');
   assert.equal((await browse(admin,'','UNKNOWN')).error,'INVALID_QUERY');
@@ -52,10 +82,15 @@ test('published work moves to trash once while author drafts and creator review 
   assert.equal((await work(admin,'trash','10',{version:published.version})).reviewRequired,true);
   assert.equal((await erase(limited,'10',published.version,randomUUID())).error,'ADMIN_FORBIDDEN');
   assert.equal((await erase(admin,'10',String(BigInt(published.version)+1n),randomUUID())).error,'WORK_CONFLICT');
-  const request=randomUUID(), result=await erase(admin,'10',published.version,request);
+  await db.exec("update authoring.work_state set visibility='PRIVATE' where work_id=10; update public.works set status='DRAFT' where id=10");
+  await db.query("update public.admin_users set permissions='[\"WORK_DELETE\"]' where auth_user_id=$1",[limited]);
+  assert.equal((await browseWork('10',limited)).work.canTrash,true);
+  const request=randomUUID(), result=await erase(limited,'10',published.version,request);
   assert.ok(result.trashedAt);
-  assert.deepEqual(await erase(admin,'10',published.version,request),result);
-  assert.equal((await erase(admin,'10',published.version,request,'별도 사유 등록')).error,'IDEMPOTENCY_CONFLICT');
+  assert.deepEqual(await erase(limited,'10',published.version,request),result);
+  assert.equal((await erase(limited,'10',published.version,request,'별도 사유 등록')).error,'IDEMPOTENCY_CONFLICT');
+  assert.equal((await browseWork('10',limited)).work.canTrash,false);
+  await db.query("update public.admin_users set permissions='[\"CONTENT_REVIEW\"]' where auth_user_id=$1",[limited]);
   assert.equal((await one(db,'select status::text from public.works where id=10')).status,'DRAFT');
   assert.equal((await one(db,'select count(*)::int as n from public.episodes where work_id=10')).n,episodeCount);
   assert.deepEqual(await one(db,'select status::text,scheduled_at from public.episodes where id=$1',[pendingEpisode]),{status:'DRAFT',scheduled_at:null});

@@ -48,10 +48,19 @@ before(async()=>{
   insert into authoring.editorial_placements(work_id,slot,position,starts_at,ends_at,enabled) select 6,'HOME_SPOTLIGHT',1,now()-make_interval(days=>60-i),now()-make_interval(days=>59-i),false from generate_series(1,25) i;
   update public.works set is_top_recommended=true,is_popular_work=true,is_new_work=true where id=6;
   create table authoring.migrations(version text primary key);insert into authoring.migrations values('baseline');
+  create table authoring.work_state(work_id bigint primary key,visibility text,moderation_state text,trashed_at timestamptz,has_episode boolean default true);
+  insert into authoring.work_state(work_id,visibility,moderation_state,trashed_at) select id,'PUBLIC','CLEAR',null from public.works;
+  create function authoring.stage18_work_visible(p_work bigint) returns boolean language sql stable as $$
+   select exists(select 1 from authoring.work_state s join public.works w on w.id=s.work_id
+    where s.work_id=p_work and s.visibility='PUBLIC' and s.moderation_state='CLEAR' and s.trashed_at is null
+    and w.rating in ('ALL','AGE_15') and w.eligible and w.status in ('PUBLISHED','ONGOING','COMPLETED'))
+  $$;
+  create function authoring.stage18_episode_rows(p_work bigint,p_at timestamptz) returns setof bigint
+   language sql stable as 'select p_work from authoring.work_state where work_id=p_work and has_episode';
   create function authoring.stage18_work_rows(p_asof timestamptz) returns table(work_id bigint,item jsonb,episode_count bigint,first_published_at timestamptz,last_published_at timestamptz,ranking_readers bigint)
   language sql stable security definer set search_path='' as $$
    select w.id,jsonb_build_object('id',w.id::text,'title',w.title,'author',w.author,'author_id',w.author_id::text,'content_type',coalesce(w.content_type,w.type),'status',w.status,'rating',w.rating,'genre',w.genre,'description',w.description,'cover_image',w.cover_image,'episode_count',1,'firstEpisodeNumber',1,'is_top_recommended',w.is_top_recommended,'is_popular_work',w.is_popular_work,'is_new_work',w.is_new_work),1::bigint,w.published_at,w.published_at,null::bigint
-   from public.works w join public.authors a on a.id=w.author_id join auth.users u on u.id=a.auth_user_id where w.eligible and w.is_free and w.published_at<=p_asof and w.status in ('PUBLISHED','ONGOING','COMPLETED') and w.rating in ('ALL','AGE_15') and a.status='APPROVED' and u.deleted_at is null and(u.banned_until is null or u.banned_until<=now())
+   from public.works w join public.authors a on a.id=w.author_id join auth.users u on u.id=a.auth_user_id where authoring.stage18_work_visible(w.id) and exists(select 1 from authoring.stage18_episode_rows(w.id,p_asof)) and w.is_free and w.published_at<=p_asof and a.status='APPROVED' and u.deleted_at is null and(u.banned_until is null or u.banned_until<=now())
   $$;
   set webnovels.site_display_apply_verified='true';`);
  await db.exec("create function launch_recovery.account_audit_immutable() returns trigger language plpgsql set search_path='' as $$ begin raise exception 'ACCOUNT_AUDIT_IMMUTABLE';end $$;");
@@ -65,6 +74,42 @@ beforeEach(async()=>{
   update public.admin_users set is_active=true,permissions=case when id='${curator}' then array['CURATION_WRITE'] when id='${viewer}' then array['CONTENT_METADATA_READ'] else array[]::text[] end;
   update auth.users set banned_until=null,deleted_at=null,email_confirmed_at=now();update public.authors set pen_name='현재 필명',status=case when id=1 then 'APPROVED' else 'PENDING' end;
   update public.works set eligible=true where id not in (86);`);
+});
+
+test('private comparison uses the reader order, all planned selections and specific exclusion reasons',async()=>{
+ await db.exec("set webnovels.authoring_apply_verified='true'");
+ const comparisonSql=await read('database/launch/050_site_display_comparison.sql');
+ await db.exec(comparisonSql);
+ await db.exec(comparisonSql);
+ const compare=async(who,rev,at=iso(3600000))=>(await rows(
+  'select public.admin_site_display_compare($1,$2,$3) result',[who,rev,at]))[0].result;
+ const initial=await doc();
+ initial.selections=Array.from({length:29},(_,i)=>select(i+1));
+ assert.equal((await publish(initial)).saved,true);
+ const planned=await doc();
+ planned.selections=[...planned.selections.slice(1).reverse(),select(30),
+  select(31,'NONE',{enabled:false}),select(32,'NONE',{startsAt:iso(7200000)}),
+  select(33,'NONE',{endsAt:iso(900000)}),select(82),select(83),select(84)];
+ const saved=await save(planned);
+ try{
+  await db.exec("update authoring.work_state set moderation_state='RESTRICTED' where work_id=82; update authoring.work_state set trashed_at=now() where work_id=83; update authoring.work_state set has_episode=false where work_id=84");
+  const result=await compare(curator,saved.draft.revision);
+  assert.equal(result.current.length,29);
+  assert.deepEqual((await published()).items.map(x=>x.id),result.current.slice(0,24).map(x=>x.id));
+  assert.equal(result.public.items.length,29);
+  assert.deepEqual(result.public.items.slice(0,2).map(x=>x.id),['29','28']);
+  assert.equal(result.public.items.at(-1).id,'30');
+  assert.deepEqual(Object.fromEntries(result.excluded.map(x=>[x.workId,x.reason])),{
+   31:'DISABLED',32:'STARTS_LATER',33:'ENDED',82:'WORK_RESTRICTED',83:'WORK_TRASHED',84:'NO_PUBLIC_EPISODE'
+  });
+  assert.equal((await compare(viewer,saved.draft.revision)).error,'ADMIN_FORBIDDEN');
+  assert.equal((await compare(admin,'0')).error,'DISPLAY_CONFLICT');
+  await db.exec('set role anon');
+  try{await assert.rejects(compare(admin,saved.draft.revision),error=>error.code==='42501');}
+  finally{await db.exec('reset role');}
+ }finally{
+  await db.exec("update authoring.work_state set moderation_state='CLEAR',trashed_at=null,has_episode=true where work_id between 82 and 84");
+ }
 });
 
 test('migration is additive, repeatable, service-only and keeps private tables/helpers closed',async()=>{

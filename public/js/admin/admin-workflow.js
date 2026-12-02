@@ -4,6 +4,7 @@
   const actor=()=>window.WebNovelsAuth?.getActor();
   const active=()=>window.WEBNOVELS_CONFIG?.adminWorkflowEnabled===true;
   const can=permission=>actor()?.admin?.role==='SUPER_ADMIN'||actor()?.admin?.permissions?.includes(permission);
+  const canDeleteWorks=()=>['SUPER_ADMIN','ADMIN'].includes(actor()?.admin?.role)||can('WORK_DELETE');
   const sourceNames={CONTENT_REVIEW:'콘텐츠 검수',COMMENT_REPORT:'작품 댓글 신고',REPORT:'기존 신고'};
   const labels={PENDING:'대기',APPROVED:'승인',REJECTED:'기각',REVIEWED:'처리됨',RESOLVED:'처리됨',ACCEPTED:'이의 인정',
     MAINTAIN:'원조치 유지',UNRESTRICT:'작품 제한 해제',UNBLOCK:'댓글 차단 해제',RESOLVE:'조치',REJECT:'기각',ACCEPT:'이의 인정'};
@@ -33,9 +34,17 @@
   function navigate(page,options,c){if(!current(c))return;return options.onNavigate?options.onNavigate(page,options):render(host,page,options);}
   function auditLink(parent,target,c){if(can('AUDIT_READ')||can('SECURITY_MGMT'))button(parent,'관련 감사 기록',()=>navigate('audit',{...c.options,target,offset:0},c));}
   function publishedWorkTrash(parent,item,c) {
-    const menu=el(parent,'details');
-    el(menu,'summary','발행작 삭제');
+    const menu=el(parent,'section',null,'workflow-delete-panel');
+    const toggle=button(menu,'발행작 삭제',()=>{
+      if(!current(c)||!canDeleteWorks())return;
+      f.hidden=!f.hidden;
+      toggle.setAttribute('aria-expanded',String(!f.hidden));
+      if(f.hidden){first.value='';second.value='';}
+      else reason.focus();
+    });
+    toggle.setAttribute('aria-expanded','false');
     const f=el(menu,'form',null,'workflow-form');
+    f.hidden=true;
     el(f,'p','작품을 휴지통으로 옮기면 목록·추천·독자 열람에서 내려가고 대기 중인 예약 발행이 취소됩니다. 원고와 거래 기록은 보관됩니다.');
     const reason=field(f,'삭제 사유 (3~500자)','','textarea');
     reason.required=true;reason.minLength=3;reason.maxLength=500;
@@ -47,12 +56,12 @@
     let pending=null,busy=false;
     f.onsubmit=async event=>{
       event.preventDefault();
-      if(busy||!current(c)||actor()?.admin?.role!=='SUPER_ADMIN')return;
+      if(busy||f.hidden||!current(c)||!canDeleteWorks())return;
       const why=reason.value.trim();
       if(why.length<3||!first.value||!second.value){note.textContent='삭제 사유와 두 비밀번호를 입력해 주세요.';return;}
       if(first.value!==second.value){second.value='';note.textContent='두 비밀번호가 일치하지 않습니다.';second.focus();return;}
       if(!pending||pending.reason!==why)pending={workId:item.id,version:item.version,reason:why,requestId:crypto.randomUUID()};
-      busy=true;save.disabled=true;note.textContent='비밀번호 확인 및 삭제 처리 중입니다.';
+      busy=true;save.disabled=true;toggle.disabled=true;note.textContent='비밀번호 확인 및 삭제 처리 중입니다.';
       let request;
       try{
         request=api('work-trash',{...pending,password:first.value,passwordConfirmation:second.value},true);
@@ -73,10 +82,11 @@
           RATE_LIMITED:'비밀번호 확인 요청이 많습니다. 잠시 후 다시 시도해 주세요.',
           SCHEDULE_RUNNING:'예약 발행이 처리 중입니다. 완료 후 다시 시도해 주세요.',
           WORK_CONFLICT:'작품 정보가 변경되었습니다. 최신 상태를 다시 불러와 주세요.',
-          WORK_NOT_PUBLIC:'작품의 공개 상태가 변경되었습니다. 최신 상태를 다시 불러와 주세요.'
+          WORK_NOT_PUBLIC:'이미 휴지통에 있거나 삭제할 발행 이력이 없습니다. 작품 상태를 다시 불러와 주세요.',
+          ADMIN_FORBIDDEN:'작품 삭제 권한이 변경되었습니다. 다시 로그인해 확인해주세요.'
         })[code]||'삭제 결과를 확인하지 못했습니다. 비밀번호를 다시 입력해 같은 요청을 확인할 수 있습니다.';
         first.focus();
-      }finally{busy=false;save.disabled=false;}
+      }finally{busy=false;save.disabled=false;toggle.disabled=false;}
     };
   }
   function form(parent,title,action,makeFields,c,success){
@@ -205,6 +215,7 @@
       el(card,'p',`${[item.author,workState(item),'#'+item.id].filter(Boolean).join(' · ')}`);
       const view=button(card,'작품 상세',()=>navigate('works',{...options,workId:item.id},c));
       view.setAttribute('aria-label',item.title+' 작품 상세');
+      if(item.canTrash===true&&canDeleteWorks())el(card,'p','작품 상세에서 발행작을 삭제할 수 있습니다.','display-hint');
     }
     if(offset>0)button(root,'이전 작품 목록',()=>loadWorks(Math.max(0,offset-30)));
     if(result.nextOffset!=null)button(root,'다음 작품 목록',()=>loadWorks(result.nextOffset));
@@ -224,12 +235,12 @@
       el(info,'dt',label);el(info,'dd',value);
     }
     if(item.description)el(card,'p',item.description);
+    if(item.canTrash===true&&canDeleteWorks())publishedWorkTrash(card,item,c);
     auditLink(card,'WORK:'+item.id,c);
     if(!item.trashedAt&&can('CONTENT_MODERATE')){
       const restricted=item.moderation==='RESTRICTED';
       form(card,restricted?'작품 제한 해제':'작품 노출 제한','moderate',()=>()=>({workId:item.id,version:item.version,decision:restricted?'UNRESTRICT':'RESTRICT'}),c);
     }
-    if(!item.trashedAt&&actor()?.admin?.role==='SUPER_ADMIN'&&['PUBLISHED','ONGOING','PAUSED','COMPLETED'].includes(item.status))publishedWorkTrash(card,item,c);
   }
   async function render(root,page,options={}){
     if(!active())return;window.AdminPublicationChanges?.reset();host=root;const c={turn:++turn,user:actor()?.userId,page,options,isCurrent:options.isCurrent||(()=>true)};context=c;
