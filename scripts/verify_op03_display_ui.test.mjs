@@ -32,11 +32,11 @@ const tick=async()=>{for(let i=0;i<15;i++)await Promise.resolve();};
 const card=(id='1',extra={})=>({id,title:'작품 '+id,author:'필명 '+id,content_type:'NOVEL',eligible:true,exclusionReason:null,...extra});
 const selection=(workId='1',extra={})=>({id:selectionId,workId,home:'NONE',startsAt:null,endsAt:null,enabled:true,caption:'',...extra});
 const document=()=>({selections:[],blocks:['hero','recommendations','latest','ranking','notice'].map(key=>({key,enabled:true,title:key})),notices:[],menus:['home','novel','webtoon','recommendations','ranking'].map(key=>({key,label:key,visible:true})),footerNote:''});
-function setup({doc=document(),revision='0',canEdit=true,permissions,handler,releases=[]}={}){
+function setup({doc=document(),revision='0',canEdit=true,permissions,handler,releases=[],fetchPublished}={}){
   let actor={userId:'admin-a',accountServiceReady:true,admin:{role:permissions?'SUB_ADMIN':'SUPER_ADMIN',is_active:true,permissions:permissions||[]}},isCurrent=true,serial=10;
   const root=new Node(),calls=[],server={document:clone(doc),revision,releases:clone(releases)};
   const get=()=>({ready:true,draft:{revision:server.revision,document:clone(server.document)},releases:clone(server.releases),capabilities:{canEdit},legacyAvailable:true,selectionCards:server.document.selections.map(row=>card(row.workId))});
-  const c={URL,Date,BigInt,console,crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++serial).padStart(12,'0')}`},document:{createElement:tag=>new Node(tag)},WebNovelsAuth:{getActor:()=>actor,api:async(url,options)=>{
+  const c={URL,Date,BigInt,console,fetch:fetchPublished,crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++serial).padStart(12,'0')}`},document:{createElement:tag=>new Node(tag)},WebNovelsAuth:{getActor:()=>actor,api:async(url,options)=>{
     const action=new URL(url,'https://app.test').searchParams.get('action'),body=JSON.parse(options.body),call={action,body,url,options};calls.push(call);
     if(handler){const response=await handler(action,body,{server,get,calls});if(response!==undefined)return response;}
     if(action==='get')return get();
@@ -58,6 +58,18 @@ test('CMS uses authenticated POSTs and never invents a selected work',async()=>{
   const app=setup();await app.render();assert.equal(app.calls.length,1);assert.equal(app.calls[0].action,'get');assert.match(app.root.textContent,/선정한 작품이 없습니다/);
   assert.equal(btn(app.root,'확인한 초안 발행·예약').disabled,true);assert(app.calls.every(call=>call.options.method==='POST'&&!call.url.includes('q=')));
   assert.equal(field(app.root,'변경 사유 (3~500자)').maxLength,500);
+});
+test('current reader recommendations come from the public feed and stay separate from the CMS draft',async()=>{
+  const app=setup({doc:{...document(),selections:[selection('1')]},fetchPublished:async(path,options)=>{
+    assert.equal(path,'/api/v2/display?type=ALL&offset=0');
+    assert.equal(options.credentials,'omit');
+    return {ok:true,json:async()=>({ready:true,publication:{id:'live'},total:1,items:[{title:'실제 공개 추천'}]})};
+  }});
+  await app.render();await tick();
+  const live=all(app.root).find(n=>n.tag==='section'&&n.children.some(c=>c.tag==='h4'&&c._text==='현재 독자에게 공개 중'));
+  assert.match(live.textContent,/추천 페이지에 공개된 작품 1개/);
+  assert.match(live.textContent,/실제 공개 추천/);
+  assert.doesNotMatch(live.textContent,/작품 1 ·/);
 });
 
 test('only an active current curation administrator can enter and edit',async()=>{

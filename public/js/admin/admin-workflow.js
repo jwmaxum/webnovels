@@ -32,6 +32,53 @@
   }
   function navigate(page,options,c){if(!current(c))return;return options.onNavigate?options.onNavigate(page,options):render(host,page,options);}
   function auditLink(parent,target,c){if(can('AUDIT_READ')||can('SECURITY_MGMT'))button(parent,'관련 감사 기록',()=>navigate('audit',{...c.options,target,offset:0},c));}
+  function publishedWorkTrash(parent,item,c) {
+    const menu=el(parent,'details');
+    el(menu,'summary','발행작 삭제');
+    const f=el(menu,'form',null,'workflow-form');
+    el(f,'p','작품을 휴지통으로 옮기면 목록·추천·독자 열람에서 내려가고 대기 중인 예약 발행이 취소됩니다. 원고와 거래 기록은 보관됩니다.');
+    const reason=field(f,'삭제 사유 (3~500자)','','textarea');
+    reason.required=true;reason.minLength=3;reason.maxLength=500;
+    const first=field(f,'관리자 비밀번호 (1차)','','password');
+    const second=field(f,'관리자 비밀번호 다시 입력 (2차)','','password');
+    for(const input of [first,second]){input.required=true;input.maxLength=256;input.autocomplete='current-password';}
+    const note=status(f,'');
+    const save=el(f,'button','휴지통으로 옮기기','btn btn-outline btn-sm');save.type='submit';
+    let pending=null,busy=false;
+    f.onsubmit=async event=>{
+      event.preventDefault();
+      if(busy||!current(c)||actor()?.admin?.role!=='SUPER_ADMIN')return;
+      const why=reason.value.trim();
+      if(why.length<3||!first.value||!second.value){note.textContent='삭제 사유와 두 비밀번호를 입력해 주세요.';return;}
+      if(first.value!==second.value){second.value='';note.textContent='두 비밀번호가 일치하지 않습니다.';second.focus();return;}
+      if(!pending||pending.reason!==why)pending={workId:item.id,version:item.version,reason:why,requestId:crypto.randomUUID()};
+      busy=true;save.disabled=true;note.textContent='비밀번호 확인 및 삭제 처리 중입니다.';
+      let request;
+      try{
+        request=api('work-trash',{...pending,password:first.value,passwordConfirmation:second.value},true);
+        first.value='';second.value='';
+        const result=await request;
+        if(!current(c))return;
+        if(result?.workId!==item.id||!result.trashedAt)throw Error('WORKFLOW_UNAVAILABLE');
+        pending=null;
+        parent.replaceChildren();
+        el(parent,'h4',item.title);
+        const done=status(parent,'작품을 휴지통으로 옮겼습니다.');
+        done.setAttribute('tabindex','-1');done.focus();
+        auditLink(parent,'WORK:'+item.id,c);
+      }catch(error){
+        if(!current(c))return;
+        const code=error?.code||error?.message;
+        note.textContent=({ADMIN_REAUTH_FAILED:'관리자 비밀번호를 확인해 주세요.',
+          RATE_LIMITED:'비밀번호 확인 요청이 많습니다. 잠시 후 다시 시도해 주세요.',
+          SCHEDULE_RUNNING:'예약 발행이 처리 중입니다. 완료 후 다시 시도해 주세요.',
+          WORK_CONFLICT:'작품 정보가 변경되었습니다. 최신 상태를 다시 불러와 주세요.',
+          WORK_NOT_PUBLIC:'작품의 공개 상태가 변경되었습니다. 최신 상태를 다시 불러와 주세요.'
+        })[code]||'삭제 결과를 확인하지 못했습니다. 비밀번호를 다시 입력해 같은 요청을 확인할 수 있습니다.';
+        first.focus();
+      }finally{busy=false;save.disabled=false;}
+    };
+  }
   function form(parent,title,action,makeFields,c,success){
     const f=el(parent,'form',null,'workflow-form');el(f,'h4',title);const values=makeFields(f);
     const reason=field(f,'조치 사유 (3~500자)','','textarea');reason.required=true;reason.minLength=3;reason.maxLength=500;
@@ -140,6 +187,8 @@
         [result,{assignees}]=await Promise.all([api('cases',{source,offset}),api('assignees',{source})]);
       }else if(page==='curation'){
         [result,{works}]=await Promise.all([api('curation'),api('work-list')]);
+      }else if(page==='works'){
+        result=await api('work-list',{q:options.workSearch||'',offset});
       }else result=await api(page==='works'?'work-list':page,page==='accounts'?{kind,offset}:page==='audit'?{offset,target:options.target||''}:page==='appeals'?{offset}:{});
       if(!current(c))return;root.replaceChildren();el(root,'h3',({cases:'신고·검수 사건 처리',appeals:'이의제기와 후속 조치',accounts:'계정 지원',works:'콘텐츠 상태·제재',curation:'기간별 편집 추천',audit:'통합 감사 기록'})[page]);
       if(page==='cases'){
@@ -167,15 +216,24 @@
           if(can('ACCOUNT_MODERATE')&&['ACTIVE','APPROVED','SUSPENDED'].includes(item.status))form(card,item.status==='SUSPENDED'?'계정 정지 해제':'계정 정지','account-moderate',()=>()=>({kind,accountId:item.id,expectedStatus:item.status,decision:item.status==='SUSPENDED'?'RESTORE':'SUSPEND'}),c);
         }
       }else if(page==='works'){
-        status(root,'작품·회차 본문 편집은 작가 스튜디오에서 진행합니다. 노출 제한과 편집 추천은 별도 운영 업무입니다.');
+        const search=el(root,'form',null,'workflow-form');
+        const q=field(search,'작품명·작가·작품 ID',options.workSearch||'','search');q.maxLength=100;
+        const searchButton=el(search,'button','작품 검색','btn btn-outline btn-sm');searchButton.type='submit';
+        const loadWorks=(nextOffset,workSearch=options.workSearch||'')=>current(c)&&render(root,page,{...options,workSearch,offset:nextOffset});
+        search.onsubmit=event=>{event.preventDefault();return loadWorks(0,q.value.trim());};
+        if(can('CURATION_WRITE'))button(root,'추천 콘텐츠 관리',()=>{if(current(c))return window.AdminOperations?.navigate('curation');});
         if(can('CONTENT_REVIEW')){
           const review=el(root,'section',null,'co-panel workflow-card');el(review,'h4','공개본 변경 요청');
           status(review,'이미 공개된 작품·회차의 수정·삭제 요청은 변경 검토함에서 확인합니다. 신규 회차의 최초 발행은 작가가 직접 진행합니다.');
           button(review,'공개본 변경 검토 열기',()=>{if(current(c)&&can('CONTENT_REVIEW'))return window.AdminOperations?.navigate('cases');});
         }
-        for(const item of result.works){const card=el(root,'article',null,'co-panel workflow-card');el(card,'h4',`${item.title} · ${item.id}`);el(card,'p',`${item.status} · ${item.moderation}`);auditLink(card,'WORK:'+item.id,c);
-          if(can('CONTENT_MODERATE'))form(card,item.moderation==='RESTRICTED'?'작품 제한 해제':'작품 노출 제한','moderate',()=>()=>({workId:item.id,version:item.version,decision:item.moderation==='RESTRICTED'?'UNRESTRICT':'RESTRICT'}),c);
+        if(!result.works.length)status(root,'검색 조건에 맞는 작품이 없습니다.');
+        for(const item of result.works){const card=el(root,'article',null,'co-panel workflow-card');el(card,'h4',`${item.title} · ${item.id}`);el(card,'p',`${item.author||''} · ${item.trashedAt?'휴지통':item.status} · ${item.moderation}`);auditLink(card,'WORK:'+item.id,c);
+          if(!item.trashedAt&&can('CONTENT_MODERATE'))form(card,item.moderation==='RESTRICTED'?'작품 제한 해제':'작품 노출 제한','moderate',()=>()=>({workId:item.id,version:item.version,decision:item.moderation==='RESTRICTED'?'UNRESTRICT':'RESTRICT'}),c);
+          if(actor()?.admin?.role==='SUPER_ADMIN'&&['PUBLISHED','ONGOING','PAUSED','COMPLETED'].includes(item.status))publishedWorkTrash(card,item,c);
         }
+        if(offset>0)button(root,'이전 작품 목록',()=>loadWorks(Math.max(0,offset-30)));
+        if(result.nextOffset!=null)button(root,'다음 작품 목록',()=>loadWorks(result.nextOffset));
       }else if(page==='curation'){
         status(root,'편집 추천은 최근 7일 독자 랭킹과 별개입니다. 미리보기는 지정 시각의 예약과 현재 공개 적격성을 함께 확인합니다.');
         const at=field(root,'미리보기 시각 (현재 기기 시간)',local(new Date()),'datetime-local'),preview=el(root,'section');

@@ -57,13 +57,43 @@
     root.replaceChildren();dispose=()=>root.replaceChildren();
     if(!allowed()){status(root,'이 추천·전시 화면을 볼 권한이 없습니다.');return;}
     let feedback,controls=[],protectedControls=new Set(),busy=false,searchTurn=0,publishControl=null,previewControl=null,sectionNode=null,selectionNodes=new Map();
+    let livePanel,published,publishRead=0;
+    function drawPublished(){
+      if(!livePanel)return;
+      livePanel.replaceChildren();
+      el(livePanel,'h4','현재 독자에게 공개 중');
+      const notice=published===undefined?'공개 추천을 확인하는 중입니다.':published===null?'공개 추천을 확인하지 못했습니다.':
+        published.publication?'추천 페이지에 공개된 작품 '+published.total+'개':'현재 발행된 추천 목록이 없습니다.';
+      status(livePanel,notice);
+      const link=el(livePanel,'a','독자 추천 페이지 열기');link.href='/recommendations';
+      button(livePanel,'공개 상태 새로고침',refreshPublished);
+      if(!published?.items.length)return;
+      const list=el(livePanel,'ol');
+      for(const item of published.items.slice(0,5))el(list,'li',item.title);
+      if(published.total>5)el(livePanel,'p','나머지 작품은 독자 추천 페이지에서 확인할 수 있습니다.','display-hint');
+    }
+    async function refreshPublished(){
+      const read=++publishRead;
+      published=undefined;drawPublished();
+      try{
+        const response=await window.fetch('/api/v2/display?type=ALL&offset=0',{credentials:'omit',cache:'no-store',redirect:'error'});
+        if(!response.ok)throw Error('DISPLAY_UNAVAILABLE');
+        const result=await response.json();
+        if(result?.ready!==true||!Number.isInteger(result.total)||result.total<0||
+          !Array.isArray(result.items)||result.items.some(item=>typeof item?.title!=='string'))throw Error('INVALID_DISPLAY_RESPONSE');
+        if(current()&&read===publishRead)published=result;
+      }catch{
+        if(current()&&read===publishRead)published=null;
+      }
+      if(current()&&read===publishRead)drawPublished();
+    }
     status(root,'추천·전시 설정을 불러오는 중입니다…');
     try{
       const result=await api('get');if(!current())return;if(!validGet(result))throw Error('INVALID_DISPLAY_RESPONSE');
       remember(result);state.server=result;state.canEdit=result.capabilities?.canEdit===true;
       if(!state.document||!state.dirty&&!state.pending){state.document=clone(result.draft.document);state.revision=result.draft.revision;state.conflict=false;}
       else if(!state.pending&&state.revision!==result.draft.revision){state.conflict=true;state.message='서버 초안이 바뀌었습니다. 작성 내용은 유지됩니다. 최신 초안을 명시적으로 불러온 뒤 다시 편집해주세요.';}
-      draw();
+      draw();void refreshPublished();
     }catch(error){if(current()){root.replaceChildren();status(root,errorText(error));button(root,'다시 불러오기',()=>render(root,{isCurrent}));}}
     function editable(){return current()&&state.canEdit&&!state.pending&&!state.conflict;}
     function changed(){state.dirty=true;state.preview=null;if(publishControl)publishControl.disabled=true;if(previewControl)previewControl.disabled=true;}
@@ -82,7 +112,9 @@
       busy=true;draw();
       try{
         const result=await api(state.pending.action,clone(state.pending.body));if(!current())return;if(!validGet(result)||['save','publish'].includes(state.pending.action)&&result.saved!==true)throw Error('INVALID_DISPLAY_RESPONSE');
+        const changedPublicDisplay=['publish','stop'].includes(state.pending.action);
         remember(result);state.server=result;state.document=clone(result.draft.document);state.revision=result.draft.revision;state.dirty=false;state.conflict=false;state.pending=null;state.preview=null;state.reason='';state.message='요청을 처리하고 이력을 기록했습니다.';
+        if(changedPublicDisplay)void refreshPublished();
       }catch(error){if(!current())return;
         if(error.status===409){state.pending=null;state.conflict=true;state.message='다른 변경과 충돌했습니다. 작성 내용은 유지됩니다. 최신 초안을 불러온 뒤 다시 확인해주세요.';}
         else if(error.status===401||error.status===403){state.conflict=true;state.message='세션 또는 관리 권한이 바뀌었습니다. 다시 로그인해 주세요.';}
@@ -96,6 +128,7 @@
       el(section,'p','공지·메뉴·추천 문구 등은 일반 텍스트로 입력해주세요. 꺾쇠(<, >)와 HTML 태그는 지원하지 않습니다.','display-hint');
       feedback=status(section,state.message||'초안을 저장하고 미리보기를 확인한 뒤 발행하세요.');
       const summary=el(section,'dl',null,'display-values');for(const [key,value]of [['초안 버전',state.revision],['작성 상태',state.dirty?'저장 전 변경 있음':'서버 저장본'],['발행 이력',String(state.server.releases.length)+'건']]){el(summary,'dt',key);el(summary,'dd',value);}
+      livePanel=el(section,'section',null,'display-panel');drawPublished();
       if(!state.canEdit)status(section,'조회 전용입니다. 전시 내용을 변경할 수 없습니다.');
       if(state.conflict){const reload=button(section,'최신 초안 불러오기',()=>{if(!current())return;state.document=null;state.dirty=false;state.conflict=false;state.preview=null;return render(root,{isCurrent});});reload.disabled=busy||!!state.pending;}
       if(state.pending){status(section,'결과 미확인 요청이 보관되어 있습니다. 새 변경을 만들지 않고 같은 요청을 확인합니다.');const retry=button(section,'같은 요청 다시 확인',()=>mutate(state.pending.action,()=>({})),true);retry.disabled=busy||state.conflict||!state.canEdit;}

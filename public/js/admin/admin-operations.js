@@ -237,6 +237,7 @@
         await window.AdminWorkflow.render(root(), page, {
           ...(page === 'cases' ? { source } : {}), ...(page === 'accounts' ? { accountKind: kind } : {}),
           ...(['cases', 'appeals', 'accounts', 'audit'].includes(page) ? { offset } : {}), ...(page === 'audit' ? { target: route.params.target } : {}), isCurrent,
+          ...(page === 'works' && route.params.workId ? { workSearch: route.params.workId } : {}),
           onNavigate: workflowNavigate, externalAccountTabs: true
         }); return;
       }

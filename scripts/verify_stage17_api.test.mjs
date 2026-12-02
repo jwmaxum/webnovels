@@ -46,6 +46,40 @@ test('all mutation payloads keep typed identifiers and service failures retain s
  await assert.rejects(invoke('case-update',{data:payload,result:{status:409,error:'CASE_CONFLICT'}}),{status:409,code:'CASE_CONFLICT'});
  await assert.rejects(invoke('cases',{query:'&source=REPORT',result:null}),{status:503});
 });
+test('published work trash requires a super admin and two independent password checks',async()=>{
+ const good={requestId:id,reason:'중복 발행 정리',workId:'10',version:'3',password:'synthetic password',passwordConfirmation:'synthetic password'};
+ const run=async({data=good,who=actor,origin='https://example.test',failSecond=false,events=[]}={})=>{
+  const request=new Request('https://example.test/api/v2/admin/workflow?action=work-trash',{
+   method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)});
+  let logins=0;
+  return adminWorkflowApi({request,env,actor:async()=>who,authenticatedUser:async()=>({id,email:'admin@example.test'}),
+   readBody:req=>req.json(),fail,base:'https://db.example.test',serviceHeaders:{apikey:'synthetic key'},
+   fetchImpl:async(url,options)=>{
+    assert.equal(options.redirect,'error');events.push(url.pathname);
+    if(url.pathname.endsWith('/token')){
+     assert.deepEqual(JSON.parse(options.body),{email:'admin@example.test',password:good.password});
+     if(++logins===2&&failSecond)return Response.json({}, {status:401});
+     return Response.json({access_token:'synthetic-'+logins,user:{id}});
+    }
+    assert.equal(options.headers.Authorization,'Bearer synthetic-'+logins);
+    return new Response(null,{status:204});
+   },
+   db:async(path,q,{body})=>{
+    events.push(path);
+    assert.deepEqual(body,{p_admin:id,p_work:'10',p_version:'3',p_request:id,p_reason:good.reason});
+    return {workId:'10',version:'4',trashedAt:'2026-12-02T00:00:00Z'};
+   }
+  });
+ };
+ for(const options of [{data:{...good,passwordConfirmation:''}},{data:{...good,passwordConfirmation:'wrong'}},
+  {who:{...actor,admin:{...actor.admin,role:'SUB_ADMIN',permissions:['CONTENT_MODERATE']}}},{origin:'https://elsewhere.test'}]){
+  const events=[];await assert.rejects(run({...options,events}));assert.deepEqual(events,[]);
+ }
+ const rejected=[];await assert.rejects(run({events:rejected,failSecond:true}),{code:'ADMIN_REAUTH_FAILED'});
+ assert.deepEqual(rejected,['/auth/v1/token','/auth/v1/logout','/auth/v1/token']);
+ const events=[];assert.equal((await run({events})).workId,'10');
+ assert.deepEqual(events,['/auth/v1/token','/auth/v1/logout','/auth/v1/token','/auth/v1/logout','rpc/admin_work_trash']);
+});
 test('workflow activation closes every legacy mutation bypass but leaves role reauthentication console intact',async()=>{
  for(const action of ['case-resolve','appeal-resolve','moderate','curate','role-update','account-moderate']){
   const request=new Request('https://example.test/api/v2/admin/operations?action='+action,{method:'POST'});

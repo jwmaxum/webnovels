@@ -10,6 +10,7 @@ class Node{
  constructor(tag){this.tag=tag;this.children=[];this.textContent='';this.attributes={};this.value='';this.disabled=false;this.checked=false;this.classList={add(){}};}
  append(...nodes){this.children.push(...nodes);}replaceChildren(...nodes){this.children=[...nodes];this.textContent='';}
  setAttribute(k,v){this.attributes[k]=v;}
+ focus(){this.focused=true;}
  querySelectorAll(selector){const tags=selector.split(',');return this.children.flatMap(child=>[...(tags.includes(child.tag)?[child]:[]),...child.querySelectorAll(selector)]);}
  set innerHTML(value){assert.fail('Untrusted HTML must never be used: '+value);}
 }
@@ -30,6 +31,24 @@ function setup({permission,handler,enabled=true}={}){
 const findField=(form,label)=>form.querySelectorAll('input,select,textarea').find(x=>x.attributes['aria-label']===label);
 const submit=form=>form.onsubmit({preventDefault(){}});
 const reason=form=>{findField(form,'조치 사유 (3~500자)').value='자료 확인 완료';};
+test('only a super admin can see published-work deletion, and both password fields clear on submit',async()=>{
+ const limited=setup({permission:['CONTENT_METADATA_READ','CONTENT_MODERATE']});
+ await limited.api.render(limited.root,'works');
+ assert.doesNotMatch(text(limited.root),/발행작 삭제/);
+ const done=deferred();
+ const t=setup({handler:call=>call.action==='work-trash'?done.promise:read(call.action)});
+ await t.api.render(t.root,'works');
+ const form=t.root.querySelectorAll('form').find(f=>findField(f,'삭제 사유 (3~500자)'));
+ findField(form,'삭제 사유 (3~500자)').value='운영 검토 완료';
+ const first=findField(form,'관리자 비밀번호 (1차)'),second=findField(form,'관리자 비밀번호 다시 입력 (2차)');
+ first.value='test secret';second.value='wrong';
+ await submit(form);assert.equal(t.calls.filter(x=>x.action==='work-trash').length,0);
+ second.value=first.value;
+ const request=submit(form);assert.equal(first.value,'');assert.equal(second.value,'');
+ assert.equal(t.calls.filter(x=>x.action==='work-trash').length,1);
+ done.resolve({workId:'10',trashedAt:'2026-12-02T00:00:00Z'});await request;
+ assert.match(text(t.root),/작품을 휴지통으로 옮겼습니다/);
+});
 test('read-only cases render untrusted text, metadata and paging without mutation or private draft controls',async()=>{
  const t=setup({permission:['CASE_READ']});await t.api.render(t.root,'cases');
  assert.match(text(t.root),/<script>untrusted<\/script>/);assert.equal(t.root.querySelectorAll('form').length,0);

@@ -41,6 +41,14 @@ test('titles and descriptions escaped; default cover uses title; no administrato
   const html=s.ui.renderDetail(attack,[],'settings');assert.doesNotMatch(html,/<script>/);assert.match(html,/&lt;script&gt;/);
   assert.doesNotMatch(source,/openAdminCreateWorkModal|handleAdminCreateWorkSubmit|SAMPLE_WORKS|createWorkInDB/);
 });
+test('work cards show direct deletion only for confirmed never-published drafts',()=>{
+ const {ui}=setup();
+ const draft={...work,hasPublicationHistory:false};
+ assert.match(ui.renderCard(draft),/data-trash-draft-id="30"/);
+ for(const item of [{...draft,hasPublicationHistory:true},{...draft,visibility:'PUBLIC'},work,{...draft,trashed_at:'2026-12-02'}]){
+  assert.doesNotMatch(ui.renderCard(item),/data-trash-draft-id/);
+ }
+});
 test('detail URL uses server ID; conflict keeps form content and requires explicit reload',async()=>{
   const conflict=Object.assign(new Error('conflict'),{code:'WORK_CONFLICT',status:409});
   const s=setup({path:'/creator/works/9007199254740993/settings',responses:[{work:{...work,id:'9007199254740993'},episodes:[]},conflict]});

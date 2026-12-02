@@ -1,12 +1,55 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {setup,admin,reader,limited} from './fixtures/stage17-db.mjs';
 const call=async(db,who,action,data={})=>(await db.query('select public.stage17_admin($1,$2,$3) r',[who,action,JSON.stringify(data)])).rows[0].r;
 const mutation=(data={})=>({requestId:randomUUID(),reason:'검토 근거 확인',...data});
 const one=async(db,query,values=[])=>(await db.query(query,values)).rows[0];
 const metadata=(id,more={})=>mutation({source:'CONTENT_REVIEW',caseId:id,revision:'0',targetVersion:'',assigneeId:limited,priority:'HIGH',dueAt:null,evidence:'신고 본문과 원본을 대조했습니다.',duplicateId:null,...more});
 const first=async db=>(await call(db,admin,'cases',{source:'CONTENT_REVIEW'})).cases[0];
+
+test('published work moves to trash once while author drafts and creator review paths stay separate',async()=>{
+ const {db}=await setup({nativeAccessPolicy:true});
+ try{
+  for(const path of ['authoring/015_webtoon','authoring/021_manuscript_documents','authoring/022_publication_change_review','launch/046_admin_published_work_trash']){
+   const sql=await readFile(new URL('../database/'+path+'.sql',import.meta.url),'utf8');
+   await db.exec(sql);
+   if(path.startsWith('launch/'))await db.exec(sql);
+  }
+  const work=async (who,action,workId,data={},key=null)=>(await one(db,'select public.creator_works($1,$2,$3,$4,$5) as result',[who,action,workId,JSON.stringify(data),key])).result;
+  const erase=async(who,workId,version,requestId,reason='운영 검토 완료')=>(await one(db,'select public.admin_work_trash($1,$2,$3,$4,$5) as result',[who,workId,version,requestId,reason])).result;
+  const created=await work(reader,'create',null,{title:'아직 미발행',contentType:'NOVEL'},randomUUID());
+  const draft=created.work;
+  assert.equal((await work(reader,'list',null)).works.find(item=>item.id===draft.id).hasPublicationHistory,false);
+  assert.equal((await work(admin,'trash',draft.id,{version:draft.version})).error,'WORK_NOT_FOUND');
+  assert.equal((await erase(admin,draft.id,draft.version,randomUUID())).error,'WORK_NOT_PUBLIC');
+  assert.ok((await work(reader,'trash',draft.id,{version:draft.version})).work.trashed_at);
+  await db.exec("update public.works set status='PUBLISHED' where id=10; update authoring.work_state set visibility='PUBLIC' where work_id=10; insert into authoring.publication_history(work_id) values(10) on conflict do nothing");
+  const published=(await work(admin,'get','10')).work;
+  const list=async(who,term)=>(await one(db,'select public.admin_work_directory($1,$2,0) as result',[who,term])).result;
+  assert.deepEqual((await list(admin,'10')).works.map(item=>item.id),['10']);
+  assert.equal((await list(limited,'10')).error,'ADMIN_FORBIDDEN');
+  assert.equal((await list(admin,'미발행')).works[0].id,draft.id);
+  const episodeCount=(await one(db,'select count(*)::int as n from public.episodes where work_id=10')).n;
+  const pendingEpisode=(await one(db,"update public.episodes set status='SCHEDULED',scheduled_at=now()+interval '1 day' where id=(select max(id) from public.episodes where work_id=10) returning id")).id;
+  assert.equal((await work(admin,'list',null)).works.find(item=>item.id==='10').hasPublicationHistory,true);
+  assert.equal((await work(admin,'trash','10',{version:published.version})).reviewRequired,true);
+  assert.equal((await erase(limited,'10',published.version,randomUUID())).error,'ADMIN_FORBIDDEN');
+  assert.equal((await erase(admin,'10',String(BigInt(published.version)+1n),randomUUID())).error,'WORK_CONFLICT');
+  const request=randomUUID(), result=await erase(admin,'10',published.version,request);
+  assert.ok(result.trashedAt);
+  assert.deepEqual(await erase(admin,'10',published.version,request),result);
+  assert.equal((await erase(admin,'10',published.version,request,'별도 사유 등록')).error,'IDEMPOTENCY_CONFLICT');
+  assert.equal((await one(db,'select status::text from public.works where id=10')).status,'DRAFT');
+  assert.equal((await one(db,'select count(*)::int as n from public.episodes where work_id=10')).n,episodeCount);
+  assert.deepEqual(await one(db,'select status::text,scheduled_at from public.episodes where id=$1',[pendingEpisode]),{status:'DRAFT',scheduled_at:null});
+  assert.equal((await one(db,"select count(*)::int as n from authoring.workflow_events where action='WORK_TRASH' and work_id=10")).n,1);
+  for(const role of ['anon','authenticated']){
+   assert.equal((await one(db,"select has_function_privilege($1,'public.admin_work_trash(uuid,bigint,bigint,uuid,text)','execute') as allowed",[role])).allowed,false);
+  }
+ }finally{await db.close();}
+});
 const visible=async db=>db.exec(`insert into authoring.publication_versions(episode_id,work_id,title,content) values(100,10,'공개 원고','공개 내용');
  insert into authoring.publication_heads(episode_id,version_id,published_at) select episode_id,id,now()-interval '1 hour' from authoring.publication_versions;`);
 const placement=(more={})=>mutation({placementId:randomUUID(),revision:'0',workId:'10',slot:'HOME_RECOMMENDED',position:1,

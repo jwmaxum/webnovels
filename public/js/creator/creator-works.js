@@ -69,7 +69,9 @@
       <p>${e(workMeta(work))}</p>
       ${work.moderation_state==='RESTRICTED'?'<p class="cw-notice">운영 제한</p>':''}
       <div class="studio-work-actions"><button type="button" class="btn btn-primary" data-write-work-id="${e(work.id)}" ${disabled?'disabled':''}>원고 작성</button>
-      <button type="button" class="btn btn-outline" data-work-id="${e(work.id)}">작품 설정</button></div></div></article>`;
+      <button type="button" class="btn btn-outline" data-work-id="${e(work.id)}">작품 설정</button>
+      ${!work.trashed_at && work.visibility === 'PRIVATE' && work.hasPublicationHistory === false
+      ? `<button type="button" class="btn btn-outline" data-trash-draft-id="${e(work.id)}" aria-label="${e(work.title)} 미발행 작품 삭제">삭제</button>` : ''}</div></div></article>`;
   }
   function listHTML() {
     return `<div class="cw-toolbar"><label>목록 <select id="cwFilter" class="form-control">
@@ -85,6 +87,29 @@
     root().querySelectorAll('[data-work-id]').forEach(button=>button.onclick=()=>{if(validRequest(seq,user))navigate('/creator/works/'+button.dataset.workId+'/settings');});
     root().querySelectorAll('[data-open-work-id]').forEach(button=>button.onclick=()=>{if(validRequest(seq,user))navigate('/creator/works/'+button.dataset.openWorkId);});
     root().querySelectorAll('[data-write-work-id]').forEach(button=>button.onclick=()=>{if(!button.disabled&&validRequest(seq,user))return window.CreatorDraftEditor.openWork(button.dataset.writeWorkId);});
+    root().querySelectorAll('[data-trash-draft-id]').forEach(button => button.onclick = async () => {
+      if (button.disabled || !validRequest(seq, user)) return;
+      const work = rows.find(item => item.id === button.dataset.trashDraftId);
+      if (!work || !window.confirm('미발행 작품을 휴지통으로 옮길까요? 원고는 보관되고 대기 중인 예약은 취소됩니다.')) return;
+      button.disabled = true;
+      try {
+        const result = await api('/' + work.id + '/trash', { method: 'POST', body: JSON.stringify({ version: work.version }) });
+        if (!validRequest(seq, user)) return;
+        if (!result?.reviewRequired && !result?.work?.trashed_at) throw Error('작품 상태를 확인하지 못했습니다.');
+        await loadList();
+        if (!current && root() && actor()?.userId === user && epoch === seq + 1) {
+          const note = root().querySelector('#cwMessage');
+          if (note) note.textContent = result.reviewRequired ? '발행 이력이 확인되어 삭제 검토를 요청했습니다.' : '작품을 휴지통으로 옮겼습니다.';
+          root().querySelector('#cwFilter')?.focus();
+        }
+      } catch (error) {
+        if (validRequest(seq, user)) {
+          button.disabled = false;
+          root().querySelector('#cwMessage').textContent = message(error);
+          button.focus();
+        }
+      }
+    });
     const more=root().querySelector('#cwMore');if(more)more.onclick=()=>loadList(true);
   }
   async function loadList(append=false) {

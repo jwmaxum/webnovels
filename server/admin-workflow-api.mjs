@@ -6,20 +6,21 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const decimal=(value,zero=false)=>typeof value==='string' && (zero?/^(0|[1-9]\d{0,18})$/:/^[1-9]\d{0,18}$/).test(value) && BigInt(value)<=9223372036854775807n;
 const sources=['CONTENT_REVIEW','COMMENT_REPORT','REPORT'];
 const reads={cases:['source','offset'],appeals:['offset'],assignees:['source'],accounts:['kind','offset'],
-  'account-support':['kind','accountId'],'work-list':[],curation:[],preview:['at'],audit:['offset','target']};
+  'account-support':['kind','accountId'],'work-list':['q','offset'],curation:[],preview:['at'],audit:['offset','target']};
 const writes={
   'case-update':['source','caseId','revision','assigneeId','priority','dueAt','evidence','duplicateId','targetVersion'],
   'case-resolve':['source','caseId','revision','decision'],
   'appeal-resolve':['appealId','decision'],
   'appeal-followup':['appealId','decision','targetVersion'],
   moderate:['workId','version','decision'],
+  'work-trash':['workId','version','password','passwordConfirmation'],
   'account-moderate':['kind','accountId','expectedStatus','decision'],
   'curation-save':['placementId','revision','workId','slot','position','startsAt','endsAt','enabled'],
   'draft-read':['source','caseId','draftId']
 };
 export const adminWorkflowEnabled=env=>env.P0_API_ENABLED==='true' && env.ADMIN_WORKFLOW_ENABLED==='true' && env.ADMIN_OPERATIONS_ENABLED==='true';
 const timestamp=value=>typeof value==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value) && Number.isFinite(Date.parse(value));
-export async function adminWorkflowApi({request,env,actor,db,readBody,fail,fetchImpl,base,serviceHeaders}) {
+export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,readBody,fail,fetchImpl,base,serviceHeaders}) {
   if(!adminWorkflowEnabled(env))fail(503,'ADMIN_WORKFLOW_NOT_ACTIVATED');
   if(new URL(request.url).searchParams.get('action')?.startsWith('recovery-'))return adminRecoveryApi({request,env,actor,db,readBody,fail,fetchImpl,base,serviceHeaders});
   if(new URL(request.url).searchParams.get('action')?.startsWith('publication-'))return publicationChangeApi({request,env,actor,db,readBody,fail,fetchImpl,base,serviceHeaders});
@@ -30,12 +31,13 @@ export async function adminWorkflowApi({request,env,actor,db,readBody,fail,fetch
   for(const key of url.searchParams.keys())if(!allowed.includes(key)||url.searchParams.getAll(key).length!==1)fail(400,'INVALID_QUERY');
   const who=await actor();
   if(!who.admin?.is_active||!['SUPER_ADMIN','ADMIN','SUB_ADMIN'].includes(who.admin.role))fail(403,'ADMIN_REQUIRED');
+  if(action==='work-trash'&&who.admin.role!=='SUPER_ADMIN')fail(403,'ADMIN_FORBIDDEN');
   if(action==='curation-save'&&await siteDisplayInstalled((name,body)=>db('rpc/'+name,{}, {method:'POST',body})))fail(409,'SITE_DISPLAY_REQUIRED');
   let data={};
   if(write) {
     if(request.headers.get('origin')!==url.origin)fail(403,'ORIGIN_REQUIRED');
     data=await readBody(request);
-    if(JSON.stringify(data).length>16000||Object.keys(data).some(key=>!['requestId','reason',...writes[action]].includes(key)))fail(400,'INVALID_FIELD');
+    if(!data||Array.isArray(data)||typeof data!=='object'||JSON.stringify(data).length>16000||Object.keys(data).some(key=>!['requestId','reason',...writes[action]].includes(key)))fail(400,'INVALID_FIELD');
     if(!UUID.test(data.requestId||''))fail(400,'INVALID_REQUEST_ID');
     if(typeof data.reason!=='string'||data.reason.trim().length<3||data.reason.length>500)fail(400,'REASON_REQUIRED');
   } else for(const key of reads[action])if(url.searchParams.has(key))data[key]=url.searchParams.get(key);
@@ -47,6 +49,7 @@ export async function adminWorkflowApi({request,env,actor,db,readBody,fail,fetch
   if('kind' in data&&!['reader','author'].includes(data.kind))invalid();
   if('accountId' in data&&!(data.kind==='reader'?UUID.test(data.accountId||''):decimal(data.accountId)))invalid();
   if('target' in data&&(data.target.length>100||/[\x00-\x1f]/.test(data.target)))invalid();
+  if('q' in data&&(data.q.length>100||/[\x00-\x1f]/.test(data.q)))invalid();
   if('at' in data&&!timestamp(data.at))invalid();
   if(write) {
     if(writes[action].some(key=>!(key in data)))invalid();
@@ -68,7 +71,47 @@ export async function adminWorkflowApi({request,env,actor,db,readBody,fail,fetch
     if(['accounts','account-support'].includes(action)&&!['reader','author'].includes(data.kind))invalid();
     if(action==='account-support'&&!data.accountId)invalid();
   }
-  const result=await db('rpc/stage17_admin',{}, {method:'POST',body:{p_user:who.userId,p_action:action,p_data:data}});
+  if(action==='work-trash'){
+    const {password,passwordConfirmation,workId,version,requestId,reason}=data;
+    const validPassword=value=>typeof value==='string'&&value.length>0&&value.length<=256;
+    if(!validPassword(password)||!validPassword(passwordConfirmation))fail(400,'TWO_PASSWORDS_REQUIRED');
+    if(password!==passwordConfirmation)fail(400,'PASSWORD_CONFIRMATION_MISMATCH');
+    const user=await authenticatedUser();
+    if(user.id!==who.userId||!user.email)fail(403,'ADMIN_REAUTH_FAILED');
+    const authRequest=(path,options)=>fetchImpl(new URL(path,base),{
+      ...options,redirect:'error',signal:AbortSignal.timeout(8000),
+      headers:{apikey:serviceHeaders.apikey,'Content-Type':'application/json',...options.headers}
+    });
+    async function checkPassword(value){
+      let login;
+      try {
+        login=await authRequest('/auth/v1/token?grant_type=password',{method:'POST',body:JSON.stringify({email:user.email,password:value})});
+      } catch { fail(503,'AUTH_UNAVAILABLE'); }
+      if(!login.ok)fail(login.status===429?429:login.status>=500?503:403,
+        login.status===429?'RATE_LIMITED':login.status>=500?'AUTH_UNAVAILABLE':'ADMIN_REAUTH_FAILED');
+      let proof;
+      try { proof=await login.json(); } catch { fail(503,'AUTH_UNAVAILABLE'); }
+      if(typeof proof?.access_token!=='string'||!proof.access_token)fail(503,'AUTH_UNAVAILABLE');
+      let logout;
+      try {
+        logout=await authRequest('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+proof.access_token}});
+      } catch { fail(503,'AUTH_UNAVAILABLE'); }
+      if(!logout.ok)fail(503,'AUTH_UNAVAILABLE');
+      if(proof.user?.id!==user.id)fail(403,'ADMIN_REAUTH_FAILED');
+    }
+    await checkPassword(password);
+    await checkPassword(passwordConfirmation);
+    const result=await db('rpc/admin_work_trash',{}, {method:'POST',body:{
+      p_admin:who.userId,p_work:workId,p_version:version,p_request:requestId,p_reason:reason.trim()
+    }});
+    if(result?.error)fail([400,403,404,409].includes(result.status)?result.status:503,result.error);
+    if(result?.workId!==workId||!result.trashedAt||!decimal(result.version))fail(503,'WORKFLOW_UNAVAILABLE');
+    return result;
+  }
+  const directory=action==='work-list'&&('q' in data||'offset' in data);
+  const result=directory
+    ? await db('rpc/admin_work_directory',{}, {method:'POST',body:{p_admin:who.userId,p_query:data.q||'',p_offset:Number(data.offset||0)}})
+    : await db('rpc/stage17_admin',{}, {method:'POST',body:{p_user:who.userId,p_action:action,p_data:data}});
   if(result?.error)fail([400,403,404,409].includes(result.status)?result.status:503,result.error);
   if(!result||typeof result!=='object'||Array.isArray(result))fail(503,'WORKFLOW_UNAVAILABLE');
   return result;
