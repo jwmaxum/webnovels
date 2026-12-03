@@ -230,3 +230,19 @@ test('home displays both managed shelves and clears a removed title on refresh',
  assert.match(text(app.nodes.get('readerDisplayCompleted')),/작품 42/);
  show=false;await app.ui.home();assert.equal(app.nodes.get('readerDisplayNew').hidden,true);
 });
+
+test('isolated preview shares the reader layout and cards without changing the actual home or navigation',()=>{
+ const app=fixture(),frame=fixture(),doc=frame.document;
+ doc.createElement=tag=>{const n=new Element(tag,doc);n.ownerDocument=doc;return n;};
+ for(const item of frame.nodes.values()){item.ownerDocument=doc;for(const link of item.querySelectorAll('a'))link.removeAttribute=()=>{};}
+ const make=doc.createElement;doc.createElement=tag=>{const n=make(tag);n.removeAttribute=k=>delete n.attributes[k];return n;};
+ let rendered=false;
+ app.context.ReaderDiscovery={renderCatalogHome(find){rendered=true;find('recentNovelsGrid').textContent='Guest catalog';}};
+ const data=feed({home:{hero:null,featured:[work(2),work(1)],new:[work(3)],completed:[work(4)]}});
+ app.ui.previewHome(doc,data,[{},{}]);
+ assert.ok(rendered);assert.equal(text(frame.nodes.get('recentNovelsGrid')),'Guest catalog');
+ assert.match(text(frame.nodes.get('readerDisplayFeatured')),/작품 2.*작품 1/);
+ assert.match(text(frame.nodes.get('readerDisplayCompleted')),/작품 4/);
+ assert.equal(app.nodes.has('readerDisplayCompleted'),false);assert.equal(app.requests.length,0);
+ assert.equal(app.context.currentActiveView,'view-recommendations');
+});

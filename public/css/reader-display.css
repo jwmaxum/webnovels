@@ -47,3 +47,6 @@
   #view-home .reader-display-hero-card { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; }
   #view-home .reader-display-block { margin-bottom: 28px; }
 }
+
+/* Isolated guest preview has no surrounding navigation rail. */
+body[data-active-view="view-home"] #readerMain.home-preview-main { display:block; width:100%; max-width:1200px; margin:0 auto; padding:16px; }

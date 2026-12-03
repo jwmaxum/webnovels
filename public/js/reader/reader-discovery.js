@@ -282,22 +282,8 @@
     const activeNow = currentQuery.get('newBooster') === '1' || currentQuery.get('newBooster') === 'true';
     filter('newBooster', activeNow ? '' : '1');
   }
-  async function home() {
-    configure();
-    const display = window.ReaderDisplay?.home();
-    const request = ++homeRequest;
-    const genreAtStart = genreRequest;
-    const valid = () => request === homeRequest;
-    let summary = null, recent = null, summaryFailed = false, recentFailed = false;
-    const hasRecent = !!$('recentNovelsGrid');
-    const optional = [['heroFeaturedSection','cdgHeroSlider'],['editorialSpotlightSection','editorialSpotlightGrid'],['trendingWorksSection','trendingWorksGrid'],['newWorksSection','newWorksGrid'],['completedWorksSection','completedWorksGrid']];
-    for (const [section, grid] of optional) { if ($(section)) $(section).hidden = true; status($(grid), '공개 작품을 불러오는 중입니다.'); }
-    for (const id of ['goldenBestSection','todayFreeSection','genreRecSection']) if ($(id)) $(id).hidden = true;
-    for (const id of ['recentNovelsGrid','webtoonsGrid']) { status($(id), '공개 작품을 불러오는 중입니다.'); $(id)?.setAttribute('aria-busy', 'true'); }
-    if ($('homeCatalogStatus')) { $('homeCatalogStatus').hidden = false; status($('homeCatalogStatus'), '공개 작품을 불러오는 중입니다.'); }
-    if (typeof cdgHeroInterval !== 'undefined' && cdgHeroInterval) { clearInterval(cdgHeroInterval); cdgHeroInterval = null; }
-    const render = () => {
-      if (!valid()) return;
+  // Use the same deduplication, ranking, empty states and cards in the isolated CMS preview.
+  function renderCatalogHome($,{summary,recent,summaryFailed=false,recentFailed=false,hasRecent=true,optional=[],genreAtStart}) {
       const used = new Set();
       const unique = (works, limit = 6) => {
         const result = [];
@@ -357,6 +343,24 @@
         notice.hidden = !!summary;
         if (summaryFailed) { notice.hidden = false; failure(notice, home); }
       }
+  }
+  async function home() {
+    configure();
+    const display = window.ReaderDisplay?.home();
+    const request = ++homeRequest;
+    const genreAtStart = genreRequest;
+    const valid = () => request === homeRequest;
+    let summary = null, recent = null, summaryFailed = false, recentFailed = false;
+    const hasRecent = !!$('recentNovelsGrid');
+    const optional = [['heroFeaturedSection','cdgHeroSlider'],['editorialSpotlightSection','editorialSpotlightGrid'],['trendingWorksSection','trendingWorksGrid'],['newWorksSection','newWorksGrid'],['completedWorksSection','completedWorksGrid']];
+    for (const [section, grid] of optional) { if ($(section)) $(section).hidden = true; status($(grid), '공개 작품을 불러오는 중입니다.'); }
+    for (const id of ['goldenBestSection','todayFreeSection','genreRecSection']) if ($(id)) $(id).hidden = true;
+    for (const id of ['recentNovelsGrid','webtoonsGrid']) { status($(id), '공개 작품을 불러오는 중입니다.'); $(id)?.setAttribute('aria-busy', 'true'); }
+    if ($('homeCatalogStatus')) { $('homeCatalogStatus').hidden = false; status($('homeCatalogStatus'), '공개 작품을 불러오는 중입니다.'); }
+    if (typeof cdgHeroInterval !== 'undefined' && cdgHeroInterval) { clearInterval(cdgHeroInterval); cdgHeroInterval = null; }
+    const render = () => {
+      if (!valid()) return;
+      renderCatalogHome($,{summary,recent,summaryFailed,recentFailed,hasRecent,optional,genreAtStart});
       window.ReaderDisplay?.syncHome();
     };
     const loadSummary = window.ReaderCatalog.home().then(result => {
@@ -577,6 +581,6 @@
   window.toggleDiscoverExcludeTag = tag => toggleExcludeTag(tag);
   window.setDiscoverWeekday = day => setWeekday(day);
   window.toggleDiscoverNewBooster = () => toggleNewBooster();
-  window.ReaderDiscovery = Object.freeze({ active, home, discover, detail, genre, search, filter, toggleTag, toggleExcludeTag, setWeekday, toggleNewBooster, leave, parse, values, path,
+  window.ReaderDiscovery = Object.freeze({ renderCatalogHome, active, home, discover, detail, genre, search, filter, toggleTag, toggleExcludeTag, setWeekday, toggleNewBooster, leave, parse, values, path,
     reset: () => window.navigateTo('/discover?type=' + (currentQuery.get('type') === 'WEBTOON' ? 'WEBTOON' : 'NOVEL')), submit: event => { event?.preventDefault(); filter('q', $('discoverQuery')?.value.trim() || ''); } });
 })();

@@ -286,3 +286,28 @@ test('quick choices show ranking, send only changed fields and refresh after con
  assert.deepEqual(app.calls.find(c=>c.action==='applyChoices').body,{revision:'0',live:'0',changes:[{id:'2',recommended:true}]});
  assert.match(app.root.textContent,/공개 화면에 반영했습니다/);
 });
+
+test('cover drag and keyboard moves update only the preview until explicit publication',async()=>{
+ const frames=[],tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const app=setup({handler(action,body,{get,server}){
+  const state=()=>({...get(),capabilities:{canEdit:true,quick:true,coverOrder:true}});
+  if(action==='get')return state();
+  if(action==='choices')return {revision:server.revision,live:'0',total:0,items:[]};
+  if(action==='previewChoices')return {home:{featured:[card('1'),card('2')],new:[card('2'),card('1')],completed:[]}};
+  if(action==='applyChoices'){server.revision='1';return {...state(),saved:true};}
+ }});
+ app.c.ReaderCatalog={guestHome:async()=>[]};
+ app.c.ReaderDisplay={cover:()=>null,previewHome:(_doc,data)=>frames.push(clone(data.home))};
+ app.c.document.createElement=tag=>{const n=new Node(tag);n.classList={add(){},remove(){}};if(tag==='iframe')n.contentDocument={body:{}};return n;};
+ await app.render();await tick();
+ btn(app.root,'표지 순서 편집 · 독자 홈 미리보기').onclick();await tick();
+ const tiles=key=>all(app.root).filter(n=>n.attributes['data-shelf']===key);
+ const event={preventDefault(){},dataTransfer:{setData(){}}};
+ tiles('featured')[0].ondragstart(event);tiles('featured')[1].ondrop(event);
+ assert.deepEqual(frames.at(-1).featured.map(x=>x.id),['2','1']);
+ buttons(tiles('new')[0])[1].onclick();
+ assert.deepEqual(frames.at(-1).new.map(x=>x.id),['1','2']);
+ assert.ok(!app.calls.some(x=>x.action==='applyChoices'));
+ await btn(app.root,'확인 · 바로 반영').onclick();
+ assert.deepEqual(app.calls.find(x=>x.action==='applyChoices').body.order,{featured:['2','1'],new:['1','2']});
+});

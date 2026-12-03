@@ -81,3 +81,17 @@ test('catalog home uses the new manual source and an empty selection never refil
   const row=work(),ranking={periodDays:7,minSample:5,metric:'uniqueReaders',asOf:new Date().toISOString()},calls=[];
   const result=await stage16Catalog({url:new URL('https://app.test/api/v2/catalog?action=home'),env:{READER_DISCOVERY_ENABLED:'true',AUTHOR_PUBLISH_ENABLED:'true',READER_SERVICE_ENABLED:'true'},db:async(name)=>{calls.push(name);if(name==='rpc/stage16_catalog')return {sections:{recommended:[row],popular:[],new:[],completed:[]},ranking};if(name==='rpc/site_display_ready')return true;if(name==='rpc/site_display_public')return feed();throw Error('NO_OLD_PLACEMENT_SOURCE');},fail});assert.deepEqual(result.sections.recommended,[]);assert.deepEqual(result.sections.spotlight,[]);assert.equal(calls.includes('rpc/stage17_editorial'),false);
 });
+
+test('home preview is explicitly read-only and rejects forged and duplicate shelf fields',async()=>{
+ const body={revision:'0',live:'0',changes:[],order:{new:['2','1']}};
+ const f=admin({action:'previewChoices',body,result:{...feed(),home:{hero:null,featured:[],new:[work('2'),work('1')],completed:[]}}});
+ assert.deepEqual((await f.run()).home.new.map(x=>x.id),['2','1']);
+ assert.equal(f.calls[0].payload.p_data.preview,undefined);
+ assert.equal(f.calls[0].name,'admin_preview_home');
+ for(const order of [{new:['1','1']},{featured:[1]},{ranking:['1']},{completed:['0']}])
+  await rejected(admin({action:'applyChoices',body:{...body,order}}),400);
+ await rejected(admin({action:'previewChoices',body:{...body,preview:false}}),400);
+ await rejected(admin({action:'previewChoices',body,headers:{origin:'https://elsewhere.test'}}),403);
+ assert.equal(validDisplayDocument({...doc(),homeOrder:{new:['2','1']}}),true);
+ assert.equal(validDisplayDocument({...doc(),homeOrder:{featured:['1']}}),false);
+});

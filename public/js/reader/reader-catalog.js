@@ -25,7 +25,7 @@
     if (typeof locale === 'string') window.ReaderI18n?.rememberWork?.(item, locale);
     return item;
   }
-  async function request(action, values = {}, locale = selectedLocale()) {
+  async function request(action, values = {}, locale = selectedLocale(), guest = false) {
     if (!active()) throw Error('READER_DISCOVERY_NOT_ACTIVATED');
     const params = new URLSearchParams({ action });
     for (const [key, value] of Object.entries(values)) {
@@ -36,7 +36,7 @@
     }
     if (['en', 'ja', 'zh-Hans', 'ar'].includes(locale)) params.set('locale', locale);
     const path = '/api/v2/catalog?' + params.toString();
-    if (window.WEBNOVELS_CONFIG?.adultSelfAttestationEnabled === true && window.WebNovelsAuth?.getActor()) {
+    if (!guest && window.WEBNOVELS_CONFIG?.adultSelfAttestationEnabled === true && window.WebNovelsAuth?.getActor()) {
       return window.WebNovelsAuth.api(path);
     }
     const response = await fetch(path, { credentials: 'omit', cache: 'no-store' });
@@ -53,15 +53,15 @@
     if (!result.work || String(result.work.id) !== String(id)) throw Error('CATALOG_UNAVAILABLE');
     return mapWork(result.work, locale);
   }
-  async function list(values = {}) {
+  async function list(values = {}, guest = false) {
     const locale = selectedLocale();
-    const result = await request('list', values, locale);
+    const result = await request('list', values, locale, guest);
     if (!Array.isArray(result.works)) throw Error('CATALOG_UNAVAILABLE');
     return { ...result, works: result.works.map(row => mapWork(row, locale)) };
   }
-  async function home() {
+  async function home(guest = false) {
     const locale = selectedLocale();
-    const result = await request('home', {}, locale);
+    const result = await request('home', {}, locale, guest);
     if (!result.sections) throw Error('CATALOG_UNAVAILABLE');
     const sections = {};
     for (const key of ['recommended', 'popular', 'new', 'completed']) {
@@ -86,5 +86,6 @@
     item.episodes = [previous, current, next].filter(Boolean);
     return { work: item, episode: current, previous, next };
   }
-  window.ReaderCatalog = Object.freeze({ active, request, work, list, home, episodes, reading, mapWork, episode });
+  const guestHome = () => Promise.all([home(true), list({type:'NOVEL',sort:'latest',limit:6},true)]);
+  window.ReaderCatalog = Object.freeze({ guestHome, active, request, work, list, home, episodes, reading, mapWork, episode });
 })();

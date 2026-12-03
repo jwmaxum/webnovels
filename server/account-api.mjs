@@ -121,7 +121,7 @@ export async function accountApi(request,env,{fetchImpl=fetch,topupsProviderTran
     if(workspace)return reply(await authorWorkspaceApi({request,env,actor,rpc,fail,ready:await workspaceReady()}));
     if(path==='/api/v2/admin/console')return reply(await adminConsoleApi({request,user,actor,remote,rpc,fail,env}));
     if(path==='/api/v2/admin/members')return reply(await adminMembersApi({request,user,actor,rpc,fail}));
-    if(path==='/api/v2/admin/display')return reply(await siteDisplayAdminApi({request,user,actor,rpc,fail}));
+    if(path==='/api/v2/admin/display')return reply(await siteDisplayAdminApi({request,user,actor,rpc,fail,env}));
     if(pointsTest){const result=await pointsTestApi({request,user,actor,rpc,remote,fail,env});return result instanceof Response?result:reply(result);}
     if(topupsTest)return reply(await topupsTestApi({request,user,actor,rpc,remote,fail,env,fetchImpl,providerTransport:topupsProviderTransport}));
     if(path==='/api/v2/admin/providers')return reply(await providerSettingsApi({request,user,actor,remote,rpc,fail,env}));

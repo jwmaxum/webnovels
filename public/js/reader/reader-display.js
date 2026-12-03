@@ -13,7 +13,7 @@
   let currentPage=null,currentViewer=null;
   const menuDefaults=new Map();
   const view=id=>!window.currentActiveView||window.currentActiveView===id;
-  const node=(parent,tag,value,cls)=>{const item=document.createElement(tag);if(value!=null)item.textContent=String(value);if(cls)item.className=cls;parent?.append(item);return item;};
+  const node=(parent,tag,value,cls)=>{const item=(parent?.ownerDocument||document).createElement(tag);if(value!=null)item.textContent=String(value);if(cls)item.className=cls;parent?.append(item);return item;};
   const t = (source, params = {}) => window.ReaderI18n?.t(source, params) ?? source.replace(/\{(\w+)\}/g, (_, key) => params[key] ?? '');
   function localized(item, label, attribute) {
     if (!item) return item;
@@ -116,7 +116,8 @@
     const current=()=>turn===chromeTurn&&window.currentActiveView===acceptedView&&route()===acceptedRoute;
     try{const data=await request();if(current())chrome(data);}catch{/* Keep the current public navigation when the published feed is unavailable. */}
   }
-  function mountHome(){
+  const lookup=$;
+  function mountHome($=lookup){
     const parent=$('view-home');if(!parent)return null;
     parent.classList.add('reader-display-owned');
     let root=$('readerDisplayHome');if(!root){root=node(parent,'div');root.id='readerDisplayHome';}root.classList.add('reader-display-home');
@@ -133,6 +134,9 @@
   function activeNotices(data){const now=Date.now();return data.notices.filter(item=>item.enabled&&(!item.startsAt||Date.parse(item.startsAt)<=now)&&(!item.endsAt||Date.parse(item.endsAt)>now));}
   function syncHome(){
     hideOld();const parts=mountHome();if(!parts||!homeData)return;
+    layoutHome(homeData,parts,$);
+  }
+  function layoutHome(homeData,parts,$){
     const notices=activeNotices(homeData);
     for(const config of homeData.blocks){
       const section=parts[config.key];section.hidden=!config.enabled;
@@ -150,7 +154,7 @@
       }
     }
   }
-  function renderHome(data,parts){
+  function renderHome(data,parts,$=lookup){
     parts.status.replaceChildren();parts.status.hidden=true;
     for(const key of ['hero','recommendations','notice'])parts[key].replaceChildren();
     const config=key=>data.blocks.find(item=>item.key===key),heading=(section,key)=>message(section,'h2',config(key).title||titles[key],'reader-display-heading');
@@ -169,14 +173,41 @@
     heading(parts.notice,'notice');for(const item of activeNotices(data)){
       const notice=node(parts.notice,'article',null,'reader-display-notice');node(notice,'h3',item.title);node(notice,'p',item.body);if(item.href)link(notice,'자세히 보기',safeHref(item.href),'btn btn-outline');
     }
-    chrome(data);syncHome();
+    layoutHome(data,parts,$);
+  }
+  // The preview has its own document and viewport. Never switch the active reader
+  // route or copy account controls, scripts or personalized reading history.
+  function previewHome(doc,data,[summary,recent]){
+    const find=id=>doc.getElementById(id);
+    if(!find('view-home')){
+      doc.documentElement.lang=document.documentElement.lang;
+      doc.documentElement.dir=document.documentElement.dir;
+      for(const style of document.querySelectorAll('link[rel="stylesheet"]')){
+        const link=doc.createElement('link');link.rel='stylesheet';link.href=style.href;doc.head.append(link);
+      }
+      doc.body.className='theme-default';doc.body.dataset.userRole='GUEST';doc.body.dataset.activeView='view-home';
+      const main=doc.createElement('main');main.className='webnovels-body home-preview-main';main.id='readerMain';doc.body.append(main);
+      const root=doc.createElement('section');root.id='view-home';root.className='main-view active';main.append(root);
+      for(const source of [document.querySelector('#view-home .reader-home-intro'),$('recentNovelsSection'),$('webtoonsSection'),$('trendingWorksSection')]){
+        if(!source)continue;
+        const copy=source.cloneNode(true);
+        for(const grid of copy.querySelectorAll('#recentNovelsGrid,#webtoonsGrid,#trendingWorksGrid'))grid.replaceChildren();
+        for(const el of [copy,...copy.querySelectorAll('*')])for(const attr of [...el.attributes])if(attr.name.startsWith('on'))el.removeAttribute(attr.name);
+        root.append(copy);
+      }
+      doc.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();},true);
+    }
+    const parts=mountHome(find);
+    window.ReaderDiscovery.renderCatalogHome(find,{summary,recent});
+    renderHome(data,parts,find);
+    for(const link of doc.querySelectorAll('a')){link.removeAttribute('href');link.onclick=null;}
   }
   async function home(){
     const turn=++homeTurn;homeData=null;for(const id of ['readerDisplayNew','readerDisplayCompleted'])$(id)?.replaceChildren();hideOld();const parts=mountHome();if(!parts)return;
     for(const key of ['hero','recommendations','notice']){parts[key].replaceChildren();parts[key].hidden=true;}
     parts.status.replaceChildren();parts.status.hidden=false;status(parts.status,'관리자가 선정한 추천을 불러오는 중입니다.');parts.root.setAttribute('aria-busy','true');
     const current=()=>turn===homeTurn&&view('view-home');
-    try{const data=await request();if(!current())return;homeData=data;renderHome(data,parts);}
+    try{const data=await request();if(!current())return;homeData=data;renderHome(data,parts);chrome(data);}
     catch{if(current()){parts.status.replaceChildren();status(parts.status,'편집 추천을 불러오지 못했습니다.');retry(parts.status,home);}}
     finally{if(current())parts.root.setAttribute('aria-busy','false');}
   }
@@ -228,5 +259,5 @@
       void viewer(currentWorkId,{isCurrent,refresh:true});
     }
   });
-  window.ReaderDisplay=Object.freeze({home,syncHome,syncChrome,enter,viewer,leave,reset,path});
+  window.ReaderDisplay=Object.freeze({previewHome,cover,home,syncHome,syncChrome,enter,viewer,leave,reset,path});
 })();

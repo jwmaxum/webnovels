@@ -325,3 +325,41 @@ test('quick home merges only explicit changes, preserves drafts and checks eligi
   assert.equal((await rows("select has_function_privilege($1,'public.admin_home_choices(uuid,jsonb)','EXECUTE') ok",[role]))[0].ok,role==='service_role');
  }
 });
+
+test('cover preview is read-only, orders are independent, hidden titles and stale revisions cannot be forced into a shelf',async()=>{
+ await db.exec("set webnovels.authoring_apply_verified='true'");
+ for(const name of ['050_site_display_comparison','060_home_and_subadmins','061_home_cover_order','061_home_cover_order'])await db.exec(await read('database/launch/'+name+'.sql'));
+ const run=async(data,user=curator)=>(await rows('select public.admin_home_choices($1,$2) result',[user,data]))[0].result;
+ const d=await doc();d.selections=[select(1,'FEATURED'),select(3,'HERO'),select(2,'FEATURED')];
+ await publish(d);const draft=await doc();draft.footerNote='private draft';await save(draft);
+ const {revision,live}=await run({});
+ const payload={revision,live,changes:['1','2'].map(id=>({id,new:true,completed:true}))};
+ const ids=list=>list.map(x=>x.id);
+ const first=await run({...payload,preview:true});
+ const order={featured:['2','1'],new:ids(first.home.new).reverse(),completed:ids(first.home.completed).reverse()};
+ const plan={...payload,order};
+ assert.equal((await run({...plan,preview:true},viewer)).status,403);
+ const preview=await run({...plan,preview:true});
+ assert.equal(preview.footerNote,'');assert.equal(preview.home.hero.id,'3');
+ for(const key of Object.keys(order))assert.deepEqual(ids(preview.home[key]),order[key]);
+ assert.equal((await get()).draft.revision,revision);assert.equal((await published()).revision,live);
+ assert.equal((await run({...plan,order:{featured:['1','1']}})).status,400);
+ assert.equal((await run({...plan,order:{featured:['1','86']}})).status,409);
+ assert.equal((await run(plan)).saved,true);
+ assert.equal((await run(plan)).status,409);
+ const result=await published();assert.deepEqual(ids(result.items),['2','3','1']);
+ for(const key of Object.keys(order))assert.deepEqual(ids(result.home[key]),order[key]);
+ assert.equal((await doc()).footerNote,'private draft');
+ const next=await run({}),base={revision:next.revision,live:next.live,changes:[]};
+ const reset=await run({...base,preview:true,order:{new:[]}});
+ assert.deepEqual(ids(reset.home.new),ids(first.home.new));
+ await db.exec('update public.works set eligible=false where id=2');
+ assert.equal((await run({...base,order})).status,409);
+ for(const key of Object.keys(order))assert.ok(!ids((await published()).home[key]).includes('2'));
+ await db.exec('set role anon');
+ await assert.rejects(run(base),/permission denied/);
+ await db.exec('reset role;set role service_role');
+ assert.ok((await rows('select public.admin_preview_home($1,$2) result',[curator,base]))[0].result.home);
+ assert.equal((await run({})).revision,base.revision);
+ await db.exec('reset role');
+});
