@@ -11,11 +11,13 @@ const blocks=['hero','recommendations','latest','ranking','notice'],menus=['home
 const link=value=>value===''||typeof value==='string'&&(/^\/(?:home|discover|recommendations)\/?$/.test(value)||/^\/company\/$/.test(value)||/^\/policies\/(?:terms|privacy|refund|settlement)\/$/.test(value)||/^\/works\/[1-9]\d*$/.test(value)&&id(value.slice(7)));
 const windowValid=value=>(value.startsAt===null||timestamp(value.startsAt))&&(value.endsAt===null||timestamp(value.endsAt))&&(!value.startsAt||!value.endsAt||Date.parse(value.endsAt)>Date.parse(value.startsAt));
 const ordered=(rows,names)=>Array.isArray(rows)&&rows.length===names.length&&new Set(rows.map(row=>row?.key)).size===names.length&&rows.every(row=>names.includes(row?.key));
-function validOrder(order,fields=['featured','new','completed']){
-  return keys(order,fields)&&Object.values(order).every(ids=>Array.isArray(ids)&&ids.length<=508&&ids.every(id)&&new Set(ids).size===ids.length);
+const layoutKeys=[...blocks,'new','completed'];
+const validLayout=ids=>Array.isArray(ids)&&ids.length===layoutKeys.length&&layoutKeys.every(k=>ids.includes(k));
+function validOrder(order,fields=['featured','new','completed','layout']){
+  return keys(order,fields)&&Object.entries(order).every(([key,ids])=>key==='layout'?validLayout(ids):Array.isArray(ids)&&ids.length<=508&&ids.every(id)&&new Set(ids).size===ids.length);
 }
 export function validDisplayDocument(value){
-  if(value?.homeOrder!==undefined&&!validOrder(value.homeOrder,['new','completed']))return false;
+  if(value?.homeOrder!==undefined&&!validOrder(value.homeOrder,['new','completed','layout']))return false;
   if(value?.shelves!==undefined&&(!object(value.shelves)||Object.keys(value.shelves).length>500||Object.entries(value.shelves).some(([k,v])=>!id(k)||!keys(v,['new','completed'])||Object.values(v).some(b=>typeof b!=='boolean'))))return false;
   if(!keys(value,['homeOrder','shelves','selections','blocks','notices','menus','footerNote'])||!Array.isArray(value.selections)||value.selections.length>200||!ordered(value.blocks,blocks)||!ordered(value.menus,menus)||!Array.isArray(value.notices)||value.notices.length>10||!text(value.footerNote,300))return false;
   // Match the stored document contract before issuing a write RPC.
@@ -67,6 +69,7 @@ export function projectDisplayPublic(result,fail,preview=false,limit=24){
   if(publication!==null&&(!object(publication)||!UUID.test(publication.id||'')||!timestamp(publication.startsAt)||!(publication.endsAt===null||timestamp(publication.endsAt))))fail(503,'DISPLAY_UNAVAILABLE');
   if(!preview&&(publication===null?(result.revision!=='0'||result.items.length>0||result.home.hero!==null||result.home.featured.length>0||result.notices.length>0||result.footerNote!==''):result.revision!==publication.id))fail(503,'DISPLAY_UNAVAILABLE');
   return {ready:true,revision:result.revision,publication:publication===null?null:pick(publication,['id','startsAt','endsAt']),items:result.items.map(value=>card(value,fail)),offset:result.offset,limit,total:result.total,hasMore:result.hasMore,nextOffset:result.nextOffset,home:{hero:result.home.hero===null?null:card(result.home.hero,fail),featured:result.home.featured.map(value=>card(value,fail)),
+    ...(validLayout(result.home.layout)?{layout:result.home.layout}:{}),
     ...Object.fromEntries(['new','completed'].filter(k=>Array.isArray(result.home[k])).map(k=>[k,result.home[k].map(value=>card(value,fail))]))},blocks:result.blocks,notices:result.notices,menus:result.menus,footerNote:result.footerNote};
 }
 function state(result,fail){

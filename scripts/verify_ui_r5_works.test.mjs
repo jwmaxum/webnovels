@@ -87,7 +87,7 @@ test('private publication history still requires review; private drafts and tras
   const app=fixture();const publicHistory=app.ui.renderDetail(work({visibility:'PRIVATE',hasPublicationHistory:true}),[],'settings');
   assert.match(publicHistory,/>수정 검토 요청</);assert.match(publicHistory,/>삭제 검토 요청</);
   const draft=app.ui.renderDetail(work({episode_count:10,hasPublicationHistory:false}),[],'settings');
-  assert.match(draft,/>설정 저장</);assert.match(draft,/>휴지통으로 이동</);assert.doesNotMatch(draft,/>삭제 검토 요청</,'episode count alone cannot infer publication');
+  assert.match(draft,/>설정 저장</);assert.match(draft,/>영구 삭제</);assert.doesNotMatch(draft,/>삭제 검토 요청</,'episode count alone cannot infer publication');
   assert.match(app.ui.renderDetail(work({trashed_at:'2026-10-31T00:00:00Z',hasPublicationHistory:false}),[],'settings'),/>비공개로 복구</);
 });
 
@@ -121,4 +121,17 @@ test('authored strings remain escaped and both work types stay available indepen
   const html=app.ui.renderCard(work({title:'"><script>attack()</script>',cover_image:'javascript:attack()',episode_count:null}));
   assert.doesNotMatch(html,/<script>|src="javascript:/);assert.match(html,/&lt;script&gt;/);assert.match(html,/등록 회차 확인 필요/);
   assert.doesNotMatch(app.ui.renderDetail(work({description:'</textarea><script>attack()</script>'}),[],'settings'),/<script>/);
+});
+
+test('private deletion asks first, then sends the displayed revision and leaves the deleted work',async()=>{
+ const item=work({hasPublicationHistory:false,visibility:'PRIVATE'});
+ const app=fixture({path:'/creator/works/'+item.id+'/settings',responses:[{work:item,episodes:[]},{deleted:true}]});
+ await app.ui.loadFromRoute();
+ const button=app.root.querySelector('#cwTrash'),count=app.calls.length;
+ app.context.confirm=()=>false;await button.onclick();assert.equal(app.calls.length,count);
+ app.context.confirm=text=>{assert.match(text,/복구할 수 없습니다/);return true;};
+ await button.onclick();
+ assert.equal(app.calls.at(-1).path,'/api/v2/creator/works/'+item.id+'/purge');
+ assert.deepEqual(JSON.parse(app.calls.at(-1).options.body),{version:item.version,confirmPermanent:true});
+ assert.equal(app.navigations.at(-1),'/creator/works');
 });

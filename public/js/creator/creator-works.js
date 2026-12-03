@@ -12,6 +12,10 @@
   };
   const message = error => ({
     PUBLICATION_REVIEW_NOT_ACTIVATED:'발행 이력이 있는 작품의 변경은 관리자 검토가 필요합니다. 검토 서비스 연결 전까지 기존 공개본을 유지합니다. 비공개 수정 원고는 계속 작성할 수 있습니다.',
+    PURGE_PROTECTED: '공개 이력이 있거나 운영 제한 중입니다. 작품을 다시 열어 확인해주세요.',
+    PURGE_LINKED: '보존할 연결 기록이 있어 삭제할 수 없습니다. 운영자에게 문의해주세요.',
+    PURGE_BUSY: '예약이나 이미지 처리 중입니다. 잠시 후 다시 시도해주세요.',
+    VERSION_CONFLICT: '작품이 변경되었습니다. 새로고침 후 다시 확인해주세요.',
     WORK_CONFLICT:'다른 화면에서 수정되었습니다. 입력 내용은 유지됩니다. 최신 내용을 확인한 뒤 다시 저장해주세요.',
     WORK_NOT_FOUND:'작품을 찾을 수 없거나 접근 권한이 없습니다.',
     AUTHOR_REQUIRED:'작가 로그인이 필요합니다.', WORK_RESTRICTED:'운영 제한 중인 작품입니다. 운영자에게 문의해주세요.',
@@ -57,6 +61,14 @@
     const node = root().querySelector('[data-work-cover="' + work.id + '"]');
     if (node) { node.outerHTML = cover(work); loadPrivateCovers(epoch, user); }
   }
+  function confirmRemoval(work) {
+    return window.confirm('「' + work.title + '」을 영구 삭제할까요?\n서버의 원고, 회차, 이미지와 예약이 모두 삭제됩니다. 관리자 검토 없이 즉시 처리되며 복구할 수 없습니다.');
+  }
+  async function removePrivate(work) {
+    const result = await api('/' + work.id + '/purge', {method:'POST', body:JSON.stringify({version:work.version, confirmPermanent:true})});
+    if (!result?.deleted) throw Error('삭제 결과를 확인하지 못했습니다.');
+    if (result.cleanupPending) window.alert('작품은 삭제됐습니다. 첨부 파일 정리가 남아 있습니다.');
+  }
   function status(work) { return work.trashed_at?'휴지통':work.visibility==='PUBLIC'?'공개':'비공개 / 초안'; }
   const reviewed = work => work.hasPublicationHistory===true || work.visibility==='PUBLIC';
   function workMeta(work) {
@@ -71,7 +83,7 @@
       <div class="studio-work-actions"><button type="button" class="btn btn-primary" data-write-work-id="${e(work.id)}" ${disabled?'disabled':''}>원고 작성</button>
       <button type="button" class="btn btn-outline" data-work-id="${e(work.id)}">작품 설정</button>
       ${!work.trashed_at && work.visibility === 'PRIVATE' && work.hasPublicationHistory === false
-      ? `<button type="button" class="btn btn-outline" data-trash-draft-id="${e(work.id)}" aria-label="${e(work.title)} 미발행 작품 삭제">삭제</button>` : ''}</div></div></article>`;
+      ? `<button type="button" class="btn btn-outline" data-trash-draft-id="${e(work.id)}" aria-label="${e(work.title)} 미발행 작품 영구 삭제">영구 삭제</button>` : ''}</div></div></article>`;
   }
   function listHTML() {
     return `<div class="cw-toolbar"><label>목록 <select id="cwFilter" class="form-control">
@@ -90,16 +102,15 @@
     root().querySelectorAll('[data-trash-draft-id]').forEach(button => button.onclick = async () => {
       if (button.disabled || !validRequest(seq, user)) return;
       const work = rows.find(item => item.id === button.dataset.trashDraftId);
-      if (!work || !window.confirm('미발행 작품을 휴지통으로 옮길까요? 원고는 보관되고 대기 중인 예약은 취소됩니다.')) return;
+      if (!work || !confirmRemoval(work)) return;
       button.disabled = true;
       try {
-        const result = await api('/' + work.id + '/trash', { method: 'POST', body: JSON.stringify({ version: work.version }) });
+        await removePrivate(work);
         if (!validRequest(seq, user)) return;
-        if (!result?.reviewRequired && !result?.work?.trashed_at) throw Error('작품 상태를 확인하지 못했습니다.');
         await loadList();
         if (!current && root() && actor()?.userId === user && epoch === seq + 1) {
           const note = root().querySelector('#cwMessage');
-          if (note) note.textContent = result.reviewRequired ? '발행 이력이 확인되어 삭제 검토를 요청했습니다.' : '작품을 휴지통으로 옮겼습니다.';
+          if (note) note.textContent = '미발행 작품을 영구 삭제했습니다.';
           root().querySelector('#cwFilter')?.focus();
         }
       } catch (error) {
@@ -245,8 +256,8 @@
       ${workspace?'':`<details class="studio-work-more"><summary>추가 관리</summary><div class="cw-toolbar">${secondary}<button type="button" class="btn btn-outline" id="cwFiles">원고 가져오기</button><button type="button" class="btn btn-outline" id="cwPublications">발행·예약 관리</button></div></details>`}
       <details class="studio-work-checklist"><summary>발행 준비 확인</summary><section aria-label="첫 연재 준비"><h4>첫 연재 준비</h4>${window.CreatorReadiness?.render(window.CreatorReadiness.workItems(work),true)||''}</section></details>
       ${body}${tab==='episodes'&&work.content_type==='NOVEL'&&window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled===true?'<details id="cwNovelTranslations" class="studio-fold"><summary>웹소설 번역 시범</summary></details>':''}<p id="cwMessage" role="status"></p>
-      <details class="cw-danger"><summary>삭제·비공개 관리</summary><p>발행 이력이 있는 작품의 변경은 관리자 승인 후 반영됩니다. 회차·원고·파일은 보존되며, 복구 시 예약은 자동 재개되지 않습니다.</p>
-      <button type="button" class="btn btn-outline" id="cwTrash">${work.trashed_at?(review?'복구 검토 요청':'비공개로 복구'):(review?'삭제 검토 요청':'휴지통으로 이동')}</button></details>
+      <details class="cw-danger"><summary>삭제·비공개 관리</summary><p>${review ? "발행 이력이 있어 관리자 승인 후 반영됩니다. 원고는 보존됩니다." : "미발행 작품은 관리자 검토 없이 영구 삭제되며 복구할 수 없습니다."}</p>
+      <button type="button" class="btn btn-outline" id="cwTrash">${work.trashed_at?(review?'복구 검토 요청':'비공개로 복구'):(review?'삭제 검토 요청':'영구 삭제')}</button>${work.trashed_at && !review ? '<button type="button" class="btn btn-outline" id="cwPurge">영구 삭제</button>' : ""}</details>
       <button type="button" class="btn btn-ghost" id="cwReload">최신 내용 불러오기 (입력 초기화)</button>`;
   }
   async function loadDetail(id,tab='episodes') {
@@ -300,7 +311,23 @@
       root().querySelector('#cwBack').onclick=()=>{if(leave())navigate('/creator/works');};
       root().querySelectorAll('[data-detail-tab]').forEach(button=>button.onclick=()=>{if(leave())navigate('/creator/works/'+id+'/'+button.dataset.detailTab);});
       root().querySelector('#cwReload').onclick=()=>{if(leave())return loadDetail(id,tab);};
-      root().querySelector('#cwTrash').onclick=()=>{if(validRequest(seq,user))return mutate(current.trashed_at?'restore':'trash',{},tab);};
+      const purge = async event => {
+        if (!validRequest(seq,user)) return;
+        const button = event?.currentTarget || root().querySelector('#cwTrash');
+        if (busy || button.disabled || !confirmRemoval(current)) return;
+        button.disabled = true;
+        try {
+          await removePrivate(current);
+          if (validRequest(seq,user)) { current = null; navigate('/creator/works'); }
+        } catch (error) {
+          if (validRequest(seq,user)) { button.disabled = false; document.getElementById('cwMessage').textContent = message(error); }
+        }
+      };
+      const extra = root().querySelector('#cwPurge');
+      if (extra) extra.onclick = purge;
+      root().querySelector('#cwTrash').onclick = !current.trashed_at && !reviewed(current) ? purge : () => {
+        if (validRequest(seq,user)) return mutate(current.trashed_at ? 'restore' : 'trash',{},tab);
+      };
       const hide=root().querySelector('#cwPrivate');if(hide)hide.onclick=()=>{if(validRequest(seq,user))return mutate('update',{visibility:'PRIVATE'},tab);};
       if(form)form.onsubmit=event=>{
         event.preventDefault();if(!validRequest(seq,user)||busy)return;const data=Object.fromEntries(new FormData(form)),writeAfterSave=event.submitter?.id==='cwSaveAndWrite';

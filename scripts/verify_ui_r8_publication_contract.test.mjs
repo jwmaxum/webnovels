@@ -130,3 +130,38 @@ test('migration refuses a drifted publication implementation instead of replacin
   assert.equal((await publicationAction(baseline.work,'list',null)).publications[0].hasPublicationHistory,true);
   assert.equal((await query("select count(*)::int n from authoring.migrations where version='authoring-028'"))[0].n,1);
 });
+
+test('permanent removal is owner-only, confirmed, atomic and limited to never released works',async()=>{
+ const sql=await read('database/launch/063_private_work_purge.sql');
+ await db.exec("set webnovels.authoring_apply_verified='true'");await db.exec(sql);await db.exec(sql);
+ const remove=(w,version,user=owner,confirmPermanent=true)=>rpc('creator_works',[user,'purge',w,j({version,confirmPermanent})]);
+ await db.exec("set role anon");await assert.rejects(query('select * from authoring.private_purges'),/permission denied/);
+ await assert.rejects(remove(baseline.work,'1'),/permission denied/);await db.exec('reset role');
+
+ const version=async w=>(await rpc('creator_works',[owner,'get',w])).work.version;
+ const review=await rpc('creator_works',[owner,'trash',baseline.work,j({version:await version(baseline.work)})]);
+ assert.ok(review.reviewRequired,j(review));
+ assert.equal((await rpc('admin_publication_changes',[admin,'decide',j({changeId:review.changeId,decision:'APPROVE',reason:'기존 발행본 보존 확인'})])).decision,'APPROVE');
+ assert.equal((await remove(baseline.work,await version(baseline.work))).error,'PURGE_PROTECTED');
+ for(const type of ['NOVEL','WEBTOON']){
+  const w=await work(type),draft=await manuscript(w,type);
+  assert.equal((await publish(w,draft.id,{mode:'SCHEDULED'})).publication.status,'SCHEDULED');
+  const v=await version(w);
+  await assert.rejects(db.query('delete from authoring.draft_revisions where draft_id=$1',[draft.id]),/Immutable/);
+  assert.ok((await remove(w,v,admin)).error);
+  assert.equal((await remove(w,v,owner,false)).error,'CONFIRM_REQUIRED');
+  assert.equal((await remove(w,'99999')).error,'VERSION_CONFLICT');
+  await db.exec('create table retained(work_id bigint references public.works(id))');
+  await db.query('insert into retained values($1)',[w]);
+  assert.equal((await remove(w,v)).error,'PURGE_LINKED');
+  assert.ok((await getDraft(w,draft.id)).draft,'late FK rejection rolls back manuscript deletion');
+  await db.exec('drop table retained');
+  await db.exec('set role service_role');
+  const result=await remove(w,v);assert.ok(result.deleted,j(result));
+  assert.deepEqual(await remove(w,v),result);
+  await db.exec('reset role');
+  if(type==='WEBTOON')assert.equal(result.objects.length,3);
+  for(const [table,col] of [['works','id'],['episodes','work_id'],['authoring.drafts','work_id'],['authoring.webtoon_assets','work_id'],['authoring.work_state','work_id'],['authoring.draft_revisions','draft_id']])
+   assert.equal((await query('select 1 from '+table+' where '+col+'=$1',[col==='draft_id'?draft.id:w])).length,0);
+ }
+});

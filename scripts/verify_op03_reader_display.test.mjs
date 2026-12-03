@@ -239,7 +239,10 @@ test('isolated preview shares the reader layout and cards without changing the a
  let rendered=false;
  app.context.ReaderDiscovery={renderCatalogHome(find){rendered=true;find('recentNovelsGrid').textContent='Guest catalog';}};
  const data=feed({home:{hero:null,featured:[work(2),work(1)],new:[work(3)],completed:[work(4)]}});
+ data.home.layout=['completed','notice','new','ranking','latest','recommendations','hero'];
  app.ui.previewHome(doc,data,[{},{}]);
+ assert.deepEqual(frame.display.children.map(x=>x.id).filter(id=>/^readerDisplay(Completed|Notices|New|Ranking|Latest|Featured|Hero)$/.test(id)),
+  ['readerDisplayCompleted','readerDisplayNotices','readerDisplayNew','readerDisplayRanking','readerDisplayLatest','readerDisplayFeatured','readerDisplayHero']);
  assert.ok(rendered);assert.equal(text(frame.nodes.get('recentNovelsGrid')),'Guest catalog');
  assert.match(text(frame.nodes.get('readerDisplayFeatured')),/작품 2.*작품 1/);
  assert.match(text(frame.nodes.get('readerDisplayCompleted')),/작품 4/);

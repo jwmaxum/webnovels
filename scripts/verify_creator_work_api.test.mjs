@@ -77,3 +77,22 @@ test('the screen can be deployed before the database in both workspace adapters'
   assert.deepEqual(await creatorWorkApi({...args,db:async()=>fail(400,'INVALID_REQUEST')}),{required:false});
   await assert.rejects(creatorWorkApi({...args,db:async()=>fail(503,'DATABASE_UNAVAILABLE')}),{status:503});
 });
+
+test('purge requires confirmation, keeps storage keys private and acknowledges only successful removal',async()=>{
+ const s=setup();
+ assert.equal((await s.request('/2/purge',{method:'POST',body:{version:'1'}})).status,400);
+ assert.equal((await s.request('/2/purge-ack',{method:'POST',body:{version:'1'}})).status,404);
+ for(const ok of [true,false]){
+  const actions=[],key='webtoon/2/'+uid+'/source';
+  const result=await creatorWorkApi({request:new Request('https://app.test/api/v2/creator/works/2/purge',{method:'POST',headers:{origin:'https://app.test'}}),
+   env,actor:async()=>({userId:uid,author:{status:'APPROVED'}}),readBody:async()=>({version:'1',confirmPermanent:true}),
+   fail:(_,error)=>{throw Error(error);},db:async(_path,_query,{body})=>{
+    actions.push(body.p_action);return body.p_action==='purge'?{deleted:true,objects:[['authoring-originals',key]]}:{ack:true};
+   },fetchImpl:async(url,init)=>{
+    actions.push(init.method);assert.equal(url.pathname,'/storage/v1/object/authoring-originals');
+    assert.deepEqual(JSON.parse(init.body),{prefixes:[key]});return new Response(null,{status:ok?200:503});
+   }});
+  assert.deepEqual(result,{deleted:true,cleanupPending:!ok});
+  assert.deepEqual(actions,ok?['purge','DELETE','purge-ack']:['purge','DELETE']);
+ }
+});

@@ -51,7 +51,7 @@ async function episodeWorkspace({request,url,id,episodeId,who,env,db,fail}) {
   }
   return {episode};
 }
-export async function creatorWorkApi({ request, env, actor, db, readBody, fail, workspaceReady = false }) {
+export async function creatorWorkApi({ request, env, actor, db, readBody, fail, workspaceReady = false, fetchImpl = fetch }) {
   if (env.AUTHOR_WORKS_ENABLED !== 'true' && !workspaceReady) fail(503, 'AUTHOR_WORKS_NOT_ACTIVATED');
   const who = await actor();
   if (!who.author || who.author.status !== 'APPROVED') fail(403, 'AUTHOR_REQUIRED');
@@ -72,7 +72,7 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
     if (typeof state?.required!=='boolean') fail(503,'DATABASE_UNAVAILABLE');
     return {required:state.required};
   }
-  const match = url.pathname.match(/^\/api\/v2\/creator\/works(?:\/([0-9]+)(?:\/(trash|restore|distribution|episodes)(?:\/([0-9]+))?)?)?$/);
+  const match = url.pathname.match(/^\/api\/v2\/creator\/works(?:\/([0-9]+)(?:\/(trash|purge|restore|distribution|episodes)(?:\/([0-9]+))?)?)?$/);
   if (!match) fail(404, 'NOT_FOUND');
   const id = match[1] || null;
   if (id && !decimal(id)) fail(400, 'INVALID_ID');
@@ -85,7 +85,7 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
     const owned=await db('rpc/creator_works',{}, {method:'POST',body:{p_user_id:who.userId,p_action:'get',p_work_id:id}});
     if(owned?.error)fail([403,404].includes(owned.status)?owned.status:503,owned.error);
     if(!owned?.work||!Number.isFinite(Number(owned.work.episode_count)))fail(503,'DATABASE_UNAVAILABLE');
-    if(owned.work.hasPublicationHistory || owned.work.visibility==='PUBLIC' || Number(owned.work.episode_count)>0)fail(409,'PUBLICATION_REVIEW_NOT_ACTIVATED');
+    if(owned.work.hasPublicationHistory || owned.work.visibility==='PUBLIC' || (owned.work.hasPublicationHistory!==false && Number(owned.work.episode_count)>0))fail(409,'PUBLICATION_REVIEW_NOT_ACTIVATED');
   }};
   if (match[2] === 'distribution') return creatorDistributionApi({request,env,who,id,db,readBody,fail,beforeMutation:checkWorkspaceChange});
   if ([...url.searchParams.keys()].some(k => !['filter','after'].includes(k))) fail(400, 'FIELD_NOT_ALLOWED');
@@ -101,7 +101,8 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
     else fail(405, 'METHOD_NOT_ALLOWED');
     data = await readBody(request);
     const allowed = action === 'create' ? ['title','contentType','firstWorkPath'] : action === 'update'
-      ? ['title','description','genre','tags','rating','ai_usage_type','serial_state','visibility','version'] : ['version'];
+      ? ['title','description','genre','tags','rating','ai_usage_type','serial_state','visibility','version'] : action==='purge' ? ['version','confirmPermanent'] : ['version'];
+    if(action==='purge' && data.confirmPermanent!==true)fail(400,'CONFIRM_REQUIRED');
     if (!Object.keys(data).length || Object.keys(data).some(k => !allowed.includes(k))) fail(400, 'FIELD_NOT_ALLOWED');
     if (action === 'create') {
       key = request.headers.get('Idempotency-Key');
@@ -128,5 +129,40 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
   }});
   if (result?.error) fail([400,403,404,409,503].includes(result.status) ? result.status : 503, result.error);
   if (!result || typeof result !== 'object') fail(503, 'DATABASE_UNAVAILABLE');
+  if(action==='purge'){
+    if(result.deleted!==true)fail(503,'DATABASE_UNAVAILABLE');
+    // Object keys are internal. A failed Storage call leaves the receipt available for retry.
+    let cleanupPending=true;
+    try {
+      await clearRemovedFiles(result.objects,id,who.userId,env,fetchImpl);
+      cleanupPending=result.objects.length>0 && (await db('rpc/creator_works',{}, {method:'POST',body:{
+        p_user_id:who.userId,p_action:'purge-ack',p_work_id:id
+      }}))?.ack!==true;
+    } catch { /* The database transaction has already committed. */ }
+    return {deleted:true,cleanupPending};
+  }
   return action === 'get' ? {...result, distributionEnabled:env.AUTHOR_DISTRIBUTION_ENABLED === 'true'} : result;
+}
+
+// Supabase Storage must remove the blobs itself, after database commit.
+async function clearRemovedFiles(objects,id,user,env,fetchImpl){
+  const groups=new Map();
+  for(const [bucket,path] of objects){
+    const valid=['authoring-originals','authoring-webtoons','authoring-covers'].includes(bucket)
+      && (path.startsWith(user+'/') || path.startsWith('webtoon/'+id+'/'))
+      && /^[a-zA-Z0-9._/-]+$/.test(path) && !path.split('/').some(p=>!p||p==='.'||p==='..');
+    if(!valid)throw Error('INVALID_STORAGE_PATH');
+    if(!groups.has(bucket))groups.set(bucket,[]);
+    groups.get(bucket).push(path);
+  }
+  const key=env.SUPABASE_SECRET_KEY||env.SUPABASE_SERVICE_ROLE_KEY;
+  for(const [bucket,paths] of groups){
+    const url=new URL('/storage/v1/object/'+bucket,env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL);
+    for(let i=0;i<paths.length;i+=100){
+      const response=await fetchImpl(url,{method:'DELETE',redirect:'error',signal:AbortSignal.timeout(10000),
+        headers:{apikey:key,...(key.startsWith('sb_secret_')?{}:{authorization:'Bearer '+key}),'content-type':'application/json'},
+        body:JSON.stringify({prefixes:paths.slice(i,i+100)})});
+      if(!response.ok)throw Error('STORAGE_UNAVAILABLE');
+    }
+  }
 }

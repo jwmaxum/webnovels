@@ -136,9 +136,20 @@
     hideOld();const parts=mountHome();if(!parts||!homeData)return;
     layoutHome(homeData,parts,$);
   }
+  function sectionOrder(data){
+    const defaults=data.blocks.flatMap(b=>b.key==='latest'?['latest','new','completed']:[b.key]);
+    const order=data.home.layout;
+    return Array.isArray(order)&&order.length===defaults.length&&defaults.every(key=>order.includes(key))?[...order]:defaults;
+  }
   function layoutHome(homeData,parts,$){
     const notices=activeNotices(homeData);
-    for(const config of homeData.blocks){
+    for(const key of sectionOrder(homeData)){
+      if(key==='new'||key==='completed'){
+        const shelf=$(key==='new'?'readerDisplayNew':'readerDisplayCompleted');
+        if(shelf)parts.root.append(shelf);
+        continue;
+      }
+      const config=homeData.blocks.find(b=>b.key===key);
       const section=parts[config.key];section.hidden=!config.enabled;
       if(config.key==='hero')section.hidden||=homeData.home.hero===null;
       if(config.key==='recommendations')section.hidden||=homeData.home.featured.length===0;
@@ -149,9 +160,6 @@
       }
       if(config.key==='ranking')localized($('homePopularHeading'), config.title||titles.ranking);
       parts.root.append(section);
-      if(config.key==='latest')for(const id of ['readerDisplayNew','readerDisplayCompleted']){
-        const shelf=$(id);if(shelf)parts.root.append(shelf);
-      }
     }
   }
   function renderHome(data,parts,$=lookup){
@@ -259,5 +267,5 @@
       void viewer(currentWorkId,{isCurrent,refresh:true});
     }
   });
-  window.ReaderDisplay=Object.freeze({previewHome,cover,home,syncHome,syncChrome,enter,viewer,leave,reset,path});
+  window.ReaderDisplay=Object.freeze({sectionOrder,previewHome,cover,home,syncHome,syncChrome,enter,viewer,leave,reset,path});
 })();

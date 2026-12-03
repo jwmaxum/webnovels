@@ -293,21 +293,24 @@ test('cover drag and keyboard moves update only the preview until explicit publi
   const state=()=>({...get(),capabilities:{canEdit:true,quick:true,coverOrder:true}});
   if(action==='get')return state();
   if(action==='choices')return {revision:server.revision,live:'0',total:0,items:[]};
-  if(action==='previewChoices')return {home:{featured:[card('1'),card('2')],new:[card('2'),card('1')],completed:[]}};
+  if(action==='previewChoices')return {blocks:document().blocks,notices:[],home:{featured:[card('1'),card('2')],new:[card('2'),card('1')],completed:[]}};
   if(action==='applyChoices'){server.revision='1';return {...state(),saved:true};}
  }});
  app.c.ReaderCatalog={guestHome:async()=>[]};
- app.c.ReaderDisplay={cover:()=>null,previewHome:(_doc,data)=>frames.push(clone(data.home))};
+ const layout=['hero','recommendations','latest','new','completed','ranking','notice'];
+ app.c.ReaderDisplay={sectionOrder:()=>layout,cover:()=>null,previewHome:(_doc,data)=>frames.push(clone(data.home))};
  app.c.document.createElement=tag=>{const n=new Node(tag);n.classList={add(){},remove(){}};if(tag==='iframe')n.contentDocument={body:{}};return n;};
  await app.render();await tick();
- btn(app.root,'표지 순서 편집 · 독자 홈 미리보기').onclick();await tick();
+ btn(app.root,'홈 영역·표지 순서 편집 및 미리보기').onclick();await tick();
  const tiles=key=>all(app.root).filter(n=>n.attributes['data-shelf']===key);
  const event={preventDefault(){},dataTransfer:{setData(){}}};
+ tiles('layout')[0].ondragstart(event);tiles('layout')[2].ondrop(event);
+ const moved=['recommendations','latest','hero',...layout.slice(3)];assert.deepEqual(frames.at(-1).layout,moved);
  tiles('featured')[0].ondragstart(event);tiles('featured')[1].ondrop(event);
  assert.deepEqual(frames.at(-1).featured.map(x=>x.id),['2','1']);
  buttons(tiles('new')[0])[1].onclick();
  assert.deepEqual(frames.at(-1).new.map(x=>x.id),['1','2']);
  assert.ok(!app.calls.some(x=>x.action==='applyChoices'));
  await btn(app.root,'확인 · 바로 반영').onclick();
- assert.deepEqual(app.calls.find(x=>x.action==='applyChoices').body.order,{featured:['2','1'],new:['1','2']});
+ assert.deepEqual(app.calls.find(x=>x.action==='applyChoices').body.order,{layout:moved,featured:['2','1'],new:['1','2']});
 });
