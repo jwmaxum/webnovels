@@ -253,7 +253,10 @@ test('policy check history and observations are authenticated, bounded and separ
   assert.equal((await record()).status,200);
   assert.deepEqual(hits.at(-1),{name:'admin_record_policy_public_check',body:{p_admin:adminUid,p_publication:policyId,p_request:noticeId,
     p_http_status:200,p_canonical_matches:true,p_observed_version:'v2',p_observed_effective_at:valid.observedEffectiveAt}});
-  for(const body of [{...valid,result:'MATCHED'},{...valid,checkedAt:'2020-01-01'}, {...valid,httpStatus:503}, {...valid,observedEffectiveAt:'infinity'}])
+  assert.equal((await record({...valid,currentOnly:true})).status,200);
+  assert.equal(hits.at(-1).body.p_current_only,true);
+  for(const body of [{...valid,result:'MATCHED'},{...valid,checkedAt:'2020-01-01'}, {...valid,httpStatus:503}, {...valid,observedEffectiveAt:'infinity'},
+    {...valid,currentOnly:false},{...valid,currentOnly:'true'},{...valid,url:'https://untrusted.test/'}])
     assert.equal((await record(body)).status,400);
   assert.equal((await record(valid,'https://other.test')).status,403);
   const limited=createSecureApi({fetchImpl:makeFetch({adminRole:'SUB_ADMIN',rpcHandler})});
@@ -262,7 +265,25 @@ test('policy check history and observations are authenticated, bounded and separ
     '?publicationId='+policyId+'&publicationId='+noticeId])
     assert.equal((await handler(jsonReq(path+suffix),baseEnv)).status,400);
   assert.equal((await handler(jsonReq(path,{auth:false}),baseEnv)).status,401);
-  assert.equal(hits.length,3);
+  assert.equal(hits.length,4);
+});
+
+test('policy recheck targets use canonical URLs and are visible only to the current super administrator',async()=>{
+  const path='/api/v2/admin/cms/policy-recheck-targets';
+  const item={publicationId:policyId,policyType:'TERMS',versionLabel:'v8',effectiveAt:'2026-12-03T09:00:00.123+09:00'};
+  let items=[{...item,url:'https://untrusted.test/'}],calls=0;
+  const rpcHandler=(name,body)=>{calls++;assert.equal(name,'admin_policy_recheck_targets');
+    assert.deepEqual(body,{p_admin:adminUid});return Response.json({items});};
+  const handler=createSecureApi({fetchImpl:makeFetch({rpcHandler})});
+  assert.deepEqual(await (await handler(jsonReq(path),baseEnv)).json(),{items:[{...item,url:'https://webnovels.uk/policies/terms/'}]});
+  assert.equal((await handler(jsonReq(path+'?publicationId='+policyId),baseEnv)).status,400);
+  assert.equal((await handler(jsonReq(path,{auth:false}),baseEnv)).status,401);
+  assert.equal((await handler(jsonReq(path,{method:'POST',body:{}}),baseEnv)).status,405);
+  const limited=createSecureApi({fetchImpl:makeFetch({adminRole:'SUB_ADMIN',rpcHandler})});
+  assert.equal((await limited(jsonReq(path),baseEnv)).status,403);
+  items=[{...item,policyType:'__proto__'}];
+  assert.equal((await handler(jsonReq(path),baseEnv)).status,503);
+  assert.equal(calls,2);
 });
 
 test('policy verification queue is a read-only admin request with database authorization',async()=>{

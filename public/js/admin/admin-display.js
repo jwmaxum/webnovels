@@ -307,7 +307,7 @@
   async function readPublishedPolicy(expected){
     try{
       const response=await fetch(expected.url,{cache:'no-store',credentials:'omit',redirect:'error',signal:globalThis.AbortSignal?.timeout?.(10000)});
-      if(!response.ok)return {state:'unavailable',httpStatus:response.status};
+      if(response.status!==200)return {state:'unavailable',httpStatus:response.status};
       const page=new DOMParser().parseFromString(await response.text(),'text/html');
       const metadata=page.querySelector('#policy-content [data-policy-version]');
       const versionLabel=metadata?.getAttribute('data-policy-version');
@@ -320,9 +320,10 @@
       return {state:changes.length?'mismatch':'matched',httpStatus:200,canonicalMatches:canonical===expected.url,changes,versionLabel,effectiveAt};
     }catch{return {state:'unavailable'};}
   }
-  function renderPublishedPolicyCheck(parent,record,current,onRecorded){
+  function renderPublishedPolicyCheck(parent,record,current,onRecorded,onStale=()=>{}){
     const panel=el(parent,'section',null,'display-preview');
-    el(panel,'h4','정책 공개 확인');
+    const heading=el(panel,record.currentOnly?'h6':'h4',record.currentOnly?'공개 URL 재확인 결과':'정책 공개 확인');
+    if(record.currentOnly){heading.tabIndex=-1;heading.focus?.();}
     const feedback=status(panel,'');
     if(!validPolicyReceipt(record.expected)){
       feedback.textContent='발행은 완료됐습니다. 공개 URL을 대조할 발행 정보를 받지 못했습니다.';
@@ -335,13 +336,17 @@
     const saveAgain=button(panel,'확인 이력 저장 다시 시도',()=>track(save));
     function draw(){
       const result=record.result;
-      retry.disabled=!!record.pending;
+      retry.disabled=!!record.pending||!!record.stale;
       saveAgain.hidden=!record.saveFailed||!record.observation;
       saveAgain.disabled=!!record.pending;
-      feedback.textContent=!result?'발행 완료 · 공개 URL을 확인하고 있습니다…':result.state==='matched'?'공개 URL의 버전과 시행일이 일치합니다.'
-        :result.state==='mismatch'?`공개 정책 불일치 · ${result.changes.join(', ')}`
-        :`발행은 완료됐습니다. 공개 URL을 확인하지 못했습니다${result.httpStatus?' (HTTP '+result.httpStatus+')':''}.`;
       details.replaceChildren();
+      if(record.stale){
+        feedback.textContent='공개 발행본이 바뀌어 이 확인 결과는 저장되지 않았습니다.';return;
+      }
+      feedback.textContent=!result?(record.currentOnly?'공개 URL을 다시 확인하고 있습니다…':'발행 완료 · 공개 URL을 확인하고 있습니다…')
+        :result.state==='matched'?'공개 URL의 버전과 시행일이 일치합니다.'
+        :result.state==='mismatch'?`공개 정책 불일치 · ${result.changes.join(', ')}`
+        :`${record.currentOnly?'':'발행은 완료됐습니다. '}공개 URL을 확인하지 못했습니다${result.httpStatus?' (HTTP '+result.httpStatus+')':''}.`;
       const mismatch=result?.state==='mismatch';
       const effective=value=>policyInstant(value)===null ? '확인 불가' : date(value)+(mismatch?` (${value})`:'');
       el(details,'p',`발행 기준 · 버전 ${expected.versionLabel} · 시행 ${effective(expected.effectiveAt)}`);
@@ -352,36 +357,77 @@
     async function save(){
       record.saveFailed=false;
       try{
-        if(!record.observation||owner!==record.user||actor()?.userId!==record.user||actor()?.admin?.role!=='SUPER_ADMIN')throw Error('POLICY_CHECK_UNAVAILABLE');
+        const who=actor();
+        if(!record.observation||owner!==record.user||who?.userId!==record.user||who?.admin?.role!=='SUPER_ADMIN'||who.admin.is_active===false)throw Error('POLICY_CHECK_UNAVAILABLE');
         const receipt=await window.WebNovelsAuth.api('/api/v2/admin/cms/policy-checks',{method:'POST',body:JSON.stringify(record.observation)});
         if(receipt?.publicationId!==expected.publicationId||!receipt.checkedAt)throw Error('POLICY_CHECK_UNAVAILABLE');
         record.checkedAt=receipt.checkedAt;
         if(current())onRecorded();
-      }catch{record.saveFailed=true;}
+      }catch(error){
+        if(record.currentOnly&&(error?.code||error?.message)==='POLICY_PUBLICATION_NOT_CURRENT'){
+          record.stale=true;
+          if(current())onStale();
+        }else record.saveFailed=true;
+      }
     }
     function track(task){
       if(!current())return;
       if(!record.pending)record.pending=task().finally(()=>{record.pending=null;});
       draw();
-      return record.pending.then(()=>{if(current()&&lastPolicyCheck===record)draw();});
+      return record.pending.then(()=>{if(current())draw();});
     }
     function run(){
+      if(record.stale)return;
       return track(async()=>{
         record.result=null;record.checkedAt=null;record.saveFailed=false;record.observation=null;
         const result=await readPublishedPolicy(expected);record.result=result;
         if(uuid.test(expected.publicationId||''))record.observation={publicationId:expected.publicationId,requestId:crypto.randomUUID(),
           httpStatus:result.httpStatus||null,canonicalMatches:result.canonicalMatches??null,
           observedVersion:/^[A-Za-z0-9._-]{1,32}$/.test(result.versionLabel||'')?result.versionLabel:null,
-          observedEffectiveAt:policyInstant(result.effectiveAt)===null?null:result.effectiveAt};
+          observedEffectiveAt:policyInstant(result.effectiveAt)===null?null:result.effectiveAt,
+          ...(record.currentOnly?{currentOnly:true}:{})};
         if(current())draw();
         await save();
       });
     }
     if(record.pending){
       draw();
-      return record.pending.then(()=>{if(current()&&lastPolicyCheck===record){draw();if(record.checkedAt)onRecorded();}});
+      return record.pending.then(()=>{if(current()){draw();if(record.checkedAt)onRecorded();}});
     }
     if(record.result)draw();else return run();
+  }
+  function renderPolicyRecheckActions(parent,current,publicationId,onRecorded){
+    const user=actor()?.userId;
+    const authorized=()=>!!user&&actor()?.userId===user&&actor()?.admin?.role==='SUPER_ADMIN'&&actor().admin.is_active!==false&&current();
+    if(!authorized())return;
+    const section=el(parent,'div');
+    const feedback=status(section,'');
+    const actions=el(section,'div',null,'display-actions');
+    const outcome=el(section,'div');
+    let selected=null;
+    async function load(){
+      if(!authorized())return;
+      actions.replaceChildren();feedback.textContent='재확인할 공개 발행본을 불러오는 중입니다…';
+      try{
+        const {items}=await window.WebNovelsAuth.api('/api/v2/admin/cms/policy-recheck-targets');
+        if(!authorized())return;
+        if(!Array.isArray(items)||items.some(item=>!Object.hasOwn(policyNames,item?.policyType)||!uuid.test(item.publicationId||'')
+          ||!validPolicyReceipt(item)))throw Error('INVALID_POLICY_RECHECK_TARGETS');
+        const targets=publicationId?items.filter(item=>item.publicationId===publicationId):items;
+        feedback.textContent=targets.length?'':publicationId?'현재 공개 중인 발행본을 다시 확인할 수 있습니다.':'재확인할 CMS 발행본이 없습니다.';
+        for(const expected of targets)button(actions,`${policyNames[expected.policyType]} ${expected.versionLabel} 공개 URL 재확인`,async()=>{
+          if(!authorized()||selected?.pending)return;
+          const record={expected,user,currentOnly:true};selected=record;
+          outcome.replaceChildren();
+          return renderPublishedPolicyCheck(outcome,record,()=>authorized()&&selected===record,onRecorded,load);
+        });
+      }catch{
+        if(!authorized())return;
+        feedback.textContent='재확인할 공개 발행본을 불러오지 못했습니다.';
+        button(actions,'재확인 대상 다시 불러오기',load);
+      }
+    }
+    load();
   }
   async function renderVerificationQueue(parent,{isCurrent,addLink,historyPath}){
     const user=actor()?.userId,current=()=>!!user&&actor()?.userId===user&&canReadPolicies(actor()?.admin)&&isCurrent();
@@ -444,6 +490,7 @@
     }
     const filter=select(panel,'대조 결과',[['ALL','전체'],...Object.entries(policyCheckNames)],policyResult||'ALL',()=>load(0));
     button(panel,'이력 새로고침',()=>load(offset));
+    renderPolicyRecheckActions(panel,current,publicationId,()=>load(0));
     const feedback=status(panel,'');
     const entries=el(panel,'div');
     let generation=0,offset=0;
@@ -489,7 +536,8 @@
     const feedback=status(section,'공지·정책 문서를 불러오는 중입니다…');
     const historyOptions={publicationId,policyResult,onNavigate};
     let refreshHistory=publicationId?renderPolicyCheckHistory(section,current,historyOptions):()=>{};
-    const checking=lastPolicyCheck&&renderPublishedPolicyCheck(section,lastPolicyCheck,current,()=>refreshHistory());
+    const publishedCheck=lastPolicyCheck;
+    const checking=publishedCheck&&renderPublishedPolicyCheck(section,publishedCheck,()=>current()&&lastPolicyCheck===publishedCheck,()=>refreshHistory());
     const reload=()=>renderPages(root,{isCurrent,...historyOptions});
     function publicLink(parent,path,label){const link=el(parent,'a',label);link.href=path;return link;}
     const policyPath=path=>/^\/policies\/(terms|privacy|refund|settlement|youth)\/$/.test(path);

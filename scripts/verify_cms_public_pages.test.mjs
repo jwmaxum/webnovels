@@ -262,3 +262,73 @@ test('a successful CMS publication checks the canonical public HTML and retries 
   assert.match(text(),/이용약관 · v3 · 불일치/);
   assert.doesNotMatch(text(),/이용약관 · v3 · 일치|이용약관 · v3 · 조회 실패/);
 });
+
+test('scoped publication history manually rechecks only the current release and refreshes the saved attempts',async()=>{
+  const {load,run,published}=fixture();
+  const expected={publicationId:id,policyType:'TERMS',url:origin+'/policies/terms/',versionLabel:'v3',effectiveAt:'2026-12-03T00:00:00.123456Z'};
+  const archivedId='8de1a1e2-5b29-4f7f-95c7-8ad34ae3db4b',checkedAt='2026-12-03T00:00:45Z';
+  const currentRow={publicationId:id,policyType:'TERMS',expectedVersion:'v3',expectedEffectiveAt:expected.effectiveAt,publishedAt};
+  const ledger=[],requests=[],saves=[],paths=[];
+  let role='SUPER_ADMIN',isCurrent=true,noContent=false,offline=false,targets=[expected];
+  published.policies=[{...policy,versionLabel:'v3',effectiveAt:expected.effectiveAt}];
+  const window={document:{createElement:tag=>new Element(tag)},DOMParser:PolicyDomParser,AbortSignal,crypto:globalThis.crypto,
+    fetch:(url,options)=>{
+      requests.push(url);assert.equal(url,expected.url);
+      assert.deepEqual([options.credentials,options.cache,options.redirect],['omit','no-store','error']);
+      return noContent?Promise.resolve(new Response(null,{status:204})):load(new URL(url).pathname);
+    },WebNovelsAuth:{getActor:()=>({userId:id,admin:{role,permissions:['OPERATIONS_READ'],is_active:true}}),api:async(path,options)=>{
+      paths.push(path);
+      if(path==='/api/v2/admin/cms/policy-recheck-targets')return {items:targets};
+      if(path==='/api/v2/admin/cms/notices')return {notices:[]};
+      if(path==='/api/v2/admin/cms/policies'){assert.equal(options,undefined);return {policies:[]};}
+      if(path.startsWith('/api/v2/admin/cms/policy-checks?')){
+        const query=new URL(origin+path).searchParams;
+        const one=query.get('publicationId')===id;
+        return {items:one?(ledger.length?ledger:[{...currentRow,result:'NOT_CHECKED'}]):[],nextOffset:null};
+      }
+      if(path==='/api/v2/admin/cms/policy-checks'){
+        const sample=JSON.parse(options.body);saves.push(sample);
+        assert.equal(sample.publicationId,id);assert.equal(sample.currentOnly,true);
+        if(offline)throw Error('NETWORK_ERROR');
+        if(!isCurrent){targets=[];throw Object.assign(Error('stale'),{code:'POLICY_PUBLICATION_NOT_CURRENT'});}
+        const result=sample.httpStatus===200?'MATCHED':'UNAVAILABLE';
+        ledger.unshift({...currentRow,result,checkedAt,httpStatus:sample.httpStatus});
+        return {publicationId:id,checkedAt,result};
+      }
+      return (await run(new Request(origin+path))).json();
+    }}
+  };
+  window.window=window;vm.runInNewContext(await adminDisplaySource,window);
+  const root=new Element('div'),text=()=>strings(root).join('\n');
+  const button=label=>descendants(root).find(node=>node.tag==='button'&&node.textContent===label);
+  const targetLabel='이용약관 v3 공개 URL 재확인';
+  await window.AdminDisplay.renderPages(root,{publicationId:archivedId});
+  assert.equal(button(targetLabel),undefined);
+  role='SUB_ADMIN';paths.length=0;
+  await window.AdminDisplay.renderPages(root,{publicationId:id});
+  assert.ok(!paths.includes('/api/v2/admin/cms/policy-recheck-targets'));
+  assert.equal(button(targetLabel),undefined);
+  role='SUPER_ADMIN';
+  await window.AdminDisplay.renderPages(root,{publicationId:id});
+  assert.deepEqual(requests,[]);
+  assert.match(text(),/확인 기록 없음/);
+  offline=true;
+  await button(targetLabel).onclick();
+  assert.equal(ledger.length,0);
+  offline=false;
+  await button('확인 이력 저장 다시 시도').onclick();
+  assert.deepEqual(saves[0],saves[1]);
+  assert.equal(requests.length,1);
+  assert.match(text(),/이용약관 · v3 · 일치/);
+  assert.match(text(),/확인 기록 시각/);
+  noContent=true;
+  await button('공개 URL 다시 확인').onclick();
+  assert.equal(saves.at(-1).httpStatus,204);
+  assert.equal(saves.at(-1).canonicalMatches,null);
+  assert.match(text(),/조회 실패/);
+  isCurrent=false;
+  await button(targetLabel).onclick();
+  assert.match(text(),/공개 발행본이 바뀌어 이 확인 결과는 저장되지 않았습니다/);
+  assert.equal(button(targetLabel),undefined);
+  assert.equal(ledger.length,2);
+});

@@ -110,17 +110,30 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
     if (who.admin.role !== 'SUPER_ADMIN') fail(403, 'ADMIN_FORBIDDEN');
     if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
     const body = await readBody(request);
-    assertAllowedKeys(body, ['publicationId', 'requestId', 'httpStatus', 'canonicalMatches', 'observedVersion', 'observedEffectiveAt'], fail);
-    const { publicationId, requestId, httpStatus, canonicalMatches, observedVersion, observedEffectiveAt } = body;
+    assertAllowedKeys(body, ['publicationId', 'requestId', 'httpStatus', 'canonicalMatches', 'observedVersion', 'observedEffectiveAt', 'currentOnly'], fail);
+    const { publicationId, requestId, httpStatus, canonicalMatches, observedVersion, observedEffectiveAt, currentOnly } = body;
     if (typeof publicationId !== 'string' || !UUID_RE.test(publicationId) || typeof requestId !== 'string' || !UUID_RE.test(requestId)
       || (httpStatus !== null && (!Number.isInteger(httpStatus) || httpStatus < 100 || httpStatus > 599))
       || (httpStatus === 200 ? typeof canonicalMatches !== 'boolean'
         : canonicalMatches !== null || observedVersion !== null || observedEffectiveAt !== null)
       || (observedVersion !== null && (typeof observedVersion !== 'string' || !VERSION_RE.test(observedVersion)))
+      || (currentOnly !== undefined && currentOnly !== true)
       || (observedEffectiveAt !== null && (typeof observedEffectiveAt !== 'string' || !POLICY_INSTANT_RE.test(observedEffectiveAt)
         || !Number.isFinite(Date.parse(observedEffectiveAt))))) fail(400, 'INVALID_POLICY_CHECK');
     return rpc('admin_record_policy_public_check', { p_admin: who.userId, p_publication: publicationId, p_request: requestId,
-      p_http_status: httpStatus, p_canonical_matches: canonicalMatches, p_observed_version: observedVersion, p_observed_effective_at: observedEffectiveAt });
+      p_http_status: httpStatus, p_canonical_matches: canonicalMatches, p_observed_version: observedVersion, p_observed_effective_at: observedEffectiveAt,
+      ...(currentOnly ? { p_current_only: true } : {}) });
+  }
+
+  if (path === '/api/v2/admin/cms/policy-recheck-targets') {
+    if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
+    if (who.admin.role !== 'SUPER_ADMIN') fail(403, 'ADMIN_FORBIDDEN');
+    const { items } = await rpc('admin_policy_recheck_targets', { p_admin: who.userId });
+    if (!Array.isArray(items) || items.some(item => !POLICY_TYPES.has(item?.policyType) || typeof item.publicationId !== 'string'
+      || !UUID_RE.test(item.publicationId) || typeof item.versionLabel !== 'string' || !VERSION_RE.test(item.versionLabel)
+      || typeof item.effectiveAt !== 'string' || !POLICY_INSTANT_RE.test(item.effectiveAt))) fail(503, 'DATABASE_UNAVAILABLE');
+    return { items: items.map(({ publicationId, policyType, versionLabel, effectiveAt }) => ({ publicationId, policyType, versionLabel, effectiveAt,
+      url: `${PUBLIC_SITE_ORIGIN}/policies/${POLICY_PAGES[policyType].slug}/` })) };
   }
 
   if (path === '/api/v2/admin/cms/policy-verification-queue') {

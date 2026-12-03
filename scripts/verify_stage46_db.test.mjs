@@ -534,6 +534,83 @@ test('policy verification queue scopes each issue and its history to the current
   }
 });
 
+test('current public rechecks enter history, update the queue, and reject stale releases without duplicating a saved attempt',async()=>{
+  const migration=await readFile(new URL('../database/launch/058_admin_policy_public_recheck.sql',import.meta.url),'utf8');
+  await db.exec(migration);await db.exec(migration);
+  const targets=(user=admin)=>query('select public.admin_policy_recheck_targets($1) result',[user]);
+  const queue=()=>query('select public.admin_policy_verification_queue($1) result',[admin]);
+  const history=(id)=>query("select public.admin_policy_public_check_history($1,'ALL',0,$2) result",[admin,id]);
+  const change=(action,data)=>query('select public.stage46_admin_policies($1,$2,$3) result',[admin,action,j(data)]);
+  const publish=async versionLabel=>{
+    const {policy}=await change('create',{policyType:'PRIVACY',versionLabel,title:'시험 정책',body:'공개 재확인 동작을 검증하기 위한 시험 정책입니다.',reason:'합성 시험'});
+    const {reviewToken}=await change('preview',{id:policy.id});
+    const receipt=await change('publish',{id:policy.id,reviewToken,reason:'합성 발행'});
+    assert.ok(receipt.publicationId);
+    return receipt.publicationId;
+  };
+  const record=(target,request,status,version,user=admin)=>query('select public.admin_record_policy_public_check($1,$2,$3,$4,$5,$6,$7,true) result',
+    [user,target.publicationId,request,status,status===200?true:null,version,status===200?target.effectiveAt:null]);
+  const find=async type=>(await targets()).items.find(item=>item.policyType===type);
+  const counts=async type=>{
+    const item=(await queue()).items.find(item=>item.policyType===type);
+    return [item.unconfirmed,item.unresolvedMismatch];
+  };
+
+  assert.equal((await targets(reader)).status,403);
+  assert.equal((await targets(limited)).status,403);
+  await db.exec('begin');
+  try{
+    const original=await publish('recheck-v1'),target=await find('PRIVACY');
+    assert.equal(target.publicationId,original);
+    assert.deepEqual(await counts('PRIVACY'),[1,0]);
+    assert.equal((await record(target,uid(),200,target.versionLabel,limited)).status,403);
+    assert.equal((await record(target,uid(),200,'wrong-version')).result,'MISMATCH');
+    assert.deepEqual(await counts('PRIVACY'),[0,1]);
+    assert.equal((await record(target,uid(),204,null)).result,'UNAVAILABLE');
+    assert.deepEqual(await counts('PRIVACY'),[0,1]);
+    const request=uid(),matched=await record(target,request,200,target.versionLabel);
+    assert.equal(matched.result,'MATCHED');assert.ok(matched.checkedAt);
+    assert.deepEqual(await counts('PRIVACY'),[0,0]);
+    assert.deepEqual((await history(original)).items.map(item=>item.result),['MATCHED','UNAVAILABLE','MISMATCH']);
+    const replacement=await publish('recheck-v2');
+    assert.equal((await find('PRIVACY')).publicationId,replacement);
+    assert.deepEqual(await counts('PRIVACY'),[1,0]);
+    assert.deepEqual(await record(target,request,200,target.versionLabel),matched);
+    assert.equal((await record(target,request,503,null)).error,'POLICY_CHECK_REQUEST_CONFLICT');
+    assert.equal((await record(target,uid(),200,target.versionLabel)).error,'POLICY_PUBLICATION_NOT_CURRENT');
+    assert.equal((await history(original)).items.length,3);
+    assert.deepEqual((await history(replacement)).items.map(item=>item.result),['NOT_CHECKED']);
+
+    const legacy=(await db.query(`insert into authoring.platform_policies(policy_type,version_label,title,body,status,effective_at,published_at,created_by,updated_by)
+      values('SETTLEMENT','legacy-v1','이전 정책','이전 스키마로 발행한 시험 정책입니다.','PUBLISHED',now()-interval '2 days',now()-interval '1 day',$1,$1) returning id`,[admin])).rows[0].id;
+    await db.exec('alter table authoring.platform_cms_audit disable trigger snapshot_policy_publication');
+    const legacyEvent=(await db.query(`insert into authoring.platform_cms_audit(actor_user_id,entity_type,entity_id,action,reason,snapshot)
+      values($1,'POLICY',$2,'PUBLISH','이전 방식 발행','{"policyType":"SETTLEMENT","versionLabel":"legacy-v1","status":"PUBLISHED"}') returning id`,[admin,legacy])).rows[0].id;
+    await db.exec('alter table authoring.platform_cms_audit enable trigger snapshot_policy_publication');
+    const legacyTarget=await find('SETTLEMENT');
+    assert.equal(legacyTarget.publicationId,legacyEvent);
+    assert.deepEqual(await counts('SETTLEMENT'),[1,0]);
+    assert.equal((await record(legacyTarget,uid(),200,'legacy-v1')).result,'MATCHED');
+    const [legacyCheck]=(await history(legacyEvent)).items;
+    assert.equal(legacyCheck.publicPath,'/policies/settlement/');
+    assert.equal(legacyCheck.expectedEffectiveAt,legacyTarget.effectiveAt);
+    assert.equal(await query("select snapshot ? 'effectiveAt' result from authoring.platform_cms_audit where id=$1",[legacyEvent]),false);
+    assert.deepEqual(await counts('SETTLEMENT'),[0,0]);
+  }finally{await db.exec('rollback');}
+
+  const target=(await targets()).items[0];
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('set role '+role);
+    try{
+      if(role==='service_role')assert.ok((await targets()).items.length);
+      else{
+        await assert.rejects(targets(),/permission denied/);
+        await assert.rejects(record(target,uid(),503,null),/permission denied/);
+      }
+    }finally{await db.exec('reset role');}
+  }
+});
+
 test('stage46_admin_jump resolves works, episodes, members, crypto tx/orders, and settlements while enforcing RBAC', async () => {
   const workMatch = await query('select public.stage46_admin_jump($1,$2) result', [admin, 'work:' + workId]);
   assert.ok(workMatch.matches.some(m => m.kind === 'WORK' && m.href === `/admin/content?tab=works&workId=${workId}`));
