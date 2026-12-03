@@ -160,9 +160,11 @@ test('reader and admin profiles retain their own default destinations and role m
   assert.equal(admin.c.location.pathname,'/admin');assert.equal(admin.c.currentActiveView,'view-admin-cms');
   const sharedAdminScripts = [
     '/js/shared/settlement-transfer.js?v=20261202', '/js/shared/settlement-readiness.js?v=20261102op12',
-    '/js/shared/payouts-test.js?v=20261102op11', '/js/shared/payout-workflow.js?v=20261102op11'
+    '/js/shared/payouts-test.js?v=20261102op11', '/js/shared/payout-workflow.js?v=20261102op11',
+    '/js/creator/draft-diff.js?v=105'
   ];
   assert.ok(admin.scripts.some(n=>n.src===sharedAdminScripts[0]));
+  assert.ok(admin.scripts.some(n=>n.src==='/js/creator/draft-diff.js?v=105'));
   assert.ok(admin.scripts.every(n=>n.src.includes('/admin/')||sharedAdminScripts.includes(n.src)));
   assert.ok(admin.portals.every(n=>n.hidden));
 });
