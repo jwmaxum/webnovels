@@ -157,9 +157,15 @@ test('crypto quotes, order creation, and on-chain EVM/Tron/Solana deposit verifi
   const qJson = await qRes.json();
   assert.equal(qJson.quotedAtKst, '2026-11-28T18:00:00+09:00');
   assert.equal(qJson.prices.BNB, 800000);
+  assert.deepEqual(qJson.assets.filter(asset=>asset.network==='SOLANA').map(asset=>asset.code),['SOL_SOLANA']);
+  assert.ok(qJson.assets.some(asset=>asset.code==='USDC_ETH'));
 
   // Order creation rejects METAL / unknown asset
   assert.equal((await req('/api/v2/crypto/orders', { method: 'POST', body: { tierCode: 'KRW_10000', assetCode: 'METAL' } })).status, 400);
+  for(const assetCode of ['USDC_SOLANA','USDT_SOLANA']){
+    const stopped=await req('/api/v2/crypto/orders',{method:'POST',body:{tierCode:'KRW_10000',assetCode}});
+    assert.equal(stopped.status,409);assert.equal((await stopped.json()).error,'CRYPTO_ASSET_DISABLED');
+  }
   const oRes = await req('/api/v2/crypto/orders', { method: 'POST', body: { tierCode: 'KRW_10000', assetCode: 'USDT_ETH' } });
   assert.equal(oRes.status, 200);
   assert.equal((await oRes.json()).order.expectedUnits, '7142858');

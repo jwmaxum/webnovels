@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import { parse } from 'parse5';
 import { adminCmsV2Api } from '../server/admin-cms-v2-api.mjs';
 import { servePublicContentPage } from '../server/public-content-pages.mjs';
 
@@ -94,25 +95,48 @@ test('published notice URLs use the detail lookup and disappear after unpublishi
 
 test('CMS links the active public versions and published notices without giving drafts public links', async () => {
   class Element {
-    constructor(tag) { this.tag = tag; this.children = []; this.textContent = ''; }
+    constructor(tag) { this.tag = tag; this.children = []; this.textContent = ''; this.attributes={}; this.value=''; }
     append(...nodes) { this.children.push(...nodes); }
     replaceChildren() { this.children = []; }
-    setAttribute() {}
+    setAttribute(key,value) { this.attributes[key]=value; }
     set innerHTML(value) { assert.fail(value); }
   }
   const strings = node => [node.textContent, ...node.children.flatMap(strings)];
   const descendants = node => [node, ...node.children.flatMap(descendants)];
   const source = await readFile(new URL('../public/js/admin/admin-display.js', import.meta.url), 'utf8');
+  const baselineHtml=await readFile(new URL('../public/policies/terms/index.html',import.meta.url),'utf8');
   const { run, published } = fixture();
   published.policies = [policy];
   const publishedNotice = { ...notice, status: 'PUBLISHED', publicPath: noticeUrl };
+  const sent=[],draft={...policy,id,body:'Paragraph one.\nChanged second paragraph.',versionLabel:'v3',status:'DRAFT'};
+  let useBaseline=false;
+  const nodes=root=>[root,...(root.childNodes||[]).flatMap(nodes)];
+  const attribute=(node,key)=>node.attrs?.find(item=>item.name===key)?.value;
+  const textContent=node=>node.nodeName==='#text'?node.value:(node.childNodes||[]).map(textContent).join('');
+  function dom(node){
+    if(!node)return null;
+    const select=selector=>nodes(node).filter(item=>selector==='#policy-content'?attribute(item,'id')==='policy-content'
+      :selector==='[data-policy-version]'?attribute(item,'data-policy-version')!==undefined:selector.split(',').includes(item.tagName));
+    return {textContent:textContent(node),hasAttribute:key=>attribute(node,key)!==undefined,getAttribute:key=>attribute(node,key),
+      querySelector:selector=>dom(select(selector)[0]),querySelectorAll:selector=>select(selector).map(dom)};
+  }
   const win = { document: { createElement: tag => new Element(tag) }, WebNovelsAuth: {
     getActor: () => ({ userId: id, admin: { role: 'SUPER_ADMIN', is_active: true } }),
-    api: async path => path === '/api/v2/admin/cms/notices' ? { notices: [publishedNotice, { ...publishedNotice, status: 'DRAFT' }] }
-      : path === '/api/v2/admin/cms/policies' ? { policies: [{ ...policy, status: 'PUBLISHED' }, { ...policy, status: 'ARCHIVED', versionLabel: 'v1' }] }
-      : (await run(new Request(origin + path))).json()
+    api: async (path,options) => {
+      if(path==='/api/v2/admin/cms/notices')return { notices: [publishedNotice, {...publishedNotice,status:'DRAFT'}] };
+      if(path==='/api/v2/admin/cms/policies'){
+        if(!options)return {policies:[{...policy,status:'PUBLISHED'},{...policy,status:'ARCHIVED',versionLabel:'v1'},draft]};
+        const data=JSON.parse(options.body);sent.push(data);
+        if(data.action==='preview')return {draft,current:useBaseline?null:policy,page:{source:useBaseline?'BASELINE':'CMS',publicPath:'/policies/terms/',versionLabel:useBaseline?'web-2026-12-02':policy.versionLabel},reviewToken:'a'.repeat(64),canPublish:true};
+        throw Error('POLICY_REVIEW_CHANGED');
+      }
+      return (await run(new Request(origin + path))).json();
+    }
   } };
+  win.fetch=async path=>{assert.equal(path,'/policies/terms/');return new Response(baselineHtml);};
+  win.DOMParser=class { parseFromString(html){return dom(parse(html));} };
   win.window = win;
+  vm.runInNewContext(await readFile(new URL('../public/js/creator/draft-diff.js',import.meta.url),'utf8'),win);
   vm.runInNewContext(source, win);
   const root = new Element('div');
   await win.AdminDisplay.renderPages(root);
@@ -121,4 +145,23 @@ test('CMS links the active public versions and published notices without giving 
   assert.deepEqual(links.filter(node => node.href === '/policies/terms/').map(node => node.textContent), [policy.title, '공개 정책 열기']);
   assert.ok(links.some(node => node.href === '/policies/refund/'));
   assert.ok(strings(root).some(value => value.includes('web-2026-12-02')));
+  const button=label=>descendants(root).find(node=>node.tag==='button'&&node.textContent===label);
+  assert.equal(button('확인 후 발행'),undefined);
+  await button('공개본과 비교').onclick();
+  assert.ok(descendants(root).some(node=>node.tag==='del'&&node.textContent.includes('Paragraph two.')));
+  assert.ok(descendants(root).some(node=>node.tag==='ins'&&node.textContent.includes('Changed second paragraph.')));
+  assert.ok(strings(root).some(text=>text.includes('시행')&&text.includes('KST')));
+  const reviewForm=descendants(root).filter(node=>node.tag==='form').at(-1);
+  const inputs=descendants(reviewForm).filter(node=>node.tag==='input');
+  inputs[0].value='정책 개정 검토';
+  await reviewForm.onsubmit({preventDefault(){}});assert.equal(sent.length,1);
+  inputs[1].checked=true;inputs[1].onchange();
+  await reviewForm.onsubmit({preventDefault(){}});
+  assert.deepEqual(sent.at(-1),{action:'publish',id,reviewToken:'a'.repeat(64),reason:'정책 개정 검토'});
+  assert.ok(strings(root).some(text=>text.includes('다시 비교해 주세요')));
+  assert.equal(button('확인 후 발행'),undefined);
+  useBaseline=true;
+  await button('다시 비교').onclick();
+  assert.ok(strings(root).some(text=>text.includes('Using WebNovels')));
+  assert.ok(strings(root).some(text=>text.includes('기본 문서의 시행일 미표기')));
 });

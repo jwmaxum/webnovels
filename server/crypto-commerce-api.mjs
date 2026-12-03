@@ -1,4 +1,4 @@
-import { CRYPTO_PAYMENT_ASSETS, CRYPTO_TOPUP_TIERS, computeCryptoUnits, fetchKstCryptoQuotes } from './crypto-oracle.mjs';
+import { CRYPTO_CHECKOUT_ASSETS, CRYPTO_PAYMENT_ASSETS, CRYPTO_TOPUP_TIERS, computeCryptoUnits, fetchKstCryptoQuotes } from './crypto-oracle.mjs';
 import { verifyOnchainDeposit } from './crypto-onchain.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,8 +85,9 @@ export async function cryptoCommerceApi({ request, env, actor, db, readBody, fai
   if (path === '/api/v2/crypto/orders') {
     assertAllowedKeys(body, ['tierCode', 'assetCode'], fail);
     const tier = TIER_MAP.get(body.tierCode);
-    const asset = CRYPTO_PAYMENT_ASSETS[body.assetCode];
-    if (!tier || !asset) fail(400, 'INVALID_CRYPTO_ORDER');
+    if (!tier || typeof body.assetCode !== 'string' || !Object.hasOwn(CRYPTO_PAYMENT_ASSETS, body.assetCode)) fail(400, 'INVALID_CRYPTO_ORDER');
+    if (!Object.hasOwn(CRYPTO_CHECKOUT_ASSETS, body.assetCode)) fail(409, 'CRYPTO_ASSET_DISABLED');
+    const asset = CRYPTO_CHECKOUT_ASSETS[body.assetCode];
     const quotes = await currentQuotes();
     const krwPrice = quotes.prices[asset.currency];
     if (!krwPrice) fail(503, 'PRICE_ORACLE_UNAVAILABLE');

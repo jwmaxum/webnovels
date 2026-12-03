@@ -147,7 +147,9 @@ test('admin CMS jump, crypto-finance, notices, and policies enforce auth, Origin
         if (rpc === 'stage46_admin_crypto_finance_overview') return Response.json({ ready: true, unmatchedPendingCount: 0, recentOrders: [], unmatchedDeposits: [], linkedWalletsByChain: [], settlementsByStatus: [], recentStatements: [], recentReconciliations: [] });
         if (rpc === 'admin_first_crypto_topup_audit') return Response.json({status:'WAITING'});
         if (rpc === 'stage46_admin_notices') return Response.json({ ready: true, saved: body.p_action !== 'list', notices: [] });
-        if (rpc === 'stage46_admin_policies') return Response.json({ ready: true, saved: body.p_action !== 'list', policies: [] });
+        if (rpc === 'stage46_admin_policies') return Response.json(body.p_action==='preview'
+          ? {draft:{id:policyId,policyType:'TERMS'},current:null,reviewToken:'a'.repeat(64),canPublish:true}
+          : { ready: true, saved: body.p_action !== 'list', policies: [] });
         return Response.json({});
       }
     })
@@ -185,7 +187,12 @@ test('admin CMS jump, crypto-finance, notices, and policies enforce auth, Origin
   const badPolicy = await handler(jsonReq('/api/v2/admin/cms/policies', { method: 'POST', body: { action: 'create', policyType: 'TERMS', versionLabel: 'bad version!', title: '제목', body: '짧은본문입니다열자넘음', reason: '사유' } }), baseEnv);
   assert.equal(badPolicy.status, 400);
 
-  const goodPolicy = await handler(jsonReq('/api/v2/admin/cms/policies', { method: 'POST', body: { action: 'publish', id: policyId, reason: '개정 발행' } }), baseEnv);
+  const preview = await handler(jsonReq('/api/v2/admin/cms/policies', { method: 'POST', body: { action: 'preview', id: policyId } }), baseEnv);
+  assert.equal((await preview.json()).page.source,'BASELINE');
+  const reviewToken='a'.repeat(64);
+  const missingReview = await handler(jsonReq('/api/v2/admin/cms/policies', { method: 'POST', body: { action: 'publish', id: policyId, reason: '개정 발행' } }), baseEnv);
+  assert.equal((await missingReview.json()).error,'POLICY_REVIEW_REQUIRED');
+  const goodPolicy = await handler(jsonReq('/api/v2/admin/cms/policies', { method: 'POST', body: { action: 'publish', id: policyId, reviewToken, reason: '개정 발행' } }), baseEnv);
   assert.equal(goodPolicy.status, 200);
 
   // Non-admin user denied

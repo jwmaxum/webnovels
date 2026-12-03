@@ -30,6 +30,30 @@ async function setup() {
   return {db,call};
 }
 const body=(revision='0',content='첫 원고')=>({expectedRevision:revision,title:'제목',content,authorComment:'작가의 말'});
+test('author draft trash preserves revisions and rejects stale, published and scheduled manuscripts',async()=>{
+  const {db,call}=await setup();try{
+    await db.exec("insert into authoring.migrations(version) values('launch-054')");
+    const sql=await read('database/launch/055_creator_draft_trash.sql');await db.exec(sql);await db.exec(sql);
+    const trash=(revision=1,user=uid,work=10)=>db.query('select public.creator_trash_draft($1,$2,$3,$4) result',[user,work,key,revision]).then(result=>result.rows[0].result);
+    assert.equal((await call('save',{data:body()})).draft.revision,'1');
+    assert.equal((await trash(2)).error,'DRAFT_CONFLICT');
+    assert.equal((await trash(1,other)).error,'WORK_NOT_FOUND');
+    assert.equal((await trash(1,uid,20)).error,'WORK_NOT_FOUND');
+    await db.exec("update authoring.drafts set episode_id=100; update public.episodes set status='PUBLISHED' where id=100");
+    assert.equal((await trash()).error,'DRAFT_READ_ONLY');
+    await db.exec("update public.episodes set status='SCHEDULED',scheduled_at=now()+interval '1 day' where id=100");
+    assert.equal((await trash()).error,'DRAFT_SCHEDULE_ACTIVE');
+    await db.exec("update public.episodes set status='DRAFT',scheduled_at=null where id=100");
+    for(const role of ['anon','authenticated']){
+      await db.exec('set role '+role);try{await assert.rejects(trash(),error=>error.code==='42501');}finally{await db.exec('reset role');}
+    }
+    await db.exec('set role service_role');
+    assert.deepEqual(await trash(),{id:key,lifecycle:'TRASHED'});
+    assert.deepEqual(await trash(),{id:key,lifecycle:'TRASHED'});
+    const saved=await call('get');assert.equal(saved.draft.lifecycle,'TRASHED');assert.equal(saved.draft.content,'첫 원고');
+    assert.equal((await call('save',{data:body('1'),requestKey:key})).error,'DRAFT_READ_ONLY');
+  }finally{await db.close();}
+});
 test('conditional revision, exact replay and key misuse preserve immutable snapshots',async()=>{
   const {db,call}=await setup();try{
     const one=await call('save',{data:body()});assert.equal(one.draft.revision,'1');

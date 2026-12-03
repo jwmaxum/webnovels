@@ -7,7 +7,7 @@ import { CMS_NOTICE_ID, noticePath, POLICY_PAGES, publicPolicyPages } from './pu
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOTICE_ACTIONS = new Set(['list', 'create', 'update', 'publish', 'archive']);
-const POLICY_ACTIONS = new Set(['list', 'create', 'update', 'publish', 'archive']);
+const POLICY_ACTIONS = new Set(['create', 'update', 'preview', 'publish', 'archive']);
 const NOTICE_CATEGORIES = new Set(['GENERAL', 'MAINTENANCE', 'EVENT', 'POLICY']);
 const POLICY_TYPES = new Set(Object.keys(POLICY_PAGES));
 const VERSION_RE = /^[A-Za-z0-9._-]{1,32}$/;
@@ -177,14 +177,27 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
     if (request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
     if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
     const body = await readBody(request);
-    assertAllowedKeys(body, ['action', 'id', 'policyType', 'versionLabel', 'title', 'body', 'effectiveAt', 'reason'], fail);
     const action = typeof body.action === 'string' ? body.action.trim().toLowerCase() : '';
-    if (!POLICY_ACTIONS.has(action) || action === 'list') fail(400, 'INVALID_POLICY');
+    if (!POLICY_ACTIONS.has(action)) fail(400, 'INVALID_POLICY');
+    if (action === 'preview') {
+      assertAllowedKeys(body, ['action', 'id'], fail);
+      if (typeof body.id !== 'string' || !UUID_RE.test(body.id)) fail(400, 'INVALID_POLICY');
+      const review = await rpc('stage46_admin_policies', { p_admin: who.userId, p_action: 'preview', p_data: { id: body.id } });
+      const page = publicPolicyPages(review.current ? [review.current] : []).find(row => row.policyType === review.draft?.policyType);
+      if (!page) fail(503, 'DATABASE_UNAVAILABLE');
+      return { ...review, page };
+    }
+    assertAllowedKeys(body, ['action', 'id', 'policyType', 'versionLabel', 'title', 'body', 'effectiveAt', 'reason',
+      ...(action === 'publish' ? ['reviewToken'] : [])], fail);
     if (!validCleanText(body.reason, 3, 500, false)) fail(400, 'INVALID_POLICY');
     const payload = { reason: body.reason.trim() };
     if (action !== 'create') {
       if (typeof body.id !== 'string' || !UUID_RE.test(body.id)) fail(400, 'INVALID_POLICY');
       payload.id = body.id;
+    }
+    if (action === 'publish') {
+      if (typeof body.reviewToken !== 'string' || !/^[0-9a-f]{64}$/.test(body.reviewToken)) fail(400, 'POLICY_REVIEW_REQUIRED');
+      payload.reviewToken = body.reviewToken;
     }
     if (action === 'create' || action === 'update') {
       if (!POLICY_TYPES.has(body.policyType)

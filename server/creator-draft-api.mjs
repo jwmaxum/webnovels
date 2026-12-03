@@ -43,6 +43,16 @@ export async function creatorDraftApi({request,env,actor,db,readBody,fail,worksp
     return result;
   }
   let action=match[2]?'history':match[1]?'get':'list', data={},key=null;
+  if (request.method==='DELETE' && match[1] && !match[2]) {
+    if (request.headers.get('origin')!==url.origin) fail(403,'ORIGIN_REQUIRED');
+    data=await readBody(request);
+    if (url.searchParams.has('before') || url.searchParams.getAll('workId').length!==1 ||
+      Object.keys(data).some(k=>k!=='expectedRevision') || !number(data.expectedRevision) || data.expectedRevision==='0') fail(400,'INVALID_FIELD');
+    const deleted=await db('rpc/creator_trash_draft',{}, {method:'POST',body:{p_user:who.userId,p_work:work,p_draft:match[1],p_revision:data.expectedRevision}});
+    if (deleted?.error) fail([400,403,404,409,503].includes(deleted.status)?deleted.status:503,deleted.error);
+    if (deleted?.id!==match[1].toLowerCase() || deleted.lifecycle!=='TRASHED') fail(503,'DATABASE_UNAVAILABLE');
+    return deleted;
+  }
   if (request.method==='PUT' && match[1] && !match[2]) {
     if (request.headers.get('origin')!==url.origin) fail(403,'ORIGIN_REQUIRED');
     action='save';data=await readBody(request);key=request.headers.get('Idempotency-Key');

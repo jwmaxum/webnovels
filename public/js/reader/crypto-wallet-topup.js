@@ -13,6 +13,7 @@
     MEMBER_WALLET_REQUIRED: '선택한 체인의 회원 지갑을 먼저 연결·매칭해주세요. (내 서재 → Web3 지갑 연결)',
     PRICE_ORACLE_UNAVAILABLE: 'UTC+9 실시간 코인 시세를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.',
     CHAIN_RPC_UNAVAILABLE: '블록체인 네트워크 노드에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.',
+    CRYPTO_ASSET_DISABLED: '이 자산은 신규 충전에 사용할 수 없습니다. 충전 화면을 새로고침하고 다른 자산을 선택해 주세요.',
     DEPOSIT_TRACKER_DELAYED: '이 네트워크의 입금 확인이 지연되어 새 주문을 잠시 중지했습니다. 다른 네트워크를 선택해주세요.',
     TX_NOT_FOUND: '블록체인에서 해당 트랜잭션을 찾지 못했습니다. 전송 확정 후 다시 확인해주세요.',
     TX_FAILED: '실패(Reverted)된 온체인 트랜잭션은 포인트 지급이 불가능합니다.',

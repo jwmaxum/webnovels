@@ -33,6 +33,10 @@ export const CRYPTO_PAYMENT_ASSETS = Object.freeze({
   ETH_ETH: Object.freeze({ code: 'ETH_ETH', currency: 'ETH', chain: 'EVM', network: 'ETH', label: 'ETH (Ethereum Mainnet)', decimals: 18, contractAddress: null, minConfirmations: 2, treasuryAddress: TREASURY_WALLETS.EVM })
 });
 
+export const CRYPTO_CHECKOUT_ASSETS = Object.freeze(Object.fromEntries(
+  Object.entries(CRYPTO_PAYMENT_ASSETS).filter(([code]) => code !== 'USDC_SOLANA' && code !== 'USDT_SOLANA')
+));
+
 const UPBIT_MARKETS = Object.freeze({
   'KRW-ETH': 'ETH',
   'KRW-TRX': 'TRX',
@@ -162,6 +166,6 @@ export async function fetchKstCryptoQuotes({ fetchImpl = fetch, env = {}, now = 
     treasuryWallets: TREASURY_WALLETS,
     currencies,
     tiers: CRYPTO_TOPUP_TIERS,
-    assets: Object.values(CRYPTO_PAYMENT_ASSETS).filter(asset => currencies.includes(asset.currency))
+    assets: Object.values(CRYPTO_CHECKOUT_ASSETS).filter(asset => currencies.includes(asset.currency))
   };
 }

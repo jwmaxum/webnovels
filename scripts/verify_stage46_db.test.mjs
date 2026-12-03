@@ -308,6 +308,9 @@ test('explicit grants deny anon/authenticated direct table and RPC access', asyn
 test('notices CMS enforces RBAC, rejects XSS/bad length, preserves append-only audit, and exposes published items only', async () => {
   const migration=await readFile(new URL('../database/launch/053_cms_public_documents.sql',import.meta.url),'utf8');
   await db.exec(migration);await db.exec(migration);
+  for (const name of ['037_wallet_watch_availability','038_native_eth_topup','054_policy_review_and_checkout_assets']) {
+    await db.exec(await readFile(new URL(`../database/launch/${name}.sql`,import.meta.url),'utf8'));
+  }
   const detail=id=>query('select public.cms_public_notice($1) result',[id]);
   // Non-admin reader is blocked
   const nonAdmin = await query('select public.stage46_admin_notices($1,$2,$3) result', [reader, 'list', '{}']);
@@ -380,17 +383,31 @@ test('policies CMS enforces SUPER_ADMIN authority and archives prior published v
   const p2 = await query('select public.stage46_admin_policies($1,$2,$3) result', [
     admin, 'create', j({ policyType: 'TERMS', versionLabel: '2026.11-v2', title: '이용약관 v2', body: '제1조 목적 본 약관은 개정된 서비스 이용 조건을 규정합니다.', reason: '개정 약관 작성' })
   ]);
-  await query('select public.stage46_admin_policies($1,$2,$3) result', [admin, 'publish', j({ id: p1.policy.id, reason: 'v1 발행' })]);
   const read=()=>query("select public.stage46_public_notices_and_policies('policies',10) result");
   const change=(action,data)=>query('select public.stage46_admin_policies($1,$2,$3) result',[admin,action,j(data)]);
+  const first=await change('preview',{id:p1.policy.id});
+  const secondBeforePublish=await change('preview',{id:p2.policy.id});
+  assert.equal(first.current,null);
+  assert.equal(first.draft.versionLabel,'2026.11-v1');
+  assert.equal((await change('publish',{id:p1.policy.id,reason:'검토 없이 발행'})).error,'POLICY_REVIEW_CHANGED');
+  assert.equal((await change('publish',{id:p1.policy.id,reviewToken:first.reviewToken,reason:'v1 발행'})).saved,true);
+  assert.equal((await change('publish',{id:p2.policy.id,reviewToken:secondBeforePublish.reviewToken,reason:'이전 비교로 발행'})).error,'POLICY_REVIEW_CHANGED');
   assert.equal((await read()).items[0].versionLabel,'2026.11-v1');
   assert.equal((await change('archive',{id:p1.policy.id,reason:'기본 정책 보관'})).error,'POLICY_REPLACEMENT_REQUIRED');
   assert.equal((await change('update',{id:p1.policy.id,reason:'공개본 덮어쓰기'})).error,'POLICY_VERSION_LOCKED');
   const future=await change('create',{policyType:'TERMS',versionLabel:'future-v1',title:'나중 정책',body:'아직 시행되지 않는 정책 본문',
     reason:'다음 정책 작성',effectiveAt:'2099-01-01T00:00:00Z'});
-  assert.equal((await change('publish',{id:future.policy.id,reason:'시행 전 발행 요청'})).error,'POLICY_EFFECTIVE_IN_FUTURE');
+  const futureReview=await change('preview',{id:future.policy.id});
+  assert.equal(futureReview.canPublish,false);
+  assert.equal((await change('publish',{id:future.policy.id,reviewToken:futureReview.reviewToken,reason:'시행 전 발행 요청'})).error,'POLICY_EFFECTIVE_IN_FUTURE');
   assert.equal((await read()).items[0].versionLabel,'2026.11-v1');
-  await query('select public.stage46_admin_policies($1,$2,$3) result', [admin, 'publish', j({ id: p2.policy.id, reason: 'v2 개정 발행' })]);
+  const second=await change('preview',{id:p2.policy.id});
+  assert.equal(second.current.versionLabel,'2026.11-v1');
+  assert.equal(second.draft.versionLabel,'2026.11-v2');
+  await change('update',{id:p2.policy.id,policyType:'TERMS',versionLabel:'2026.11-v2',title:'이용약관 v2 수정',body:'새로 저장한 정책 본문입니다.',reason:'비교 후 초안 수정'});
+  assert.equal((await change('publish',{id:p2.policy.id,reviewToken:second.reviewToken,reason:'이전 초안 발행'})).error,'POLICY_REVIEW_CHANGED');
+  const updated=await change('preview',{id:p2.policy.id});
+  assert.equal((await change('publish',{id:p2.policy.id,reviewToken:updated.reviewToken,reason:'v2 개정 발행'})).saved,true);
 
   const pub = await query("select public.stage46_public_notices_and_policies('policies',10) result");
   assert.equal(pub.items.length, 1);
@@ -400,6 +417,18 @@ test('policies CMS enforces SUPER_ADMIN authority and archives prior published v
   const all = await query("select public.stage46_admin_policies($1,'list','{}') result", [admin]);
   const oldRow = all.policies.find(r => r.id === p1.policy.id);
   assert.equal(oldRow.status, 'ARCHIVED');
+});
+
+test('Solana token checkout is denied without changing existing orders',async()=>{
+  const count=()=>query('select count(*)::int result from authoring.crypto_deposit_orders');
+  const before=await count();
+  for(const currency of ['USDC','USDT']){
+    for(const order of [{assetCode:currency+'_SOLANA'},{network:'SOLANA',currency},{chain:'SOLANA',network:'ETH',currency}]){
+      const result=await query('select public.crypto_create_order($1,$2) result',[reader,j(order)]);
+      assert.deepEqual(result,{error:'CRYPTO_ASSET_DISABLED',status:409});
+    }
+  }
+  assert.equal(await count(),before);
 });
 
 test('stage46_admin_jump resolves works, episodes, members, crypto tx/orders, and settlements while enforcing RBAC', async () => {

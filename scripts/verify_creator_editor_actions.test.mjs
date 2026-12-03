@@ -70,6 +70,10 @@ function setup({publish=true,workspace=false,contentType='NOVEL'}={}){
         return {drafts:[...remotes].map(([id,r])=>({id,title:r.title,lifecycle:r.lifecycle}))};
       }
       if(url.pathname.startsWith('/api/v2/creator/drafts/')){
+        if(options?.method==='DELETE'){
+          assert.equal(JSON.parse(options.body).expectedRevision,remotes.get(id)?.revision);
+          remotes.get(id).lifecycle='TRASHED';return {id,lifecycle:'TRASHED'};
+        }
         if(options?.method==='PUT'){
           const data=JSON.parse(options.body),prior=remotes.get(id);
           if(data.expectedRevision!==(prior?.revision||'0'))throw Object.assign(Error('DRAFT_CONFLICT'),{code:'DRAFT_CONFLICT'});
@@ -108,6 +112,26 @@ test('shipped form submits private save and publication button opens the real gu
   assert.equal(s.get('publicationControls').hidden,false);
   s.get('publicationRights').checked=true;await s.get('publicationCommit').emit('click');
   assert.equal(s.calls.filter(c=>c.path.includes('/publish/')).length,1);assert.match(s.get('publicationResultText').textContent,/공개됐습니다/);
+});
+
+test('author can trash the selected unpublished draft or a device-only draft without reviving it',async()=>{
+  const s=setup();await s.editor.openWork('10');
+  await s.type('newEpTitle','삭제할 원고');await s.editor.save();
+  const id=s.editor.getFileContext().id,remove=s.get('btnDraftTrash');
+  assert.equal(remove.hidden,false);
+  await remove.emit('click');
+  assert.equal(s.remotes.get(id).lifecycle,'TRASHED');
+  assert.equal([...s.heads.values()].find(head=>head.id===id).lifecycle,'TRASHED');
+  assert.notEqual(s.editor.getFileContext().id,id);
+  assert.ok(!s.buttons().some(button=>button.textContent.includes('삭제할 원고')));
+  await s.type('newEpTitle','기기에만 쓴 원고');const local=s.editor.getFileContext().id;
+  await remove.emit('click');
+  assert.equal(s.calls.filter(call=>call.options?.method==='DELETE').length,1);
+  assert.notEqual(s.editor.getFileContext().id,local);
+  assert.equal([...s.heads.values()].find(head=>head.id===local).lifecycle,'TRASHED');
+  await s.editor.openWork('10',id,{refresh:true});
+  assert.equal(s.editor.getUiState().readOnly,true);
+  assert.equal(remove.hidden,true);
 });
 
 for(const config of [{publish:false},{workspace:true}])test(`restricted workspace still previews saved owner draft without publication requests ${JSON.stringify(config)}`,async()=>{

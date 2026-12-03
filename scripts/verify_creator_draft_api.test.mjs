@@ -12,7 +12,7 @@ function setup({author=true,role=null,status='APPROVED',result={works:[],nextCur
     if(path.endsWith('/authors'))return Response.json(author?[{id:1,status,auth_user_id:uid}]:[]);
     if(path.endsWith('/readers'))return Response.json([{id:1,status:'ACTIVE',auth_user_id:uid}]);
     if(path.endsWith('/admin_users'))return Response.json(role?[{id:1,role,is_active:true}]:[]);
-    if(path.endsWith('/creator_drafts'))return dbFailure?new Response('private upstream detail',{status:500}):Response.json(result);
+    if(path.endsWith('/creator_drafts')||path.endsWith('/creator_trash_draft'))return dbFailure?new Response('private upstream detail',{status:500}):Response.json(result);
     throw new Error('unexpected '+path);
   }});
   const request=(path='',{method='GET',body,origin='https://app.test',key,bindings=env}={})=>api(new Request('https://app.test/api/v2/creator/drafts'+path,{method,headers:{Authorization:'Bearer real.jwt.token',...(origin?{Origin:origin}:{}),...(key?{'Idempotency-Key':key}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),bindings);
@@ -35,8 +35,17 @@ test('malformed versions, cross-origin writes and unsupported methods rejected',
   for(const expectedRevision of [0,'-1','9223372036854775808',null])assert.equal((await s.request(path,{method:'PUT',key,body:{...body,expectedRevision}})).status,400);
   for(const origin of [null,'https://evil.test'])assert.equal((await s.request(path,{method:'PUT',key,body,origin})).status,403);
   assert.equal((await s.request(path,{method:'PUT',body})).status,400);
-  assert.equal((await s.request(path,{method:'DELETE'})).status,405);
+  assert.equal((await s.request('/'+id+'/history?workId=10',{method:'DELETE'})).status,405);
   assert.equal((await s.request('?workId=10&author_id=2')).status,400);
+});
+test('draft deletion requires a same-origin author request and exact expected revision',async()=>{
+  const path='/'+id+'?workId=9007199254740993',s=setup({result:{id,lifecycle:'TRASHED'}});
+  const remove=(opts={})=>s.request(path,{method:'DELETE',body:{expectedRevision:'2'},...opts});
+  assert.equal((await remove()).status,200);
+  assert.deepEqual(s.calls.at(-1),{path:'/rest/v1/rpc/creator_trash_draft',body:{p_user:uid,p_work:'9007199254740993',p_draft:id,p_revision:'2'}});
+  assert.equal((await remove({origin:'https://other.test'})).status,403);
+  for(const body of [{expectedRevision:'0'},{expectedRevision:1},{expectedRevision:'1',lifecycle:'ACTIVE'}])assert.equal((await remove({body})).status,400);
+  assert.equal((await setup({result:{error:'DRAFT_CONFLICT',status:409}}).request(path,{method:'DELETE',body:{expectedRevision:'1'}})).status,409);
 });
 test('conflict/read-only/network failures never report successful save or leak upstream details',async()=>{
   for(const code of ['DRAFT_CONFLICT','DRAFT_READ_ONLY','REQUEST_CONFLICT']){const r=await setup({result:{error:code,status:409}}).request('/'+id+'?workId=10',{method:'PUT',key,body});assert.equal(r.status,409);assert.equal((await r.json()).error,code);}

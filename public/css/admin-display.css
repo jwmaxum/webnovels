@@ -35,6 +35,9 @@
 #view-admin-cms .display-values dt { color: var(--text-secondary); font-weight: 650; }
 #view-admin-cms .display-values dd { min-width: 0; margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 #view-admin-cms .display-notice { white-space: pre-wrap; overflow-wrap: anywhere; }
+#view-admin-cms .display-policy-body { max-block-size: 30rem; overflow: auto; padding: .5rem; }
+#view-admin-cms .display-policy-body ins { color: var(--text-strong); background: var(--color-success-bg); }
+#view-admin-cms .display-policy-body del { color: var(--text-strong); background: var(--color-error-bg); }
 #view-admin-cms .display-required-links { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block: 12px; }
 #view-admin-cms .display-required-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--link-color); text-decoration: underline; text-underline-offset: 3px; }
 #view-admin-cms .admin-display :is(button, a, input, select, textarea, summary):focus-visible { outline: 3px solid var(--border-focus); outline-offset: 3px; }

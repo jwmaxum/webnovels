@@ -19,7 +19,7 @@
     const c=engine.current,work=works.find(w=>w.id===c?.workId),owned=!!c&&c.userId===actor()?.userId&&!!actor()?.author;
     const restricted=!work||work.moderation_state!=='CLEAR'||!!work.trashed_at;
     return Object.freeze({hasDraft:owned,workId:owned?c.workId:null,workTitle:owned?work?.title||'작품 정보 확인 중':'작품을 선택해주세요',
-      contentType:owned?work?.content_type:null,readOnly:!owned||c.lifecycle!=='ACTIVE'||restricted,
+      contentType:owned?work?.content_type:null,readOnly: !owned || c.lifecycle !== 'ACTIVE' || restricted || !!c.deleting,
       conflict:owned&&!!c.conflict,composing,editingPublished:owned&&(c.hasPublicationHistory===true||!!c.episodeId&&c.hasPublicationHistory!==false),lifecycle:owned?c.lifecycle:null,
       pendingImages:!!window.CreatorWebtoon?.hasPending?.()});
   }
@@ -29,6 +29,8 @@
     if($('studioWorkKind'))$('studioWorkKind').textContent=state.hasDraft?(state.contentType==='WEBTOON'?'웹툰':'웹소설'):'';
     if($('studioDraftState'))$('studioDraftState').textContent=!state.hasDraft?'원고 선택 전':state.lifecycle==='PUBLISHED'?(state.editingPublished?'발행한 보관 원고':'예약·보관 원고'):state.readOnly?'읽기 전용 원고':state.editingPublished?'공개본 수정 원고':'비공개 원고';
     if($('btnSubmitNewEpisode'))$('btnSubmitNewEpisode').disabled=state.readOnly||state.composing;
+    const trash = $('btnDraftTrash');
+    if (trash) { trash.hidden = state.readOnly || state.editingPublished; trash.disabled = state.composing || state.conflict || state.pendingImages; }
     window.CreatorPublications?.refreshAvailability?.();
   }
   function form(value={},readOnly){const state=getUiState();readOnly=state.readOnly||!!readOnly;for(const [k,id]of Object.entries(fields))if($(id)){$(id).value=value[k]||'';$(id).disabled=readOnly;}const work=works.find(w=>w.id===engine.current?.workId);window.CreatorRichEditor?.mount(value,readOnly,work?.content_type);window.CreatorWebtoon?.mount(work,engine.current,readOnly);
@@ -39,6 +41,7 @@
   async function api(action,args) {
     if(args.userId && actor()?.userId!==args.userId)throw Object.assign(Error('SESSION_CHANGED'),{code:'SESSION_CHANGED'});
     const path='/api/v2/creator/drafts'+(args.id?'/'+args.id:'')+(action==='history'?'/history':'')+'?workId='+encodeURIComponent(args.workId)+(args.before?'&before='+args.before:'');
+    if (action === 'trash') return window.WebNovelsAuth.api(path, { method: 'DELETE', body: JSON.stringify(args.data) });
     return window.WebNovelsAuth.api(path,action==='save'?{method:'PUT',headers:{'Idempotency-Key':args.key},body:JSON.stringify(args.data)}:{});
   }
   function status(c) {
@@ -54,7 +57,7 @@
   const engine=new DraftEngine({store:DraftStore,api,uuid:()=>crypto.randomUUID(),onChange:status});
   function stop(preserveDeadline=false){clearTimeout(timer);clearTimeout(remoteTimer);clearTimeout(maxTimer);if(!preserveDeadline){deadlineContext=null;dirtySince=null;}}
   const dirty=c=>!!c&&(c.seq>c.serverSeq||!!c.pending);
-  const active=c=>c===engine.current&&c?.userId===actor()?.userId&&!!actor()?.author&&c.lifecycle==='ACTIVE';
+  const active=c=>c===engine.current&&c?.userId===actor()?.userId&&!!actor()?.author&&c.lifecycle==='ACTIVE' && !c.deleting;
   const eligible=c=>active(c)&&!c.conflict;
   async function requestSave(c){
     if(!eligible(c))return;
@@ -64,6 +67,35 @@
     if(!c.syncing){deadlineContext=null;dirtySince=null;}
     await engine.sync(c);
     if(eligible(c)&&dirty(c))schedule(c);
+  }
+  async function trashDraft() {
+    const c = engine.current, state = getUiState();
+    if (!c || state.readOnly || state.editingPublished || state.conflict || state.composing || state.pendingImages) return;
+    const title = c.snapshot.title || '제목 없는 원고';
+    if (!window.confirm('“' + title + '” 원고를 휴지통으로 옮길까요?')) return;
+    stop(); c.deleting = true; form(c.snapshot);
+    const same = () => engine.current === c && actor()?.userId === c.userId;
+    try {
+      if (c.syncing || c.pending) await engine.sync(c);
+      if (!same()) return;
+      if (c.revision !== '0') await api('trash', { workId: c.workId, id: c.id, userId: c.userId, data: { expectedRevision: c.revision } });
+      c.lifecycle = 'TRASHED'; c.deleting = false; c.pending = null; c.conflict = null; c.serverSeq = c.seq;
+      await engine.flush(c);
+      if (!same()) return;
+      await openWork(c.workId, null, { fresh: true });
+      if (actor()?.userId === c.userId) toast('미발행 원고를 휴지통으로 옮겼습니다.');
+    } catch (error) {
+      if (!same()) return;
+      const code = error?.code || error?.message;
+      const message = ({ DRAFT_CONFLICT: '다른 기기에서 원고를 수정했습니다. 최신 원고를 다시 불러온 뒤 삭제해 주세요.',
+        DRAFT_SCHEDULE_ACTIVE: '예약 발행을 취소한 뒤 원고를 삭제해 주세요.',
+        DRAFT_READ_ONLY: '이 원고는 발행 또는 보관 상태입니다.' })[code] || '원고 삭제 상태를 확인하지 못했습니다. 다시 시도해 주세요.';
+      if ($('creatorDraftError')) $('creatorDraftError').textContent = message;
+      toast(message);
+    } finally {
+      c.deleting = false;
+      if (same()) { form(c.snapshot); if (c.lifecycle === 'ACTIVE' && !c.pending) schedule(c); }
+    }
   }
   function schedule(c=engine.current){
     if(!active(c)||!dirty(c))return;
@@ -77,7 +109,7 @@
     remoteTimer=setTimeout(sync,2500);
     maxTimer=setTimeout(sync,Math.max(0,30000-(Date.now()-dirtySince)));
   }
-  function input(){if(engine.current){engine.edit(data());counts();schedule();}}
+  function input() { if (active(engine.current)) {engine.edit(data());counts();schedule();}}
   async function loadWorks(){
     const user=actor()?.userId;if(!user||!actor()?.author)throw Error('AUTHOR_REQUIRED');
     let all=[],after='0';do{const r=await window.WebNovelsAuth.api('/api/v2/creator/works?after='+after);all.push(...r.works);after=r.nextCursor;}while(after);
@@ -107,7 +139,7 @@
             try{summary=(await api('list',{workId:String(workId),userId:user})).drafts;}
             catch(e){if(e.status&&e.status<500&&e.status!==404)throw e;}
             if(turn!==epoch||user!==actor()?.userId)return;
-            id=summary?latestServer(summary)?.id||last.id:last.id;
+            id = summary ? latestServer(summary)?.id || (summary.some(row => row.id === last.id && row.lifecycle === 'TRASHED') ? null : last.id) : last.id;
           }else id=last.id;
           if(id===last.id)resume=last;
         }
@@ -256,10 +288,15 @@
     summary.textContent='이전 원고·복구 사본 보기';recovery.append(summary);box.append(recovery);
     function recoverySection(label){return section(label,recovery);}
     const device=recoverySection('기기 복구 사본'),server=recoverySection('서버 원고 보관함'),old=recoverySection('이전 편집기 원고');
+    const serverRows = api('list', { workId: c.workId, userId: c.userId }).then(result => result.drafts);
     function button(node,label,fn){const b=document.createElement('button');b.type='button';b.className='btn btn-outline btn-sm';b.textContent=label;b.onclick=safe(async()=>{if(valid())await fn();});node.append(b);}
     async function load(part,read,render,empty){try{const rows=await read();if(!valid())return;part.state.textContent=rows.length?`${rows.length}개` :empty;render(rows);}catch{if(valid())part.state.textContent='목록을 불러오지 못했습니다. 원본은 보존됩니다. 원고 목록 새로고침으로 다시 시도해주세요.';}}
     await Promise.all([
-    load(device,async()=>(await DraftStore.heads(c.userId,c.workId)).filter(r=>r.branch!==c.branch),local=>{
+      load(device, async () => {
+        const rows = await DraftStore.heads(c.userId, c.workId);
+        const trashed = new Set((await serverRows.catch(() => [])).filter(row => row.lifecycle === 'TRASHED').map(row => row.id));
+        return rows.filter(row => row.branch !== c.branch && row.lifecycle !== 'TRASHED' && !trashed.has(row.id));
+      }, local => {
     if(local.some(r=>r.seq>r.serverSeq||r.pending))device.state.textContent+=' · 서버에 반영되지 않은 사본이 있을 수 있습니다.';
     for(const row of local){
       if(row.lifecycle!=='ACTIVE'||(row.id===c.id&&c.lifecycle!=='ACTIVE')){button(device.node,'보관 사본을 새 원고로 복사: '+(row.snapshot.title||'무제'),async()=>{
@@ -274,7 +311,7 @@
       }
       });
     }},'다른 기기 사본이 없습니다. 현재 편집 중인 원고는 위 저장 상태에서 확인하세요.'),
-    load(server,async()=>(await api('list',{workId:c.workId,userId:c.userId})).drafts,rows=>{
+      load(server, async () => (await serverRows).filter(row => row.lifecycle !== 'TRASHED'), rows => {
       for(const row of rows)button(server.node,'서버 원고: '+(row.title||'무제')+' · '+row.lifecycle,async()=>{
         if(!window.confirm('현재 원고를 기기 사본으로 보존한 뒤 서버에 저장된 원고를 다시 불러옵니다. 계속할까요?'))return;
         await openWork(c.workId,row.id,{refresh:true});
@@ -299,7 +336,7 @@
     if(window.CreatorWebtoon?.hasPending?.())throw Error('WEBTOON_PROCESSING_PENDING');
     const c=engine.current,user=actor()?.userId,turn=epoch;
     if(composing)throw Error('DRAFT_COMPOSING');
-    if(!c||!user||c.userId!==user||c.lifecycle!=='ACTIVE'||c.conflict)throw Error('PUBLISH_DRAFT_UNAVAILABLE');
+    if(!c||!user||c.userId!==user||c.lifecycle!=='ACTIVE'||c.conflict||c.deleting)throw Error('PUBLISH_DRAFT_UNAVAILABLE');
     stop();await engine.flush(c);
     for(let attempt=0;attempt<3&&c.serverSeq<c.seq;attempt++){
       if(composing)throw Error('DRAFT_COMPOSING');
@@ -307,11 +344,11 @@
       await engine.sync(c);
     }
     if(composing)throw Error('DRAFT_COMPOSING');
-    if(turn!==epoch||c!==engine.current||actor()?.userId!==user||c.serverSeq!==c.seq||c.pending||c.conflict||c.revision==='0')
+    if(turn!==epoch||c!==engine.current||actor()?.userId!==user||c.serverSeq!==c.seq||c.pending||c.conflict||c.deleting||c.revision==='0')
       throw Error('PUBLISH_SAVE_REQUIRED');
     const seq=c.seq,revision=c.revision;
     const remote=(await api('get',{workId:c.workId,id:c.id,userId:user})).draft;
-    if(turn!==epoch||c!==engine.current||actor()?.userId!==user||c.seq!==seq||c.revision!==revision||composing)
+    if(turn!==epoch||c!==engine.current||actor()?.userId!==user||c.seq!==seq||c.revision!==revision||composing||c.deleting)
       throw Error('PUBLISH_SAVE_REQUIRED');
     if(remote.revision!==c.revision||remote.lifecycle!=='ACTIVE'||
        ['title','content','authorComment'].some(k=>remote[k]!==c.snapshot[k])||canonical(remote.webtoon||null)!==canonical(c.snapshot.webtoon||null)||canonical(remote.contentDocument||null)!==canonical(c.snapshot.contentDocument||null))
@@ -400,6 +437,7 @@
     $('newEpWorkSelect')?.addEventListener('change',safe(async()=>{const id=$('newEpWorkSelect').value;if(!id){$('newEpWorkSelect').value=engine.current?.workId||'';return;}try{await openWork(id);}catch(e){$('newEpWorkSelect').value=engine.current?.workId||id;throw e;}}));
     const bind=(id,fn)=>$(id)?.addEventListener('click',safe(fn));
     bind('btnDraftDownload',()=>download());bind('btnLegacyDraftExport',exportLegacy);bind('btnDraftNew',()=>openWork(engine.current?.workId||$('newEpWorkSelect').value,null,{fresh:true}));
+    bind('btnDraftTrash', trashDraft);
     bind('btnDraftRefresh',()=>listCopies());bind('btnSaveDraftVersion',async()=>{const c=engine.current;if(c)await DraftStore.backup(c,c.snapshot,'manual');});
     bind('btnDraftLoad',async()=>{if(!engine.current){toast('작품을 먼저 선택해주세요.');$('newEpWorkSelect')?.focus();return;}$('draftCopyDetails').open=true;await listCopies();$('draftCopyDetails').scrollIntoView?.({block:'nearest'});});
     bind('btnStudioCover',()=>{const c=engine.current;if(c)return window.CreatorFiles?.open(c.workId,{section:'cover'});toast('작품을 먼저 선택해주세요.');});
@@ -419,7 +457,7 @@
     bind('btnDraftFocus',()=>{focusMode(!$('creatorTab-new-ep').classList.contains('draft-focus'));window.CreatorRichEditor?.focus();});
     document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'&&engine.current){e.preventDefault();if(!e.isComposing)safe(save)();}if(e.key==='Escape')focusMode(false);});
     document.addEventListener('visibilitychange',()=>{if(document.hidden){stop(true);safe(()=>engine.checkpoint())();}else schedule();});
-    window.addEventListener('online',safe(async()=>{if(composing)return;const user=actor()?.userId;for(const c of engine.contexts.values()){if(actor()?.userId!==user||composing)return;if(c.userId!==user)continue;if(c===engine.current)await requestSave(c);else await engine.sync(c);}}));
+    window.addEventListener('online',safe(async()=>{if(composing)return;const user=actor()?.userId;for(const c of engine.contexts.values()){if(actor()?.userId!==user||composing)return;if(c.userId!==user || c.deleting) continue;if(c===engine.current)await requestSave(c);else await engine.sync(c);}}));
     window.addEventListener('beforeunload',e=>{if([...engine.contexts.values()].some(c=>c.seq>c.localSeq)){e.preventDefault();e.returnValue='';}});
     window.visualViewport?.addEventListener('resize',()=>{document.documentElement.style.setProperty('--draft-viewport',window.visualViewport.height+'px');for(const id of ['newEpContent','creatorRichBody'])if(document.activeElement===$(id))$(id).scrollIntoView({block:'nearest'});});
   }
