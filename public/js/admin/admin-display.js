@@ -298,6 +298,8 @@
     el(section,'h3','공지사항 · 이용약관 · 정책 CMS');
     const feedback=status(section,'공지·정책 문서를 불러오는 중입니다…');
     const reload=()=>renderPages(root,{isCurrent});
+    function publicLink(parent,path,label){const link=el(parent,'a',label);link.href=path;return link;}
+    const policyPath=path=>/^\/policies\/(terms|privacy|refund|settlement|youth)\/$/.test(path);
     let busy=false;
     const post=async (endpoint,payload)=>{
       if(busy||!current())return;
@@ -305,13 +307,18 @@
       try{
         await window.WebNovelsAuth.api('/api/v2/admin/cms/'+endpoint,{method:'POST',body:JSON.stringify(payload)});
         if(current())await reload();
-      }catch(err){if(current())feedback.textContent=window.WebNovelsAuth?.message?.(err)||err?.message||'요청을 처리하지 못했습니다.';}
+      }catch(err){if(current())feedback.textContent=({
+        POLICY_VERSION_LOCKED:'발행 이력이 있는 정책은 새 버전 초안을 만들어 주세요.',
+        POLICY_EFFECTIVE_IN_FUTURE:'시행 시각이 지난 뒤 발행할 수 있습니다.',
+        POLICY_REPLACEMENT_REQUIRED:'이 정책은 새 버전을 발행하면 기존 버전이 자동 보관됩니다.'
+      })[err?.code||err?.message]||window.WebNovelsAuth?.message?.(err)||err?.message||'요청을 처리하지 못했습니다.';}
       finally{busy=false;}
     };
     try{
-      const [noticeRes,policyRes]=await Promise.all([
+      const [noticeRes,policyRes,readerPolicies]=await Promise.all([
         window.WebNovelsAuth.api('/api/v2/admin/cms/notices'),
-        window.WebNovelsAuth.api('/api/v2/admin/cms/policies')
+        window.WebNovelsAuth.api('/api/v2/admin/cms/policies'),
+        window.WebNovelsAuth.api('/api/v2/notices?kind=policies').catch(()=>null)
       ]);
       if(!current())return;
       feedback.textContent='모든 공지·정책 본문은 일반 텍스트로 저장되며 감사 이력이 보존됩니다.';
@@ -320,6 +327,7 @@
 
       const nBox=el(section,'section',null,'display-panel');
       el(nBox,'h4',`공지사항 (${(noticeRes.notices||[]).length}건)`);
+      publicLink(nBox,'/notices/','독자 공지 목록 열기');
       if(canNotice){
         const form=el(nBox,'form',null,'display-form');
         const cat=select(form,'분류',[['GENERAL','일반 공지'],['MAINTENANCE','점검 안내'],['EVENT','이벤트'],['POLICY','정책 변경']],'GENERAL',()=>{});
@@ -334,6 +342,8 @@
         const card=el(nBox,'article',null,'display-work');
         el(card,'strong',`[${item.status}] ${item.category} · ${item.title}${item.isPinned?' (고정)':''}`);
         el(card,'p',item.body,'display-notice');
+        if(item.status==='PUBLISHED'&&uuid.test(item.id)&&item.publicPath==='/notices/'+item.id.toLowerCase()+'/')
+          publicLink(card,item.publicPath,'공개 공지 열기');
         if(canNotice){
           const acts=el(card,'div',null,'display-actions');
           if(item.status!=='PUBLISHED')button(acts,'공지 발행',()=>{const r=window.prompt?.('공지 발행 사유 (3~500자):');if(r&&r.trim().length>=3)post('notices',{action:'publish',id:item.id,reason:r.trim()});},true);
@@ -343,6 +353,20 @@
 
       const pBox=el(section,'section',null,'display-panel');
       el(pBox,'h4',`정책 문서 버전 관리 (${(policyRes.policies||[]).length}건)`);
+      const publicPages=Array.isArray(readerPolicies?.pages)?readerPolicies.pages.filter(page=>policyPath(page.publicPath)):[];
+      el(pBox,'h5','독자에게 표시되는 버전');
+      if(!publicPages.length)el(pBox,'p','공개 버전을 확인하지 못했습니다.');
+      else{
+        const list=el(pBox,'ul');
+        for(const page of publicPages){
+          const row=el(list,'li');
+          if(page.source==='CMS'||page.source==='BASELINE'){
+            publicLink(row,page.publicPath,page.title);
+            el(row,'span',` · ${page.versionLabel}${page.source==='BASELINE'?' · 기본 공개 문서':''}${page.effectiveAt?' · 시행 '+date(page.effectiveAt):''}`);
+          }else el(row,'span',page.title+' · 공개본 없음');
+        }
+      }
+      if(canPolicy)el(pBox,'p','새 버전을 발행하면 같은 공개 URL에 적용되고 기존 버전은 보관됩니다.','display-hint');
       if(canPolicy){
         const pForm=el(pBox,'form',null,'display-form');
         const pType=select(pForm,'정책 유형',[['TERMS','이용약관'],['PRIVACY','개인정보처리방침'],['REFUND','환불정책'],['SETTLEMENT','정산정책'],['YOUTH','청소년보호정책']],'TERMS',()=>{});
@@ -357,10 +381,12 @@
         const card=el(pBox,'article',null,'display-work');
         el(card,'strong',`[${item.status}] ${item.policyType} (${item.versionLabel}) · ${item.title}`);
         el(card,'p',item.body,'display-notice');
+        const published=publicPages.find(page=>page.policyType===item.policyType&&page.versionLabel===item.versionLabel&&page.source==='CMS');
+        if(item.status==='PUBLISHED'&&published)publicLink(card,published.publicPath,'공개 정책 열기');
         if(canPolicy){
           const acts=el(card,'div',null,'display-actions');
-          if(item.status!=='PUBLISHED')button(acts,'정책 발행(기존본 자동보관)',()=>{const r=window.prompt?.('정책 발행 사유 (3~500자):');if(r&&r.trim().length>=3)post('policies',{action:'publish',id:item.id,reason:r.trim()});},true);
-          if(item.status!=='ARCHIVED')button(acts,'정책 보관',()=>{const r=window.prompt?.('정책 보관 사유 (3~500자):');if(r&&r.trim().length>=3)post('policies',{action:'archive',id:item.id,reason:r.trim()});});
+          if(item.status==='DRAFT')button(acts,'정책 발행',()=>{const r=window.prompt?.('정책 발행 사유 (3~500자):');if(r&&r.trim().length>=3)post('policies',{action:'publish',id:item.id,reason:r.trim()});},true);
+          if(item.status==='DRAFT'||(item.status==='PUBLISHED'&&item.policyType==='YOUTH'))button(acts,'정책 보관',()=>{const r=window.prompt?.('정책 보관 사유 (3~500자):');if(r&&r.trim().length>=3)post('policies',{action:'archive',id:item.id,reason:r.trim()});});
         }
       }
     }catch(err){

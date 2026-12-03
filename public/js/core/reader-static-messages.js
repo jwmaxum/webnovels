@@ -155,6 +155,7 @@
     appeals: ['이의제기', 'Appeals', '異議申し立て', '申诉'],
     businessInfo: ['사업자정보', 'Business information', '事業者情報', '经营者信息'],
     policies: ['정책 바로가기', 'Policy links', 'ポリシーへのリンク', '政策链接'],
+    publicNotices: ['공지사항', 'Notices', 'お知らせ', '公告'],
     company: ['이용 안내', 'Service guide', 'ご利用案内', '使用指南'],
     terms: ['이용약관', 'Terms of service', '利用規約', '服务条款'],
     refunds: ['환불정책', 'Refund policy', '返金ポリシー', '退款政策'],

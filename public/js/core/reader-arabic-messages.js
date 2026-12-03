@@ -213,6 +213,7 @@
     "static.seriesStatus": "حالة العمل",
     "static.serif": "خط بزوائد",
     "static.privacyNotice": "إشعار الخصوصية",
+    "static.publicNotices": "الإعلانات",
     "static.settlementPolicy": "مدفوعات الكتّاب",
     "static.shareWork": "مشاركة هذا العمل",
     "static.shortSeries": "قصير (1–25)",

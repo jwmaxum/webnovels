@@ -306,6 +306,9 @@ test('explicit grants deny anon/authenticated direct table and RPC access', asyn
 });
 
 test('notices CMS enforces RBAC, rejects XSS/bad length, preserves append-only audit, and exposes published items only', async () => {
+  const migration=await readFile(new URL('../database/launch/053_cms_public_documents.sql',import.meta.url),'utf8');
+  await db.exec(migration);await db.exec(migration);
+  const detail=id=>query('select public.cms_public_notice($1) result',[id]);
   // Non-admin reader is blocked
   const nonAdmin = await query('select public.stage46_admin_notices($1,$2,$3) result', [reader, 'list', '{}']);
   assert.equal(nonAdmin.error, 'ADMIN_FORBIDDEN');
@@ -331,6 +334,7 @@ test('notices CMS enforces RBAC, rejects XSS/bad length, preserves append-only a
 
   const pubBefore = await query("select public.stage46_public_notices_and_policies('notices',10) result");
   assert.equal(pubBefore.items.length, 0);
+  assert.deepEqual((await detail(created.notice.id)).items,[]);
 
   // Publish notice -> visible in public feed without created_by/updated_by UUIDs
   const pubRes = await query('select public.stage46_admin_notices($1,$2,$3) result', [
@@ -342,6 +346,17 @@ test('notices CMS enforces RBAC, rejects XSS/bad length, preserves append-only a
   assert.equal(pubAfter.items.length, 1);
   assert.equal(pubAfter.items[0].title, '정기 점검 안내');
   assert.equal(pubAfter.items[0].createdBy, undefined);
+  assert.deepEqual((await detail(created.notice.id)).items,pubAfter.items);
+  await db.exec('set role service_role');
+  try{
+    assert.deepEqual((await detail(created.notice.id)).items,pubAfter.items);
+    await assert.rejects(query("select authoring.stage46_admin_policies($1,'list','{}') result",[admin]),/permission denied/);
+  }finally{await db.exec('reset role');}
+  for(const role of ['anon','authenticated']){
+    await db.exec('set role '+role);
+    try{await assert.rejects(detail(created.notice.id),/permission denied/);}
+    finally{await db.exec('reset role');}
+  }
 
   // Archive notice -> hidden from public feed; audit log remains append-only
   await query('select public.stage46_admin_notices($1,$2,$3) result', [
@@ -349,6 +364,7 @@ test('notices CMS enforces RBAC, rejects XSS/bad length, preserves append-only a
   ]);
   const pubArchived = await query("select public.stage46_public_notices_and_policies('notices',10) result");
   assert.equal(pubArchived.items.length, 0);
+  assert.deepEqual((await detail(created.notice.id)).items,[]);
   await assert.rejects(db.query('delete from authoring.platform_cms_audit where entity_id=$1', [created.notice.id]), /append-only/);
 });
 
@@ -365,11 +381,22 @@ test('policies CMS enforces SUPER_ADMIN authority and archives prior published v
     admin, 'create', j({ policyType: 'TERMS', versionLabel: '2026.11-v2', title: '이용약관 v2', body: '제1조 목적 본 약관은 개정된 서비스 이용 조건을 규정합니다.', reason: '개정 약관 작성' })
   ]);
   await query('select public.stage46_admin_policies($1,$2,$3) result', [admin, 'publish', j({ id: p1.policy.id, reason: 'v1 발행' })]);
+  const read=()=>query("select public.stage46_public_notices_and_policies('policies',10) result");
+  const change=(action,data)=>query('select public.stage46_admin_policies($1,$2,$3) result',[admin,action,j(data)]);
+  assert.equal((await read()).items[0].versionLabel,'2026.11-v1');
+  assert.equal((await change('archive',{id:p1.policy.id,reason:'기본 정책 보관'})).error,'POLICY_REPLACEMENT_REQUIRED');
+  assert.equal((await change('update',{id:p1.policy.id,reason:'공개본 덮어쓰기'})).error,'POLICY_VERSION_LOCKED');
+  const future=await change('create',{policyType:'TERMS',versionLabel:'future-v1',title:'나중 정책',body:'아직 시행되지 않는 정책 본문',
+    reason:'다음 정책 작성',effectiveAt:'2099-01-01T00:00:00Z'});
+  assert.equal((await change('publish',{id:future.policy.id,reason:'시행 전 발행 요청'})).error,'POLICY_EFFECTIVE_IN_FUTURE');
+  assert.equal((await read()).items[0].versionLabel,'2026.11-v1');
   await query('select public.stage46_admin_policies($1,$2,$3) result', [admin, 'publish', j({ id: p2.policy.id, reason: 'v2 개정 발행' })]);
 
   const pub = await query("select public.stage46_public_notices_and_policies('policies',10) result");
   assert.equal(pub.items.length, 1);
   assert.equal(pub.items[0].versionLabel, '2026.11-v2');
+  assert.equal(pub.items[0].effectiveAt,pub.items[0].publishedAt);
+  assert.equal((await change('publish',{id:p1.policy.id,reason:'보관 정책 재발행'})).error,'POLICY_VERSION_LOCKED');
   const all = await query("select public.stage46_admin_policies($1,'list','{}') result", [admin]);
   const oldRow = all.policies.find(r => r.id === p1.policy.id);
   assert.equal(oldRow.status, 'ARCHIVED');

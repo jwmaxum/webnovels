@@ -3,12 +3,13 @@ import { adminWorkflowEnabled } from './admin-workflow-api.mjs';
 import { cryptoCommerceEnabled } from './crypto-commerce-api.mjs';
 import { settlementLedgerV2Enabled } from './settlement-ledger-api.mjs';
 import { loadTreasuryBalances } from './treasury-balances.mjs';
+import { CMS_NOTICE_ID, noticePath, POLICY_PAGES, publicPolicyPages } from './public-content-paths.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOTICE_ACTIONS = new Set(['list', 'create', 'update', 'publish', 'archive']);
 const POLICY_ACTIONS = new Set(['list', 'create', 'update', 'publish', 'archive']);
 const NOTICE_CATEGORIES = new Set(['GENERAL', 'MAINTENANCE', 'EVENT', 'POLICY']);
-const POLICY_TYPES = new Set(['TERMS', 'PRIVACY', 'REFUND', 'SETTLEMENT', 'YOUTH']);
+const POLICY_TYPES = new Set(Object.keys(POLICY_PAGES));
 const VERSION_RE = /^[A-Za-z0-9._-]{1,32}$/;
 
 export function adminCmsV2Enabled(env = {}) {
@@ -63,17 +64,25 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
   if (path === '/api/v2/notices') {
     if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
     for (const key of url.searchParams.keys()) {
-      if (!['kind', 'limit'].includes(key)) fail(400, 'INVALID_QUERY');
+      if (!['kind', 'limit', 'id'].includes(key) || url.searchParams.getAll(key).length !== 1) fail(400, 'INVALID_QUERY');
     }
     const kind = (url.searchParams.get('kind') || 'notices').trim().toLowerCase();
     if (!['notices', 'policies'].includes(kind)) fail(400, 'INVALID_QUERY');
     const rawLimit = url.searchParams.get('limit');
+    const noticeId = url.searchParams.get('id');
+    if (noticeId !== null && (kind !== 'notices' || rawLimit !== null || !CMS_NOTICE_ID.test(noticeId))) fail(400, 'INVALID_QUERY');
     let limit = 20;
     if (rawLimit !== null) {
       if (!/^[1-9]\d{0,1}$/.test(rawLimit)) fail(400, 'INVALID_QUERY');
       limit = Math.min(50, Math.max(1, Number(rawLimit)));
     }
-    return rpc('stage46_public_notices_and_policies', { p_kind: kind, p_limit: limit });
+    const result = noticeId === null
+      ? await rpc('stage46_public_notices_and_policies', { p_kind: kind, p_limit: limit })
+      : await rpc('cms_public_notice', { p_notice: noticeId.toLowerCase() });
+    if (!Array.isArray(result.items)) fail(503, 'DATABASE_UNAVAILABLE');
+    if (kind === 'notices') return { kind, items: result.items.map(item => ({ ...item, publicPath: noticePath(item.id) })) };
+    const pages = publicPolicyPages(result.items);
+    return { kind, pages, items: result.items.map(item => ({ ...item, publicPath: pages.find(page => page.policyType === item.policyType)?.publicPath })) };
   }
 
   if ([...url.searchParams.keys()].length) fail(400, 'INVALID_QUERY');
@@ -129,7 +138,10 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
 
   if (path === '/api/v2/admin/cms/notices') {
     if (request.method === 'GET') {
-      return rpc('stage46_admin_notices', { p_admin: who.userId, p_action: 'list', p_data: {} });
+      const result = await rpc('stage46_admin_notices', { p_admin: who.userId, p_action: 'list', p_data: {} });
+      return { ...result, notices: (result.notices ?? []).map(item => ({ ...item,
+        publicPath: item.status === 'PUBLISHED' && Date.parse(item.publishedAt) <= now() ? noticePath(item.id) : null
+      })) };
     }
     if (request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
     if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');

@@ -31,6 +31,7 @@
 .policy-page .policy-article li { margin: .5rem 0; }
 .policy-page .policy-article ul, .policy-page .policy-article ol { padding-left: 1.4rem; }
 .policy-page .policy-meta { color: var(--text-secondary); font-size: .9rem; }
+.policy-page .policy-cms-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .policy-page .policy-note { padding: 1rem 1.2rem; background: var(--color-primary-50); border-left: 3px solid var(--link-color); border-radius: .3rem; margin: 1.5rem 0; }
 .policy-page .policy-company { margin: 1.5rem 0; }
 .policy-page .policy-company > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 1rem; padding: .85rem 0; border-bottom: 1px solid var(--border-default); }

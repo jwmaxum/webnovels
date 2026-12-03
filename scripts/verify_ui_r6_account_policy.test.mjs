@@ -164,6 +164,7 @@ const policies=[
  {url:'/policies/privacy/',title:'Privacy Notice',anchor:'choices'},
  {url:'/policies/settlement/',title:'Creator Payouts',anchor:'wallet'}
 ];
+const publicNavigation=['/company/','/notices/',...policies.slice(1).map(item=>item.url)];
 for(const policy of policies)test('English policy has accessible navigation, contact and working links: '+policy.url,()=>{
  const source=read('public'+policy.url+'index.html'),errors=[];
  const nodes=walk(parse(source,{onParseError:error=>errors.push(error)}));assert.deepEqual(errors,[]);
@@ -180,8 +181,8 @@ for(const policy of policies)test('English policy has accessible navigation, con
  for(const link of links){const href=attr(link,'href');if(href.startsWith('#'))assert(ids.includes(href.slice(1)),href);}
  const nav=nodes.find(node=>hasClass(node,'policy-nav')),current=nodes.filter(node=>inside(node,nav)&&attr(node,'aria-current')==='page');
  assert.equal(current.length,1);assert.equal(attr(current[0],'href'),policy.url);
- for(const area of [nav,footer])assert.deepEqual(links.filter(node=>inside(node,area)).map(node=>attr(node,'href')),policies.map(item=>item.url));
- assert.equal(attr(nodes.find(node=>node.tagName==='link'&&attr(node,'rel')==='canonical'),'href'),'https://webnovels-db4.pages.dev'+policy.url);
+ for(const area of [nav,footer])assert.deepEqual(links.filter(node=>inside(node,area)).map(node=>attr(node,'href')),publicNavigation);
+ assert.equal(attr(nodes.find(node=>node.tagName==='link'&&attr(node,'rel')==='canonical'),'href'),'https://webnovels.uk'+policy.url);
  assert(nodes.some(node=>node.tagName==='link'&&attr(node,'href')==='/css/policies.css?v=20261031r6'));
  assert.equal(nodes.filter(node=>node.tagName==='script'||node.tagName==='form').length,0);
 });
