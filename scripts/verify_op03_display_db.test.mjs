@@ -328,7 +328,7 @@ test('quick home merges only explicit changes, preserves drafts and checks eligi
 
 test('cover preview is read-only, orders are independent, hidden titles and stale revisions cannot be forced into a shelf',async()=>{
  await db.exec("set webnovels.authoring_apply_verified='true'");
- for(const name of ['050_site_display_comparison','060_home_and_subadmins','061_home_cover_order','061_home_cover_order','062_home_section_order','062_home_section_order'])await db.exec(await read('database/launch/'+name+'.sql'));
+ for(const name of ['050_site_display_comparison','060_home_and_subadmins','061_home_cover_order','061_home_cover_order','062_home_section_order','062_home_section_order','064_home_history','064_home_history'])await db.exec(await read('database/launch/'+name+'.sql'));
  const run=async(data,user=curator)=>(await rows('select public.admin_home_choices($1,$2) result',[user,data]))[0].result;
  const d=await doc();d.selections=[select(1,'FEATURED'),select(3,'HERO'),select(2,'FEATURED')];
  await publish(d);const draft=await doc();draft.footerNote='private draft';await save(draft);
@@ -363,5 +363,22 @@ test('cover preview is read-only, orders are independent, hidden titles and stal
  await db.exec('reset role;set role service_role');
  assert.ok((await rows('select public.admin_preview_home($1,$2) result',[curator,base]))[0].result.home);
  assert.equal((await run({})).revision,base.revision);
+
+ const history=async(action,data={},user=curator)=>(await rows('select public.admin_home_history($1,$2,$3) result',[user,action,data]))[0].result;
+ const log=await history('history');assert.equal(log.items[0].status,'live');
+ assert.equal((await history('history',{},viewer)).status,403);
+ const releaseId=live,previewOld=await history('historyPreview',{releaseId});
+ assert.equal(previewOld.revision,base.revision);assert.ok(!ids(previewOld.display.home.featured).includes('2'));
+ assert.equal((await run({})).live,base.live,'preview is read only');
+ const restore=mutation({releaseId,revision:previewOld.revision,token:previewOld.token});
+ assert.equal((await history('restoreHome',{...restore,token:'bad'})).status,409);
+ assert.equal((await history('restoreHome',restore)).saved,true);
+ assert.equal((await history('restoreHome',restore)).replayed,true);
+ assert.equal((await history('restoreHome',{...restore,requestId:uuid()})).status,409);
+ assert.equal((await history('history')).items.length,log.items.length+1);
+ assert.deepEqual((await published()).home,previewOld.display.home);
+ assert.equal((await doc()).footerNote,'private draft');assert.equal((await published()).footerNote,'');
+ await db.exec('reset role;set role authenticated');
+ await assert.rejects(history('history'),/permission denied/);
  await db.exec('reset role');
 });

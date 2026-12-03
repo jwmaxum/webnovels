@@ -95,3 +95,15 @@ test('home preview is explicitly read-only and rejects forged and duplicate shel
  assert.equal(validDisplayDocument({...doc(),homeOrder:{new:['2','1']}}),true);
  assert.equal(validDisplayDocument({...doc(),homeOrder:{featured:['1']}}),false);
 });
+
+test('history APIs separate preview and explicit restore, filter fields and reject missing preview tokens',async()=>{
+ const token='a'.repeat(64),row={id:releaseId,number:'1',startsAt:'2026-12-04T00:00:00Z',status:'past',privateDocument:'never return'};
+ const list=admin({action:'history',body:{},result:{items:[row],more:false}});
+ assert.equal((await list.run()).items[0].privateDocument,undefined);
+ const preview=admin({action:'historyPreview',body:{releaseId,locale:'ko'},result:{revision:'0',token,display:feed(),excludedCount:0}});
+ assert.equal((await preview.run()).token,token);assert.equal(preview.calls[0].name,'admin_home_history');
+ const body={releaseId,revision:'0',reason:'이전 홈 복원',requestId:selectionId};
+ await rejected(admin({action:'restoreHome',body}),400);
+ const restore=admin({action:'restoreHome',body:{...body,token},result:{...state(),saved:true}});
+ assert.equal((await restore.run()).saved,true);
+});

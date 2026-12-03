@@ -106,6 +106,81 @@
     let choicesTurn=0;
     const edits=new Map(),filters={q:'',type:'ALL',section:'all',offset:0};
     let baseline=null,posting=false,advancedOpen=false,expanded=false,orders={};
+    let historyOpen=false,historyTurn=0;
+    function homeHistory(parent){
+      const panel=el(parent,'details',null,'display-details home-history');
+      el(panel,'summary','홈 전시 변경 이력 · 이전 배치 미리보기 및 복원');
+      el(panel,'p','이전 버전의 영역 배치와 추천·신작·완결 선정을 현재 공개 조건으로 확인합니다. 공지 내용, 메뉴, 푸터와 예약 발행은 유지됩니다.','display-hint');
+      const list=el(panel,'div'),nav=el(panel,'div',null,'display-actions');
+      let page=0,seen=[],previewTurn=0;
+      const generation=++historyTurn,active=()=>current()&&generation===historyTurn&&panel.open;
+      const labels={live:'현재 공개',scheduled:'발행 예정',past:'이전 발행',cancelled:'예약 취소',stopped:'게시 중단'};
+      async function load(before){
+        const n=++page;previewTurn++;list.replaceChildren();nav.replaceChildren();status(list,'이력을 불러오는 중입니다.');
+        try{
+          const result=await api('history',before?{before}:{});
+          if(!active()||n!==page)return;
+          list.replaceChildren();
+          if(!result.items.length)status(list,'발행 이력이 없습니다.');
+          for(const row of result.items){
+            const card=el(list,'article',null,'display-panel history-row');
+            el(card,'h4','#'+row.number+' · '+labels[row.status]+' · '+date(row.startsAt));
+            el(card,'p',row.reason||'사유 없음');
+            if(row.actionReason)el(card,'p','중단·취소 사유 · '+row.actionReason);
+            const open=button(card,'배치 미리보기',()=>show(row,card,open));
+            open.setAttribute('aria-label','#'+row.number+' 배치 미리보기');
+          }
+          if(seen.length)button(nav,'이전 이력 페이지',()=>load(seen.pop()));
+          if(result.more)button(nav,'다음 이력 페이지',()=>{seen.push(before);return load(result.items.at(-1).number);});
+        }catch(error){if(active()&&n===page){list.replaceChildren();status(list,errorText(error));button(list,'이력 다시 조회',()=>load(before));}}
+      }
+      let host;
+      async function show(row,card,open){
+        const n=++previewTurn,valid=()=>active()&&n===previewTurn;
+        host?.replaceChildren();host=el(card,'section',null,'history-preview');
+        const area=host;
+        status(area,'현재 공개 가능한 작품으로 배치를 확인하고 있습니다.');
+        try{
+          const [data,catalog]=await Promise.all([
+            api('historyPreview',{releaseId:row.id,locale:window.ReaderI18n?.locale?.()||'ko'}),window.ReaderCatalog.guestHome()
+          ]);
+          if(!valid())return;
+          area.replaceChildren();
+          const names={...blockNames,new:'신작',completed:'완결'};
+          el(area,'p',window.ReaderDisplay.sectionOrder(data.display).map(k=>names[k]).join(' → '));
+          el(area,'p','비회원 홈 기준입니다. 현재 노출 조건에 맞지 않는 추천 항목 '+data.excludedCount+'개는 제외됩니다. 자동 랭킹과 연재 목록은 시점에 따라 달라집니다.');
+          if(data.nextAt)el(area,'p','다음 예약 발행 · '+date(data.nextAt));
+          if(data.endsAt)el(area,'p','현재 전시 종료 시각 유지 · '+date(data.endsAt));
+          if(data.separateDraft)el(area,'p','별도 편집 중인 서버 초안은 유지됩니다. 나중에 초안을 발행하면 이 배치가 바뀔 수 있습니다.');
+          const frame=document.createElement('iframe');
+          frame.title='#'+row.number+' 복원 시 독자 홈';frame.className='home-preview-frame';
+          frame.setAttribute('sandbox','allow-same-origin');
+          const paint=()=>{if(valid()&&frame.contentDocument?.body)window.ReaderDisplay.previewHome(frame.contentDocument,data.display,catalog);};
+          frame.onload=paint;area.append(frame);paint();
+          const tools=el(area,'div',null,'display-actions');
+          button(tools,'전체 폭 보기',()=>{frame.style.width='100%';});
+          button(tools,'모바일 폭 보기',()=>{frame.style.width='390px';});
+          if(state.canEdit&&row.status!=='live'){
+            const reason=field(area,'홈 복원 사유 (3~440자)','textarea','',440);
+            const note=status(area,'기존 발행 이력을 보존하고 새 버전으로 즉시 공개합니다.');
+            button(area,'이 배치로 복원·발행',()=>{
+              if(!valid()||!editable()||posting)return;
+              if(state.dirty||edits.size||Object.keys(orders).length){note.textContent='편집 중인 변경을 먼저 반영하거나 취소해주세요.';return;}
+              if(data.revision!==state.revision){note.textContent='다른 변경이 있습니다. 화면을 새로고침해주세요.';return;}
+              const why=reason.value.trim();
+              if(why.length<3||why.length>440){note.textContent='복원 사유를 3~440자로 입력해주세요.';reason.focus();return;}
+              if(!window.confirm('#'+row.number+' 배치로 홈과 추천 목록을 지금 변경할까요?'))return;
+              state.reason=why;
+              return mutate('restoreHome',()=>({releaseId:row.id,revision:data.revision,token:data.token}));
+            },true);
+          }
+          button(area,'미리보기 닫기',()=>{previewTurn++;area.replaceChildren();open.focus?.();});
+        }catch(error){if(valid()){area.replaceChildren();status(area,errorText(error));}}
+      }
+      panel.ontoggle=()=>{historyOpen=panel.open;if(panel.open){seen=[];return load();}previewTurn++;};
+      panel.open=historyOpen;
+    }
+
     function quickPanel(parent){
       const seq=++choicesTurn,active=()=>current()&&seq===choicesTurn;
       const box=el(parent,'section',null,'display-panel');
@@ -352,10 +427,10 @@
       }
       busy=true;draw();
       try{
-        const result=await api(state.pending.action,clone(state.pending.body));if(!current())return;if(!validGet(result)||['save','publish'].includes(state.pending.action)&&result.saved!==true)throw Error('INVALID_DISPLAY_RESPONSE');
-        const changedPublicDisplay=['publish','stop'].includes(state.pending.action);
+        const result=await api(state.pending.action,clone(state.pending.body));if(!current())return;if(!validGet(result)||['save','publish','restoreHome'].includes(state.pending.action)&&result.saved!==true)throw Error('INVALID_DISPLAY_RESPONSE');
+        const changedPublicDisplay=['publish','stop','restoreHome'].includes(state.pending.action);
         remember(result);state.server=result;state.document=clone(result.draft.document);state.revision=result.draft.revision;state.dirty=false;state.conflict=false;state.pending=null;state.preview=null;state.reason='';state.message='요청을 처리하고 이력을 기록했습니다.';
-        if(changedPublicDisplay)void refreshPublished();
+        if(changedPublicDisplay){baseline=null;void refreshPublished();}
       }catch(error){if(!current())return;
         if(error.status===409){state.pending=null;state.conflict=true;state.message='다른 변경과 충돌했습니다. 작성 내용은 유지됩니다. 최신 초안을 불러온 뒤 다시 확인해주세요.';}
         else if(error.status===401||error.status===403){state.conflict=true;state.message='세션 또는 관리 권한이 바뀌었습니다. 다시 로그인해 주세요.';}
@@ -367,6 +442,7 @@
       if(!current())return;root.replaceChildren();controls=[];protectedControls=new Set();publishControl=null;previewControl=null;selectionNodes=new Map();let section=el(root,'section',null,'admin-display');sectionNode=section;section.setAttribute('aria-label','추천·전시 CMS');section.setAttribute('tabindex','-1');section.setAttribute('aria-busy',busy?'true':'false');
       if(state.server.capabilities.quick){
         if(state.message)status(section,state.message);
+        homeHistory(section);
         quickPanel(section);
         const advanced=el(section,'details',null,'display-details');
         advanced.open=advancedOpen||state.dirty||!!state.pending||state.conflict;

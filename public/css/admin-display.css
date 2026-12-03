@@ -72,3 +72,26 @@
 #view-admin-cms .cover-editor [aria-pressed=true] { background:var(--color-primary-50); border-color:var(--color-primary-800); }
 #view-admin-cms .home-preview-frame { display:block; width:100%; max-width:100%; height:70vh; min-height:350px; margin:14px auto; border:1px solid var(--border-strong); border-radius:10px; background:var(--bg-elevated); }
 #view-admin-cms .cover-art.layout-handle { aspect-ratio:auto; min-height:86px; gap:4px; align-content:center; padding:10px; text-align:center; background:var(--color-primary-50); color:var(--text-strong); }
+
+/* History and whole-work actions share the existing admin controls. */
+#view-admin-cms .home-history { margin-block: 12px; }
+#view-admin-cms .home-history summary { cursor:pointer; padding:12px; font-weight:700; }
+#view-admin-cms .history-row { margin-block:10px; overflow-wrap:anywhere; }
+#view-admin-cms .history-preview:empty,
+#view-admin-cms .work-visibility[hidden] { display:none; }
+#view-admin-cms .history-preview iframe { max-width:100%; }
+#view-admin-cms .work-search { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+#view-admin-cms .work-search label:first-child { flex:2 1 240px; }
+#view-admin-cms .work-search label { min-width:0; flex:1 1 140px; }
+#view-admin-cms .work-row { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:16px; }
+#view-admin-cms .work-row > h4 { flex:1 1 230px; margin:0; overflow-wrap:anywhere; }
+#view-admin-cms .work-row .work-meta { margin:0; flex:1 1 220px; overflow-wrap:anywhere; }
+#view-admin-cms .work-row > button, #view-admin-cms .work-visibility button { min-height:44px; }
+#view-admin-cms .work-row .workflow-delete-panel { margin:0; padding:0; border:0; }
+#view-admin-cms .workflow-delete-panel > button { color:var(--text-strong); background:var(--color-error-bg); border-color:var(--border-strong); }
+#view-admin-cms .work-row .work-visibility,
+#view-admin-cms .work-row .workflow-delete-panel:has(form:not([hidden])) { flex-basis:100%; }
+#view-admin-cms .work-visibility, #view-admin-cms .workflow-delete-panel form { padding:16px; border:1px solid var(--border-strong); border-radius:8px; }
+@media(max-width:600px){
+  #view-admin-cms .work-row > h4, #view-admin-cms .work-row .work-meta { flex-basis:100%; }
+}

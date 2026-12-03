@@ -14,7 +14,7 @@ const writes={
   'case-resolve':['source','caseId','revision','decision'],
   'appeal-resolve':['appealId','decision'],
   'appeal-followup':['appealId','decision','targetVersion'],
-  moderate:['workId','version','decision'],
+  moderate:['workId','version','decision','password'],
   'work-trash':['workId','version','password','passwordConfirmation'],
   'copyright-delete':['workId','version','password','passwordConfirmation'],
   'copyright-republish':['workId','version'],
@@ -82,11 +82,16 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     if(['work-detail','work-trash-context','work-restore-check'].includes(action)&&!data.workId)invalid();
     if(action==='work-trash-context'&&data.section&&!['ALL','AUDIT','PURCHASES','SUPPORT'].includes(data.section))invalid();
   }
-  if(['work-trash','copyright-delete'].includes(action)){
+  if(['work-trash','copyright-delete','moderate'].includes(action)){
     const {password,passwordConfirmation,workId,version,requestId,reason}=data;
     const validPassword=value=>typeof value==='string'&&value.length>0&&value.length<=256;
-    if(!validPassword(password)||!validPassword(passwordConfirmation))fail(400,'TWO_PASSWORDS_REQUIRED');
-    if(password!==passwordConfirmation)fail(400,'PASSWORD_CONFIRMATION_MISMATCH');
+    if(action==='moderate'){
+      if(who.admin.role!=='SUPER_ADMIN'&&!who.admin.permissions?.includes('CONTENT_MODERATE'))fail(403,'ADMIN_FORBIDDEN');
+      if(!validPassword(password))fail(400,'PASSWORD_REQUIRED');
+    }else{
+      if(!validPassword(password)||!validPassword(passwordConfirmation))fail(400,'TWO_PASSWORDS_REQUIRED');
+      if(password!==passwordConfirmation)fail(400,'PASSWORD_CONFIRMATION_MISMATCH');
+    }
     const user=await authenticatedUser();
     if(user.id!==who.userId||!user.email)fail(403,'ADMIN_REAUTH_FAILED');
     const authRequest=(path,options)=>fetchImpl(new URL(path,base),{
@@ -111,6 +116,13 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
       if(proof.user?.id!==user.id)fail(403,'ADMIN_REAUTH_FAILED');
     }
     await checkPassword(password);
+    if(action==='moderate'){
+      const result=await db('rpc/stage17_admin',{}, {method:'POST',body:{p_user:who.userId,p_action:action,
+        p_data:{workId,version,requestId,reason:reason.trim(),decision:data.decision}}});
+      if(result?.error)fail([400,403,404,409].includes(result.status)?result.status:503,result.error);
+      if(result?.saved!==true)fail(503,'WORKFLOW_UNAVAILABLE');
+      return result;
+    }
     await checkPassword(passwordConfirmation);
     if(action==='copyright-delete'){
       const result=await db('rpc/admin_resolve_copyright_reports',{}, {method:'POST',body:{

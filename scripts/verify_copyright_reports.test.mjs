@@ -85,7 +85,8 @@ test('administrator copyright decisions authenticate and preserve the existing d
   assert.deepEqual(calls.slice(-5).map(call=>call.path),['/auth/v1/token','/auth/v1/logout','/auth/v1/token','/auth/v1/logout','/rest/v1/rpc/admin_resolve_copyright_reports']);
   assert.equal(calls.at(-1).body.p_decision,'DELETE');
   assert.doesNotMatch(JSON.stringify(calls.at(-1).body),/password/);
-  const moderating=await resolve('moderate',{...decision,decision:'UNRESTRICT'});
+  assert.equal((await resolve('moderate',{...decision,decision:'UNRESTRICT'})).status,400);
+  const moderating=await resolve('moderate',{...decision,decision:'UNRESTRICT',password:deletion.password});
   assert.equal(moderating.status,409);
   assert.equal((await moderating.json()).error,'COPYRIGHT_REPORT_PENDING');
 });

@@ -42,9 +42,10 @@
       if(f.hidden){first.value='';second.value='';}
       else reason.focus();
     });
-    toggle.setAttribute('aria-expanded','false');
+    toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label',item.title+' 발행작 삭제');
     const f=el(menu,'form',null,'workflow-form');
     f.hidden=true;
+    el(f,'h4','전체 회차 포함 삭제 · '+item.title);
     el(f,'p','작품을 휴지통으로 옮기면 목록·추천·독자 열람에서 내려가고 대기 중인 예약 발행이 취소됩니다. 원고와 거래 기록은 보관됩니다.');
     const reason=field(f,'삭제 사유 (3~500자)','','textarea');
     reason.required=true;reason.minLength=3;reason.maxLength=500;
@@ -88,6 +89,49 @@
         })[code]||'삭제 결과를 확인하지 못했습니다. 비밀번호를 다시 입력해 같은 요청을 확인할 수 있습니다.';
         first.focus();
       }finally{busy=false;save.disabled=false;toggle.disabled=false;}
+    };
+  }
+  function visibilityControl(parent,item,c){
+    if(item.trashedAt||!can('CONTENT_MODERATE'))return;
+    const hidden=item.moderation==='RESTRICTED',title=hidden?'작품 숨김 해제':'작품 전체 숨김';
+    const toggle=button(parent,title,()=>{
+      if(!current(c))return;
+      panel.hidden=!panel.hidden;toggle.setAttribute('aria-expanded',String(!panel.hidden));
+      password.value='';if(!panel.hidden)reason.focus();
+    });
+    toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label',item.title+' '+title);
+    const panel=el(parent,'form',null,'workflow-form work-visibility');panel.hidden=true;
+    el(panel,'h4',title+' · '+item.title);
+    el(panel,'p',hidden?'운영 제한을 해제합니다. 비공개 작품은 비공개로 유지되며 미처리 저작권 신고가 있으면 해제할 수 없습니다.':
+      '작품과 전체 회차의 독자 노출을 제한합니다. 원고와 거래 기록은 유지되며 나중에 숨김을 해제할 수 있습니다.');
+    const reason=field(panel,'숨김 또는 해제 사유 (3~500자)','','textarea');
+    reason.required=true;reason.minLength=3;reason.maxLength=500;
+    const password=field(panel,'현재 관리자 비밀번호','','password');
+    password.required=true;password.autocomplete='current-password';password.maxLength=256;
+    const note=status(panel,''),save=el(panel,'button',title+' 확인','btn btn-primary btn-sm');save.type='submit';
+    let pending;
+    panel.onsubmit=async event=>{
+      event.preventDefault();
+      if(panel.hidden||save.disabled||!current(c)||!can('CONTENT_MODERATE'))return;
+      const why=reason.value.trim();
+      if(why.length<3||why.length>500||!password.value){note.textContent='사유와 비밀번호를 입력해주세요.';return;}
+      if(pending?.reason!==why)pending={workId:item.id,version:item.version,reason:why,decision:hidden?'UNRESTRICT':'RESTRICT',requestId:crypto.randomUUID()};
+      save.disabled=toggle.disabled=true;note.textContent='비밀번호를 확인하고 있습니다.';
+      try{
+        const request=api('moderate',{...pending,password:password.value},true);password.value='';
+        await request;
+        if(!current(c))return;
+        await render(host,c.page,c.options);
+        if(context?.user===c.user&&context.page===c.page)status(host,title+' 처리를 완료했습니다.');
+      }catch(error){
+        if(!current(c))return;
+        const code=error.code||error.message;
+        note.textContent=({ADMIN_REAUTH_FAILED:'관리자 비밀번호를 확인해주세요.',RATE_LIMITED:'잠시 후 다시 시도해주세요.',
+          COPYRIGHT_REPORT_PENDING:'저작권 신고 검토를 먼저 완료해주세요.',ADMIN_FORBIDDEN:'작품 노출 관리 권한이 필요합니다.',
+          WORK_CONFLICT:'작품 상태가 바뀌었습니다. 목록을 다시 열어주세요.'})[code]||'처리 상태를 확인하지 못했습니다. 목록을 다시 확인해주세요.';
+        if(code==='COPYRIGHT_REPORT_PENDING')el(panel,'a','저작권 신고 검토 열기').href='/admin/inbox?tab=copyright&workId='+encodeURIComponent(item.id);
+        password.focus();
+      }finally{password.value='';save.disabled=toggle.disabled=false;}
     };
   }
   function form(parent,title,action,makeFields,c,success){
@@ -200,7 +244,7 @@
   const workState=item=>workStateLabels[item.state]||'상태 확인 필요';
   function workDirectory(root,result,c,offset){
     const {options}=c;
-    const search=el(root,'form',null,'workflow-form');
+    const search=el(root,'form',null,'workflow-form work-search');
     search.setAttribute('aria-label','작품 검색 및 상태 필터');
     const q=field(search,'작품명·작가·작품 ID',options.workSearch||'','search');
     q.maxLength=100;
@@ -216,14 +260,17 @@
       status(root,'신규 회차의 최초 발행은 작가가 직접 진행합니다. 공개본 변경 요청은 검토함에서 확인하세요.');
       button(root,'공개본 변경 검토 열기',()=>{if(current(c)&&can('CONTENT_REVIEW'))return window.AdminOperations?.navigate('cases');});
     }
+    el(root,'p','숨김은 전체 회차의 노출을 제한합니다. 삭제는 작품을 휴지통으로 옮기고 예약을 취소합니다. 조치하려면 사유와 관리자 비밀번호가 필요합니다.','display-hint');
     status(root,result.works.length?`${Math.floor(offset/30)+1}페이지 · 작품 ${result.works.length}개`:'검색 조건에 맞는 작품이 없습니다.');
     for(const item of result.works){
-      const card=el(root,'article',null,'co-panel workflow-card');
+      const card=el(root,'article',null,'co-panel workflow-card work-row');
       el(card,'h4',item.title);
-      el(card,'p',`${[item.author,workState(item),'#'+item.id].filter(Boolean).join(' · ')}`);
+      el(card,'p',[item.contentType==='WEBTOON'?'웹툰':'웹소설',item.author,workState(item),'#'+item.id].filter(Boolean).join(' · '),'work-meta');
       const view=button(card,'작품 상세',()=>navigate('works',{...options,workId:item.id},c));
       view.setAttribute('aria-label',item.title+' 작품 상세');
-      if(item.canTrash===true&&canDeleteWorks())el(card,'p','작품 상세에서 발행작을 삭제할 수 있습니다.','display-hint');
+      if(item.trashedAt)continue;
+      visibilityControl(card,item,c);
+      if(item.canTrash===true&&canDeleteWorks())publishedWorkTrash(card,item,c);
     }
     if(offset>0)button(root,'이전 작품 목록',()=>loadWorks(Math.max(0,offset-30)));
     if(result.nextOffset!=null)button(root,'다음 작품 목록',()=>loadWorks(result.nextOffset));
@@ -398,17 +445,19 @@
       ['유형',item.contentType==='WEBTOON'?'웹툰':item.contentType==='NOVEL'?'웹소설':'미등록'],['등록 회차',item.episodeCount]]){
       el(info,'dt',label);el(info,'dd',value);
     }
-    if(item.description)el(card,'p',item.description);
+    el(card,'h5','작품 전체 관리');
+    visibilityControl(card,item,c);
     if(item.canTrash===true&&canDeleteWorks())publishedWorkTrash(card,item,c);
     auditLink(card,'WORK:'+item.id,c);
     if(item.trashedAt){
+      status(card,'이미 휴지통에 있어 독자에게 표시되지 않습니다. 중복 삭제와 숨김은 사용할 수 없습니다.');
       if(actor()?.admin?.role==='SUPER_ADMIN')privateWorkRestore(card,item,c);
       return trashContext(card,item,c);
     }
-    if(!item.trashedAt&&can('CONTENT_MODERATE')){
-      const restricted=item.moderation==='RESTRICTED';
-      form(card,restricted?'작품 제한 해제':'작품 노출 제한','moderate',()=>()=>({workId:item.id,version:item.version,decision:restricted?'UNRESTRICT':'RESTRICT'}),c);
-    }
+    if(!can('CONTENT_MODERATE'))el(card,'p','숨김·해제에는 작품 노출 관리 권한이 필요합니다.','display-hint');
+    if(!canDeleteWorks())el(card,'p','삭제 권한이 없습니다. 최고 관리자에게 권한 부여를 요청해주세요.','display-hint');
+    else if(!item.canTrash)el(card,'p','발행 이력이 있는 작품만 관리자가 휴지통으로 옮길 수 있습니다.','display-hint');
+    if(item.description)el(card,'p',item.description);
   }
   async function render(root,page,options={}){
     if(!active())return;window.AdminPublicationChanges?.reset();host=root;const c={turn:++turn,user:actor()?.userId,page,options,isCurrent:options.isCurrent||(()=>true)};context=c;

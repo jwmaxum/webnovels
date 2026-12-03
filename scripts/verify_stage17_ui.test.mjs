@@ -231,3 +231,15 @@ test('six primary admin menus preserve legacy workflow links, canonical filters 
  const workflow=loader.indexOf('/js/admin/admin-workflow.js');assert.ok(workflow>=0 && workflow<loader.indexOf('/js/admin/admin-operations.js'));
  const navigation=loader.indexOf('/js/admin/admin-navigation.js');assert.ok(navigation>=0 && navigation<loader.indexOf('/js/admin/admin-operations.js'));
 });
+
+test('work list hides the entire work only after a password and clears the input immediately',async()=>{
+ const t=setup();await t.api.render(t.root,'works',{});
+ const toggle=t.root.querySelectorAll('button').find(n=>n.textContent==='작품 전체 숨김');
+ toggle.onclick();
+ const f=t.root.querySelectorAll('form').find(n=>findField(n,'현재 관리자 비밀번호'));
+ findField(f,'숨김 또는 해제 사유 (3~500자)').value='관리자 검토 중';
+ await submit(f);assert.equal(t.calls.filter(x=>x.action==='moderate').length,0);
+ const password=findField(f,'현재 관리자 비밀번호');password.value='synthetic';
+ const pending=submit(f);assert.equal(password.value,'');await pending;
+ assert.equal(JSON.parse(t.calls.find(x=>x.action==='moderate').options.body).decision,'RESTRICT');
+});

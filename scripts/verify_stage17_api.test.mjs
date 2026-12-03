@@ -37,7 +37,7 @@ test('all mutation payloads keep typed identifiers and service failures retain s
  const cases={
   'case-resolve':{source:'REPORT',caseId:id,revision:'1',decision:'REJECT'},
   'appeal-resolve':{appealId:id,decision:'ACCEPT'},'appeal-followup':{appealId:id,decision:'MAINTAIN',targetVersion:''},
-  moderate:{workId:'9223372036854775807',version:'3',decision:'RESTRICT'},
+  // Work moderation has a separate password verification contract below.
   'account-moderate':{kind:'reader',accountId:id,expectedStatus:'ACTIVE',decision:'SUSPEND'},
   'curation-save':{placementId:id,revision:'0',workId:'10',slot:'HOME_SPOTLIGHT',position:8,startsAt:'2026-10-09T00:00:00Z',endsAt:'2026-10-10T00:00:00Z',enabled:true},
   'draft-read':{source:'CONTENT_REVIEW',caseId:id,draftId:id}
@@ -84,8 +84,8 @@ test('private restore requires a highest-admin preview, confirmation and same-or
 });
 test('published work trash requires deletion privileges and two independent password checks',async()=>{
  const good={requestId:id,reason:'중복 발행 정리',workId:'10',version:'3',password:'synthetic password',passwordConfirmation:'synthetic password'};
- const run=async({data=good,who=actor,origin='https://example.test',failSecond=false,redirect=false,events=[]}={})=>{
-  const request=new Request('https://example.test/api/v2/admin/workflow?action=work-trash',{
+ const run=async({action='work-trash',data=good,who=actor,origin='https://example.test',failSecond=false,redirect=false,events=[]}={})=>{
+  const request=new Request('https://example.test/api/v2/admin/workflow?action='+action,{
    method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)});
   let logins=0;
   return adminWorkflowApi({request,env,actor:async()=>who,authenticatedUser:async()=>({id,email:'admin@example.test'}),
@@ -103,11 +103,19 @@ test('published work trash requires deletion privileges and two independent pass
    },
    db:async(path,q,{body})=>{
     events.push(path);
+    if(action==='moderate'){
+      assert.deepEqual(body,{p_user:id,p_action:action,p_data:{workId:'10',version:'3',requestId:id,reason:good.reason,decision:'RESTRICT'}});
+      return {saved:true};
+    }
     assert.deepEqual(body,{p_admin:id,p_work:'10',p_version:'3',p_request:id,p_reason:good.reason});
     return {workId:'10',version:'4',trashedAt:'2026-12-02T00:00:00Z'};
    }
   });
  };
+ const {passwordConfirmation,...moderation}=good;moderation.decision='RESTRICT';
+ await assert.rejects(run({action:'moderate',data:{...moderation,password:''}}),{status:400});
+ await assert.rejects(run({action:'moderate',data:moderation,redirect:true}),{status:403});
+ assert.equal((await run({action:'moderate',data:moderation})).saved,true);
  for(const options of [{data:{...good,passwordConfirmation:''}},{data:{...good,passwordConfirmation:'wrong'}},
   {who:{...actor,admin:{...actor.admin,role:'SUB_ADMIN',permissions:['CONTENT_MODERATE']}}},{origin:'https://elsewhere.test'}]){
   const events=[];await assert.rejects(run({...options,events}));assert.deepEqual(events,[]);

@@ -61,6 +61,7 @@ export async function stage9Api({request,env,actor,db,readBody,fail}){
       if(!fields(data,['workId','version','decision','reason'])||!workId(data.workId)||
         !workId(data.version)||!['RESTRICT','UNRESTRICT'].includes(data.decision))
         fail(400,'INVALID_MODERATION');
+      fail(409,'ADMIN_WORKFLOW_REQUIRED');
     }else if(!fields(data,['workId','version','flag','enabled','reason'])||
       !workId(data.workId)||!workId(data.version)||
       !['is_top_recommended','is_popular_work','is_new_work'].includes(data.flag)||

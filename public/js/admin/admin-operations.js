@@ -510,16 +510,7 @@
         for (const work of result.works || []) {
           const card = el(root(), 'article', null, 'co-panel');
           el(card, 'p', `${work.title} · ${work.moderation_state} · #${work.id}`);
-          if (can('CONTENT_MODERATE')) button(card, work.moderation_state === 'RESTRICTED' ? '제한 해제' : '노출 제한', async () => {
-            const reason = prompt('조치 사유 (3~500자)'); if (!reason || reason.trim().length < 3) return;
-            try {
-              await api('moderate', {
-                workId: work.id, version: work.version,
-                decision: work.moderation_state === 'RESTRICTED' ? 'UNRESTRICT' : 'RESTRICT', reason: reason.trim()
-              });
-              await render();
-            } catch (e) { message('조치 실패: ' + errorText(e)); }
-          });
+          if (can('CONTENT_MODERATE')) el(card,'p','작품 전체 숨김은 비밀번호 확인을 지원하는 작품·회차 관리 화면에서 처리할 수 있습니다.');
           if (!window.AdminDisplay && can('CURATION_WRITE')) for (const [flag, label] of [['is_top_recommended', '추천'],
           ['is_popular_work', '인기'], ['is_new_work', '신작']])
             button(card, `${label} ${work[flag] ? '해제' : '설정'}`, async () => {

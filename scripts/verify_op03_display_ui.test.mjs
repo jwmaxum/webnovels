@@ -314,3 +314,28 @@ test('cover drag and keyboard moves update only the preview until explicit publi
  await btn(app.root,'확인 · 바로 반영').onclick();
  assert.deepEqual(app.calls.find(x=>x.action==='applyChoices').body.order,{layout:moved,featured:['2','1'],new:['1','2']});
 });
+
+test('home history previews a prior release without writes and requires explicit restore confirmation',async()=>{
+ const token='b'.repeat(64),frames=[];
+ const app=setup({handler(action,body,{get,server}){
+  const state=()=>({...get(),capabilities:{canEdit:true,quick:true,coverOrder:true}});
+  if(action==='get')return state();
+  if(action==='choices')return {revision:server.revision,live:'0',total:0,items:[]};
+  if(action==='history')return {items:[{id:releaseId,number:'4',status:'past',startsAt:'2026-12-01T00:00:00Z'}],more:false};
+  if(action==='historyPreview')return {revision:server.revision,token,display:{home:{layout:['ranking','hero']}},excludedCount:0};
+  if(action==='restoreHome'){server.revision='1';return {...state(),saved:true};}
+ }});
+ app.c.ReaderCatalog={guestHome:async()=>[]};
+ app.c.ReaderDisplay={sectionOrder:d=>d.home.layout,previewHome:(_doc,d)=>frames.push(d.home.layout)};
+ app.c.document.createElement=tag=>{const n=new Node(tag);if(tag==='iframe')n.contentDocument={body:{}};return n;};
+ await app.render();
+ const panel=all(app.root).find(n=>n.tag==='details'&&n.children.some(c=>c._text?.startsWith('홈 전시 변경 이력')));
+ panel.open=true;await panel.ontoggle();
+ await btn(app.root,'배치 미리보기').onclick();
+ assert.deepEqual(frames[0],['ranking','hero']);
+ field(app.root,'홈 복원 사유 (3~440자)').value='이전 배치로 복원';
+ app.c.confirm=()=>false;await btn(app.root,'이 배치로 복원·발행').onclick();
+ assert.ok(!app.calls.some(x=>x.action==='restoreHome'));
+ app.c.confirm=()=>true;await btn(app.root,'이 배치로 복원·발행').onclick();
+ assert.equal(app.calls.find(x=>x.action==='restoreHome').body.token,token);
+});
