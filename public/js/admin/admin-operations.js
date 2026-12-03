@@ -43,8 +43,9 @@
             key === 'cases' ? (can('CASE_READ') || can('CONTENT_REVIEW') || can('COMMENT_REPORT')) :
               key === 'appeals' ? can('CASE_READ') :
                 key === 'accounts' ? (can('ACCOUNTS_READ') || can('USER_MGMT') || can('CREATOR_MGMT')) :
-                  ['works', 'content-pages'].includes(key) ? (can('CONTENT_METADATA_READ') || can('WORK_MGMT') || can('CURATION_WRITE')
-                    || key === 'works' && window.WEBNOVELS_CONFIG?.adminWorkflowEnabled === true && canDeleteWorks()) :
+                  key === 'content-pages' ? (can('OPERATIONS_READ') || can('CONTENT_METADATA_READ') || can('CURATION_WRITE')) :
+                    key === 'works' ? (can('CONTENT_METADATA_READ') || can('WORK_MGMT') || can('CURATION_WRITE')
+                    || window.WEBNOVELS_CONFIG?.adminWorkflowEnabled === true && canDeleteWorks()) :
                     key === 'episodes' ? (can('CONTENT_METADATA_READ') || can('EPISODE_MGMT')) :
                       ['payments', 'refunds', 'reconciliation'].includes(key) ? own()?.role === 'SUPER_ADMIN' :
                         key === 'settlements' ? (can('SETTLEMENTS_READ') || can('AUTHOR_SETTLEMENT')) :
@@ -218,7 +219,8 @@
       if (!allowed()) { root().replaceChildren(); message('이 화면을 볼 권한이 없습니다.'); return; }
       const offset = Number(route.params.offset || 0);
       if (page === 'content-pages' && window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true && window.AdminDisplay?.renderPages) {
-        root().replaceChildren(); await window.AdminDisplay.renderPages(root(), { isCurrent }); return;
+        root().replaceChildren(); await window.AdminDisplay.renderPages(root(), { isCurrent, publicationId: route.params.publicationId,
+          policyResult: route.params.policyResult, onNavigate: openRoute }); return;
       }
       if (['payments', 'refunds', 'reconciliation'].includes(page) && window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true) {
         const loaded = await ensureAdminCryptoFinance();
@@ -311,7 +313,11 @@
       if (page === 'dashboard' && window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true) {
         root().replaceChildren();
         el(root(), 'h3', '운영 현황');
-        const queues = workQueues(isCurrent);
+        const queues = [workQueues(isCurrent)];
+        if (canRead('content-pages') && window.AdminDisplay?.renderVerificationQueue) {
+          queues.push(window.AdminDisplay.renderVerificationQueue(root(), { isCurrent, addLink: link,
+            historyPath: params => navigation.path({ group: 'content', tab: 'pages', params }) }));
+        }
         const totals = el(root(), 'div');
         overview();
         try {
@@ -320,7 +326,7 @@
         } catch {
           if (isCurrent()) el(totals, 'p', '전체 운영 현황을 불러오지 못했습니다.');
         }
-        await queues;
+        await Promise.all(queues);
         return;
       }
       let result;
@@ -500,7 +506,7 @@
       }
     } else page = 'retired';
     const pending = render();
-    if (shouldPushState) root()?.focus?.({ preventScroll: true });
+    if (shouldPushState && !root()?.querySelector?.('#adminPolicyCheckHistoryHeading')) root()?.focus?.({ preventScroll: true });
     return pending;
   }
   function navigate(tab, shouldPushState = true) {

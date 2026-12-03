@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-const files=Object.fromEntries(['admin-navigation','admin-operations'].map(name=>[name,readFileSync(new URL('../public/js/admin/'+name+'.js',import.meta.url),'utf8')]));
+const files=Object.fromEntries(['admin-navigation','admin-operations','admin-display'].map(name=>[name,readFileSync(new URL('../public/js/admin/'+name+'.js',import.meta.url),'utf8')]));
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
 class Node{
   constructor(tag='div'){
@@ -106,6 +106,71 @@ test('a failed or late queue response does not show fictitious zero counts or st
   await app.api.openRoute('/admin',false);
   assert.match(root.textContent,/999건/);
   assert.doesNotMatch(root.textContent,/800건/);
+});
+
+test('policy queue opens the exact publication history and only grants links to policy readers',async()=>{
+  const terms='31a2d102-2e04-48d9-a7b0-ed9452d84952',refund='01fcfb04-2f1c-421e-8b17-21cb4a16ed45';
+  const items=[{policyType:'TERMS',versionLabel:'terms-current',publicationId:terms,unconfirmed:1,unresolvedMismatch:0},
+    {policyType:'REFUND',versionLabel:'refund-current',publicationId:refund,unconfirmed:0,unresolvedMismatch:1}];
+  const handler=url=>{
+    if(url.endsWith('/policy-verification-queue'))return {items};
+    if(url.startsWith('/api/v2/admin/cms/policy-checks?')){
+      const params=new URL(url,'https://webnovels.uk').searchParams,id=params.get('publicationId');
+      return {items:id?[{publicationId:id,policyType:id===terms?'TERMS':'REFUND',expectedVersion:id===terms?'terms-current':'refund-current',
+        result:id===terms?'UNAVAILABLE':'MISMATCH',publishedAt:'2026-12-03T00:00:00Z'}]:[]};
+    }
+    if(url.startsWith('/api/v2/admin/cms/policies'))throw Error('Separate policy list unavailable');
+    return {queues:{},works:8};
+  };
+  const app=setup({permissions:['OPERATIONS_READ'],handler});app.context.WEBNOVELS_CONFIG.adminCmsV2Enabled=true;
+  const root=app.nodes.adminOperationsContent;
+  await app.api.openRoute('/admin',false);
+  const table=root.querySelector('table.admin-policy-queue');
+  assert.equal(table.hidden,false);
+  assert.equal(table.querySelectorAll('tbody')[0].children.length,5);
+  assert.match(table.textContent,/terms-current.*1건.*0건/);
+  assert.match(table.textContent,/refund-current.*0건.*1건/);
+  const [pending,mismatch]=table.querySelectorAll('a');
+  assert.match(pending.getAttribute('aria-label'),/이용약관 terms-current 미확인 1건/);
+  assert.match(mismatch.getAttribute('aria-label'),/환불정책 refund-current 미해결 불일치 1건/);
+  const click={preventDefault(){}};
+  await mismatch.onclick(click);
+  assert.equal(app.location.search,'?tab=pages&publicationId='+refund+'&policyResult=MISMATCH');
+  const historyRequest=()=>app.calls.filter(call=>call.url.startsWith('/api/v2/admin/cms/policy-checks?')).at(-1).url;
+  assert.equal(historyRequest(),'/api/v2/admin/cms/policy-checks?result=MISMATCH&offset=0&publicationId='+refund);
+  assert.match(root.textContent,/refund-current/);assert.doesNotMatch(root.textContent,/terms-current/);
+  const heading=root.querySelector('#adminPolicyCheckHistoryHeading');
+  assert.equal(heading.textContent,'정책 발행·공개 확인 이력');
+  assert.equal(heading.focused,true);assert.equal(root.focusCount,undefined);
+  await app.api.openRoute(app.location.pathname+app.location.search,false);
+  assert.match(historyRequest(),new RegExp(refund+'$'));
+  await pending.onclick(click);
+  assert.equal(historyRequest(),'/api/v2/admin/cms/policy-checks?result=ALL&offset=0&publicationId='+terms);
+  assert.match(root.textContent,/조회 실패/);
+  const viewAll=root.querySelectorAll('a').find(node=>node.textContent==='전체 정책 발행 이력 보기');
+  await viewAll.onclick(click);
+  assert.equal(app.location.search,'?tab=pages');
+
+  const restricted=setup({permissions:['DASHBOARD'],handler});restricted.context.WEBNOVELS_CONFIG.adminCmsV2Enabled=true;
+  await restricted.api.openRoute('/admin',false);
+  assert.ok(restricted.calls.every(call=>!call.url.endsWith('/policy-verification-queue')));
+  await restricted.api.openRoute(mismatch.href,false);denied(restricted);
+  assert.equal(app.context.AdminNavigation.parse('/admin/content?tab=pages&publicationId=bad').valid,false);
+  assert.equal(app.context.AdminNavigation.parse('/admin/content?tab=pages&policyResult=UNKNOWN').valid,false);
+  assert.equal(app.context.AdminNavigation.parse('/admin/content?tab=works&publicationId='+terms).href,'/admin/content?tab=works');
+});
+
+test('policy queue keeps an unavailable response distinct from zero counts',async()=>{
+  const app=setup({handler:url=>{
+    if(url.endsWith('/policy-verification-queue'))throw Error('offline');
+    return {queues:{},works:8};
+  }});
+  app.context.WEBNOVELS_CONFIG.adminCmsV2Enabled=true;
+  await app.api.openRoute('/admin',false);
+  const root=app.nodes.adminOperationsContent;
+  assert.match(root.textContent,/정책 공개 확인 건수를 불러오지 못했습니다/);
+  assert.ok(root.querySelector('table.admin-policy-queue').hidden);
+  assert.doesNotMatch(root.textContent,/0건/);
 });
 
 test('production settings exclude sandbox tools and a missing live module offers a retry on the same ledger',async()=>{

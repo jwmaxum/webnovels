@@ -469,6 +469,71 @@ test('Solana token checkout is denied without changing existing orders',async()=
   assert.equal(await count(),before);
 });
 
+test('policy verification queue scopes each issue and its history to the current effective publication',async()=>{
+  const migration=await readFile(new URL('../database/launch/057_admin_policy_verification_queue.sql',import.meta.url),'utf8');
+  await db.exec(migration);await db.exec(migration);
+  const queue=(user=admin)=>query('select public.admin_policy_verification_queue($1) result',[user]);
+  const history=(id,result='ALL',user=admin)=>query('select public.admin_policy_public_check_history($1,$2,0,$3) result',[user,result,id]);
+  const change=(action,data)=>query('select public.stage46_admin_policies($1,$2,$3) result',[admin,action,j(data)]);
+  const publish=async (policyType,versionLabel)=>{
+    const {policy}=await change('create',{policyType,versionLabel,title:'검증용 정책',body:'발행 상태와 공개 확인 결과를 검증합니다.',reason:'합성 시험'});
+    const {reviewToken}=await change('preview',{id:policy.id});
+    const receipt=await change('publish',{id:policy.id,reviewToken,reason:'합성 발행'});
+    assert.ok(receipt.publicationId);
+    return receipt;
+  };
+  const record=({policy,publicationId},status,matching=false)=>query(
+    'select public.admin_record_policy_public_check($1,$2,$3,$4,$5,$6,$7) result',
+    [admin,publicationId,uid(),status,status===200?true:null,status===200?(matching?policy.versionLabel:'older'):null,
+      status===200?policy.publishedAt:null]);
+  await db.exec('begin');
+  try{
+    const refund=await publish('REFUND','queue-v1'),youth=await publish('YOUTH','queue-youth');
+    const getRefund=async()=> (await queue()).items.find(item=>item.policyType==='REFUND');
+    assert.deepEqual(await getRefund(),{policyType:'REFUND',versionLabel:'queue-v1',publicationId:refund.publicationId,unconfirmed:1,unresolvedMismatch:0});
+    assert.deepEqual((await history(refund.publicationId)).items.map(item=>item.result),['NOT_CHECKED']);
+    assert.equal((await queue()).items.some(item=>item.policyType==='SETTLEMENT'),false);
+    assert.equal((await record(refund,503)).result,'UNAVAILABLE');
+    assert.equal((await getRefund()).unconfirmed,1);
+    assert.equal((await record(refund,200)).result,'MISMATCH');
+    assert.equal((await record(refund,503)).result,'UNAVAILABLE');
+    assert.deepEqual([ (await getRefund()).unconfirmed,(await getRefund()).unresolvedMismatch ],[0,1]);
+    assert.deepEqual((await history(refund.publicationId,'MISMATCH')).items.map(item=>item.publicationId),[refund.publicationId]);
+    assert.equal((await history(youth.publicationId,'MISMATCH')).items.length,0);
+    assert.equal((await record(refund,200,true)).result,'MATCHED');
+    assert.equal((await getRefund()).unresolvedMismatch,0);
+    assert.equal((await history(refund.publicationId,'MISMATCH')).items.length,1);
+    assert.equal((await record(refund,200)).result,'MISMATCH');
+    assert.equal((await getRefund()).unresolvedMismatch,1);
+    const replacement=await publish('REFUND','queue-v2');
+    assert.deepEqual(await getRefund(),{policyType:'REFUND',versionLabel:'queue-v2',publicationId:replacement.publicationId,unconfirmed:1,unresolvedMismatch:0});
+    assert.equal((await history(refund.publicationId,'MISMATCH')).items.length,2);
+    assert.equal((await history(replacement.publicationId,'MISMATCH')).items.length,0);
+    await change('archive',{id:youth.policy.id,reason:'합성 정책 보관'});
+    assert.equal((await queue()).items.some(item=>item.policyType==='YOUTH'),false);
+    assert.equal((await queue(reader)).status,403);
+    await db.query("update public.admin_users set permissions='[\"DASHBOARD\"]' where auth_user_id=$1",[limited]);
+    assert.equal((await queue(limited)).status,403);
+    assert.equal((await history(refund.publicationId,'ALL',limited)).status,403);
+    await db.query("update public.admin_users set permissions='[\"OPERATIONS_READ\"]' where auth_user_id=$1",[limited]);
+    assert.deepEqual(await queue(limited),await queue());
+    assert.equal((await history(replacement.publicationId,'ALL',limited)).items.length,1);
+  }finally{await db.exec('rollback');}
+  const [{publicationId}]=(await queue()).items;
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('set role '+role);
+    try{
+      if(role==='service_role'){
+        assert.ok((await queue()).items.length);
+        assert.ok((await history(publicationId)).items.length);
+      }else{
+        await assert.rejects(queue(),/permission denied/);
+        await assert.rejects(history(publicationId),/permission denied/);
+      }
+    }finally{await db.exec('reset role');}
+  }
+});
+
 test('stage46_admin_jump resolves works, episodes, members, crypto tx/orders, and settlements while enforcing RBAC', async () => {
   const workMatch = await query('select public.stage46_admin_jump($1,$2) result', [admin, 'work:' + workId]);
   assert.ok(workMatch.matches.some(m => m.kind === 'WORK' && m.href === `/admin/content?tab=works&workId=${workId}`));

@@ -31,6 +31,12 @@
 #view-admin-cms .admin-work-queues a.admin-overview-card:is(:hover, :focus-visible) { border-color: var(--border-focus); }
 #view-admin-cms .admin-work-queues .admin-overview-card strong { font-size: 24px; font-variant-numeric: tabular-nums; }
 #view-admin-cms .admin-work-queues > p:empty { margin: 0; }
+#view-admin-cms .admin-policy-queue { width: 100%; margin-block: 12px 20px; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+#view-admin-cms .admin-policy-queue :is(th, td) { padding: 6px; border-bottom: 1px solid var(--border-default); text-align: center; overflow-wrap: anywhere; }
+#view-admin-cms .admin-policy-queue tr > :first-child { width: 44%; text-align: start; }
+#view-admin-cms .admin-policy-queue small { display: block; color: var(--text-secondary); font-weight: 400; }
+#view-admin-cms .admin-policy-queue :is(td, a) { font-variant-numeric: tabular-nums; }
+#view-admin-cms .admin-policy-queue a { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; color: var(--link-color); text-decoration: underline; text-underline-offset: 3px; }
 #view-admin-cms .workflow-delete-panel { margin-block: 16px; padding: 12px; border: 1px solid var(--border-strong); border-radius: 8px; }
 #view-admin-cms .workflow-delete-panel > button { min-height: 44px; }
 #view-admin-cms .workflow-delete-panel form[hidden] { display: none; }
@@ -47,7 +53,7 @@
 #view-admin-cms .admin-tool-links :is(a, button) { min-height: 44px; }
 #view-admin-cms .admin-search-results { margin-block: 16px; padding: 16px; border: 1px solid var(--border-default); border-radius: 10px; background: var(--bg-elevated); color: var(--text-primary); overflow-wrap: anywhere; }
 #view-admin-cms .admin-search-results > :is(a, button) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-height: 44px; max-width: 100%; margin-block: 8px; white-space: normal; }
-#view-admin-cms :is(.admin-primary-nav, .admin-section-tabs, .admin-breadcrumbs, .admin-global-search, .admin-overview-card, .admin-tool-links, .admin-search-results) :is(a, button, input, select, summary):focus-visible { outline: 3px solid var(--border-focus); outline-offset: 3px; }
+#view-admin-cms :is(.admin-primary-nav, .admin-section-tabs, .admin-breadcrumbs, .admin-global-search, .admin-overview-card, .admin-tool-links, .admin-search-results, .admin-policy-queue) :is(a, button, input, select, summary):focus-visible { outline: 3px solid var(--border-focus); outline-offset: 3px; }
 #view-admin-cms .admin-overview-card:focus-visible { outline: 3px solid var(--border-focus); outline-offset: 3px; }
 
 @media (max-width: 1000px) {

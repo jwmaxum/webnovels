@@ -28,12 +28,14 @@
   };
   const targets=/^(?:WORK|EPISODE|AUTHOR|READER|APPEAL|CONTENT_REVIEW|COMMENT_REPORT|REPORT|author|reader):(.+)$/;
   const workStatus=value=>['ALL','PUBLIC','RESTRICTED','TRASH'].includes(value);
+  const policyHistoryParams=['publicationId','policyResult'];
   const filters=Object.freeze({
     source,kind:value=>['reader','author'].includes(value),accountId:identifier,caseId:identifier,workId:value=>decimal(value)&&value!=='0',episodeId:value=>decimal(value)&&value!=='0',changeId:identifier,
     target:value=>{const match=value.match(targets);return !!match&&identifier(match[1]);},
     offset:value=>/^(0|[1-9][0-9]{0,5})$/.test(value)&&Number(value)<=100000,status:value=>/^[A-Z][A-Z0-9_]{0,39}$/.test(value),
     q:value=>value.length<=100&&!/[\x00-\x1f\x7f]/.test(value),
-    priority:value=>['LOW','NORMAL','HIGH','URGENT'].includes(value),assignee:value=>uuid.test(value)||['all','me','unassigned','UNASSIGNED'].includes(value),after:date,before:date,at:date
+    priority:value=>['LOW','NORMAL','HIGH','URGENT'].includes(value),assignee:value=>uuid.test(value)||['all','me','unassigned','UNASSIGNED'].includes(value),after:date,before:date,at:date,
+    publicationId:value=>uuid.test(value),policyResult:value=>['ALL','MISMATCH','UNAVAILABLE','MATCHED','NOT_CHECKED'].includes(value)
   });
   const failure=()=>Object.freeze({valid:false,error:'INVALID_ADMIN_ROUTE'});
   const groupFor=key=>definitions.find(group=>group.key===key);
@@ -55,11 +57,12 @@
       if(key==='kind'||key==='source')continue;
       if(key==='accountId'&&group.key!=='members')continue;
       if(key==='q'&&tab.page!=='works')continue;
+      if(policyHistoryParams.includes(key)&&tab.page!=='content-pages')continue;
       if(!model.params||!Object.hasOwn(model.params,key))continue;
       const value=model.params[key];if(value===undefined)continue;
       if(typeof value!=='string'||!filters[key](value)||key==='status'&&tab.page==='works'&&!workStatus(value))return null;
       if(key==='q'&&!value.trim())continue;
-      params.set(key,key==='accountId'?value.toLowerCase():key==='q'?value.trim():value);
+      params.set(key,key==='accountId'||key==='publicationId'?value.toLowerCase():key==='q'?value.trim():value);
     }
     if(tab.page==='cases'&&!source(params.get('source')))return null;
     const query=params.toString();return (group.key==='home'?'/admin':'/admin/'+group.key)+(query?'?'+query:'');
@@ -102,6 +105,10 @@
       if(params.accountId)explicit=true;
     }
     const tab=tabFor(group,tabKey);if(!tab)return failure();
+    for(const key of policyHistoryParams)if(Object.hasOwn(params,key)&&tab.page!=='content-pages'){
+      delete params[key];dropped.push(key);
+    }
+    if(params.publicationId)params.publicationId=params.publicationId.toLowerCase();
     if(Object.hasOwn(params,'q')){
       if(tab.page!=='works'){delete params.q;dropped.push('q');}
       else {

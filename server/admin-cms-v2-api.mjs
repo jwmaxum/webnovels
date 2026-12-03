@@ -95,12 +95,15 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
   if (policyCheckPath) {
     if (request.method === 'GET') {
       for (const key of url.searchParams.keys()) {
-        if (!['result', 'offset'].includes(key) || url.searchParams.getAll(key).length !== 1) fail(400, 'INVALID_QUERY');
+        if (!['result', 'offset', 'publicationId'].includes(key) || url.searchParams.getAll(key).length !== 1) fail(400, 'INVALID_QUERY');
       }
       const result = url.searchParams.get('result') ?? 'ALL';
       const offset = url.searchParams.get('offset') ?? '0';
-      if (!POLICY_CHECK_RESULTS.has(result) || !/^(0|[1-9]\d{0,5})$/.test(offset) || Number(offset) > 100000) fail(400, 'INVALID_QUERY');
-      return rpc('admin_policy_public_check_history', { p_admin: who.userId, p_result: result, p_offset: Number(offset) });
+      const publication = url.searchParams.get('publicationId');
+      if (!POLICY_CHECK_RESULTS.has(result) || !/^(0|[1-9]\d{0,5})$/.test(offset) || Number(offset) > 100000
+        || (publication !== null && !UUID_RE.test(publication))) fail(400, 'INVALID_QUERY');
+      return rpc('admin_policy_public_check_history', { p_admin: who.userId, p_result: result, p_offset: Number(offset),
+        ...(publication === null ? {} : { p_publication: publication.toLowerCase() }) });
     }
     if (request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
     if (url.searchParams.size) fail(400, 'INVALID_QUERY');
@@ -118,6 +121,11 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
         || !Number.isFinite(Date.parse(observedEffectiveAt))))) fail(400, 'INVALID_POLICY_CHECK');
     return rpc('admin_record_policy_public_check', { p_admin: who.userId, p_publication: publicationId, p_request: requestId,
       p_http_status: httpStatus, p_canonical_matches: canonicalMatches, p_observed_version: observedVersion, p_observed_effective_at: observedEffectiveAt });
+  }
+
+  if (path === '/api/v2/admin/cms/policy-verification-queue') {
+    if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
+    return rpc('admin_policy_verification_queue', { p_admin: who.userId });
   }
 
   if (path === '/api/v2/admin/cms/work-queues') {

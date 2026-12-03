@@ -248,6 +248,8 @@ test('policy check history and observations are authenticated, bounded and separ
   const record=(body=valid,origin='https://app.test',api=handler)=>api(jsonReq(path,{method:'POST',body,origin}),baseEnv);
   assert.equal((await handler(jsonReq(path+'?result=MISMATCH&offset=20'),baseEnv)).status,200);
   assert.deepEqual(hits.at(-1),{name:'admin_policy_public_check_history',body:{p_admin:adminUid,p_result:'MISMATCH',p_offset:20}});
+  assert.equal((await handler(jsonReq(path+'?result=MISMATCH&publicationId='+policyId),baseEnv)).status,200);
+  assert.deepEqual(hits.at(-1),{name:'admin_policy_public_check_history',body:{p_admin:adminUid,p_result:'MISMATCH',p_offset:0,p_publication:policyId}});
   assert.equal((await record()).status,200);
   assert.deepEqual(hits.at(-1),{name:'admin_record_policy_public_check',body:{p_admin:adminUid,p_publication:policyId,p_request:noticeId,
     p_http_status:200,p_canonical_matches:true,p_observed_version:'v2',p_observed_effective_at:valid.observedEffectiveAt}});
@@ -256,8 +258,28 @@ test('policy check history and observations are authenticated, bounded and separ
   assert.equal((await record(valid,'https://other.test')).status,403);
   const limited=createSecureApi({fetchImpl:makeFetch({adminRole:'SUB_ADMIN',rpcHandler})});
   assert.equal((await record(valid,'https://app.test',limited)).status,403);
-  for(const suffix of ['?result=MISMATCH&result=ALL','?offset=-1','?offset=100001','?result=UNKNOWN'])
+  for(const suffix of ['?result=MISMATCH&result=ALL','?offset=-1','?offset=100001','?result=UNKNOWN','?publicationId=123','?publicationId=',
+    '?publicationId='+policyId+'&publicationId='+noticeId])
     assert.equal((await handler(jsonReq(path+suffix),baseEnv)).status,400);
   assert.equal((await handler(jsonReq(path,{auth:false}),baseEnv)).status,401);
-  assert.equal(hits.length,2);
+  assert.equal(hits.length,3);
+});
+
+test('policy verification queue is a read-only admin request with database authorization',async()=>{
+  const path='/api/v2/admin/cms/policy-verification-queue';
+  const items=[{policyType:'TERMS',versionLabel:'v2',publicationId:policyId,unconfirmed:0,unresolvedMismatch:1}];
+  let calls=0;
+  const rpcHandler=(name,body)=>{
+    calls++;assert.equal(name,'admin_policy_verification_queue');assert.deepEqual(body,{p_admin:adminUid});
+    return Response.json(calls===1?{items}:{error:'ADMIN_FORBIDDEN',status:403});
+  };
+  const handler=createSecureApi({fetchImpl:makeFetch({rpcHandler})});
+  assert.deepEqual(await (await handler(jsonReq(path),baseEnv)).json(),{items});
+  assert.equal((await handler(jsonReq(path),baseEnv)).status,403);
+  assert.equal((await handler(jsonReq(path,{auth:false}),baseEnv)).status,401);
+  assert.equal((await handler(jsonReq(path+'?admin=other'),baseEnv)).status,400);
+  assert.equal((await handler(jsonReq(path,{method:'POST',body:{}}),baseEnv)).status,405);
+  const inactive=createSecureApi({fetchImpl:makeFetch({isActive:false,rpcHandler})});
+  assert.equal((await inactive(jsonReq(path),baseEnv)).status,403);
+  assert.equal(calls,2);
 });

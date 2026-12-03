@@ -12,6 +12,8 @@
   const menuNames={home:'홈',novel:'웹소설',webtoon:'웹툰',recommendations:'추천',ranking:'랭킹'};
   const policyNames={TERMS:'이용약관',PRIVACY:'개인정보처리방침',REFUND:'환불정책',SETTLEMENT:'정산정책',YOUTH:'청소년보호정책'};
   const policyCheckNames={MATCHED:'일치',MISMATCH:'불일치',UNAVAILABLE:'조회 실패',NOT_CHECKED:'확인 기록 없음'};
+  const canReadPolicies=admin=>!!admin&&admin.is_active!==false&&(admin.role==='SUPER_ADMIN'||
+    ['OPERATIONS_READ','CONTENT_METADATA_READ','CURATION_WRITE'].some(permission=>admin.permissions?.includes(permission)));
   const exclusionNames={DISABLED:'노출 설정 꺼짐',STARTS_LATER:'선정 노출 시작 전',ENDED:'선정 노출 기간 종료',
     WORK_NOT_FOUND:'작품 없음',WORK_TRASHED:'휴지통에 있는 작품',WORK_RESTRICTED:'운영자 노출 제한',
     WORK_NOT_PUBLISHED:'작품 발행 전',WORK_PRIVATE:'비공개 작품',NO_PUBLIC_EPISODE:'공개 회차 없음',
@@ -381,10 +383,66 @@
     }
     if(record.result)draw();else return run();
   }
-  function renderPolicyCheckHistory(parent,current){
+  async function renderVerificationQueue(parent,{isCurrent,addLink,historyPath}){
+    const user=actor()?.userId,current=()=>!!user&&actor()?.userId===user&&canReadPolicies(actor()?.admin)&&isCurrent();
+    if(!current())return;
+    const section=el(parent,'section',null,'admin-work-queues');
+    const heading=el(section,'h3','최신 정책 공개 확인');heading.id='adminPolicyVerificationHeading';
+    section.setAttribute('aria-labelledby',heading.id);
+    const feedback=status(section,'');
+    const retry=button(section,'정책 확인 현황 다시 불러오기',load);retry.hidden=true;
+    const table=el(section,'table',null,'admin-policy-queue');table.hidden=true;table.setAttribute('aria-labelledby',heading.id);
+    const header=el(el(table,'thead'),'tr');
+    for(const label of ['정책·최신 발행본','미확인','미해결 불일치'])el(header,'th',label).scope='col';
+    const body=el(table,'tbody');
+    const columns=[['unconfirmed','미확인','ALL'],['unresolvedMismatch','미해결 불일치','MISMATCH']];
+    async function load(){
+      if(!current())return;
+      retry.hidden=true;table.hidden=true;body.replaceChildren();
+      feedback.textContent='정책 공개 확인 건수를 불러오는 중입니다…';
+      try{
+        const {items}=await window.WebNovelsAuth.api('/api/v2/admin/cms/policy-verification-queue');
+        if(!current())return;
+        if(!Array.isArray(items))throw Error('INVALID_POLICY_QUEUE');
+        const policies=new Map();
+        for(const item of items){
+          if(!Object.hasOwn(policyNames,item?.policyType)||policies.has(item.policyType)||!uuid.test(item.publicationId||'')
+            ||typeof item.versionLabel!=='string'||!/^[A-Za-z0-9._-]{1,32}$/.test(item.versionLabel)
+            ||columns.some(([key])=>item[key]!==0&&item[key]!==1)||item.unconfirmed+item.unresolvedMismatch>1)throw Error('INVALID_POLICY_QUEUE');
+          policies.set(item.policyType,item);
+        }
+        for(const [type,name] of Object.entries(policyNames)){
+          const item=policies.get(type),row=el(body,'tr'),label=el(row,'th',name);label.scope='row';
+          el(label,'small',item?.versionLabel||'발행 없음');
+          for(const [key,columnTitle,policyResult] of columns){
+            const cell=el(row,'td');
+            if(!item?.[key]){el(cell,'span','0건');continue;}
+            const href=historyPath({publicationId:item.publicationId,policyResult});
+            const link=addLink(cell,'1건',href);
+            link.setAttribute('aria-label',`${name} ${item.versionLabel} ${columnTitle} 1건, 발행 이력 열기`);
+          }
+        }
+        table.hidden=false;feedback.textContent='';
+      }catch{
+        if(!current())return;
+        feedback.textContent='정책 공개 확인 건수를 불러오지 못했습니다.';retry.hidden=false;
+      }
+    }
+    await load();
+  }
+  function renderPolicyCheckHistory(parent,current,{publicationId,policyResult,onNavigate}={}){
     const panel=el(parent,'section',null,'display-panel');
-    el(panel,'h5','정책 발행·공개 확인 이력');
-    const filter=select(panel,'대조 결과',[['ALL','전체'],...Object.entries(policyCheckNames)],'ALL',()=>load(0));
+    const heading=el(panel,publicationId?'h4':'h5','정책 발행·공개 확인 이력');
+    if(publicationId){
+      heading.id='adminPolicyCheckHistoryHeading';panel.setAttribute('aria-labelledby',heading.id);
+      heading.tabIndex=-1;heading.focus?.();
+      const link=el(panel,'a','전체 정책 발행 이력 보기');link.href='/admin/content?tab=pages';
+      if(onNavigate)link.onclick=event=>{
+        if(event&&(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0))return;
+        event?.preventDefault();return onNavigate(link.href);
+      };
+    }
+    const filter=select(panel,'대조 결과',[['ALL','전체'],...Object.entries(policyCheckNames)],policyResult||'ALL',()=>load(0));
     button(panel,'이력 새로고침',()=>load(offset));
     const feedback=status(panel,'');
     const entries=el(panel,'div');
@@ -394,7 +452,9 @@
       const turn=++generation;
       feedback.textContent='확인 이력을 불러오는 중입니다…';entries.replaceChildren();
       try{
-        const data=await window.WebNovelsAuth.api('/api/v2/admin/cms/policy-checks?result='+encodeURIComponent(filter.value)+'&offset='+next);
+        const query='result='+encodeURIComponent(filter.value)+'&offset='+next+
+          (publicationId?'&publicationId='+encodeURIComponent(publicationId):'');
+        const data=await window.WebNovelsAuth.api('/api/v2/admin/cms/policy-checks?'+query);
         if(!current()||turn!==generation)return;
         if(!Array.isArray(data?.items))throw Error('POLICY_CHECK_HISTORY_UNAVAILABLE');
         offset=next;
@@ -418,18 +478,19 @@
     load(0);
     return ()=>load(offset);
   }
-  async function renderPages(root,{isCurrent=()=>true}={}){
+  async function renderPages(root,{isCurrent=()=>true,publicationId,policyResult,onNavigate}={}){
     if(owner!==actor()?.userId){reset();owner=actor()?.userId||null;}else leave();
-    const turn=generation,user=actor()?.userId,hasRead=()=>!!user&&!!actor()?.admin&&actor().admin.is_active!==false&&(actor().admin.role==='SUPER_ADMIN'||actor().admin.permissions?.includes('OPERATIONS_READ')||actor().admin.permissions?.includes('CONTENT_METADATA_READ')||actor().admin.permissions?.includes('CURATION_WRITE'));
+    const turn=generation,user=actor()?.userId,hasRead=()=>!!user&&canReadPolicies(actor()?.admin);
     const current=()=>turn===generation&&actor()?.userId===user&&hasRead()&&isCurrent()&&root.isConnected!==false;
     root.replaceChildren();dispose=()=>root.replaceChildren();
     if(!hasRead()){status(root,'공지·정책 CMS를 볼 권한이 없습니다.');return;}
     const section=el(root,'section',null,'admin-display');section.setAttribute('aria-label','공지·정책 CMS');
     el(section,'h3','공지사항 · 이용약관 · 정책 CMS');
     const feedback=status(section,'공지·정책 문서를 불러오는 중입니다…');
-    let refreshHistory=()=>{};
+    const historyOptions={publicationId,policyResult,onNavigate};
+    let refreshHistory=publicationId?renderPolicyCheckHistory(section,current,historyOptions):()=>{};
     const checking=lastPolicyCheck&&renderPublishedPolicyCheck(section,lastPolicyCheck,current,()=>refreshHistory());
-    const reload=()=>renderPages(root,{isCurrent});
+    const reload=()=>renderPages(root,{isCurrent,...historyOptions});
     function publicLink(parent,path,label){const link=el(parent,'a',label);link.href=path;return link;}
     const policyPath=path=>/^\/policies\/(terms|privacy|refund|settlement|youth)\/$/.test(path);
     let busy=false;
@@ -507,7 +568,7 @@
         }
       }
       if(canPolicy)el(pBox,'p','새 버전을 발행하면 같은 공개 URL에 적용되고 기존 버전은 보관됩니다.','display-hint');
-      refreshHistory=renderPolicyCheckHistory(pBox,current);
+      if(!publicationId)refreshHistory=renderPolicyCheckHistory(pBox,current,historyOptions);
       if(canPolicy){
         const pForm=el(pBox,'form',null,'display-form');
         const pType=select(pForm,'정책 유형',Object.entries(policyNames),'TERMS',()=>{});
@@ -607,5 +668,5 @@
     }
     await checking;
   }
-  window.AdminDisplay=Object.freeze({active,render,renderPages,leave,reset});
+  window.AdminDisplay=Object.freeze({active,render,renderPages,renderVerificationQueue,leave,reset});
 })();
