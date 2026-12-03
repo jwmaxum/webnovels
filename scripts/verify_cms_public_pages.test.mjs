@@ -184,11 +184,13 @@ test('CMS links the active public versions and published notices without giving 
 
 test('a successful CMS publication checks the canonical public HTML and retries mismatches without republishing', async () => {
   const {load,run,published}=fixture();
-  const expected={url:origin+'/policies/terms/',versionLabel:'v3',effectiveAt:'2026-12-03T00:00:00.123456Z'};
+  const expected={publicationId:id,url:origin+'/policies/terms/',versionLabel:'v3',effectiveAt:'2026-12-03T00:00:00.123456Z'};
   const draft={...policy,id,versionLabel:'v3',status:'DRAFT'};
-  const sent=[],requests=[];
-  let unavailable=false,owner=id;
+  const sent=[],requests=[],logged=[],ledger=[];
+  let unavailable=false,owner=id,saveOffline=true;
+  const checkedAt='2026-12-03T00:00:45Z';
   const window={document:{createElement:tag=>new Element(tag)},DOMParser:PolicyDomParser,AbortSignal,
+    crypto:{randomUUID:()=>globalThis.crypto.randomUUID()},
     fetch:(url,options)=>{
       requests.push(url);
       assert.equal(url,expected.url);
@@ -197,6 +199,17 @@ test('a successful CMS publication checks the canonical public HTML and retries 
     },
     WebNovelsAuth:{getActor:()=>({userId:owner,admin:{role:'SUPER_ADMIN',is_active:true}}),api:async(path,options)=>{
       if(path==='/api/v2/admin/cms/notices')return {notices:[]};
+      if(path.startsWith('/api/v2/admin/cms/policy-checks?')){
+        const filter=new URL(origin+path).searchParams.get('result');
+        return {items:ledger.filter(item=>filter==='ALL'||filter===item.result),nextOffset:null};
+      }
+      if(path==='/api/v2/admin/cms/policy-checks'){
+        const sample=JSON.parse(options.body);logged.push(sample);
+        if(saveOffline)throw Error('NETWORK_ERROR');
+        const result=sample.httpStatus!==200?'UNAVAILABLE':sample.observedVersion==='v3'?'MATCHED':'MISMATCH';
+        ledger.push({...sample,result,checkedAt,publishedAt,policyType:'TERMS',expectedVersion:expected.versionLabel,expectedEffectiveAt:expected.effectiveAt});
+        return {publicationId:id,checkedAt,result};
+      }
       if(path==='/api/v2/admin/cms/policies'){
         if(!options)return {policies:sent.includes('publish')?[]:[draft]};
         const {action}=JSON.parse(options.body);sent.push(action);
@@ -223,6 +236,11 @@ test('a successful CMS publication checks the canonical public HTML and retries 
   assert.match(text(),/공개 정책 불일치 · 버전, 시행일/);
   assert.ok(text().includes(expected.effectiveAt));
   assert.ok(text().includes('2026-12-03T09:00:00.123457+09:00'));
+  assert.match(text(),/대조 결과를 이력에 저장하지 못했습니다/);
+  saveOffline=false;
+  await button('확인 이력 저장 다시 시도').onclick();
+  assert.deepEqual(logged[0],logged[1]);
+  assert.match(text(),/확인 기록 시각/);
   unavailable=true;
   await button('공개 URL 다시 확인').onclick();
   assert.match(text(),/발행은 완료됐습니다. 공개 URL을 확인하지 못했습니다 \(HTTP 503\)/);
@@ -231,10 +249,16 @@ test('a successful CMS publication checks the canonical public HTML and retries 
   await button('공개 URL 다시 확인').onclick();
   assert.match(text(),/공개 URL의 버전과 시행일이 일치합니다/);
   assert.equal(sent.filter(action=>action==='publish').length,1);
+  assert.deepEqual(ledger.map(item=>item.result),['MISMATCH','UNAVAILABLE','MATCHED']);
   await window.AdminDisplay.renderPages(root);
   assert.equal(requests.length,3);
   assert.match(text(),/공개 URL의 버전과 시행일이 일치합니다/);
   owner='another-admin';
   await window.AdminDisplay.renderPages(root);
   assert.doesNotMatch(text(),/정책 공개 확인/);
+  const filter=descendants(root).find(node=>node.tag==='select'&&node.children.some(child=>child.value==='NOT_CHECKED'));
+  filter.value='MISMATCH';await filter.onchange();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(text(),/이용약관 · v3 · 불일치/);
+  assert.doesNotMatch(text(),/이용약관 · v3 · 일치|이용약관 · v3 · 조회 실패/);
 });

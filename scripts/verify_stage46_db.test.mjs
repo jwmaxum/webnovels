@@ -308,9 +308,10 @@ test('explicit grants deny anon/authenticated direct table and RPC access', asyn
 test('notices CMS enforces RBAC, rejects XSS/bad length, preserves append-only audit, and exposes published items only', async () => {
   const migration=await readFile(new URL('../database/launch/053_cms_public_documents.sql',import.meta.url),'utf8');
   await db.exec(migration);await db.exec(migration);
-  for (const name of ['037_wallet_watch_availability','038_native_eth_topup','054_policy_review_and_checkout_assets']) {
+  for (const name of ['037_wallet_watch_availability','038_native_eth_topup','054_policy_review_and_checkout_assets','055_creator_draft_trash','056_policy_public_check_history']) {
     await db.exec(await readFile(new URL(`../database/launch/${name}.sql`,import.meta.url),'utf8'));
   }
+  await db.exec(await readFile(new URL('../database/launch/056_policy_public_check_history.sql',import.meta.url),'utf8'));
   const detail=id=>query('select public.cms_public_notice($1) result',[id]);
   // Non-admin reader is blocked
   const nonAdmin = await query('select public.stage46_admin_notices($1,$2,$3) result', [reader, 'list', '{}']);
@@ -390,7 +391,11 @@ test('policies CMS enforces SUPER_ADMIN authority and archives prior published v
   assert.equal(first.current,null);
   assert.equal(first.draft.versionLabel,'2026.11-v1');
   assert.equal((await change('publish',{id:p1.policy.id,reason:'검토 없이 발행'})).error,'POLICY_REVIEW_CHANGED');
-  assert.equal((await change('publish',{id:p1.policy.id,reviewToken:first.reviewToken,reason:'v1 발행'})).saved,true);
+  const firstPublished=await change('publish',{id:p1.policy.id,reviewToken:first.reviewToken,reason:'v1 발행'});
+  assert.equal(firstPublished.saved,true);
+  const originalAudit=await query("select snapshot result from authoring.platform_cms_audit where id=$1 and action='PUBLISH'",[firstPublished.publicationId]);
+  assert.deepEqual(originalAudit,{policyType:'TERMS',versionLabel:'2026.11-v1',status:'PUBLISHED',
+    publicPath:'/policies/terms/',effectiveAt:firstPublished.policy.publishedAt});
   assert.equal((await change('publish',{id:p2.policy.id,reviewToken:secondBeforePublish.reviewToken,reason:'이전 비교로 발행'})).error,'POLICY_REVIEW_CHANGED');
   assert.equal((await read()).items[0].versionLabel,'2026.11-v1');
   assert.equal((await change('archive',{id:p1.policy.id,reason:'기본 정책 보관'})).error,'POLICY_REPLACEMENT_REQUIRED');
@@ -407,7 +412,9 @@ test('policies CMS enforces SUPER_ADMIN authority and archives prior published v
   await change('update',{id:p2.policy.id,policyType:'TERMS',versionLabel:'2026.11-v2',title:'이용약관 v2 수정',body:'새로 저장한 정책 본문입니다.',reason:'비교 후 초안 수정'});
   assert.equal((await change('publish',{id:p2.policy.id,reviewToken:second.reviewToken,reason:'이전 초안 발행'})).error,'POLICY_REVIEW_CHANGED');
   const updated=await change('preview',{id:p2.policy.id});
-  assert.equal((await change('publish',{id:p2.policy.id,reviewToken:updated.reviewToken,reason:'v2 개정 발행'})).saved,true);
+  const secondPublished=await change('publish',{id:p2.policy.id,reviewToken:updated.reviewToken,reason:'v2 개정 발행'});
+  assert.equal(secondPublished.saved,true);
+  assert.notEqual(firstPublished.publicationId,secondPublished.publicationId);
 
   const pub = await query("select public.stage46_public_notices_and_policies('policies',10) result");
   assert.equal(pub.items.length, 1);
@@ -417,6 +424,37 @@ test('policies CMS enforces SUPER_ADMIN authority and archives prior published v
   const all = await query("select public.stage46_admin_policies($1,'list','{}') result", [admin]);
   const oldRow = all.policies.find(r => r.id === p1.policy.id);
   assert.equal(oldRow.status, 'ARCHIVED');
+
+  const history=(result='ALL',user=admin,offset=0)=>query('select public.admin_policy_public_check_history($1,$2,$3) result',[user,result,offset]);
+  const record=(publication,request,httpStatus,canon,version,effectiveAt,user=admin)=>query(
+    'select public.admin_record_policy_public_check($1,$2,$3,$4,$5,$6,$7) result',[user,publication,request,httpStatus,canon,version,effectiveAt]);
+  const current=pub.items[0],original=firstPublished.publicationId,request=uid();
+  assert.equal((await history('NOT_CHECKED')).items.length,2);
+  assert.equal((await record(original,uid(),200,true,null,null,limited)).status,403);
+  assert.equal((await record(uid(),uid(),200,true,null,null)).status,404);
+  const mismatch=await record(original,request,200,true,current.versionLabel,current.effectiveAt);
+  assert.equal(mismatch.result,'MISMATCH');assert.ok(mismatch.checkedAt);
+  assert.deepEqual(await record(original,request,200,true,current.versionLabel,current.effectiveAt),mismatch);
+  assert.equal((await record(original,request,503,null,null,null)).error,'POLICY_CHECK_REQUEST_CONFLICT');
+  assert.equal((await record(secondPublished.publicationId,uid(),503,null,null,null)).result,'UNAVAILABLE');
+  assert.equal((await record(secondPublished.publicationId,uid(),200,true,current.versionLabel,current.effectiveAt)).result,'MATCHED');
+  const mismatches=(await history('MISMATCH')).items;
+  assert.equal(mismatches.length,1);assert.equal(mismatches[0].publicationId,original);
+  assert.equal(mismatches[0].checkedAt,mismatch.checkedAt);
+  assert.equal(mismatches[0].expectedVersion,'2026.11-v1');assert.equal(mismatches[0].expectedEffectiveAt,originalAudit.effectiveAt);
+  assert.equal(mismatches[0].observedVersion,current.versionLabel);
+  assert.equal((await history('NOT_CHECKED')).items.length,0);
+  assert.equal((await history('ALL',limited)).status,403);
+  assert.equal((await history('ALL',admin,2)).items.length,1);
+  await assert.rejects(db.query('update authoring.policy_public_checks set result=\'MATCHED\' where id=$1',[mismatch.id]),/append-only/);
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('set role '+role);
+    try{
+      await assert.rejects(db.query('select * from authoring.policy_public_checks'),/permission denied/);
+      if(role==='service_role')assert.equal((await history('MISMATCH')).items.length,1);
+      else await assert.rejects(history(),/permission denied/);
+    }finally{await db.exec('reset role');}
+  }
 });
 
 test('Solana token checkout is denied without changing existing orders',async()=>{

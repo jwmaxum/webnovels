@@ -223,7 +223,7 @@ test('policy publication returns the committed public verification URL, version 
   let effectiveAt=effective,hasEntry=true;
   const handler=createSecureApi({fetchImpl:makeFetch({rpcHandler:(name,data)=>{
     assert.equal(name,'stage46_admin_policies');assert.equal(data.p_action,'publish');
-    return Response.json({saved:true,policy,policies:hasEntry?[{...policy,effectiveAt}]:[]});
+    return Response.json({saved:true,policy,publicationId:noticeId,policies:hasEntry?[{...policy,effectiveAt}]:[]});
   }})});
   const publish=()=>handler(jsonReq('/api/v2/admin/cms/policies',{method:'POST',body:{
     action:'publish',id:policyId,reason:'정책 검토 완료',reviewToken:'a'.repeat(64)
@@ -231,9 +231,33 @@ test('policy publication returns the committed public verification URL, version 
   for(const value of [effective,null]){
     effectiveAt=value;
     const response=await publish();assert.equal(response.status,200);
-    assert.deepEqual((await response.json()).publicVerification,{url:'https://webnovels.uk/policies/terms/',versionLabel:'v3',effectiveAt:value??publishedAt});
+    assert.deepEqual((await response.json()).publicVerification,{publicationId:noticeId,url:'https://webnovels.uk/policies/terms/',versionLabel:'v3',effectiveAt:value??publishedAt});
   }
   hasEntry=false;
   const response=await publish();assert.equal(response.status,200);
   const body=await response.json();assert.equal(body.saved,true);assert.equal(body.publicVerification,null);
+});
+
+test('policy check history and observations are authenticated, bounded and separate from public policy responses', async () => {
+  const hits=[];
+  const rpcHandler=(name,body)=>{hits.push({name,body});return Response.json(name==='admin_record_policy_public_check'?{result:'MISMATCH'}:{items:[]});};
+  const handler=createSecureApi({fetchImpl:makeFetch({rpcHandler})});
+  const path='/api/v2/admin/cms/policy-checks';
+  const valid={publicationId:policyId,requestId:noticeId,httpStatus:200,canonicalMatches:true,
+    observedVersion:'v2',observedEffectiveAt:'2026-12-03T09:00:00.123456+09:00'};
+  const record=(body=valid,origin='https://app.test',api=handler)=>api(jsonReq(path,{method:'POST',body,origin}),baseEnv);
+  assert.equal((await handler(jsonReq(path+'?result=MISMATCH&offset=20'),baseEnv)).status,200);
+  assert.deepEqual(hits.at(-1),{name:'admin_policy_public_check_history',body:{p_admin:adminUid,p_result:'MISMATCH',p_offset:20}});
+  assert.equal((await record()).status,200);
+  assert.deepEqual(hits.at(-1),{name:'admin_record_policy_public_check',body:{p_admin:adminUid,p_publication:policyId,p_request:noticeId,
+    p_http_status:200,p_canonical_matches:true,p_observed_version:'v2',p_observed_effective_at:valid.observedEffectiveAt}});
+  for(const body of [{...valid,result:'MATCHED'},{...valid,checkedAt:'2020-01-01'}, {...valid,httpStatus:503}, {...valid,observedEffectiveAt:'infinity'}])
+    assert.equal((await record(body)).status,400);
+  assert.equal((await record(valid,'https://other.test')).status,403);
+  const limited=createSecureApi({fetchImpl:makeFetch({adminRole:'SUB_ADMIN',rpcHandler})});
+  assert.equal((await record(valid,'https://app.test',limited)).status,403);
+  for(const suffix of ['?result=MISMATCH&result=ALL','?offset=-1','?offset=100001','?result=UNKNOWN'])
+    assert.equal((await handler(jsonReq(path+suffix),baseEnv)).status,400);
+  assert.equal((await handler(jsonReq(path,{auth:false}),baseEnv)).status,401);
+  assert.equal(hits.length,2);
 });

@@ -11,6 +11,8 @@ const POLICY_ACTIONS = new Set(['create', 'update', 'preview', 'publish', 'archi
 const NOTICE_CATEGORIES = new Set(['GENERAL', 'MAINTENANCE', 'EVENT', 'POLICY']);
 const POLICY_TYPES = new Set(Object.keys(POLICY_PAGES));
 const VERSION_RE = /^[A-Za-z0-9._-]{1,32}$/;
+const POLICY_CHECK_RESULTS = new Set(['ALL', 'MISMATCH', 'UNAVAILABLE', 'MATCHED', 'NOT_CHECKED']);
+const POLICY_INSTANT_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 export function adminCmsV2Enabled(env = {}) {
   return env?.ADMIN_CMS_V2_ENABLED === 'true'
@@ -85,9 +87,38 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
     return { kind, pages, items: result.items.map(item => ({ ...item, publicPath: pages.find(page => page.policyType === item.policyType)?.publicPath })) };
   }
 
-  if ([...url.searchParams.keys()].length) fail(400, 'INVALID_QUERY');
+  const policyCheckPath = path === '/api/v2/admin/cms/policy-checks';
+  if (!policyCheckPath && url.searchParams.size) fail(400, 'INVALID_QUERY');
   const who = await actor();
   if (!who?.admin?.is_active) fail(403, 'ADMIN_FORBIDDEN');
+
+  if (policyCheckPath) {
+    if (request.method === 'GET') {
+      for (const key of url.searchParams.keys()) {
+        if (!['result', 'offset'].includes(key) || url.searchParams.getAll(key).length !== 1) fail(400, 'INVALID_QUERY');
+      }
+      const result = url.searchParams.get('result') ?? 'ALL';
+      const offset = url.searchParams.get('offset') ?? '0';
+      if (!POLICY_CHECK_RESULTS.has(result) || !/^(0|[1-9]\d{0,5})$/.test(offset) || Number(offset) > 100000) fail(400, 'INVALID_QUERY');
+      return rpc('admin_policy_public_check_history', { p_admin: who.userId, p_result: result, p_offset: Number(offset) });
+    }
+    if (request.method !== 'POST') fail(405, 'METHOD_NOT_ALLOWED');
+    if (url.searchParams.size) fail(400, 'INVALID_QUERY');
+    if (who.admin.role !== 'SUPER_ADMIN') fail(403, 'ADMIN_FORBIDDEN');
+    if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
+    const body = await readBody(request);
+    assertAllowedKeys(body, ['publicationId', 'requestId', 'httpStatus', 'canonicalMatches', 'observedVersion', 'observedEffectiveAt'], fail);
+    const { publicationId, requestId, httpStatus, canonicalMatches, observedVersion, observedEffectiveAt } = body;
+    if (typeof publicationId !== 'string' || !UUID_RE.test(publicationId) || typeof requestId !== 'string' || !UUID_RE.test(requestId)
+      || (httpStatus !== null && (!Number.isInteger(httpStatus) || httpStatus < 100 || httpStatus > 599))
+      || (httpStatus === 200 ? typeof canonicalMatches !== 'boolean'
+        : canonicalMatches !== null || observedVersion !== null || observedEffectiveAt !== null)
+      || (observedVersion !== null && (typeof observedVersion !== 'string' || !VERSION_RE.test(observedVersion)))
+      || (observedEffectiveAt !== null && (typeof observedEffectiveAt !== 'string' || !POLICY_INSTANT_RE.test(observedEffectiveAt)
+        || !Number.isFinite(Date.parse(observedEffectiveAt))))) fail(400, 'INVALID_POLICY_CHECK');
+    return rpc('admin_record_policy_public_check', { p_admin: who.userId, p_publication: publicationId, p_request: requestId,
+      p_http_status: httpStatus, p_canonical_matches: canonicalMatches, p_observed_version: observedVersion, p_observed_effective_at: observedEffectiveAt });
+  }
 
   if (path === '/api/v2/admin/cms/work-queues') {
     if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
@@ -227,6 +258,7 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
       && POLICY_TYPES.has(published.policyType) && typeof published.versionLabel === 'string' && VERSION_RE.test(published.versionLabel)
       && typeof effectiveAt === 'string' && Number.isFinite(Date.parse(effectiveAt));
     const publicVerification = validReceipt ? {
+      publicationId: typeof result.publicationId === 'string' && UUID_RE.test(result.publicationId) ? result.publicationId : null,
       url: `${PUBLIC_SITE_ORIGIN}/policies/${POLICY_PAGES[published.policyType].slug}/`,
       versionLabel: published.versionLabel,
       effectiveAt
