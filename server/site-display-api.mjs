@@ -12,7 +12,8 @@ const link=value=>value===''||typeof value==='string'&&(/^\/(?:home|discover|rec
 const windowValid=value=>(value.startsAt===null||timestamp(value.startsAt))&&(value.endsAt===null||timestamp(value.endsAt))&&(!value.startsAt||!value.endsAt||Date.parse(value.endsAt)>Date.parse(value.startsAt));
 const ordered=(rows,names)=>Array.isArray(rows)&&rows.length===names.length&&new Set(rows.map(row=>row?.key)).size===names.length&&rows.every(row=>names.includes(row?.key));
 export function validDisplayDocument(value){
-  if(!keys(value,['selections','blocks','notices','menus','footerNote'])||!Array.isArray(value.selections)||value.selections.length>200||!ordered(value.blocks,blocks)||!ordered(value.menus,menus)||!Array.isArray(value.notices)||value.notices.length>10||!text(value.footerNote,300))return false;
+  if(value?.shelves!==undefined&&(!object(value.shelves)||Object.keys(value.shelves).length>500||Object.entries(value.shelves).some(([k,v])=>!id(k)||!keys(v,['new','completed'])||Object.values(v).some(b=>typeof b!=='boolean'))))return false;
+  if(!keys(value,['shelves','selections','blocks','notices','menus','footerNote'])||!Array.isArray(value.selections)||value.selections.length>200||!ordered(value.blocks,blocks)||!ordered(value.menus,menus)||!Array.isArray(value.notices)||value.notices.length>10||!text(value.footerNote,300))return false;
   // Match the stored document contract before issuing a write RPC.
   if(/[<>]/.test(JSON.stringify(value)))return false;
   const selected=new Set(),selectionIds=new Set(),noticeIds=new Set();
@@ -61,13 +62,14 @@ export function projectDisplayPublic(result,fail,preview=false,limit=24){
   const publication=result.publication;
   if(publication!==null&&(!object(publication)||!UUID.test(publication.id||'')||!timestamp(publication.startsAt)||!(publication.endsAt===null||timestamp(publication.endsAt))))fail(503,'DISPLAY_UNAVAILABLE');
   if(!preview&&(publication===null?(result.revision!=='0'||result.items.length>0||result.home.hero!==null||result.home.featured.length>0||result.notices.length>0||result.footerNote!==''):result.revision!==publication.id))fail(503,'DISPLAY_UNAVAILABLE');
-  return {ready:true,revision:result.revision,publication:publication===null?null:pick(publication,['id','startsAt','endsAt']),items:result.items.map(value=>card(value,fail)),offset:result.offset,limit,total:result.total,hasMore:result.hasMore,nextOffset:result.nextOffset,home:{hero:result.home.hero===null?null:card(result.home.hero,fail),featured:result.home.featured.map(value=>card(value,fail))},blocks:result.blocks,notices:result.notices,menus:result.menus,footerNote:result.footerNote};
+  return {ready:true,revision:result.revision,publication:publication===null?null:pick(publication,['id','startsAt','endsAt']),items:result.items.map(value=>card(value,fail)),offset:result.offset,limit,total:result.total,hasMore:result.hasMore,nextOffset:result.nextOffset,home:{hero:result.home.hero===null?null:card(result.home.hero,fail),featured:result.home.featured.map(value=>card(value,fail)),
+    ...Object.fromEntries(['new','completed'].filter(k=>Array.isArray(result.home[k])).map(k=>[k,result.home[k].map(value=>card(value,fail))]))},blocks:result.blocks,notices:result.notices,menus:result.menus,footerNote:result.footerNote};
 }
 function state(result,fail){
   if(!object(result)||result.ready!==true||!object(result.draft)||!revision(result.draft.revision)||!validDisplayDocument(result.draft.document)||!Array.isArray(result.releases)||result.releases.length>50)fail(503,'DISPLAY_UNAVAILABLE');
   const releases=result.releases.map(row=>{if(!object(row)||!UUID.test(row.id||'')||!timestamp(row.startsAt)||!(row.endsAt===null||timestamp(row.endsAt))||typeof row.stopped!=='boolean'||typeof row.cancelled!=='boolean'||!text(row.reason??'',500))fail(503,'DISPLAY_UNAVAILABLE');return pick(row,['id','startsAt','endsAt','createdAt','stopped','cancelled','reason']);});
   if(result.selectionCards!==undefined&&(!Array.isArray(result.selectionCards)||result.selectionCards.length>200))fail(503,'DISPLAY_UNAVAILABLE');
-  return {ready:true,draft:{revision:result.draft.revision,document:result.draft.document},selectionCards:(result.selectionCards||[]).map(value=>card(value,fail,true)),releases,capabilities:{canEdit:result.capabilities?.canEdit===true},legacyAvailable:result.legacyAvailable===true,...(result.saved===true?{saved:true,replayed:result.replayed===true}:{})};
+  return {ready:true,draft:{revision:result.draft.revision,document:result.draft.document},selectionCards:(result.selectionCards||[]).map(value=>card(value,fail,true)),releases,capabilities:{quick:true,canEdit:result.capabilities?.canEdit===true},legacyAvailable:result.legacyAvailable===true,...(result.saved===true?{saved:true,replayed:result.replayed===true}:{})};
 }
 export async function siteDisplayPublicApi({request,env={},rpc,fail}){
   const url=new URL(request.url);if(request.method!=='GET')fail(405,'METHOD_NOT_ALLOWED');
@@ -76,15 +78,25 @@ export async function siteDisplayPublicApi({request,env={},rpc,fail}){
   if(!/^(0|[1-9]\d{0,5})$/.test(offset)||Number(offset)>100000||!['ALL','NOVEL','WEBTOON'].includes(type))fail(400,'INVALID_QUERY');
   const locale=readerLocale(url.searchParams,fail);
   const display=projectDisplayPublic(await rpc('site_display_public',{p_data:{offset:Number(offset),type}}),fail);
-  await attachReaderTranslations({locale,env,rpc,works:[...display.items,display.home.hero,...display.home.featured],webtoon:true,fail});
+  await attachReaderTranslations({locale,env,rpc,works:[...display.items,display.home.hero,...display.home.featured,...(display.home.new||[]),...(display.home.completed||[])],webtoon:true,fail});
   return display;
 }
 export async function siteDisplayAdminApi({request,user,actor,rpc,fail}){
   if(!UUID.test(user?.id||'')||actor?.userId!==user.id||actor.admin?.is_active!==true||!(actor.admin.role==='SUPER_ADMIN'||actor.admin.permissions?.includes('CURATION_WRITE')))fail(403,'ADMIN_FORBIDDEN');
-  const url=new URL(request.url),action=url.searchParams.get('action'),actions={get:[],search:['q','type','offset'],legacy:['offset'],save:['revision','document','reason','requestId'],preview:['revision','at','offset','compare'],publish:['revision','startsAt','endsAt','reason','requestId'],stop:['releaseId','reason','requestId'],restore:['releaseId','revision','reason','requestId']};
+  const url=new URL(request.url),action=url.searchParams.get('action'),actions={choices:['q','type','offset','section'],applyChoices:['revision','live','changes'],get:[],search:['q','type','offset'],legacy:['offset'],save:['revision','document','reason','requestId'],preview:['revision','at','offset','compare'],publish:['revision','startsAt','endsAt','reason','requestId'],stop:['releaseId','reason','requestId'],restore:['releaseId','revision','reason','requestId']};
   if(url.searchParams.getAll('action').length!==1||[...url.searchParams.keys()].some(key=>key!=='action'))fail(400,'INVALID_QUERY');
   if(!Object.hasOwn(actions,action))fail(400,'INVALID_ACTION');if(request.method!=='POST')fail(405,'METHOD_NOT_ALLOWED');
   const data=await readJson(request,fail);if(!keys(data,actions[action]))fail(400,'INVALID_DISPLAY_REQUEST');
+  if(action==='choices'){
+    if(!['all','rank','recommended','new','completed','manual'].includes(data.section??'all')||!text(data.q,100)||!['ALL','NOVEL','WEBTOON'].includes(data.type)||!Number.isInteger(data.offset)||data.offset<0||data.offset>100000)fail(400,'INVALID_QUERY');
+    return rpc('admin_home_choices',{p_user:user.id,p_data:data});
+  }
+  if(action==='applyChoices'){
+    if(!revision(data.revision)||!(data.live==='0'||UUID.test(data.live))||!Array.isArray(data.changes)||!data.changes.length||data.changes.length>100||
+      data.changes.some(x=>!keys(x,['id','recommended','new','completed'])||!id(x.id)||Object.keys(x).length<2||
+        ('recommended' in x&&typeof x.recommended!=='boolean')||['new','completed'].some(k=>k in x&&x[k]!==null&&typeof x[k]!=='boolean')))fail(400,'INVALID_DISPLAY_REQUEST');
+    return state(await rpc('admin_home_choices',{p_user:user.id,p_data:data}),fail);
+  }
   if(['save','publish','stop','restore'].includes(action)){
     if(!UUID.test(data.requestId||'')||!text(data.reason,500,3))fail(400,'REASON_REQUIRED');
   }

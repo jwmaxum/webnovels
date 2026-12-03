@@ -52,6 +52,7 @@
       value.hasMore!==(value.nextOffset!==null)||value.nextOffset!==null&&value.nextOffset!==offset+24||!value.home||!Array.isArray(value.home.featured)||value.home.featured.length>8)throw Error('INVALID_DISPLAY');
     if(value.publication!==null&&(!value.publication||!uuid(value.publication.id)||!date(value.publication.startsAt)||value.publication.endsAt!==null&&!date(value.publication.endsAt)))throw Error('INVALID_DISPLAY');
     const seen=new Set();for(const item of value.items){work(item);if(seen.has(item.id)||type!=='ALL'&&item.content_type!==type)throw Error('INVALID_DISPLAY');seen.add(item.id);}
+    for(const key of ['new','completed'])if(value.home[key]!==undefined)value.home[key].forEach(work);
     if(value.home.hero!==null)work(value.home.hero);const featured=new Set();for(const item of value.home.featured){work(item);if(featured.has(item.id))throw Error('INVALID_DISPLAY');featured.add(item.id);}
     if(value.publication===null&&(value.items.length||value.home.hero||value.home.featured.length))throw Error('INVALID_DISPLAY');
     if(!Array.isArray(value.blocks)||value.blocks.length!==5||new Set(value.blocks.map(item=>item?.key)).size!==5||
@@ -70,7 +71,7 @@
     const response=await fetch('/api/v2/display?'+params,{credentials:'omit',cache:'no-store',redirect:'error'});
     if(!response.ok)throw Error('DISPLAY_UNAVAILABLE');
     const data = validate(await response.json(),{type,offset});
-    for (const item of [...data.items, data.home.hero, ...data.home.featured]) {
+    for (const item of [...data.items, data.home.hero, ...data.home.featured, ...(data.home.new||[]), ...(data.home.completed||[])]) {
       if (item) window.ReaderI18n?.rememberWork(item, locale);
     }
     return data;
@@ -144,6 +145,9 @@
       }
       if(config.key==='ranking')localized($('homePopularHeading'), config.title||titles.ranking);
       parts.root.append(section);
+      if(config.key==='latest')for(const id of ['readerDisplayNew','readerDisplayCompleted']){
+        const shelf=$(id);if(shelf)parts.root.append(shelf);
+      }
     }
   }
   function renderHome(data,parts){
@@ -153,13 +157,22 @@
     heading(parts.hero,'hero');if(data.home.hero)card(parts.hero,data.home.hero,{hero:true});
     const head=node(parts.recommendations,'div',null,'reader-display-section-head');message(head,'h2',config('recommendations').title||titles.recommendations,'reader-display-heading');link(head,'추천 전체 보기','/recommendations','btn btn-outline');
     const grid=node(parts.recommendations,'div',null,'reader-display-grid');for(const item of data.home.featured)card(grid,item);
+    for(const [key,id,title] of [['new','readerDisplayNew','신작'],['completed','readerDisplayCompleted','완결']] ){
+      const items=data.home[key]||[];
+      let shelf=$(id);if(!shelf&&!items.length)continue;
+      if(!shelf){shelf=node(parts.root,'section',null,'reader-display-block');shelf.id=id;}
+      shelf.replaceChildren();shelf.hidden=!items.length;if(!items.length)continue;
+      message(shelf,'h2',title,'reader-display-heading');
+      const cards=node(shelf,'div',null,'reader-display-grid');
+      for(const item of items)card(cards,item);
+    }
     heading(parts.notice,'notice');for(const item of activeNotices(data)){
       const notice=node(parts.notice,'article',null,'reader-display-notice');node(notice,'h3',item.title);node(notice,'p',item.body);if(item.href)link(notice,'자세히 보기',safeHref(item.href),'btn btn-outline');
     }
     chrome(data);syncHome();
   }
   async function home(){
-    const turn=++homeTurn;homeData=null;hideOld();const parts=mountHome();if(!parts)return;
+    const turn=++homeTurn;homeData=null;for(const id of ['readerDisplayNew','readerDisplayCompleted'])$(id)?.replaceChildren();hideOld();const parts=mountHome();if(!parts)return;
     for(const key of ['hero','recommendations','notice']){parts[key].replaceChildren();parts[key].hidden=true;}
     parts.status.replaceChildren();parts.status.hidden=false;status(parts.status,'관리자가 선정한 추천을 불러오는 중입니다.');parts.root.setAttribute('aria-busy','true');
     const current=()=>turn===homeTurn&&view('view-home');
@@ -202,7 +215,7 @@
   }
   function leave(viewId){
     chromeTurn++;
-    if(viewId!=='view-home'){homeTurn++;homeData=null;for(const id of ['readerDisplayHero','readerDisplayFeatured','readerDisplayNotices'])$(id)?.replaceChildren();}
+    if(viewId!=='view-home'){homeTurn++;homeData=null;for(const id of ['readerDisplayHero','readerDisplayFeatured','readerDisplayNotices','readerDisplayNew','readerDisplayCompleted'])$(id)?.replaceChildren();}
     if(viewId!=='view-recommendations'){pageTurn++;currentPage=null;}
     if(viewId!=='view-reader'){viewerTurn++;currentViewer=null;}
   }

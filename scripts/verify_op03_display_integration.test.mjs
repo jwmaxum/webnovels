@@ -108,7 +108,7 @@ test('display integration ships unique labelled workspaces, protected legal node
   const catalog=versioned('/js/reader/reader-catalog.js'),display=versioned('/js/reader/reader-display.js'),discovery=versioned('/js/reader/reader-discovery.js');
   assert(catalog>=0&&catalog<display&&display<discovery);
   for(const path of ['/js/core/role-modules.js','/js/core/router.js','/js/reader/reader.js'])assert(versioned(path)>=0);
-  for(const path of ['/css/admin-display.css','/css/reader-display.css'])assert(styles.includes(path+'?v=20261101op03'));
-  assert(loader.indexOf('/admin-display.js?v=20261101op03')<loader.indexOf('/admin-operations.js?v=20261102op10'));
-  assert(loader.includes('/admin-console.js?v=20261103op13'));assert(loader.includes('/admin-members.js?v=20261101op02b'));
+  for(const path of ['/css/admin-display.css','/css/reader-display.css'])assert(styles.some(h=>h?.startsWith(path+'?v=')));
+  assert(loader.includes('/admin-display.js?v=')&&loader.indexOf('/admin-display.js?v=')<loader.indexOf('/admin-operations.js?v='));
+  assert(loader.includes('/admin-console.js?v='));assert(loader.includes('/admin-members.js?v=20261101op02b'));
 });

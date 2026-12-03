@@ -9,7 +9,7 @@
     ['CONTENT_REVIEW','콘텐츠 검수'],['COMMENT_REPORT','댓글 신고 처리'],['CONTENT_MODERATE','작품 노출 제한'],
     ['CURATION_WRITE','홈 큐레이션'],['AUDIT_READ','감사 기록'],['ACCOUNT_MODERATE','계정 정지·복구'],['SETTLEMENTS_READ','정산 기록 조회']];
   const titles={dashboard:'운영 대시보드',works:'작품 CMS',episodes:'회차 CMS',accounts:'작가·독자 관리',
-    cases:'신고·콘텐츠 검수',appeals:'이의제기',settlements:'작가 정산',roles:'서브관리자·권한',audit:'감사·처리 기록',settings:'서비스 운영 설정'};
+    cases:'신고·콘텐츠 검수',appeals:'이의제기',settlements:'작가 정산',roles:'서브관리자 등록·권한',audit:'감사·처리 기록',settings:'서비스 운영 설정'};
   function el(parent,tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;parent.append(n);return n;}
   function button(parent,label,action,cls='btn btn-outline btn-sm'){const b=el(parent,'button',label,cls);b.type='button';b.onclick=action;return b;}
   const date=value=>value?new Date(value).toLocaleString('ko-KR'):'—';
@@ -136,16 +136,44 @@
       }}finally{busy=false;if(valid()){checks.forEach(input=>{input.disabled=conflict;});reason.disabled=conflict;changed();}}
     };
   }
+  function registerOperator(root,valid,refresh){
+    const panel=el(root,'section',null,'co-panel cms-role');
+    el(panel,'h3','서브관리자 등록');
+    notice(panel,'이메일 인증을 마친 회원을 등록합니다. 등록 후 아래 목록에서 필요한 업무 권한을 선택해 저장하세요.');
+    const form=el(panel,'form'),input=(label,type,max)=>{
+      const n=el(el(form,'label',label),'input');n.type=type;n.required=true;n.maxLength=max;n.className='form-control';return n;
+    };
+    const email=input('회원 이메일','email',254),lookup=button(form,'회원 확인',null,'btn btn-outline');
+    lookup.type='button';const match=el(form,'p');match.setAttribute('role','status');
+    const nickname=input('관리자 표시 이름','text',30),reason=input('등록 사유','text',450),password=input('현재 최고 관리자 비밀번호','password',1024);
+    reason.minLength=3;password.autocomplete='current-password';
+    const submit=button(form,'서브관리자 등록',null,'btn btn-primary');submit.type='submit';submit.disabled=true;
+    let target=null;
+    const post=(action,data)=>window.WebNovelsAuth.api('/api/v2/admin/console?action=role-'+action,{method:'POST',body:JSON.stringify(data)});
+    const message=e=>({MEMBER_NOT_ELIGIBLE:'인증된 활성 회원의 이메일을 확인하세요.',ADMIN_ALREADY_EXISTS:'이미 등록된 관리자입니다.',ADMIN_REAUTH_FAILED:'최고 관리자 비밀번호를 확인하세요.'})[e.code]||errorText(e);
+    email.oninput=()=>{target=null;submit.disabled=true;match.textContent='';};
+    lookup.onclick=async()=>{
+      if(!valid()||!email.reportValidity())return;
+      const value=email.value.trim();email.oninput();lookup.disabled=true;
+      try{const found=await post('lookup',{email:value});if(!valid()||value!==email.value.trim())return;
+        target=found.userId;match.textContent=value+' · 인증 회원 확인 완료 · 회원 번호 끝 '+target.slice(-8);submit.disabled=false;
+      }catch(e){if(valid())match.textContent=message(e);}finally{lookup.disabled=false;}
+    };
+    form.onsubmit=async event=>{
+      event.preventDefault();if(!valid()||!target||submit.disabled)return;
+      submit.disabled=lookup.disabled=email.disabled=true;
+      try{const task=post('register',{email:email.value.trim(),userId:target,nickname:nickname.value.trim(),reason:reason.value.trim(),password:password.value});
+        password.value='';await task;if(valid()){offset=0;await refresh();window.showToast?.('등록했습니다. 필요한 업무 권한을 저장하세요.');}
+      }catch(e){if(valid()){match.textContent=message(e);email.disabled=lookup.disabled=false;target=null;}}
+      finally{password.value='';}
+    };
+  }
   function settings(root){
     const config=window.WEBNOVELS_CONFIG||{};
-    notice(root,'운영 설정 상태입니다. 기능별 실제 사용 검증과 공개 오픈 판정은 별도로 확인해야 합니다.');
     table(root,[['기능',x=>x[0]],['설정 상태',x=>x[1]?'활성':'준비 중']],
       [['계정 로그인',actor()?.accountServiceReady||!actor()?.accountServiceOnly],['게시·본문 열람',config.authorPublishEnabled],
        ['독자 서비스',config.readerServiceEnabled],['작가 운영',config.authorOperationsEnabled],['콘텐츠 조치·검수 처리',config.adminOperationsEnabled]]);
-    const list=el(root,'ul');for(const item of ['회원가입·인증 메일: 발신 서비스와 서비스 복귀 주소 설정',
-      '작품 공개: 본문 검토, 비공개 원고 접근 차단, 게시·게시 취소 확인',
-      '운영 준비: 문의 연락처, 신고 처리 기준, 백업 복원과 장애 알림',
-      '정산 지급: 거래 원장 대조, 지급 정책, 중복 지급 방지 및 송금 결과 확인'])el(list,'li',item);
+
   }
   async function render(root,page,{accountKind,caseSource,pendingPayouts=false,onNavigate,externalAccountTabs=false,isCurrent=()=>true}={}){
     window.LiveCommerce?.reset();window.SettlementReadiness?.reset();
@@ -174,7 +202,7 @@
       if(!valid())return;
     }
     const refresh=()=>render(root,page,{accountKind:page==='accounts'?kind:accountKind,caseSource:page==='cases'?source:caseSource,onNavigate,externalAccountTabs,isCurrent});
-    if(page==='settings'){settings(root);const providers=el(root,'section');await window.AdminProviderSettings?.render(providers,{isCurrent:valid});return;}
+    if(page==='settings'){settings(root);return;}
     if(page==='appeals'){
       notice(root,'이의제기 처리 기능을 준비하고 있습니다. 신고·제재 처리 기능의 운영 연결 후 접수·심사를 사용할 수 있습니다.');
       button(root,'신고·검수로 이동',()=>window.AdminOperations.navigate('cases'));return;
@@ -239,6 +267,7 @@
       }else if(page==='roles'){
         const rolePermissions=window.WEBNOVELS_CONFIG?.adminCmsV2Enabled&&window.WEBNOVELS_CONFIG?.adminWorkflowEnabled
           ? [...permissions,['WORK_DELETE','발행작 삭제']] : permissions;
+        if(actor()?.admin?.role==='SUPER_ADMIN')registerOperator(root,valid,refresh);
         notice(root,'최고 관리자가 서브관리자의 업무 권한을 저장할 수 있습니다. 저장 시 현재 관리자 비밀번호를 다시 확인합니다. 인증 연결이 필요한 관리자는 권한을 설정해도 로그인할 수 없습니다.');
         for(const item of items){
           const card=el(root,'article',null,'co-panel cms-role');el(card,'h3',item.nickname||'관리자');
@@ -262,7 +291,6 @@
             finally{payload.password='';password.value='';}
           };
         }
-        notice(root,'일부 업무는 콘텐츠 서비스 연결 후 사용할 수 있습니다. 신규 관리자 생성·인증 연결은 별도 절차이며, 이메일만으로 기존 계정을 연결하지 않습니다.');
       }else if(page==='audit')table(root,[['일시',x=>date(x.created_at)],['대상 종류',x=>x.kind],['대상 번호',x=>x.target],['작업',x=>x.action],['사유',x=>x.reason]],items);
       const pager=el(root,'div',null,'cms-toolbar');el(pager,'span',`총 ${result.total}건 · ${Math.floor(offset/100)+1}페이지`);
       const prev=button(pager,'이전',()=>{offset=Math.max(0,offset-100);refresh();});prev.disabled=offset===0;
@@ -273,5 +301,5 @@
   function errorText(e){return ({ADMIN_REAUTH_FAILED:'관리자 비밀번호를 확인해주세요.',ADMIN_REAUTH_REQUIRED:'현재 관리자 비밀번호를 입력해주세요.',
     CONFLICT:'다른 변경이 먼저 저장되었습니다. 새로고침 후 다시 확인해주세요.',ADMIN_FORBIDDEN:'이 정보를 조회하거나 변경할 권한이 없습니다.',
     ACCOUNT_SERVICE_NOT_ACTIVATED:'관리자 데이터 연결을 준비 중입니다. 잠시 후 새로고침해주세요.',RATE_LIMITED:'요청이 많습니다. 잠시 후 다시 시도해주세요.'})[e?.code]||'정보를 불러오거나 저장하지 못했습니다. 새로고침 후 상태를 확인해주세요.';}
-  window.AdminConsole=Object.freeze({render,reset(){window.LiveCommerce?.reset();window.SettlementReadiness?.reset();window.AdminPayoutsTest?.leave();window.AdminPayoutProviderTest?.reset();turn++;current='';offset=0;query='';window.AdminProviderSettings?.reset();window.AdminSettlementReview?.reset();}});
+  window.AdminConsole=Object.freeze({render,reset(){window.LiveCommerce?.reset();window.SettlementReadiness?.reset();window.AdminPayoutsTest?.leave();window.AdminPayoutProviderTest?.reset();turn++;current='';offset=0;query='';window.AdminSettlementReview?.reset();}});
 })();

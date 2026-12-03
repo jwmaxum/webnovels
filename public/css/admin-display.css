@@ -52,3 +52,8 @@
   #view-admin-cms .display-values dd { margin-bottom: 12px; }
   #view-admin-cms .display-actions :is(button, a) { flex: 1 1 140px; }
 }
+#view-admin-cms .home-choice-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:16px 0; border-bottom:1px solid var(--border-default); overflow-wrap:anywhere; }
+#view-admin-cms .home-choice-row p { margin:4px 0; }
+#view-admin-cms .home-choice-row .display-check { min-height:44px; padding:0 8px; cursor:pointer; }
+#view-admin-cms .home-choice-row input[type=checkbox] { width:20px; height:20px; accent-color:var(--color-primary-800); }
+#view-admin-cms .home-choice-actions { position:sticky; bottom:0; background:var(--bg-elevated); padding:12px 0; border-top:1px solid var(--border-strong); z-index:1; }

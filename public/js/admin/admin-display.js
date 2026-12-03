@@ -103,6 +103,90 @@
       }
       if(current()&&read===publishRead)drawPublished();
     }
+    let choicesTurn=0;
+    const edits=new Map(),filters={q:'',type:'ALL',section:'all',offset:0};
+    let baseline=null,posting=false,advancedOpen=false;
+    function quickPanel(parent){
+      const seq=++choicesTurn,active=()=>current()&&seq===choicesTurn;
+      const box=el(parent,'section',null,'display-panel');
+      el(box,'h4','작품별 홈 전시');
+      el(box,'p','추천은 직접 선정합니다. 홈에는 최대 8개, 추천 메뉴에는 전체가 표시됩니다. 신작은 첫 공개순, 완결은 최근 연재순으로 8개를 자동 선정합니다. 직접 선택한 작품이 먼저 표시됩니다.','display-hint');
+      el(box,'p','랭킹은 최근 7일 독자 수 기준입니다. 완결 전시는 작품의 실제 연재 상태를 바꾸지 않습니다. 추천을 변경하면 해당 작품의 추천 예약 기간도 초기화됩니다.','display-hint');
+      const form=el(box,'form',null,'display-actions'),q=field(form,'작품명 또는 작가 필명','search',filters.q,100);
+      const type=select(form,'유형',[['ALL','전체'],['NOVEL','웹소설'],['WEBTOON','웹툰']],filters.type,()=>{});
+      const category=select(form,'전시 구분',[['all','전체'],['rank','랭킹'],['recommended','추천'],['new','신작'],['completed','완결'],['manual','직접 설정']],filters.section,()=>{});
+      button(form,'검색',null).type='submit';
+      const info=status(box,''),list=el(box,'div'),nav=el(box,'div',null,'display-actions');
+      const actions=el(box,'div',null,'display-actions home-choice-actions'),count=status(actions,'');
+      const apply=button(actions,'확인 · 바로 반영',submit,true);
+      const cancel=button(actions,'선택 취소',()=>{edits.clear();baseline=null;load(0);});
+      let read=0,ready=false;
+      function update(){
+        count.textContent=state.dirty?'고급 편집 초안을 먼저 저장하세요.':edits.size+'개 작품 변경 예정';
+        apply.disabled=!ready||!editable()||state.dirty||busy||posting||!edits.size||edits.size>100;
+        cancel.disabled=posting||!edits.size;
+      }
+      async function submit(){
+        if(!active()||apply.disabled||state.dirty||posting||busy)return;
+        posting=true;sectionNode.inert=true;update();info.textContent='공개 화면에 반영 중입니다…';
+        try{
+          const result=await api('applyChoices',{...baseline,changes:[...edits.values()]});
+          if(!active())return;
+          if(!validGet(result)||!result.saved)throw Error('INVALID_DISPLAY_RESPONSE');
+          remember(result);state.server=result;state.document=clone(result.draft.document);state.revision=result.draft.revision;
+          edits.clear();baseline=null;clearPreview();state.message='선택한 작품을 공개 화면에 반영했습니다.';
+          posting=false;draw();void refreshPublished();
+        }catch(error){if(active()){info.textContent=errorText(error)+' 최신 목록을 다시 확인해주세요.';ready=false;}}
+        finally{posting=false;if(active()){sectionNode.inert=false;update();}}
+      }
+      function row(item){
+        const line=el(list,'article',null,'home-choice-row'),name=el(line,'div');
+        el(name,'strong',item.title);el(name,'p',item.author+' · '+(item.type==='WEBTOON'?'웹툰':'웹소설')+' · #'+item.id);
+        el(name,'small',[item.rank?'랭킹 '+item.rank+'위':'순위 없음',item.autoNew?'자동 신작':'',item.autoCompleted?'자동 완결':''].filter(Boolean).join(' · '));
+        const choices=el(line,'div',null,'display-actions');
+        function paint(){
+          choices.replaceChildren();
+          const delta=edits.get(item.id)||{id:item.id};
+          function save(){if(Object.keys(delta).length>1)edits.set(item.id,delta);else edits.delete(item.id);update();}
+          for(const [key,label] of [['recommended','추천'],['new','신작'],['completed','완결']]){
+            const reset=delta[key]===null,manual=key!=='recommended'&&!reset&&(key in delta||key in item.flags);
+            const value=reset?(key==='new'?item.autoNew:item.autoCompleted):(delta[key]??item[key]);
+            const input=check(choices,label,value,next=>{
+              if(!active()||posting)return;
+              if(next===item[key])delete delta[key];else delta[key]=next;
+              save();paint();choices.querySelectorAll?.('input')[['recommended','new','completed'].indexOf(key)]?.focus?.();
+            });
+            input.disabled=!editable()||posting;input.setAttribute('aria-label',item.title+' '+label);
+            if(manual){const resetBtn=button(choices,label+' 자동 복귀',()=>{
+              if(!active()||posting)return;
+              if(key in item.flags)delta[key]=null;else delete delta[key];save();paint();
+            });resetBtn.disabled=!editable();}
+          }
+        }
+        paint();
+      }
+      async function load(offset){
+        if(posting)return;
+        const turn=++read;ready=false;update();filters.offset=offset;
+        list.replaceChildren();nav.replaceChildren();info.textContent='공개 작품을 확인하고 있습니다…';
+        try{
+          const data=await api('choices',{...filters});if(!active()||turn!==read)return;
+          if(data.revision!==state.revision||(edits.size&&baseline?.live!==data.live)){
+            info.textContent='공개본 또는 초안이 바뀌었습니다. 화면을 다시 열고 확인해주세요.';
+            button(nav,'최신 상태 불러오기',()=>render(root,{isCurrent}));return;
+          }
+          baseline={revision:data.revision,live:data.live};
+          info.textContent='공개 작품 '+data.total+'개 · 체크 후 확인하면 즉시 반영됩니다.';
+          data.items.forEach(row);
+          if(offset)button(nav,'이전 30개',()=>load(offset-30));
+          if(offset+30<data.total)button(nav,'다음 30개',()=>load(offset+30));
+          ready=true;update();
+        }catch(error){if(active()&&turn===read)info.textContent=errorText(error);}
+      }
+      form.onsubmit=event=>{event.preventDefault();if(active()&&!posting){filters.q=q.value.trim();filters.type=type.value;filters.section=category.value;void load(0);}};
+      void load(filters.offset);
+    }
+
     status(root,'추천·전시 설정을 불러오는 중입니다…');
     try{
       const result=await api('get');if(!current())return;if(!validGet(result))throw Error('INVALID_DISPLAY_RESPONSE');
@@ -112,7 +196,7 @@
       draw();void refreshPublished();
     }catch(error){if(current()){root.replaceChildren();status(root,errorText(error));button(root,'다시 불러오기',()=>render(root,{isCurrent}));}}
     function editable(){return current()&&state.canEdit&&!state.pending&&!state.conflict;}
-    function changed(){state.dirty=true;clearPreview();if(previewControl)previewControl.disabled=true;}
+    function changed(){state.dirty=true;sectionNode.querySelector?.('.home-choice-actions button')?.setAttribute('disabled','');clearPreview();if(previewControl)previewControl.disabled=true;}
     function change(fn,focusId){if(!editable())return;fn();changed();draw();(selectionNodes.get(focusId)||sectionNode)?.focus?.({preventScroll:true});}
     function move(rows,index,direction){const focusId=rows===state.document.selections?rows[index]?.id:null;change(()=>{const target=index+direction;if(target>=0&&target<rows.length)[rows[index],rows[target]]=[rows[target],rows[index]];},focusId);}
     async function mutate(action,payload){
@@ -139,7 +223,16 @@
       }finally{busy=false;if(current())draw();}
     }
     function draw(){
-      if(!current())return;root.replaceChildren();controls=[];protectedControls=new Set();publishControl=null;previewControl=null;selectionNodes=new Map();const section=el(root,'section',null,'admin-display');sectionNode=section;section.setAttribute('aria-label','추천·전시 CMS');section.setAttribute('tabindex','-1');section.setAttribute('aria-busy',busy?'true':'false');
+      if(!current())return;root.replaceChildren();controls=[];protectedControls=new Set();publishControl=null;previewControl=null;selectionNodes=new Map();let section=el(root,'section',null,'admin-display');sectionNode=section;section.setAttribute('aria-label','추천·전시 CMS');section.setAttribute('tabindex','-1');section.setAttribute('aria-busy',busy?'true':'false');
+      if(state.server.capabilities.quick){
+        if(state.message)status(section,state.message);
+        quickPanel(section);
+        const advanced=el(section,'details',null,'display-details');
+        advanced.open=advancedOpen||state.dirty||!!state.pending||state.conflict;
+        advanced.ontoggle=()=>{advancedOpen=advanced.open;};
+        el(advanced,'summary','고급 편집 · 추천 순서, 예약 발행, 공지, 메뉴 및 이력');
+        section=advanced;
+      }
       el(section,'h3','관리자 직접 선정 추천·전시');el(section,'p','저장한 작품만 선정 목록에 포함됩니다. 랭킹이나 인기작으로 빈 추천 영역을 자동 채우지 않습니다.','display-hint');
       el(section,'p','공지·메뉴·추천 문구 등은 일반 텍스트로 입력해주세요. 꺾쇠(<, >)와 HTML 태그는 지원하지 않습니다.','display-hint');
       feedback=status(section,state.message||'초안을 저장하고 미리보기를 확인한 뒤 발행하세요.');

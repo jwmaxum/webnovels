@@ -24,8 +24,8 @@ export async function adminConsoleApi({request,user,actor,remote,rpc,fail,env={}
     if(action==='cases'){
       data.source=url.searchParams.get('source');if(!['CONTENT_REVIEW','REPORT'].includes(data.source))fail(400,'INVALID_CASE_SOURCE');
     }
-  }else if(['role-update','curation-update'].includes(action)){
-    if(actor.admin.role!=='SUPER_ADMIN'&&(action==='role-update'||!actor.admin.permissions?.includes('CURATION_WRITE')))fail(403,'ADMIN_FORBIDDEN');
+  }else if(['role-update','role-lookup','role-register','curation-update'].includes(action)){
+    if(actor.admin.role!=='SUPER_ADMIN'&&(action!=='curation-update'||!actor.admin.permissions?.includes('CURATION_WRITE')))fail(403,'ADMIN_FORBIDDEN');
     if(request.method!=='POST')fail(405,'METHOD_NOT_ALLOWED');
     if([...url.searchParams.keys()].some(k=>k!=='action')||url.searchParams.getAll('action').length!==1)fail(400,'INVALID_QUERY');
     if(request.headers.get('origin')!==url.origin)fail(403,'ORIGIN_REQUIRED');
@@ -46,7 +46,13 @@ export async function adminConsoleApi({request,user,actor,remote,rpc,fail,env={}
         fail(400,'INVALID_CURATION');
       data=body;
     }else{
-    if(!body||Array.isArray(body)||typeof body!=='object'||Object.keys(body).some(k=>!['adminId','revision','permissions','reason','password'].includes(k))||
+    if(action==='role-lookup'||action==='role-register'){
+      const lookup=action==='role-lookup',allowed=lookup?['email']:['email','userId','nickname','reason','password'];
+      if(!body||Object.keys(body).some(k=>!allowed.includes(k))||typeof body.email!=='string'||body.email.length>254||!/^\S+@\S+\.\S+$/.test(body.email))fail(400,'INVALID_PERMISSIONS');
+      if(lookup)return rpc('admin_register_operator',{p_user:user.id,p_data:{mode:'lookup',email:body.email}});
+      if(typeof body.userId!=='string'||!/^[0-9a-f-]{36}$/i.test(body.userId)||typeof body.nickname!=='string'||!body.nickname.trim()||body.nickname.length>30||
+        typeof body.reason!=='string'||body.reason.trim().length<3||body.reason.length>450)fail(400,'INVALID_PERMISSIONS');
+    }else if(!body||Array.isArray(body)||typeof body!=='object'||Object.keys(body).some(k=>!['adminId','revision','permissions','reason','password'].includes(k))||
       !/^[0-9a-f-]{36}$/i.test(body.adminId||'')||!/^[0-9a-f]{32}$/.test(body.revision||'')||
       !Array.isArray(body.permissions)||body.permissions.length>PERMISSIONS.size+Number(workflowRoles)||
       body.permissions.some(p=>!PERMISSIONS.has(p)&&!(workflowRoles&&p==='WORK_DELETE'))||
@@ -63,6 +69,7 @@ export async function adminConsoleApi({request,user,actor,remote,rpc,fail,env={}
     const {password,...safe}=body;data=safe;
     }
   }else fail(400,'INVALID_ACTION');
+  if(action==='role-register')return rpc('admin_register_operator',{p_user:user.id,p_data:{...data,mode:'register'}});
   if(action==='role-update'&&workflowRoles)return rpc('admin_update_workflow_permissions',{p_user:user.id,p_data:data});
   return rpc('launch_admin_console',{p_user:user.id,p_action:action,p_data:data});
 }

@@ -221,3 +221,12 @@ test('published display CSS is scoped, token-based, responsive and keyboard oper
   assert.doesNotMatch(css,/@import|@font-face|url\s*\(|#[a-f\d]{6}\b|rgba?\(/i);assert.match(css,/min-height:\s*44px/);assert.match(css,/:focus-visible/);assert.match(css,/outline:\s*3px solid var\(--border-focus\)/);assert.match(css,/repeat\(2, minmax\(0, 1fr\)\)/);assert.match(css,/reader-display-owned[\s\S]*?#growthHome[\s\S]*?display:\s*none !important/);
   assert.doesNotMatch(css,/overflow(?:-x)?:\s*hidden[^}]*reader-display-grid/);assert.match(css,/\.legal-footer #readerDisplayFooterNote/);
 });
+
+test('home displays both managed shelves and clears a removed title on refresh',async()=>{
+ let show=true;
+ const app=fixture(()=>feed({home:{hero:null,featured:[],new:show?[work(41)]:[],completed:[work(42,{content_type:'WEBTOON'})]}}),{view:'view-home'});
+ await app.ui.home();
+ assert.match(text(app.nodes.get('readerDisplayNew')),/작품 41/);
+ assert.match(text(app.nodes.get('readerDisplayCompleted')),/작품 42/);
+ show=false;await app.ui.home();assert.equal(app.nodes.get('readerDisplayNew').hidden,true);
+});

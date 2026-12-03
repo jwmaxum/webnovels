@@ -103,6 +103,7 @@ async function invoke({action='roles',method='GET',identity=admin,origin='https:
    if(path.endsWith('launch_account_actor'))return Response.json({userId:identity,admin:identity===writer?null:{role:identity===admin?'SUPER_ADMIN':'SUB_ADMIN',is_active:true}});
    if(path==='/auth/v1/token')return Response.json({user:{id:reauthId},access_token:'temporary-verification-token'},{status:loginStatus});
    if(path==='/auth/v1/logout')return new Response(null,{status:204});
+   if(path.endsWith('admin_register_operator'))return Response.json({id:sub});
    if(path.endsWith('launch_admin_console'))return Response.json({saved:true,items:[]});
    throw Error('UNEXPECTED_ROUTE');
  }});return {response,calls};
@@ -190,7 +191,7 @@ test('role form posts the selected target and revision, clears password input an
  const context={URLSearchParams,document:{createElement:t=>new Node(t)},WebNovelsAuth:{getActor:()=>({userId:admin,admin:{role:'SUPER_ADMIN'}}),
    api:async(url,options)=>{calls.push({url,options});return options?{saved:true}:{items:[{id:sub,nickname:'Staff',role:'SUB_ADMIN',permissions:['OPERATIONS_READ'],revision:'a'.repeat(32),is_active:true,linked:false}],total:1};}}};
  context.window=context;vm.createContext(context);vm.runInContext(read('public/js/admin/admin-console.js'),context);
- await context.AdminConsole.render(root,'roles');const form=root.querySelectorAll('form')[0],inputs=form.querySelectorAll('input');
+ await context.AdminConsole.render(root,'roles');const form=root.querySelectorAll('form').find(f=>f.querySelectorAll('input').some(x=>x.type==='checkbox')),inputs=form.querySelectorAll('input');
  inputs.find(x=>x.type==='text').value='Assign CMS work';inputs.find(x=>x.type==='password').value='test-only-password';
  inputs.find(x=>x.value==='CONTENT_METADATA_READ').checked=true;
  await form.onsubmit({preventDefault(){}});
@@ -227,4 +228,40 @@ test('public home sections honor cleared flags and local refresh never adds priv
  context.applyHomeCuration({id:'private',is_popular_work:true});assert.equal(works.length,1);
  context.applyHomeCuration({id:'1',is_popular_work:true,is_top_recommended:false,is_new_work:false});assert.equal(works[0].isPopularWork,true);
  assert.ok(nodes.trendingWorksGrid.innerHTML.includes('<article>'));
+});
+
+test('only a super admin can bind the confirmed member to a new, initially empty role',async()=>{
+ const db=await fixture();try{
+  await db.exec(`alter table auth.users add email text;alter table admin_users add email text;
+   update auth.users set email='writer@example.test' where id='${writer}';
+   create schema authoring;
+   create table authoring.identity_evidence(profile_kind text,profile_id text,auth_user_id uuid,evidence_ref text,verified_by uuid);`);
+  const fn=(file,name)=>read(file).split('create or replace function '+name+'(')[1].split('end $$;')[0];
+  for(const [file,name] of [['database/authoring/003_verified_identity_link.sql','authoring.link_verified_identity'],['database/launch/060_home_and_subadmins.sql','public.admin_register_operator']]){
+   await db.exec('create or replace function '+name+'('+fn(file,name)+'end $$;');
+  }
+  const call=async(user,data)=>(await db.query('select public.admin_register_operator($1,$2) result',[user,data])).rows[0].result;
+  const lookup={mode:'lookup',email:'writer@example.test'};
+  assert.equal((await call(sub,lookup)).status,403);
+  assert.equal((await call(admin,lookup)).userId,writer);
+  const data={...lookup,mode:'register',nickname:'Staff',reason:'Register approved operator',userId:writer};
+  assert.equal((await call(admin,{...data,userId:sub})).status,400);
+  const created=await call(admin,data);assert.ok(created.id);
+  assert.equal((await call(admin,data)).status,409);
+  const actor=(await db.query('select launch_account_actor($1) a',[writer])).rows[0].a;
+  assert.equal(actor.admin.id,created.id);assert.equal(actor.admin.role,'SUB_ADMIN');assert.deepEqual(actor.admin.permissions,[]);
+  assert.ok(actor.author);assert.equal((await db.query('select * from launch_recovery.admin_permission_audit')).rows.length,1);
+ }finally{await db.close();}
+});
+
+test('operator registration reauthenticates the super admin and never forwards the password',async()=>{
+ const body={email:'member@example.test',userId:writer,nickname:'Staff',reason:'Support duties',password:'test-only-password'};
+ const request={action:'role-register',method:'POST',body};
+ for(const change of [{identity:sub},{reauthId:sub},{origin:'https://other.test'},{body:{...body,role:'SUPER_ADMIN'}}]){
+  const result=await invoke({...request,...change});assert.ok(result.response.status>=400);
+  assert.ok(!result.calls.some(x=>x.path.endsWith('admin_register_operator')));
+ }
+ const result=await invoke(request);assert.equal(result.response.status,200);
+ const payload=JSON.parse(result.calls.find(x=>x.path.endsWith('admin_register_operator')).body);
+ assert.equal(payload.p_data.mode,'register');assert.equal(payload.p_data.password,undefined);
 });

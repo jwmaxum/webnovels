@@ -7,7 +7,7 @@
     {key:'members',label:'회원 관리',tabs:[{key:'reader',label:'독자',page:'accounts',kind:'reader'},{key:'author',label:'작가',page:'accounts',kind:'author'}]},
     {key:'finance',label:'결제·정산',defaultTab:'payouts',tabs:[{key:'payments',label:'결제·입금',page:'payments'},{key:'refunds',label:'환불·포인트',page:'refunds'},{key:'payouts',label:'작가 정산',page:'settlements'},{key:'reconciliation',label:'대사',page:'reconciliation'}]},
     {key:'inbox',label:'통합처리함',tabs:[{key:'cases',label:'신고·변경 검토',page:'cases'},{key:'copyright',label:'저작권 신고',page:'copyright-reports'},{key:'recovery',label:'원고 복구',page:'recovery'},{key:'appeals',label:'이의제기',page:'appeals'},{key:'support',label:'문의·운영 현황',page:'beta-operations'}]},
-    {key:'settings',label:'설정',tabs:[{key:'service',label:'서비스 정책',page:'settings'},{key:'connections',label:'외부 연동',page:'settings'},{key:'roles',label:'운영자·권한',page:'roles'},{key:'audit',label:'감사 기록',page:'audit'},{key:'status',label:'운영 상태',page:'beta-operations'},{key:'tools',label:'제한된 시험 도구',page:'virtual-accounts'}]}
+    {key:'settings',label:'설정',tabs:[{key:'service',label:'서비스 정책',page:'settings'},{key:'connections',label:'서비스 상태',page:'settings'},{key:'roles',label:'서브관리자 등록·권한',page:'roles'},{key:'audit',label:'감사 기록',page:'audit'},{key:'status',label:'운영 상태',page:'beta-operations'},{key:'tools',label:'제한된 시험 도구',page:'virtual-accounts'}]}
   ];
   const aliases=new Map([
     ['dashboard',['home','dashboard']],['analytics',['home','dashboard']],

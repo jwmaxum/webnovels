@@ -269,3 +269,20 @@ test('display editing and previews adapt without clipping mobile controls',()=>{
   assert.match(mobile,/\.display-actions\s+:is\(button, a\)\s*\{[^}]*flex:\s*1 1 140px/);
   assert.match(css,/\.display-notice\s*\{[^}]*white-space:\s*pre-wrap/);
 });
+
+test('quick choices show ranking, send only changed fields and refresh after confirmation',async()=>{
+ const app=setup({handler(action,body,{get,server}){
+  const state=()=>({...get(),capabilities:{canEdit:true,quick:true}});
+  if(action==='get')return state();
+  if(action==='choices')return {revision:server.revision,live:'0',total:1,items:[{id:'2',title:'봄',author:'작가',type:'WEBTOON',rank:1,autoNew:true,new:true,completed:false,recommended:false,flags:{}}]};
+  if(action==='applyChoices'){server.revision='1';return {...state(),saved:true};}
+ }});
+ await app.render();await new Promise(resolve=>setImmediate(resolve));
+ assert.match(app.root.textContent,/랭킹 1위/);
+ const input=all(app.root).find(n=>n.attributes['aria-label']==='봄 추천');
+ input.checked=true;input.onchange();
+ assert.equal(app.calls.some(c=>c.action==='applyChoices'),false);
+ await btn(app.root,'확인 · 바로 반영').onclick();
+ assert.deepEqual(app.calls.find(c=>c.action==='applyChoices').body,{revision:'0',live:'0',changes:[{id:'2',recommended:true}]});
+ assert.match(app.root.textContent,/공개 화면에 반영했습니다/);
+});

@@ -295,3 +295,33 @@ test('real SQL responses cross admin/public API DTO projection with UTC microsec
  assert.doesNotMatch(JSON.stringify(live),/PRIVATE_MANUSCRIPT|PRIVATE_MANIFEST/);
  assert.equal((await rows("select current_setting('TimeZone') value"))[0].value,'Asia/Seoul','UTC serialization settings are function-scoped');
 });
+
+test('quick home merges only explicit changes, preserves drafts and checks eligibility on every read',async()=>{
+ await db.exec("set webnovels.authoring_apply_verified='true'");
+ await db.exec(await read('database/launch/050_site_display_comparison.sql'));
+ const migration=await read('database/launch/060_home_and_subadmins.sql');
+ await db.exec(migration);await db.exec(migration);
+ const quick=async(data,user=curator)=>(await rows('select public.admin_home_choices($1,$2) result',[user,data]))[0].result;
+ const draft=await doc();draft.footerNote='unpublished';await save(draft);
+ assert.equal((await quick({},viewer)).status,403);
+ const initial=await quick({q:'현재 필명',type:'WEBTOON'});
+ assert(initial.items.length>0);assert(initial.items.every(x=>x.type==='WEBTOON'));
+ const change={revision:initial.revision,live:initial.live,changes:[{id:'2',recommended:true,new:true,completed:true},{id:'1',new:false}]};
+ assert.equal((await quick({...change,changes:[{id:'86',new:true}]})).status,409);
+ assert.equal((await quick(change)).saved,true);
+ assert.equal((await quick(change)).status,409);
+ const live=await published();
+ assert.equal(live.footerNote,'');assert.equal((await doc()).footerNote,'unpublished');
+ assert.equal(live.home.featured[0].id,'2');assert.equal(live.home.new[0].id,'2');assert.equal(live.home.completed[0].id,'2');
+ assert(!live.home.new.some(x=>x.id==='1'));
+ const next=await quick({q:'작품 2'});
+ assert.equal(next.items.find(x=>x.id==='2').recommended,true);
+ await db.exec('update public.works set eligible=false where id=2');
+ assert.equal((await published()).home.completed.length,0);
+ await db.exec('update public.works set eligible=true where id=2');
+ await quick({revision:next.revision,live:next.live,changes:[{id:'2',recommended:false,new:null,completed:null}]});
+ assert.equal((await published()).items.length,0);assert.equal((await published()).home.completed.length,0);
+ for(const role of ['anon','authenticated','service_role']){
+  assert.equal((await rows("select has_function_privilege($1,'public.admin_home_choices(uuid,jsonb)','EXECUTE') ok",[role]))[0].ok,role==='service_role');
+ }
+});

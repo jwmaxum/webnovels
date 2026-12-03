@@ -123,7 +123,7 @@ test('OP-01 assets are versioned and load after their existing compatibility dep
   const originalStyle = styles.findIndex(href => href.startsWith('/css/operations-account.css?'));
   const shellStyle = styles.indexOf('/css/admin-shell.css?v=20261101op01');
   assert(originalStyle >= 0 && shellStyle > originalStyle, 'shell overrides load after the operations stylesheet');
-  const navigation = '/js/admin/admin-navigation.js?v=20261101op02';
+  const navigation = '/js/admin/admin-navigation.js?v=20261204';
   const operations = '/js/admin/admin-operations.js?v=20261102op10';
   assert(loader.includes(navigation) && loader.includes(operations));
   assert(loader.indexOf(navigation) < loader.indexOf(operations), 'navigation model must exist before admin operations');
