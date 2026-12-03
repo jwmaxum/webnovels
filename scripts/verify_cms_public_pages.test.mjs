@@ -14,6 +14,39 @@ const notice = { id, category: 'GENERAL', title: 'Release <notes>', body: 'First
 const policy = { policyType: 'TERMS', versionLabel: 'v2', title: 'Service <terms>', body: 'Paragraph one.\nParagraph two.', publishedAt, effectiveAt: publishedAt };
 const noticeUrl = `/notices/${id}/`;
 
+class Element {
+  constructor(tag) { this.tag = tag; this.children = []; this.textContent = ''; this.attributes={}; this.value=''; }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren() { this.children = []; }
+  setAttribute(key,value) { this.attributes[key]=value; }
+  set innerHTML(value) { assert.fail(value); }
+}
+const strings = node => [node.textContent, ...node.children.flatMap(strings)];
+const descendants = node => [node, ...node.children.flatMap(descendants)];
+const nodes=root=>[root,...(root.childNodes||[]).flatMap(nodes)];
+const attribute=(node,key)=>node.attrs?.find(item=>item.name===key)?.value;
+const textContent=node=>node.nodeName==='#text'?node.value:(node.childNodes||[]).map(textContent).join('');
+function dom(node){
+  if(!node)return null;
+  const select=selector=>{
+    if(selector==='#policy-content [data-policy-version]'){
+      const main=nodes(node).find(item=>attribute(item,'id')==='policy-content');
+      return main?nodes(main).filter(item=>attribute(item,'data-policy-version')!==undefined):[];
+    }
+    return nodes(node).filter(item=>{
+      if(selector==='#policy-content')return attribute(item,'id')==='policy-content';
+      if(selector==='[data-policy-version]')return attribute(item,'data-policy-version')!==undefined;
+      if(selector==='time[datetime]')return item.tagName==='time'&&attribute(item,'datetime')!==undefined;
+      if(selector==='link[rel="canonical"]')return item.tagName==='link'&&attribute(item,'rel')==='canonical';
+      return selector.split(',').includes(item.tagName);
+    });
+  };
+  return {textContent:textContent(node),hasAttribute:key=>attribute(node,key)!==undefined,getAttribute:key=>attribute(node,key),
+    querySelector:selector=>dom(select(selector)[0]),querySelectorAll:selector=>select(selector).map(dom)};
+}
+class PolicyDomParser { parseFromString(html){return dom(parse(html));} }
+const adminDisplaySource=readFile(new URL('../public/js/admin/admin-display.js',import.meta.url),'utf8');
+
 function fixture() {
   const published = { notices: [], policies: [] }, calls = [];
   const run = async request => {
@@ -46,6 +79,7 @@ test('canonical policy pages and public API move together from the baseline to t
     const base = await load(path, { headers: { 'If-None-Match': 'previous' } });
     assert.equal(base.status, 200);
     assert.equal(base.headers.get('Cache-Control'), 'no-store');
+    assert.equal(base.headers.get('Access-Control-Allow-Origin'), '*');
     assert.equal(base.headers.get('ETag'), null);
     assert.ok((await base.text()).includes('data-policy-version="web-2026-12-02"'));
   }
@@ -59,6 +93,7 @@ test('canonical policy pages and public API move together from the baseline to t
   const html = await response.text();
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), '*');
   assert.match(html, /data-policy-version="v2"/);
   assert.ok(html.includes('Paragraph one.\nParagraph two.'));
   assert.match(html, /Service &lt;terms&gt;/);
@@ -82,6 +117,7 @@ test('published notice URLs use the detail lookup and disappear after unpublishi
   assert.ok((await (await load('/notices/')).text()).includes(`href="${noticeUrl}"`));
   const detail = await load(noticeUrl);
   assert.equal(detail.status, 200);
+  assert.equal(detail.headers.get('Access-Control-Allow-Origin'),null);
   const html = await detail.text();
   assert.match(html, /Release &lt;notes&gt;/);
   assert.ok(html.includes('First line\nSecond line'));
@@ -94,32 +130,12 @@ test('published notice URLs use the detail lookup and disappear after unpublishi
 });
 
 test('CMS links the active public versions and published notices without giving drafts public links', async () => {
-  class Element {
-    constructor(tag) { this.tag = tag; this.children = []; this.textContent = ''; this.attributes={}; this.value=''; }
-    append(...nodes) { this.children.push(...nodes); }
-    replaceChildren() { this.children = []; }
-    setAttribute(key,value) { this.attributes[key]=value; }
-    set innerHTML(value) { assert.fail(value); }
-  }
-  const strings = node => [node.textContent, ...node.children.flatMap(strings)];
-  const descendants = node => [node, ...node.children.flatMap(descendants)];
-  const source = await readFile(new URL('../public/js/admin/admin-display.js', import.meta.url), 'utf8');
   const baselineHtml=await readFile(new URL('../public/policies/terms/index.html',import.meta.url),'utf8');
   const { run, published } = fixture();
   published.policies = [policy];
   const publishedNotice = { ...notice, status: 'PUBLISHED', publicPath: noticeUrl };
   const sent=[],draft={...policy,id,body:'Paragraph one.\nChanged second paragraph.',versionLabel:'v3',status:'DRAFT'};
   let useBaseline=false;
-  const nodes=root=>[root,...(root.childNodes||[]).flatMap(nodes)];
-  const attribute=(node,key)=>node.attrs?.find(item=>item.name===key)?.value;
-  const textContent=node=>node.nodeName==='#text'?node.value:(node.childNodes||[]).map(textContent).join('');
-  function dom(node){
-    if(!node)return null;
-    const select=selector=>nodes(node).filter(item=>selector==='#policy-content'?attribute(item,'id')==='policy-content'
-      :selector==='[data-policy-version]'?attribute(item,'data-policy-version')!==undefined:selector.split(',').includes(item.tagName));
-    return {textContent:textContent(node),hasAttribute:key=>attribute(node,key)!==undefined,getAttribute:key=>attribute(node,key),
-      querySelector:selector=>dom(select(selector)[0]),querySelectorAll:selector=>select(selector).map(dom)};
-  }
   const win = { document: { createElement: tag => new Element(tag) }, WebNovelsAuth: {
     getActor: () => ({ userId: id, admin: { role: 'SUPER_ADMIN', is_active: true } }),
     api: async (path,options) => {
@@ -134,10 +150,10 @@ test('CMS links the active public versions and published notices without giving 
     }
   } };
   win.fetch=async path=>{assert.equal(path,'/policies/terms/');return new Response(baselineHtml);};
-  win.DOMParser=class { parseFromString(html){return dom(parse(html));} };
+  win.DOMParser=PolicyDomParser;
   win.window = win;
   vm.runInNewContext(await readFile(new URL('../public/js/creator/draft-diff.js',import.meta.url),'utf8'),win);
-  vm.runInNewContext(source, win);
+  vm.runInNewContext(await adminDisplaySource, win);
   const root = new Element('div');
   await win.AdminDisplay.renderPages(root);
   const links = descendants(root).filter(node => node.tag === 'a');
@@ -164,4 +180,61 @@ test('CMS links the active public versions and published notices without giving 
   await button('다시 비교').onclick();
   assert.ok(strings(root).some(text=>text.includes('Using WebNovels')));
   assert.ok(strings(root).some(text=>text.includes('기본 문서의 시행일 미표기')));
+});
+
+test('a successful CMS publication checks the canonical public HTML and retries mismatches without republishing', async () => {
+  const {load,run,published}=fixture();
+  const expected={url:origin+'/policies/terms/',versionLabel:'v3',effectiveAt:'2026-12-03T00:00:00.123456Z'};
+  const draft={...policy,id,versionLabel:'v3',status:'DRAFT'};
+  const sent=[],requests=[];
+  let unavailable=false,owner=id;
+  const window={document:{createElement:tag=>new Element(tag)},DOMParser:PolicyDomParser,AbortSignal,
+    fetch:(url,options)=>{
+      requests.push(url);
+      assert.equal(url,expected.url);
+      assert.deepEqual([options.credentials,options.cache,options.redirect],['omit','no-store','error']);
+      return unavailable?Promise.resolve(new Response('',{status:503})):load(new URL(url).pathname);
+    },
+    WebNovelsAuth:{getActor:()=>({userId:owner,admin:{role:'SUPER_ADMIN',is_active:true}}),api:async(path,options)=>{
+      if(path==='/api/v2/admin/cms/notices')return {notices:[]};
+      if(path==='/api/v2/admin/cms/policies'){
+        if(!options)return {policies:sent.includes('publish')?[]:[draft]};
+        const {action}=JSON.parse(options.body);sent.push(action);
+        if(action==='preview')return {draft,current:policy,page:{source:'CMS',publicPath:'/policies/terms/',versionLabel:policy.versionLabel},reviewToken:'a'.repeat(64),canPublish:true};
+        return {saved:true,publicVerification:expected};
+      }
+      return (await run(new Request(origin+path))).json();
+    }}
+  };
+  window.window=window;
+  vm.runInNewContext(await adminDisplaySource,window);
+  const root=new Element('div'),button=label=>descendants(root).find(node=>node.tag==='button'&&node.textContent===label);
+  const text=()=>strings(root).join('\n');
+  published.policies=[{...policy,effectiveAt:'2026-12-03T09:00:00.123457+09:00'}];
+  await window.AdminDisplay.renderPages(root);
+  assert.deepEqual(requests,[]);
+  await button('공개본과 비교').onclick();
+  const form=descendants(root).filter(node=>node.tag==='form').at(-1);
+  const inputs=descendants(form).filter(node=>node.tag==='input');
+  inputs[0].value='발행 검증 확인';inputs[1].checked=true;inputs[1].onchange();
+  await form.onsubmit({preventDefault(){}});
+  assert.deepEqual(sent,['preview','publish']);
+  assert.deepEqual(requests,[expected.url]);
+  assert.match(text(),/공개 정책 불일치 · 버전, 시행일/);
+  assert.ok(text().includes(expected.effectiveAt));
+  assert.ok(text().includes('2026-12-03T09:00:00.123457+09:00'));
+  unavailable=true;
+  await button('공개 URL 다시 확인').onclick();
+  assert.match(text(),/발행은 완료됐습니다. 공개 URL을 확인하지 못했습니다 \(HTTP 503\)/);
+  unavailable=false;
+  published.policies=[{...policy,versionLabel:'v3',effectiveAt:'2026-12-03T09:00:00.123456+09:00'}];
+  await button('공개 URL 다시 확인').onclick();
+  assert.match(text(),/공개 URL의 버전과 시행일이 일치합니다/);
+  assert.equal(sent.filter(action=>action==='publish').length,1);
+  await window.AdminDisplay.renderPages(root);
+  assert.equal(requests.length,3);
+  assert.match(text(),/공개 URL의 버전과 시행일이 일치합니다/);
+  owner='another-admin';
+  await window.AdminDisplay.renderPages(root);
+  assert.doesNotMatch(text(),/정책 공개 확인/);
 });

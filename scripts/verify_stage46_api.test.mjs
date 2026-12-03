@@ -216,3 +216,24 @@ test('crypto-finance overview degrades gracefully when external quote oracle is 
   assert.equal(body.oracleStatus.available, false);
   assert.equal(body.quotes, null);
 });
+
+test('policy publication returns the committed public verification URL, version and effective instant', async () => {
+  const publishedAt='2026-12-03T00:00:00.123456+00:00', effective='2026-12-02T23:00:00+00:00';
+  const policy={id:policyId,policyType:'TERMS',versionLabel:'v3',status:'PUBLISHED',publishedAt};
+  let effectiveAt=effective,hasEntry=true;
+  const handler=createSecureApi({fetchImpl:makeFetch({rpcHandler:(name,data)=>{
+    assert.equal(name,'stage46_admin_policies');assert.equal(data.p_action,'publish');
+    return Response.json({saved:true,policy,policies:hasEntry?[{...policy,effectiveAt}]:[]});
+  }})});
+  const publish=()=>handler(jsonReq('/api/v2/admin/cms/policies',{method:'POST',body:{
+    action:'publish',id:policyId,reason:'정책 검토 완료',reviewToken:'a'.repeat(64)
+  }}),baseEnv);
+  for(const value of [effective,null]){
+    effectiveAt=value;
+    const response=await publish();assert.equal(response.status,200);
+    assert.deepEqual((await response.json()).publicVerification,{url:'https://webnovels.uk/policies/terms/',versionLabel:'v3',effectiveAt:value??publishedAt});
+  }
+  hasEntry=false;
+  const response=await publish();assert.equal(response.status,200);
+  const body=await response.json();assert.equal(body.saved,true);assert.equal(body.publicVerification,null);
+});

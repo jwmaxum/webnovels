@@ -1,4 +1,5 @@
 export const NOTICES_PATH = '/notices/';
+export const PUBLIC_SITE_ORIGIN = 'https://webnovels.uk';
 export const BASELINE_POLICY_VERSION = 'web-2026-12-02';
 export const POLICY_PAGES = Object.freeze({
   TERMS: { slug: 'terms', title: 'Terms of Service', baseline: true },

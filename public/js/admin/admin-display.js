@@ -24,7 +24,7 @@
   const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
   const text=(value,max)=>typeof value==='string'&&value.length<=max&&!/[<>\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)&&!/[\uD800-\uDFFF]/u.test(value);
   const timestamp=value=>value===null||typeof value==='string'&&Number.isFinite(Date.parse(value));
-  let owner=null,generation=0,dispose=()=>{},state=null;
+  let owner=null,generation=0,dispose=()=>{},state=null,lastPolicyCheck=null;
   const fresh=()=>({document:null,revision:null,dirty:false,conflict:false,canEdit:false,pending:null,preview:null,reason:'',
     cards:new Map(),query:{q:'',type:'ALL',offset:0},legacyOffset:0,server:null,settingsOpen:false,releasesOpen:false,legacyOpen:false,publishMode:'NOW',publishStart:kst(new Date(Date.now()+3600000).toISOString()),publishEnd:'',message:''});
   const el=(parent,tag,value,cls)=>{const node=document.createElement(tag);if(value!=null)node.textContent=String(value);if(cls)node.className=cls;parent.append(node);return node;};
@@ -36,7 +36,7 @@
     for(const [key,name]of options){const item=el(node,'option',name);item.value=key;}node.value=value;node.onchange=()=>action(node.value);return node;}
   function status(parent,value){const node=el(parent,'p',value,'display-status');node.setAttribute('role','status');node.setAttribute('aria-live','polite');return node;}
   function leave(){generation++;dispose();dispose=()=>{};}
-  function reset(){leave();owner=null;state=null;}
+  function reset(){leave();owner=null;state=null;lastPolicyCheck=null;}
   const errorText=error=>({ADMIN_FORBIDDEN:'추천·전시 관리 권한이 없습니다.',DISPLAY_NOT_READY:'추천·전시 서비스 연결을 준비 중입니다.',
     ACCOUNT_SERVICE_NOT_ACTIVATED:'계정 서비스 연결을 준비 중입니다.',DISPLAY_CONFLICT:'다른 관리자의 변경과 충돌했습니다.',REVISION_CONFLICT:'다른 관리자의 변경과 충돌했습니다.',
     RATE_LIMITED:'요청이 많습니다. 잠시 후 다시 시도해주세요.',INVALID_DOCUMENT:'선정 목록과 전시 설정을 확인해주세요.',INVALID_DISPLAY_DOCUMENT:'전시 문구의 형식·길이와 날짜를 확인해주세요. 꺾쇠(<, >)와 HTML 태그는 지원하지 않습니다.',INVALID_DISPLAY_REQUEST:'입력 형식을 확인해주세요.'})[error?.code]||'요청 결과를 확인하지 못했습니다. 연결과 현재 상태를 확인해주세요.';
@@ -288,6 +288,69 @@
       }
     }
   }
+  function policyInstant(value){
+    const parts=typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,6}))?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+    if(!parts)return null;
+    const milliseconds=Date.parse(value);
+    if(!Number.isFinite(milliseconds))return null;
+    // PostgreSQL can publish with microseconds that Date.parse rounds down to milliseconds.
+    return `${milliseconds}:${(parts[1]||'').padEnd(6,'0').slice(3)}`;
+  }
+  function validPolicyReceipt(expected){
+    return typeof expected?.url==='string'&&/^https:\/\/webnovels\.uk\/policies\/(terms|privacy|refund|settlement|youth)\/$/.test(expected.url)
+      && typeof expected.versionLabel==='string'&&/^[A-Za-z0-9._-]{1,32}$/.test(expected.versionLabel)&&policyInstant(expected.effectiveAt)!==null;
+  }
+  async function readPublishedPolicy(expected){
+    try{
+      const response=await fetch(expected.url,{cache:'no-store',credentials:'omit',redirect:'error',signal:globalThis.AbortSignal?.timeout?.(10000)});
+      if(!response.ok)return {state:'unavailable',httpStatus:response.status};
+      const page=new DOMParser().parseFromString(await response.text(),'text/html');
+      const metadata=page.querySelector('#policy-content [data-policy-version]');
+      const versionLabel=metadata?.getAttribute('data-policy-version');
+      const effectiveAt=metadata?.querySelector('time[datetime]')?.getAttribute('datetime');
+      const canonical=page.querySelector('link[rel="canonical"]')?.getAttribute('href');
+      const changes=[];
+      if(canonical!==expected.url)changes.push('대표 URL');
+      if(versionLabel!==expected.versionLabel)changes.push('버전');
+      if(policyInstant(effectiveAt)!==policyInstant(expected.effectiveAt))changes.push('시행일');
+      return {state:changes.length?'mismatch':'matched',changes,versionLabel,effectiveAt};
+    }catch{return {state:'unavailable'};}
+  }
+  function renderPublishedPolicyCheck(parent,record,current){
+    const panel=el(parent,'section',null,'display-preview');
+    el(panel,'h4','정책 공개 확인');
+    const feedback=status(panel,'');
+    if(!validPolicyReceipt(record.expected)){
+      feedback.textContent='발행은 완료됐습니다. 공개 URL을 대조할 발행 정보를 받지 못했습니다.';
+      return;
+    }
+    const expected=record.expected;
+    const link=el(panel,'a','공개 정책 열기');link.href=expected.url;
+    const details=el(panel,'div');
+    const retry=button(panel,'공개 URL 다시 확인',run);
+    function draw(){
+      const result=record.result;
+      retry.disabled=!!record.pending;
+      feedback.textContent=!result?'발행 완료 · 공개 URL을 확인하고 있습니다…':result.state==='matched'?'공개 URL의 버전과 시행일이 일치합니다.'
+        :result.state==='mismatch'?`공개 정책 불일치 · ${result.changes.join(', ')}`
+        :`발행은 완료됐습니다. 공개 URL을 확인하지 못했습니다${result.httpStatus?' (HTTP '+result.httpStatus+')':''}.`;
+      details.replaceChildren();
+      const mismatch=result?.state==='mismatch';
+      const effective=value=>policyInstant(value)===null ? '확인 불가' : date(value)+(mismatch?` (${value})`:'');
+      el(details,'p',`발행 기준 · 버전 ${expected.versionLabel} · 시행 ${effective(expected.effectiveAt)}`);
+      if(mismatch)el(details,'p',`공개 페이지 · 버전 ${result.versionLabel||'미표기'} · 시행 ${effective(result.effectiveAt)}`);
+    }
+    function run(){
+      if(!current())return;
+      if(!record.pending){
+        record.result=null;
+        record.pending=readPublishedPolicy(expected).then(result=>{record.result=result;record.pending=null;});
+      }
+      draw();
+      return record.pending.then(()=>{if(current()&&lastPolicyCheck===record)draw();});
+    }
+    if(record.result)draw();else return run();
+  }
   async function renderPages(root,{isCurrent=()=>true}={}){
     if(owner!==actor()?.userId){reset();owner=actor()?.userId||null;}else leave();
     const turn=generation,user=actor()?.userId,hasRead=()=>!!user&&!!actor()?.admin&&actor().admin.is_active!==false&&(actor().admin.role==='SUPER_ADMIN'||actor().admin.permissions?.includes('OPERATIONS_READ')||actor().admin.permissions?.includes('CONTENT_METADATA_READ')||actor().admin.permissions?.includes('CURATION_WRITE'));
@@ -297,6 +360,7 @@
     const section=el(root,'section',null,'admin-display');section.setAttribute('aria-label','공지·정책 CMS');
     el(section,'h3','공지사항 · 이용약관 · 정책 CMS');
     const feedback=status(section,'공지·정책 문서를 불러오는 중입니다…');
+    const checking=lastPolicyCheck&&renderPublishedPolicyCheck(section,lastPolicyCheck,current);
     const reload=()=>renderPages(root,{isCurrent});
     function publicLink(parent,path,label){const link=el(parent,'a',label);link.href=path;return link;}
     const policyPath=path=>/^\/policies\/(terms|privacy|refund|settlement|youth)\/$/.test(path);
@@ -305,8 +369,11 @@
       if(busy||!current())return;
       busy=true;feedback.textContent='변경 사항을 저장하는 중입니다…';
       try{
-        await window.WebNovelsAuth.api('/api/v2/admin/cms/'+endpoint,{method:'POST',body:JSON.stringify(payload)});
-        if(current())await reload();
+        const result=await window.WebNovelsAuth.api('/api/v2/admin/cms/'+endpoint,{method:'POST',body:JSON.stringify(payload)});
+        if(current()){
+          if(endpoint==='policies'&&payload.action==='publish')lastPolicyCheck={expected:result?.publicVerification,result:null,pending:null};
+          await reload();
+        }
       }catch(err){if(current()){
        const code=err?.code||err?.message;
        feedback.textContent=({
@@ -469,6 +536,7 @@
     }catch(err){
       if(current()){feedback.textContent=window.WebNovelsAuth?.message?.(err)||err?.message||'공지·정책 CMS 조회 실패';button(section,'다시 불러오기',reload);}
     }
+    await checking;
   }
   window.AdminDisplay=Object.freeze({active,render,renderPages,leave,reset});
 })();

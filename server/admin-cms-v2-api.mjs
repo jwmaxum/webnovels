@@ -3,7 +3,7 @@ import { adminWorkflowEnabled } from './admin-workflow-api.mjs';
 import { cryptoCommerceEnabled } from './crypto-commerce-api.mjs';
 import { settlementLedgerV2Enabled } from './settlement-ledger-api.mjs';
 import { loadTreasuryBalances } from './treasury-balances.mjs';
-import { CMS_NOTICE_ID, noticePath, POLICY_PAGES, publicPolicyPages } from './public-content-paths.mjs';
+import { CMS_NOTICE_ID, noticePath, POLICY_PAGES, PUBLIC_SITE_ORIGIN, publicPolicyPages } from './public-content-paths.mjs';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOTICE_ACTIONS = new Set(['list', 'create', 'update', 'publish', 'archive']);
@@ -215,7 +215,23 @@ export async function adminCmsV2Api({ request, env, actor, db, readBody, fail, f
       payload.title = body.title.trim();
       payload.body = body.body.trim();
     }
-    return rpc('stage46_admin_policies', { p_admin: who.userId, p_action: action, p_data: payload });
+    const result = await rpc('stage46_admin_policies', { p_admin: who.userId, p_action: action, p_data: payload });
+    if (action !== 'publish') return result;
+
+    // Both rows come from the publishing transaction, even if another release wins before the public check.
+    const published = result.policy;
+    const entry = Array.isArray(result.policies) && result.policies.find(row => row.id === published?.id);
+    const effectiveAt = entry?.effectiveAt ?? published?.publishedAt;
+    const validReceipt = published?.id === payload.id.toLowerCase() && published.status === 'PUBLISHED'
+      && entry?.status === 'PUBLISHED' && entry.policyType === published.policyType && entry.versionLabel === published.versionLabel
+      && POLICY_TYPES.has(published.policyType) && typeof published.versionLabel === 'string' && VERSION_RE.test(published.versionLabel)
+      && typeof effectiveAt === 'string' && Number.isFinite(Date.parse(effectiveAt));
+    const publicVerification = validReceipt ? {
+      url: `${PUBLIC_SITE_ORIGIN}/policies/${POLICY_PAGES[published.policyType].slug}/`,
+      versionLabel: published.versionLabel,
+      effectiveAt
+    } : null;
+    return { ...result, publicVerification };
   }
 
   fail(404, 'NOT_FOUND');

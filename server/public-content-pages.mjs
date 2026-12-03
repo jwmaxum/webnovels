@@ -1,9 +1,8 @@
 import { handleSecureApi } from './secure-api.mjs';
 import { adminCmsV2Enabled } from './admin-cms-v2-api.mjs';
-import { noticePath, NOTICES_PATH, POLICY_PAGES } from './public-content-paths.mjs';
+import { noticePath, NOTICES_PATH, POLICY_PAGES, PUBLIC_SITE_ORIGIN } from './public-content-paths.mjs';
 import { SECURITY_HEADERS, withSecurityHeaders } from './security-headers.mjs';
 
-const SITE_ORIGIN = 'https://webnovels.uk';
 const SUPPORT_EMAIL = 'ultodangto1@gmail.com';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -21,7 +20,7 @@ function documentPage(request, { title, path, body, status = 200, youth = false 
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escape(title)} | WebNovels</title>
-  <link rel="canonical" href="${SITE_ORIGIN}${escape(path)}">
+  <link rel="canonical" href="${PUBLIC_SITE_ORIGIN}${escape(path)}">
   <link rel="stylesheet" href="/css/design-tokens.css?v=20261031"><link rel="stylesheet" href="/css/policies.css?v=20261203cms">
   </head><body class="policy-page"><a class="policy-skip" href="#policy-content">Skip to content</a>
   <header class="policy-header"><div class="policy-header-inner"><a class="policy-brand" href="/">web<span>novels</span></a>
@@ -33,6 +32,7 @@ function documentPage(request, { title, path, body, status = 200, youth = false 
   <a href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a><p>© WebNovels.</p></footer></body></html>`;
   return new Response(request.method === 'HEAD' ? null : html, { status, headers: {
     ...SECURITY_HEADERS, 'Cache-Control': 'no-store', 'Content-Type': 'text/html; charset=utf-8',
+    ...(path.startsWith('/policies/') ? { 'Access-Control-Allow-Origin': '*' } : {}),
     ...(status !== 200 ? { 'X-Robots-Tag': 'noindex, follow' } : {}),
     ...(status === 503 ? { 'Retry-After': '60' } : {})
   } });
@@ -64,6 +64,7 @@ export async function servePublicContentPage({ request, env, next }, api = handl
     const asset = await next(new Request(request, { headers }));
     const response = withSecurityHeaders(asset);
     response.headers.set('Cache-Control', 'no-store');
+    response.headers.set('Access-Control-Allow-Origin', '*');
     response.headers.delete('ETag');
     response.headers.delete('Last-Modified');
     return response;
