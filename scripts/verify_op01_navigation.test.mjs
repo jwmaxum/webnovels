@@ -18,6 +18,7 @@ test('six groups retain the existing backend leaf and choose an accessible initi
   assert.equal(groups.find(group=>group.key==='finance').href,'/admin/finance?tab=payouts');
   assert.equal(groups.find(group=>group.key==='settings').tabs.find(tab=>tab.key==='connections').page,'settings');
   assert.equal(groups.find(group=>group.key==='content').tabs.find(tab=>tab.key==='pages').page,'content-pages');
+  assert.equal(groups.find(group=>group.key==='inbox').tabs.find(tab=>tab.key==='copyright').page,'copyright-reports');
   assert.deepEqual(Array.from(groups.find(group=>group.key==='finance').tabs,tab=>tab.page),['payments','refunds','settlements','reconciliation']);
   const restricted=navigation.groups((page,tab)=>page==='accounts'&&tab.kind==='author'||page==='audit');
   assert.deepEqual(Array.from(restricted,group=>group.key),['members','settings']);
@@ -36,7 +37,7 @@ test('permission callbacks receive immutable metadata without changing permissio
     assert.throws(()=>{tab.page='settings';},TypeError);
     return page==='accounts'&&tab.kind==='reader';
   });
-  assert.equal(count,21);
+  assert.equal(count,22);
   assert.equal(navigation.groups((page,tab)=>page==='accounts'&&tab.kind==='reader')[0].tabs.length,1);
 });
 

@@ -6,7 +6,7 @@
     {key:'content',label:'콘텐츠·전시',tabs:[{key:'works',label:'작품·회차',page:'works'},{key:'episodes',label:'회차 조회',page:'episodes'},{key:'curation',label:'추천·홈 구성',page:'curation'},{key:'pages',label:'공지·정책',page:'content-pages'}]},
     {key:'members',label:'회원 관리',tabs:[{key:'reader',label:'독자',page:'accounts',kind:'reader'},{key:'author',label:'작가',page:'accounts',kind:'author'}]},
     {key:'finance',label:'결제·정산',defaultTab:'payouts',tabs:[{key:'payments',label:'결제·입금',page:'payments'},{key:'refunds',label:'환불·포인트',page:'refunds'},{key:'payouts',label:'작가 정산',page:'settlements'},{key:'reconciliation',label:'대사',page:'reconciliation'}]},
-    {key:'inbox',label:'통합처리함',tabs:[{key:'cases',label:'신고·변경 검토',page:'cases'},{key:'recovery',label:'원고 복구',page:'recovery'},{key:'appeals',label:'이의제기',page:'appeals'},{key:'support',label:'문의·운영 현황',page:'beta-operations'}]},
+    {key:'inbox',label:'통합처리함',tabs:[{key:'cases',label:'신고·변경 검토',page:'cases'},{key:'copyright',label:'저작권 신고',page:'copyright-reports'},{key:'recovery',label:'원고 복구',page:'recovery'},{key:'appeals',label:'이의제기',page:'appeals'},{key:'support',label:'문의·운영 현황',page:'beta-operations'}]},
     {key:'settings',label:'설정',tabs:[{key:'service',label:'서비스 정책',page:'settings'},{key:'connections',label:'외부 연동',page:'settings'},{key:'roles',label:'운영자·권한',page:'roles'},{key:'audit',label:'감사 기록',page:'audit'},{key:'status',label:'운영 상태',page:'beta-operations'},{key:'tools',label:'제한된 시험 도구',page:'virtual-accounts'}]}
   ];
   const aliases=new Map([
@@ -28,6 +28,7 @@
   };
   const targets=/^(?:WORK|EPISODE|AUTHOR|READER|APPEAL|CONTENT_REVIEW|COMMENT_REPORT|REPORT|author|reader):(.+)$/;
   const workStatus=value=>['ALL','PUBLIC','RESTRICTED','TRASH'].includes(value);
+  const copyrightStatus=value=>['ALL','PENDING'].includes(value);
   const policyHistoryParams=['publicationId','policyResult'];
   const filters=Object.freeze({
     source,kind:value=>['reader','author'].includes(value),accountId:identifier,caseId:identifier,workId:value=>decimal(value)&&value!=='0',episodeId:value=>decimal(value)&&value!=='0',changeId:identifier,
@@ -60,7 +61,8 @@
       if(policyHistoryParams.includes(key)&&tab.page!=='content-pages')continue;
       if(!model.params||!Object.hasOwn(model.params,key))continue;
       const value=model.params[key];if(value===undefined)continue;
-      if(typeof value!=='string'||!filters[key](value)||key==='status'&&tab.page==='works'&&!workStatus(value))return null;
+      if(typeof value!=='string'||!filters[key](value)||key==='status'&&tab.page==='works'&&!workStatus(value)
+        ||key==='status'&&tab.page==='copyright-reports'&&!copyrightStatus(value))return null;
       if(key==='q'&&!value.trim())continue;
       params.set(key,key==='accountId'||key==='publicationId'?value.toLowerCase():key==='q'?value.trim():value);
     }
@@ -117,6 +119,7 @@
       }
     }
     if(tab.page==='works'&&params.status&&!workStatus(params.status))return failure();
+    if(tab.page==='copyright-reports'&&params.status&&!copyrightStatus(params.status))return failure();
     if(forcedSource&&params.source&&params.source!==forcedSource)return failure();
     const chosenSource=tab.page==='cases'?(forcedSource||params.source||'CONTENT_REVIEW'):undefined;
     if(chosenSource)params.source=chosenSource;

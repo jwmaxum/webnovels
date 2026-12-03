@@ -1,0 +1,13 @@
+.policy-page .copyright-portal { max-width: 720px; margin: 2rem auto; width: calc(100% - 2rem); }
+.copyright-form { display: grid; gap: .45rem; margin-block: 1.35rem; }
+.copyright-form > label { color: var(--text-strong); font-weight: 650; margin-top: .45rem; }
+.copyright-search, .copyright-submit { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.copyright-search input { flex: 1 1 12rem; }
+.copyright-form :is(input:not([type=checkbox]), select, textarea) { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--border-strong); border-radius: .5rem; padding: .55rem .7rem; background: var(--bg-elevated); color: var(--text-primary); font: inherit; }
+.copyright-form textarea { resize: vertical; }
+.copyright-form button { min-height: 44px; padding: .45rem 1rem; border: 1px solid var(--selected-fg); border-radius: .5rem; background: var(--selected-bg); color: var(--selected-fg); font: inherit; font-weight: 650; cursor: pointer; }
+.copyright-form button:disabled { color: var(--text-secondary); border-color: var(--border-strong); background: var(--bg-subtle); cursor: default; }
+.copyright-form :is(input, select, textarea, button):focus-visible { outline: 3px solid var(--border-focus); outline-offset: 3px; }
+.copyright-confirm { min-height: 44px; display: flex; align-items: start; gap: .55rem; }
+.copyright-confirm input { min-width: 1.15rem; min-height: 1.15rem; margin-block-start: .35rem; }
+.copyright-form [role=status]:empty { margin: 0; }

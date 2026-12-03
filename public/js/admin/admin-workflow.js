@@ -110,7 +110,14 @@
         if(!current(c))return;
         const code=error.code||error.message||'요청 실패';
         if([401,403].includes(error.status)){note.textContent='세션 또는 권한이 변경되었습니다. 다시 로그인해 주세요.';return;}
-        if(error.status===409){note.textContent='다른 처리와 충돌했습니다. 최신 상태를 다시 확인해 주세요. ('+code+')';button(f,'최신 상태 불러오기',()=>render(host,c.page,c.options));return;}
+        if(error.status===409){
+          if(code==='COPYRIGHT_REPORT_PENDING'){
+            note.textContent='저작권 신고를 검토한 뒤 공개 상태를 결정할 수 있습니다.';
+            const link=el(f,'a','저작권 신고 검토 열기','btn btn-outline btn-sm');
+            link.href='/admin/inbox?tab=copyright'+(pending?.workId?'&workId='+encodeURIComponent(pending.workId):'');
+          }else{note.textContent='다른 처리와 충돌했습니다. 최신 상태를 다시 확인해 주세요. ('+code+')';button(f,'최신 상태 불러오기',()=>render(host,c.page,c.options));}
+          return;
+        }
         if(error.status>=400&&error.status<500){pending=null;for(const n of f.querySelectorAll('input,select,textarea,button'))n.disabled=false;save.textContent='수정 후 실행';}
         else {save.disabled=false;save.textContent='같은 요청 다시 확인';}
         note.textContent=(pending?'결과를 확인하지 못했습니다. 입력을 유지한 동일 요청으로 확인합니다. ':'입력을 확인해 주세요. ')+code;

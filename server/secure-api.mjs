@@ -25,6 +25,7 @@ import { readerExperienceV2Api } from './reader-experience-v2-api.mjs';
 import { creatorAnalyticsApi } from './creator-analytics-api.mjs';
 import { settlementLedgerApi } from './settlement-ledger-api.mjs';
 import { adminCmsV2Api } from './admin-cms-v2-api.mjs';
+import { copyrightReportsApi } from './copyright-reports-api.mjs';
 import { opsLifecycleApi } from './ops-lifecycle-api.mjs';
 import { grandOpenApi } from './grand-open-api.mjs';
 const READER_FIELDS = 'id,auth_user_id,username,nickname,status,is_adult_verified,adult_verified_at,points';
@@ -110,7 +111,13 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
           ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(8000)
         });
         if(response.status===404&&table==='rpc/site_display_ready')return false;
-        if (!response.ok) fail(response.status === 409 ? 409 : response.status === 403 ? 403 : 503, response.status === 409 ? 'CONFLICT' : response.status === 403 ? 'ACCOUNT_INACTIVE' : 'DATABASE_UNAVAILABLE');
+        if (!response.ok) {
+          if (response.status === 400 || response.status === 409) {
+            const cause = await response.json().catch(() => null);
+            if (cause?.code === '23514' && cause.message === 'COPYRIGHT_REPORT_PENDING') fail(409, 'COPYRIGHT_REPORT_PENDING');
+          }
+          fail(response.status === 409 ? 409 : response.status === 403 ? 403 : 503, response.status === 409 ? 'CONFLICT' : response.status === 403 ? 'ACCOUNT_INACTIVE' : 'DATABASE_UNAVAILABLE');
+        }
         if (response.status === 204) return [];
         return response.json();
       }
@@ -169,6 +176,8 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
         return actorPromise;
       }
       const path = url.pathname;
+      if (path === '/api/v2/copyright-reports')
+        return reply(await copyrightReportsApi({ request, actor, db, readBody, fail, secret }));
       if (['/api/v2/reader/growth','/api/v2/creator/growth','/api/v2/admin/growth','/api/v2/growth/seo'].includes(path))
         return reply(await growthApi({request,env,actor,db,readBody,fail}));
       if (path === '/api/v2/payments' || path.startsWith('/api/v2/payments/'))

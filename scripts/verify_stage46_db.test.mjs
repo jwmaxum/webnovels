@@ -611,6 +611,78 @@ test('current public rechecks enter history, update the queue, and reject stale 
   }
 });
 
+test('guest and member copyright complaints immediately hide works and only an authorized decision clears the hold',async()=>{
+  const migration=await readFile(new URL('../database/launch/059_copyright_report_review.sql',import.meta.url),'utf8');
+  await db.exec(migration);await db.exec(migration);
+  const find=(title,work=null,who=null)=>query('select public.copyright_report_works($1,$2,$3) result',[title,work,who]);
+  const list=(who=admin,work=null,status='PENDING')=>query('select public.admin_copyright_report_list($1,$2,0,$3) result',[who,work,status]);
+  const submit=(who,work,contact,details,request=uid(),network='a'.repeat(64))=>query(
+    "select public.copyright_submit_report($1,$2,$3,'RIGHTS_HOLDER','https://original.example/story',$4,$5,$6) result",
+    [who,work,contact,details,request,network]);
+  const review=(work,version,decision,who=admin,request=uid())=>query(
+    "select public.admin_resolve_copyright_reports($1,$2,$3,$4,'Reviewed the supplied evidence',$5) result",[who,work,version,request,decision]);
+  const visible=(work,episode=null)=>query('select authoring.stage8_visible($1,$2) result',[work,episode]);
+  await db.exec('begin');
+  try{
+    const fixtureWork=await query("select public.creator_works($1,'create',null,$2,$3) result",[admin,j({title:'Rights report test novel'}),uid()]);
+    const work=String(fixtureWork.work.id);
+    const episode=(await db.query("insert into public.episodes(work_id,episode_number,title,status,is_free,access_policy) values($1,1,'Prologue','PUBLISHED',true,'FREE') returning id",[work])).rows[0].id;
+    await db.query("update public.works set status='ONGOING',published_at=now() where id=$1",[work]);
+    await db.query("update authoring.work_state set visibility='PUBLIC' where work_id=$1",[work]);
+    assert.equal(await visible(work,episode),true);
+    assert.equal((await find('Rights report')).items[0].id,work);
+    const request=uid(),details='An identified passage is reproduced from the original work without permission.';
+    const guest=await submit(null,work,'guest@example.test',details,request);
+    assert.ok(guest.reportId);assert.equal(guest.duplicate,false);
+    assert.equal(await visible(work,episode),false);
+    assert.equal((await find('',work)).items.length,0);
+    assert.equal((await list()).items.find(item=>item.workId===work).pendingCount,1);
+    const first=(await list(admin,work)).work;
+    assert.equal((await list(reader,work)).status,403);
+    assert.equal((await review(work,first.workVersion,'REPUBLISH',limited)).status,403);
+    await db.exec('savepoint ordinary_release');
+    await assert.rejects(db.query("update authoring.work_state set moderation_state='CLEAR' where work_id=$1",[work]),/COPYRIGHT_REPORT_PENDING/);
+    await db.exec('rollback to savepoint ordinary_release');
+    assert.equal((await submit(reader,work,'member@example.test',details)).duplicate,false);
+    const received=await list(admin,work);
+    assert.deepEqual(received.reports.map(report=>report.reporterType).sort(),['GUEST','MEMBER']);
+    assert.equal((await review(work,first.workVersion,'REPUBLISH')).error,'WORK_CONFLICT');
+    const republishNonce=uid(),republished=await review(work,received.work.workVersion,'REPUBLISH',admin,republishNonce);
+    assert.deepEqual(republished,{saved:true,workId:work,decision:'REPUBLISH',visible:true});
+    assert.deepEqual(await review(work,received.work.workVersion,'REPUBLISH',admin,republishNonce),republished);
+    assert.equal(await visible(work,episode),true);
+    assert.deepEqual(await submit(null,work,'guest@example.test',details,request),{reportId:guest.reportId,duplicate:true});
+    assert.deepEqual(await submit(null,work,'guest@example.test',details),{reportId:guest.reportId,duplicate:true});
+    assert.equal(await visible(work,episode),true);
+
+    for(let index=0;index<3;index++)assert.equal((await submit(null,work,`other${index}@example.test`,details+` Additional evidence ${index}.`)).duplicate,false);
+    assert.equal((await submit(null,work,'sixth@example.test',details+' Another attempt over the quota.')).status,429);
+    const pending=await list(admin,work);
+    const deleted=await review(work,pending.work.workVersion,'DELETE');
+    assert.deepEqual(deleted,{saved:true,workId:work,decision:'DELETE',visible:false});
+    assert.equal(await visible(work,episode),false);
+    const final=await list(admin,work,'ALL');
+    assert.equal(final.work.trashed,true);assert.equal(final.work.pendingCount,0);
+    assert.equal(final.reports[0].decision,'DELETE');
+    assert.equal(await query("select count(*)::int result from authoring.workflow_events where work_id=$1 and action in ('COPYRIGHT_REPUBLISH','COPYRIGHT_DELETE','WORK_TRASH')",[work]),3);
+    assert.equal((await db.query('select id from public.episodes where id=$1',[episode])).rows.length,1);
+    const comic=String((await query("select public.creator_works($1,'create',null,$2,$3) result",[admin,j({title:'Rights report test webtoon'}),uid()])).work.id);
+    await db.query("update public.works set status='ONGOING',published_at=now(),content_type='WEBTOON' where id=$1",[comic]);
+    await db.query("update authoring.work_state set visibility='PUBLIC' where work_id=$1",[comic]);
+    assert.equal((await find('webtoon')).items.find(item=>item.id===comic).contentType,'WEBTOON');
+    assert.equal((await submit(null,comic,'comic@example.test',details,uid(),'b'.repeat(64))).duplicate,false);
+    assert.equal(await visible(comic),false);
+  }finally{await db.exec('rollback');}
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('set role '+role);
+    try{
+      await assert.rejects(db.query('select * from authoring.copyright_reports'),/permission denied/);
+      if(role==='service_role')assert.ok(Array.isArray((await find('Rights report')).items));
+      else await assert.rejects(find('Rights report'),/permission denied/);
+    }finally{await db.exec('reset role');}
+  }
+});
+
 test('stage46_admin_jump resolves works, episodes, members, crypto tx/orders, and settlements while enforcing RBAC', async () => {
   const workMatch = await query('select public.stage46_admin_jump($1,$2) result', [admin, 'work:' + workId]);
   assert.ok(workMatch.matches.some(m => m.kind === 'WORK' && m.href === `/admin/content?tab=works&workId=${workId}`));

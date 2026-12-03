@@ -7,6 +7,7 @@ const decimal=(value,zero=false)=>typeof value==='string' && (zero?/^(0|[1-9]\d{
 const sources=['CONTENT_REVIEW','COMMENT_REPORT','REPORT'];
 const reads={cases:['source','offset'],appeals:['offset'],assignees:['source'],accounts:['kind','offset'],
   'account-support':['kind','accountId'],'work-list':['q','offset','status'],'work-detail':['workId'],
+  'copyright-list':['workId','offset','status'],
   'work-trash-context':['workId','section','offset'],'work-restore-check':['workId'],curation:[],preview:['at'],audit:['offset','target']};
 const writes={
   'case-update':['source','caseId','revision','assigneeId','priority','dueAt','evidence','duplicateId','targetVersion'],
@@ -15,6 +16,8 @@ const writes={
   'appeal-followup':['appealId','decision','targetVersion'],
   moderate:['workId','version','decision'],
   'work-trash':['workId','version','password','passwordConfirmation'],
+  'copyright-delete':['workId','version','password','passwordConfirmation'],
+  'copyright-republish':['workId','version'],
   'work-restore':['workId','version','reviewToken','confirmed'],
   'account-moderate':['kind','accountId','expectedStatus','decision'],
   'curation-save':['placementId','revision','workId','slot','position','startsAt','endsAt','enabled'],
@@ -33,7 +36,7 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
   for(const key of url.searchParams.keys())if(!allowed.includes(key)||url.searchParams.getAll(key).length!==1)fail(400,'INVALID_QUERY');
   const who=await actor();
   if(!who.admin?.is_active||!['SUPER_ADMIN','ADMIN','SUB_ADMIN'].includes(who.admin.role))fail(403,'ADMIN_REQUIRED');
-  if(action==='work-trash'&&!['SUPER_ADMIN','ADMIN'].includes(who.admin.role)&&
+  if(['work-trash','copyright-delete'].includes(action)&&!['SUPER_ADMIN','ADMIN'].includes(who.admin.role)&&
     !(who.admin.role==='SUB_ADMIN'&&who.admin.permissions?.includes('WORK_DELETE')))fail(403,'ADMIN_FORBIDDEN');
   if((action==='work-restore-check'||action==='work-restore')&&who.admin.role!=='SUPER_ADMIN')fail(403,'ADMIN_FORBIDDEN');
   if(action==='curation-save'&&await siteDisplayInstalled((name,body)=>db('rpc/'+name,{}, {method:'POST',body})))fail(409,'SITE_DISPLAY_REQUIRED');
@@ -54,7 +57,7 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
   if('accountId' in data&&!(data.kind==='reader'?UUID.test(data.accountId||''):decimal(data.accountId)))invalid();
   if('target' in data&&(data.target.length>100||/[\x00-\x1f]/.test(data.target)))invalid();
   if('q' in data&&(data.q.length>100||/[\x00-\x1f]/.test(data.q)))invalid();
-  if('status' in data&&!['ALL','PUBLIC','RESTRICTED','TRASH'].includes(data.status))invalid();
+  if('status' in data&&!(action==='copyright-list'?['ALL','PENDING']:['ALL','PUBLIC','RESTRICTED','TRASH']).includes(data.status))invalid();
   if('at' in data&&!timestamp(data.at))invalid();
   if(write) {
     if(writes[action].some(key=>!(key in data)))invalid();
@@ -79,7 +82,7 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     if(['work-detail','work-trash-context','work-restore-check'].includes(action)&&!data.workId)invalid();
     if(action==='work-trash-context'&&data.section&&!['ALL','AUDIT','PURCHASES','SUPPORT'].includes(data.section))invalid();
   }
-  if(action==='work-trash'){
+  if(['work-trash','copyright-delete'].includes(action)){
     const {password,passwordConfirmation,workId,version,requestId,reason}=data;
     const validPassword=value=>typeof value==='string'&&value.length>0&&value.length<=256;
     if(!validPassword(password)||!validPassword(passwordConfirmation))fail(400,'TWO_PASSWORDS_REQUIRED');
@@ -109,6 +112,14 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
     }
     await checkPassword(password);
     await checkPassword(passwordConfirmation);
+    if(action==='copyright-delete'){
+      const result=await db('rpc/admin_resolve_copyright_reports',{}, {method:'POST',body:{
+        p_admin:who.userId,p_work:workId,p_version:version,p_request:requestId,p_reason:reason.trim(),p_decision:'DELETE'
+      }});
+      if(result?.error)fail([400,403,404,409].includes(result.status)?result.status:503,result.error);
+      if(result?.saved!==true||result.workId!==workId||result.decision!=='DELETE')fail(503,'WORKFLOW_UNAVAILABLE');
+      return result;
+    }
     const result=await db('rpc/admin_work_trash',{}, {method:'POST',body:{
       p_admin:who.userId,p_work:workId,p_version:version,p_request:requestId,p_reason:reason.trim()
     }});
@@ -118,7 +129,13 @@ export async function adminWorkflowApi({request,env,actor,authenticatedUser,db,r
   }
   const rpc=(name,body)=>db('rpc/'+name,{}, {method:'POST',body});
   let result;
-  if(action==='work-restore-check')result=await rpc('admin_work_restore_check',{p_admin:who.userId,p_work:data.workId});
+  if(action==='copyright-list')result=await rpc('admin_copyright_report_list',{
+    p_admin:who.userId,p_work:data.workId||null,p_offset:Number(data.offset||0),p_status:data.status||'PENDING'
+  });
+  else if(action==='copyright-republish')result=await rpc('admin_resolve_copyright_reports',{
+    p_admin:who.userId,p_work:data.workId,p_version:data.version,p_request:data.requestId,p_reason:data.reason.trim(),p_decision:'REPUBLISH'
+  });
+  else if(action==='work-restore-check')result=await rpc('admin_work_restore_check',{p_admin:who.userId,p_work:data.workId});
   else if(action==='work-restore')result=await rpc('admin_work_restore',{
     p_admin:who.userId,p_work:data.workId,p_version:data.version,p_review:data.reviewToken,p_request:data.requestId,p_reason:data.reason.trim()
   });

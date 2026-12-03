@@ -37,6 +37,9 @@
 #view-admin-cms .admin-policy-queue small { display: block; color: var(--text-secondary); font-weight: 400; }
 #view-admin-cms .admin-policy-queue :is(td, a) { font-variant-numeric: tabular-nums; }
 #view-admin-cms .admin-policy-queue a { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; color: var(--link-color); text-decoration: underline; text-underline-offset: 3px; }
+#view-admin-cms .admin-copyright-review article { margin-block: 12px; }
+#view-admin-cms .admin-copyright-review .copyright-report-details { white-space: pre-wrap; color: var(--text-primary); }
+#view-admin-cms .admin-copyright-review .admin-tool-links label > span { display: block; margin-bottom: 4px; }
 #view-admin-cms .workflow-delete-panel { margin-block: 16px; padding: 12px; border: 1px solid var(--border-strong); border-radius: 8px; }
 #view-admin-cms .workflow-delete-panel > button { min-height: 44px; }
 #view-admin-cms .workflow-delete-panel form[hidden] { display: none; }

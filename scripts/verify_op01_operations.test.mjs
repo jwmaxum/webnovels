@@ -199,6 +199,49 @@ test('primary navigation has exactly six accessible groups with a single current
   assert.equal(last(app).page,'works');assert.equal(app.nodes.adminOperationsShell.hidden,false);
   assert.ok(app.nodes.adminConsoleIdentity.textContent.includes('운영자'));
 });
+
+test('copyright review opens a work and supports a controlled republish or password-confirmed deletion',async()=>{
+  const saved=[];
+  let pending=2;
+  const handler=(url,options)=>{
+    if(url.includes('action=copyright-list&')&&!url.includes('workId=')){
+      return {items:[{workId:'42',title:'Reported work',pendingCount:pending,latestAt:'2026-12-03T02:40:00Z'}]};
+    }
+    if(url.includes('action=copyright-list&'))return {work:{workId:'42',title:'Reported work',workVersion:'7',pendingCount:pending,canRepublish:true,canDelete:true},
+      reports:[{reportId:'receipt',reporterType:'GUEST',contactEmail:'reporter@example.test',relationship:'RIGHTS_HOLDER',details:'Reported passage and original work'}]};
+    if(/action=copyright-(republish|delete)$/.test(url)){
+      saved.push(JSON.parse(options.body));pending=0;
+      const deleting=url.endsWith('-delete');return {saved:true,workId:'42',decision:deleting?'DELETE':'REPUBLISH',visible:!deleting};
+    }
+    return {works:8};
+  };
+  const app=setup({handler});app.context.crypto=globalThis.crypto;
+  const root=app.nodes.adminOperationsContent;
+  await app.api.openRoute('/admin/inbox?tab=copyright',false);
+  await root.querySelectorAll('a').find(link=>link.textContent==='Reported work').onclick({preventDefault(){}});
+  assert.match(root.textContent,/회신용 이메일 reporter@example.test/);
+  assert.match(root.textContent,/미처리 신고 2건/);
+  const [republish,deletion]=root.querySelectorAll('form');
+  republish.querySelector('textarea').value='원본과 비교하여 재게시 결정';
+  await republish.onsubmit({preventDefault(){}});
+  assert.match(root.textContent,/작품을 다시 게시했습니다/);
+  assert.equal(saved[0].workId,'42');assert.equal(saved[0].version,'7');assert.equal(saved[0].password,undefined);
+  pending=2;await app.api.openRoute('/admin/inbox?tab=copyright&workId=42',false);
+  const deleteForm=root.querySelectorAll('form')[1];
+  const passwords=deleteForm.querySelectorAll('input');
+  deleteForm.querySelector('textarea').value='저작권 침해 사실 확인';
+  passwords[0].value='test-password';passwords[1].value='mismatch';
+  await deleteForm.onsubmit({preventDefault(){}});assert.equal(saved.length,1);
+  passwords[1].value='test-password';
+  await deleteForm.onsubmit({preventDefault(){}});
+  assert.equal(saved[1].passwordConfirmation,'test-password');
+  assert.match(root.textContent,/작품을 휴지통으로 옮겼습니다/);
+  assert.equal(passwords[0].value,'');
+  assert.ok(deletion);
+  const deniedApp=setup({permissions:['CASE_READ'],handler});
+  await deniedApp.api.openRoute('/admin/inbox?tab=copyright',false);
+  denied(deniedApp);assert.equal(deniedApp.calls.length,0);
+});
 test('work detail navigation, explicit list return and browser history keep the same filters and page',async()=>{
   const app=setup();
   await app.api.openRoute('/admin/content?tab=works&offset=30&status=TRASH&q=Fantasy%2FStory',false);

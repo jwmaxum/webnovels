@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copyright report | WebNovels</title>
+  <link rel="canonical" href="https://webnovels.uk/copyright-report/">
+  <link rel="stylesheet" href="/css/design-tokens.css?v=20261031">
+  <link rel="stylesheet" href="/css/policies.css?v=20261031r6">
+  <link rel="stylesheet" href="/css/copyright-report.css">
+  <script defer src="/vendor/supabase/supabase-2.112.3.js" integrity="sha384-qafw21c/iciq0VXsi9FzkfoQv5I/V0iqE4lSNcKXPnW9/UTJLnv5CcN4FHxVLnKg"></script>
+  <script defer src="/supabase-public-config.js?v=20261103op13"></script>
+  <script defer src="/api/public-config.js"></script>
+  <script defer src="/supabase-admin.js?v=20261130s48"></script>
+  <script defer src="/js/core/reader-static-messages.js?v=20261203copyright"></script>
+  <script defer src="/js/core/reader-arabic-messages.js?v=20261203copyright"></script>
+  <script defer src="/js/core/reader-i18n.js?v=20261106mlar"></script>
+  <script defer src="/js/reader/copyright-report.js"></script>
+</head>
+<body class="policy-page">
+  <header class="policy-header">
+    <div class="policy-header-inner">
+      <a class="policy-brand" href="/">web<span>novels</span></a>
+      <a class="policy-home" href="/company/" data-i18n="static.company">Help Center</a>
+    </div>
+  </header>
+  <main class="policy-article copyright-portal" aria-labelledby="copyright-title">
+    <h1 id="copyright-title" data-i18n="static.copyrightReport">Report copyright infringement</h1>
+    <p data-i18n="static.copyrightIntro">Anyone can report a work. A work is hidden while an administrator reviews the report.</p>
+    <form id="copyright-work-search" class="copyright-form" role="search">
+      <label for="copyright-query" data-i18n="static.copyrightFindWork">Search by title or author</label>
+      <div class="copyright-search">
+        <input id="copyright-query" type="search" required maxlength="100">
+        <button type="submit" data-i18n="static.copyrightSearch">Search</button>
+      </div>
+      <p id="copyright-search-status" role="status"></p>
+    </form>
+    <form id="copyright-report" class="copyright-form" method="post">
+      <label for="copyright-work" data-i18n="static.copyrightWork">Work to report</label>
+      <select id="copyright-work" required disabled></select>
+      <label for="copyright-email" data-i18n="static.copyrightEmail">Contact email</label>
+      <input id="copyright-email" type="email" autocomplete="email" maxlength="254" required>
+      <label for="copyright-relationship" data-i18n="static.copyrightRelationship">Relationship to the original work</label>
+      <select id="copyright-relationship" required>
+        <option value="" data-i18n="static.copyrightChoose">Choose an option</option>
+        <option value="RIGHTS_HOLDER" data-i18n="static.copyrightRightsHolder">Rights holder</option>
+        <option value="REPRESENTATIVE" data-i18n="static.copyrightRepresentative">Authorized representative</option>
+        <option value="OTHER" data-i18n="static.copyrightOther">Other reporter</option>
+      </select>
+      <label for="copyright-source" data-i18n="static.copyrightSource">Original work URL, if available</label>
+      <input id="copyright-source" type="url" inputmode="url" placeholder="https://" maxlength="500">
+      <label for="copyright-details" data-i18n="static.copyrightDetails">Describe the original work and the affected episodes or passages</label>
+      <textarea id="copyright-details" required minlength="20" maxlength="4000" rows="6"></textarea>
+      <label class="copyright-confirm"><input id="copyright-confirmed" type="checkbox" required>
+        <span data-i18n="static.copyrightConfirm">I believe this report is accurate and agree to be contacted about it.</span>
+      </label>
+      <div class="copyright-submit"><button id="copyright-submit" type="submit" disabled data-i18n="static.copyrightSend">Submit report</button>
+        <a href="/policies/privacy/" data-i18n="static.privacyNotice">Privacy Notice</a>
+      </div>
+      <p id="copyright-report-status" role="status" tabindex="-1"></p>
+    </form>
+  </main>
+</body>
+</html>

@@ -31,6 +31,7 @@
   }
   const can = permission => own()?.role === 'SUPER_ADMIN' || own()?.permissions?.includes(permission);
   const canDeleteWorks = () => own()?.role === 'ADMIN' || can('WORK_DELETE');
+  const canReviewCopyright = () => canDeleteWorks() || can('CONTENT_MODERATE');
   const testToolsEnabled = () => ['pointsTestEnabled','chargingTestEnabled','settlementsTestEnabled']
     .some(flag => window.WEBNOVELS_CONFIG?.[flag] === true);
   const combinedLedger = () => window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true &&
@@ -41,6 +42,7 @@
         key === 'dashboard' ? (can('OPERATIONS_READ') || can('DASHBOARD')) :
           key === 'beta-operations' ? (can('OPERATIONS_READ') || can('CASE_READ')) :
             key === 'cases' ? (can('CASE_READ') || can('CONTENT_REVIEW') || can('COMMENT_REPORT')) :
+              key === 'copyright-reports' ? window.WEBNOVELS_CONFIG?.adminWorkflowEnabled === true && canReviewCopyright() :
               key === 'appeals' ? can('CASE_READ') :
                 key === 'accounts' ? (can('ACCOUNTS_READ') || can('USER_MGMT') || can('CREATOR_MGMT')) :
                   key === 'content-pages' ? (can('OPERATIONS_READ') || can('CONTENT_METADATA_READ') || can('CURATION_WRITE')) :
@@ -185,6 +187,110 @@
     const panel = el(root(), 'section', null, 'admin-preparation-state'); el(panel, 'h3', title); el(panel, 'p', text);
     if (href) link(panel, label, href, 'btn btn-outline');
   }
+  async function renderCopyrightReports(isCurrent) {
+    const host=el(root(),'section',null,'admin-workspace admin-copyright-review');
+    const workId=route.params.workId,offset=Number(route.params.offset||0),status=route.params.status||'PENDING';
+    const endpoint='/api/v2/admin/workflow?action=';
+    const path=params=>navigation.path({group:'inbox',tab:'copyright',params});
+    const format=value=>value?new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'';
+    const relationship={RIGHTS_HOLDER:'권리자 본인',REPRESENTATIVE:'권리자의 대리인',OTHER:'기타 신고자'};
+    const reviewState={REPUBLISH:'재게시 결정',DELETE:'삭제 결정'};
+    const errorLabels={WORK_CONFLICT:'작품 상태가 바뀌거나 새 신고가 접수되었습니다. 목록을 갱신해 주세요.',
+      COPYRIGHT_REPORTS_ALREADY_REVIEWED:'이미 처리된 신고입니다.',WORK_NOT_PUBLIC:'현재 상태에서는 이 작품을 다시 게시할 수 없습니다.',
+      SCHEDULE_RUNNING:'처리 중인 예약 발행이 있습니다. 완료 후 삭제해 주세요.',ADMIN_REAUTH_FAILED:'관리자 비밀번호를 확인해 주세요.',
+      PASSWORD_CONFIRMATION_MISMATCH:'두 비밀번호 입력값을 확인해 주세요.',RATE_LIMITED:'요청이 많습니다. 잠시 후 다시 시도해 주세요.'};
+    el(host,'h3','저작권 신고');
+    const links=el(host,'div',null,'admin-section-tabs');
+    if(workId)link(links,'신고 목록',path({status}));
+    else for(const [value,label] of [['PENDING','처리 대기'],['ALL','전체 이력']]){
+      const filter=link(links,label,path({status:value}));if(value===status)filter.setAttribute('aria-current','page');
+    }
+    const feedback=el(host,'p','신고 목록을 불러오는 중입니다…');feedback.setAttribute('role','status');
+    const content=el(host,'div');
+    const pages=el(host,'div',null,'admin-section-tabs');
+    let generation=0;
+    async function load(){
+      if(!isCurrent())return;
+      const turn=++generation;
+      content.replaceChildren();pages.replaceChildren();feedback.textContent='신고 내역을 불러오는 중입니다…';
+      try{
+        const query=new URLSearchParams({status,offset:String(offset)});
+        if(workId)query.set('workId',workId);
+        const data=await window.WebNovelsAuth.api(endpoint+'copyright-list&'+query);
+        if(!isCurrent()||turn!==generation)return;
+        feedback.textContent='';
+        if(workId){
+          if(data?.work?.workId!==workId||!Array.isArray(data.reports))throw Error('INVALID_COPYRIGHT_REVIEW');
+          drawWork(data.work,data.reports);
+        }else{
+          if(!Array.isArray(data?.items))throw Error('INVALID_COPYRIGHT_REVIEW');
+          if(!data.items.length)feedback.textContent='조회할 저작권 신고가 없습니다.';
+          for(const item of data.items){
+            const href=path({workId:item.workId,status});if(!href)continue;
+            const row=el(content,'article',null,'admin-overview-card');
+            link(row,item.title,href);
+            el(row,'p',`미처리 ${item.pendingCount}건 · 최근 접수 ${format(item.latestAt)}`);
+          }
+        }
+        if(offset>0)link(pages,'이전',path({status,...(workId?{workId}:{}),offset:String(Math.max(0,offset-20))}));
+        if(Number.isSafeInteger(data.nextOffset)&&data.nextOffset>offset)
+          link(pages,'다음',path({status,...(workId?{workId}:{}),offset:String(data.nextOffset)}));
+      }catch{
+        if(!isCurrent()||turn!==generation)return;
+        feedback.textContent='저작권 신고를 불러오지 못했습니다.';
+        button(pages,'다시 불러오기',load);
+      }
+    }
+    function drawWork(work,reports){
+      el(content,'h4',work.title);
+      el(content,'p',work.pendingCount?`이 작품의 미처리 신고 ${work.pendingCount}건을 함께 처리합니다.`:'처리 대기 중인 신고가 없습니다.');
+      for(const report of reports){
+        const card=el(content,'article',null,'admin-overview-card');
+        el(card,'strong',`${report.reporterType==='MEMBER'?'회원':'비회원'} · ${relationship[report.relationship]||'기타 신고자'} · ${format(report.createdAt)}`);
+        el(card,'p','접수번호 '+report.reportId);
+        el(card,'p','회신용 이메일 '+report.contactEmail);
+        if(report.source)el(card,'p','원본 주소 '+report.source);
+        el(card,'p',report.details,'copyright-report-details');
+        if(report.decision)el(card,'p',`${reviewState[report.decision]||'검토 완료'} · ${format(report.reviewedAt)} · ${report.reviewReason||''}`);
+      }
+      if(work.pendingCount&&work.canRepublish)decisionForm(work,'REPUBLISH','다시 게시');
+      if(work.pendingCount&&work.canDelete)decisionForm(work,'DELETE','휴지통으로 삭제');
+    }
+    function decisionForm(work,decision,title){
+      const disclosure=el(content,'details',null,'admin-tool-links');el(disclosure,'summary',title);
+      const form=el(disclosure,'form',null,'display-form');
+      const field=(label,type)=>{
+        const wrap=el(form,'label',null,'display-field');el(wrap,'span',label);const input=el(wrap,type==='textarea'?'textarea':'input',null,'form-control');
+        input.required=true;if(type!=='textarea'){input.type=type;input.autocomplete='current-password';}return input;
+      };
+      const reason=field('결정 사유','textarea');reason.minLength=3;reason.maxLength=500;
+      const deleting=decision==='DELETE';
+      const password=deleting?field('관리자 비밀번호','password'):null;
+      const confirmation=deleting?field('관리자 비밀번호 확인','password'):null;
+      const send=el(form,'button',title,'btn btn-primary');send.type='submit';
+      const result=el(form,'p');result.setAttribute('role','status');
+      let request=null;
+      form.onsubmit=async event=>{
+        event.preventDefault();if(!isCurrent()||send.disabled)return;
+        const why=reason.value.trim();if(why.length<3){result.textContent='결정 사유를 3자 이상 입력해 주세요.';return;}
+        if(deleting&&password.value!==confirmation.value){result.textContent=errorLabels.PASSWORD_CONFIRMATION_MISMATCH;return;}
+        if(request?.reason!==why)request={id:crypto.randomUUID(),reason:why};
+        const body={workId,version:work.workVersion,requestId:request.id,reason:why};
+        if(deleting){body.password=password.value;body.passwordConfirmation=confirmation.value;password.value=confirmation.value='';}
+        send.disabled=true;result.textContent='결정을 저장하고 있습니다…';
+        try{
+          const response=await window.WebNovelsAuth.api(endpoint+(deleting?'copyright-delete':'copyright-republish'),{method:'POST',body:JSON.stringify(body)});
+          if(!isCurrent())return;
+          if(response?.saved!==true||response.workId!==workId||response.decision!==decision)throw Error('INVALID_COPYRIGHT_REVIEW');
+          await load();
+          if(isCurrent()&&!feedback.textContent)feedback.textContent=deleting?'작품을 휴지통으로 옮겼습니다.'
+            :response.visible?'작품을 다시 게시했습니다.':'저작권 신고를 처리했습니다. 작품의 별도 공개 제한은 유지됩니다.';
+        }catch(error){if(isCurrent())result.textContent=errorLabels[errorText(error)]||'결정을 저장하지 못했습니다. 다시 시도해 주세요.';}
+        finally{send.disabled=false;}
+      };
+    }
+    await load();
+  }
   function workflowNavigate(next, options = {}) {
     const model = navigation.parse('/admin/' + next); if (!model.valid) return;
     const params = {}; for (const key of ['source', 'offset', 'target']) if (options[key] != null && options[key] !== '') params[key] = String(options[key]);
@@ -217,6 +323,7 @@
         root().replaceChildren(); message('이 메뉴는 초기 운영 범위에서 제공하지 않습니다. 기존 기록은 보존됩니다.'); return;
       }
       if (!allowed()) { root().replaceChildren(); message('이 화면을 볼 권한이 없습니다.'); return; }
+      if (page === 'copyright-reports') { root().replaceChildren(); await renderCopyrightReports(isCurrent); return; }
       const offset = Number(route.params.offset || 0);
       if (page === 'content-pages' && window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true && window.AdminDisplay?.renderPages) {
         root().replaceChildren(); await window.AdminDisplay.renderPages(root(), { isCurrent, publicationId: route.params.publicationId,
