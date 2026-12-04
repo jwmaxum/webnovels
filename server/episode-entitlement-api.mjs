@@ -123,7 +123,7 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const body = await readBody(request);
 
   if (path === '/api/v2/entitlements/unlock') {
-    assertAllowedKeys(body, ['workId', 'episodeId', 'mode', 'bundleKind', 'bundleGrantType', 'expectedPoints', 'idempotencyKey'], fail);
+    assertAllowedKeys(body, ['workId', 'episodeId', 'mode', 'bundleKind', 'bundleGrantType', 'expectedPoints', 'expectedUnitPoints', 'idempotencyKey'], fail);
     const hdrKey = request.headers.get('Idempotency-Key');
     const idem = hdrKey || body.idempotencyKey;
     if (hdrKey && body.idempotencyKey && hdrKey.toLowerCase() !== String(body.idempotencyKey).toLowerCase()) {
@@ -133,6 +133,7 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     if (!validBigint(String(body.episodeId || ''))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
     if (body.workId !== undefined && !validBigint(String(body.workId))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
     if (!['RENTAL_72H', 'OWN', 'BUNDLE'].includes(body.mode)) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    if (body.expectedUnitPoints !== undefined && (body.mode !== 'BUNDLE' || !Number.isInteger(body.expectedUnitPoints) || body.expectedUnitPoints < 1 || body.expectedUnitPoints > 10000)) fail(400,'INVALID_ENTITLEMENT_REQUEST');
     if (body.expectedPoints !== undefined
       && (!Number.isInteger(body.expectedPoints) || body.expectedPoints < 0 || body.expectedPoints > 2147483647)) {
       fail(400, 'INVALID_ENTITLEMENT_REQUEST');
@@ -150,6 +151,7 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
       ...(body.workId !== undefined ? { workId: String(body.workId) } : {}),
       episodeId: String(body.episodeId),
       mode: body.mode,
+      ...(body.expectedUnitPoints !== undefined ? { expectedUnitPoints: body.expectedUnitPoints } : {}),
       ...(body.expectedPoints !== undefined ? { expectedPoints: body.expectedPoints } : {}),
       ...(body.mode === 'BUNDLE' ? { bundleKind: body.bundleKind, bundleGrantType: body.bundleGrantType } : {}),
       idempotencyKey: idem.toLowerCase()

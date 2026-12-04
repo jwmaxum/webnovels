@@ -14,7 +14,120 @@
   function button(parent,label,action,cls='btn btn-outline btn-sm'){const b=el(parent,'button',label,cls);b.type='button';b.onclick=action;return b;}
   const date=value=>value?new Date(value).toLocaleString('ko-KR'):'—';
   function notice(root,text){return el(root,'p',text,'cms-notice');}
-  async function settlementTransfers(root, isCurrent, pendingOnly=false){
+  const financeEndpoint='/api/v2/admin/settlement/reconcile';
+  const api=(path,options)=>window.WebNovelsAuth.api(financeEndpoint+path,options);
+  const digits=n=>BigInt(n).toLocaleString('ko-KR');
+  function financeTable(host,title,headers,rows){
+    el(host,'h4',title);
+    if(!rows.length){notice(host,'해당 내역이 없습니다.');return;}
+    const wrap=el(host,'div',null,'finance-scroll');
+    wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',title);
+    const table=el(wrap,'table');table.setAttribute('aria-label',title);
+    const head=el(el(table,'thead'),'tr');
+    for(const label of headers)el(head,'th',label).scope='col';
+    const body=el(table,'tbody');
+    for(const row of rows){
+      const tr=el(body,'tr');
+      row.forEach((value,i)=>el(tr,i?'td':'th',value??'—'));
+    }
+  }
+  function rateEditor(root,valid){
+    const panel=el(root,'section',null,'finance-panel');
+    el(panel,'h3','전체 작품 회차 단가');
+    notice(panel,'웹소설·웹툰 공통 · 회원 1~2화 무료 · 3화부터 소장할 때 한 번 차감합니다. 1P = 1원이며 충전 보너스와 기존 구매 내역은 유지됩니다.');
+    const status=notice(panel,'단가 조회 중');status.setAttribute('role','status');
+    const controls=el(panel,'div',null,'finance-controls');
+    const label=el(controls,'label','새 단가 (1~10,000P)');
+    const input=el(label,'input');Object.assign(input,{type:'number',min:'1',max:'10000',step:'1',required:true});
+    let current;
+    const save=button(controls,'전체 작품에 적용',async()=>{
+      if(!current||!input.reportValidity())return;
+      const points=Number(input.value);
+      if(points===current.points){status.textContent='현재 단가와 같습니다.';return;}
+      if(window.confirm('모든 작품의 새 구매에 '+current.points+'P → '+points+'P를 즉시 적용할까요?'))
+        await load({action:'set-rate',points,revision:current.revision});
+    },'btn btn-primary');
+    const refresh=button(controls,'단가 다시 조회',()=>load());
+    const log=el(panel,'details');el(log,'summary','최근 단가 변경 10건');
+    const history=el(log,'div');
+    async function load(data){
+      save.disabled=refresh.disabled=input.disabled=true;
+      try{
+        const result=await api(data?'':'?report=rate',data?{method:'POST',body:JSON.stringify(data)}:undefined);
+        if(!valid())return;
+        current=result;input.value=String(result.points);
+        status.textContent=(data?'저장 완료 · ':'')+'현재 회차당 '+digits(result.points)+'P ('+digits(result.points)+'원) · '+date(result.changedAt);
+        history.replaceChildren();
+        for(const h of result.history)el(history,'p',date(h.at)+' · '+digits(h.points)+'P');
+        save.disabled=input.disabled=false;
+      }catch(e){if(valid())status.textContent=e.code==='PRICE_CHANGED'?'다른 관리자가 변경했습니다. 단가를 다시 조회하세요.':'단가를 확인하지 못했습니다. 다시 조회하세요.';}
+      finally{refresh.disabled=false;}
+    }
+    load();
+  }
+  function reserveRows(report,balances){
+    const units=n=>{const a=n<0n?-n:n;return (n<0n?'−':'')+digits(a/1000000n)+'.'+String(a%1000000n).padStart(6,'0');};
+    return report.payoutTreasuries.flatMap(({network,address})=>(network==='TRON'?['USDT']:['USDC','USDT']).map(currency=>{
+      const same=a=>network==='TRON'?a===address:a?.toLowerCase()===address.toLowerCase();
+      const b=balances.find(x=>x.network===network&&x.currency===currency&&same(x.address)&&x.status==='OK');
+      const due=report.reserves.find(x=>x.network===network&&x.currency===currency);
+      const needed=!due?0n:due.atomic==null?null:BigInt(due.atomic);
+      const match=/^(\d+)(?:\.(\d{1,6})0*)?$/.exec(b?.balance);
+      const available=match?BigInt(match[1]+(match[2]||'').padEnd(6,'0')):null;
+      const delta=available==null||needed==null?null:available-needed;
+      return [network+' · '+currency,needed==null?'확인 필요':units(needed),available==null?'조회 불가':units(available),
+        delta==null?'판단 보류':delta<0n?'부족 '+units(-delta):'잔여 '+units(delta),date(b?.observedAt)];
+    }));
+  }
+  function financeOverview(root,valid){
+    const panel=el(root,'section',null,'finance-panel');
+    el(panel,'h3','매출과 작가 정산');
+    const controls=el(panel,'div',null,'finance-controls');
+    const now=new Date(Date.now()+9*3600000);
+    const month=(label,d)=>{const input=el(el(controls,'label',label),'input');input.type='month';input.value=d.toISOString().slice(0,7);return input;};
+    const from=month('시작 월',new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-2,1)));
+    const to=month('종료 월',now);
+    const refresh=button(controls,'조회 · 잔액 갱신',()=>load());
+    const status=notice(panel,'');status.setAttribute('role','status');
+    const output=el(panel,'div');
+    let generation=0;
+    async function load(){
+      const seq=++generation;output.replaceChildren();
+      if(!from.value||!to.value||from.value>to.value){status.textContent='조회 기간을 확인하세요.';return;}
+      status.textContent='매출 집계 중';
+      try{
+        const report=await api('?report=dashboard&from='+encodeURIComponent(from.value)+'&to='+encodeURIComponent(to.value));
+        if(!valid()||seq!==generation)return;
+        const {months,statements,ranking}=report;
+        const sum=(rows,key)=>rows.reduce((v,r)=>v+BigInt(r[key]),0n);
+        const net=s=>sum(statements.filter(r=>r.status===s),'net');
+        const requested=net('PAYOUT_REQUESTED'),approved=net('APPROVED');
+        const cards=el(output,'div',null,'finance-metrics');
+        for(const [label,n] of [['회차 매출',sum(months,'sales')],['작가 배분',sum(months,'earned')],['플랫폼 배분',sum(months,'sales')-sum(months,'earned')],['미신청 배분',sum(months,'unrequested')],['승인 대기',requested],['송금 대기',approved],['미지급 합계',requested+approved],['지급 완료',net('PAID')]]){
+          const card=el(cards,'div',label);el(card,'strong',digits(n)+'원');
+        }
+        notice(output,'한국 시간 기준 정산월 · 충전액 제외 · 기본 배분은 작가 75%, 플랫폼 25%입니다. 확정된 과거 배분율은 유지합니다. 신청 이후 금액은 실지급액 기준입니다.');
+        const reserves=el(output,'div');notice(reserves,'지갑 잔액 조회 중');
+        const cols=['매출(P)','작가(원)','플랫폼(원)'];
+        const amounts=r=>[digits(r.sales),digits(r.earned),digits(BigInt(r.sales)-BigInt(r.earned))];
+        financeTable(output,'월별 매출',['월',...cols],months.map(r=>[r.month,...amounts(r)]));
+        const grid=el(output,'div',null,'finance-ranks');
+        for(const [kind,name] of [['works','작품'],['authors','작가']])
+          financeTable(el(grid,'div'),name+' 매출 상위 10',['순위 · '+name,...cols],ranking.filter(r=>r.kind===kind).map((r,i)=>[(i+1)+'. '+r.label+' #'+r.id,...amounts(r)]));
+        const labels={LEDGER:'매출·배분 확인',MANUAL:'수동 확인',QUOTE:'견적 확인',WAIT:'송금 전',MATCH:'일치',PROOF:'송금 증빙 확인'};
+        const states={PAYOUT_REQUESTED:'신청',APPROVED:'승인',PAID:'지급 완료'};
+        financeTable(output,'저장된 송금 증빙과 장부 대조',['월 · 작가','상태','실지급(원)','결과','거래 해시'],statements.map(r=>[r.month+' · '+r.author,states[r.status],digits(r.net),labels[r.check],r.tx]));
+        status.textContent=months.at(-1).month+' ~ '+months[0].month+' · 정산 '+statements.length+'건';
+        let balances=[];
+        try{balances=(await window.WebNovelsAuth.api('/api/v2/admin/cms/treasury-balances')).balances||[];}catch{}
+        if(!valid()||seq!==generation)return;
+        reserves.replaceChildren();
+        financeTable(reserves,'전체 기간 송금 준비금 · 네트워크 수수료 제외',['지급 자산','신청 + 승인','온체인 잔액','지급 후','잔액 확인'],reserveRows(report,balances));
+      }catch{if(valid()&&seq===generation)status.textContent='조회하지 못했습니다. 최대 12개월을 선택하고 다시 시도하세요.';}
+    }
+    load();return load;
+  }
+  async function settlementTransfers(root, isCurrent, pendingOnly=false,onChange=()=>{}){
     const endpoint='/api/v2/admin/settlement/reconcile';
     const display=window.SettlementTransfer;
     const valid=()=>isCurrent()&&actor()?.admin?.role==='SUPER_ADMIN'&&actor().admin.is_active===true;
@@ -75,6 +188,7 @@
               busy=false;
               if(valid()&&seq===version){control.disabled=false;refresh.disabled=false;}
             }
+            if(success)onChange();
             if(success)await load(action==='mark-paid'?'송금 거래를 검증하고 지급 완료로 기록했습니다.':action==='approve'?'승인했습니다. 아래 확정된 수량으로 송금하세요.':'정산 신청을 취소했습니다.');
           }
           if(!facts){
@@ -203,7 +317,7 @@
     }
     if(page==='settlements'&&actor()?.admin?.role==='SUPER_ADMIN'){
       const config=window.WEBNOVELS_CONFIG||{};
-      if(config.settlementLedgerV2Enabled===true){await settlementTransfers(el(root,'section',null,'admin-settlement-review'),valid);if(!valid())return;}
+      if(config.settlementLedgerV2Enabled===true){rateEditor(root,valid);const reload=financeOverview(root,valid);await settlementTransfers(el(root,'section',null,'admin-settlement-review'),valid,false,reload);if(!valid())return;}
       if(config.liveCommerceEnabled){await window.LiveCommerce?.render(el(root,'section'),{role:'admin',isCurrent:valid});if(!valid())return;}
       if(config.settlementReadinessEnabled){await window.SettlementReadiness?.render(el(root,'section'),{admin:true,isCurrent:valid});if(!valid())return;}
       if(config.settlementsTestEnabled){await window.AdminPayoutsTest?.render(el(root,'section',null,'admin-payouts-test'),{isCurrent:valid});if(!valid())return;}

@@ -424,3 +424,22 @@ test('payout verification requires authorized admin, approved snapshot and serve
   assert.equal((await paid.run(adminSettlement,{...body,txHash:blockHash})).status,409);
   for(const fixture of [limited,premature,clientProof,paid])assert.deepEqual([fixture.writes.length,fixture.lookups.length],[0,0]);
 });
+
+test('only active super admins can read revenue or change the global unit price',async()=>{
+  const path='/api/v2/admin/settlement/reconcile';
+  const calls=[];
+  const client=adminRole=>createSecureApi({fetchImpl:makeFetch({adminRole,rpcHandler:(name,body)=>{
+    calls.push({name,body});return Response.json({points:120});
+  }})});
+  const api=client('SUPER_ADMIN'),sub=client('SUB_ADMIN');
+  const change=points=>jsonReq(path,{method:'POST',body:{action:'set-rate',points,revision:'1'}});
+  assert.equal((await sub(change(120),baseEnv)).status,403);
+  assert.equal((await sub(jsonReq(path+'?report=rate'),baseEnv)).status,403);
+  assert.equal((await api(change(0),baseEnv)).status,400);
+  assert.equal((await api(jsonReq(path+'?report=dashboard&from=bad'),baseEnv)).status,400);
+  assert.equal(calls.length,0);
+  assert.equal((await api(change(120),baseEnv)).status,200);
+  assert.deepEqual(calls.pop(),{name:'admin_episode_rate',body:{p_admin:uid,p_points:120,p_revision:'1'}});
+  assert.equal((await api(jsonReq(path+'?report=dashboard&from=2026-01&to=2026-03'),baseEnv)).status,200);
+  assert.equal(calls.pop().name,'admin_finance_report');
+});

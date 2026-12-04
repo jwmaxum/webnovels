@@ -42,6 +42,7 @@
       String(payload.mode || ''),
       String(payload.bundleKind || ''),
       String(payload.bundleGrantType || ''),
+      String(payload.expectedUnitPoints ?? ''),
       String(payload.expectedPoints ?? '')
     ].join(':');
   }
@@ -98,6 +99,7 @@
       ...(payload.workId != null ? { workId: String(payload.workId) } : {}),
       episodeId: String(payload.episodeId),
       mode: payload.mode,
+      ...(payload.expectedUnitPoints !== undefined ? {expectedUnitPoints:payload.expectedUnitPoints} : {}),
       ...(payload.expectedPoints !== undefined ? { expectedPoints: payload.expectedPoints } : {}),
       ...(payload.mode === 'BUNDLE'
         ? { bundleKind: payload.bundleKind, bundleGrantType: payload.bundleGrantType }
@@ -272,7 +274,10 @@
       mode: 'OWN',
       expectedPoints: ownFinal
     });
-    actions.append(ownBtn, rentalBtn);
+    if(quote.policy?.globalPrice){
+      ownBtn.textContent+=' · KRW '+amount(ownFinal);
+      actions.append(ownBtn);
+    }else actions.append(ownBtn, rentalBtn);
 
     card.append(actions);
 
@@ -292,13 +297,14 @@
         const exclText = Number(b.excludedCount) > 0 ? ' · ' + t('기보유 {count}화 제외', {count: b.excludedCount}) : '';
         const kindLabel = t(BUNDLE_LABELS[b.kind] || b.kind);
         const grantLabel = t(GRANT_LABELS[b.grantType] || b.grantType);
-        bBtn.textContent = t('{kind} {grant} ({count}화, {discount}% 할인) · {points}P', {kind:kindLabel, grant:grantLabel, count:b.episodeCount, discount:b.discountPercent, points:amount(b.finalPoints)}) + exclText;
+        bBtn.textContent = quote.policy?.globalPrice ? kindLabel+' · '+amount(b.episodeCount)+' × '+amount(quote.policy.ownPricePoints)+'P = '+amount(b.finalPoints)+'P'+exclText : t('{kind} {grant} ({count}화, {discount}% 할인) · {points}P', {kind:kindLabel, grant:grantLabel, count:b.episodeCount, discount:b.discountPercent, points:amount(b.finalPoints)}) + exclText;
         bBtn.onclick = () => runAction({
           workId: quote.workId,
           episodeId: quote.episodeId,
           mode: 'BUNDLE',
           bundleKind: b.kind,
           bundleGrantType: b.grantType,
+          ...(quote.policy?.globalPrice ? {expectedUnitPoints:quote.policy.ownPricePoints} : {}),
           expectedPoints: b.finalPoints
         });
         bundleList.append(bBtn);

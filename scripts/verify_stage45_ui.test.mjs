@@ -115,6 +115,10 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
   const ctx={Date, Number, URLSearchParams,document:{createElement:tag=>new Element(tag)},WEBNOVELS_CONFIG:{settlementLedgerV2Enabled:true},
     WebNovelsAuth:{getActor:()=>({userId:'admin',admin:{role,is_active:true}}),api:async(path,options)=>{
       if(path.startsWith('/api/v2/admin/console?'))return {items:[],total:0};
+      if(path.endsWith('?report=rate'))return {points:120,revision:'2',history:[]};
+      if(path.includes('?report=dashboard'))return {months:[{month:'2026-10',sales:'120',earned:'90',unrequested:'90'}],statements:[],ranking:[],
+        payoutTreasuries:[{network,address:sender}],reserves:[{network,currency,atomic:'100000001'}]};
+      if(path.endsWith('/treasury-balances'))return {balances:[{network,currency,address:sender,status:'OK',balance:'100'}]};
       assert.equal(path,'/api/v2/admin/settlement/reconcile');
       if(!options){
         reads++;
@@ -135,6 +139,7 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
   await ctx.AdminConsole.render(root,'settlements');
   const btn=label=>root.querySelectorAll('button').find(b=>b.textContent===label);
   assert.ok(root.textContent.includes('100.000000 '+currency));assert.ok(root.textContent.includes(recipient));
+  assert.match(root.textContent,/현재 회차당 120P/);assert.match(root.textContent,/부족 0.000001/);
   const approve=btn('정산 승인');assert.ok(approve);
   await approve.click();
   assert.deepEqual(writes[0],{action:'approve',statementId:statement.id});

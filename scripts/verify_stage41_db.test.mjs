@@ -427,3 +427,38 @@ test('19+ paid work enforces adult gate before quote/unlock/content, and author 
   assert.equal(updatedPolicy.policy.ownPricePoints, 120);
   assert.equal(updatedPolicy.policy.rentalPricePoints, 60);
 });
+
+test('global price applies to every new purchase, without repricing an owned episode',async()=>{
+  // This fixture ends at launch-043. Exercise the pricing portion with its real purchase ledger.
+  const migration=await readFile(new URL('../database/launch/069_global_price_finance.sql',import.meta.url),'utf8');
+  await db.exec(migration.slice(migration.indexOf('-- Append-only'),migration.indexOf('create or replace function public.admin_finance_report')));
+  const quote=n=>query('select public.stage41_episode_quote($1,$2,$3) result',[reader,novelWorkId,epIds.get(n)]);
+  const buy=(expectedPoints,extra={})=>query('select public.stage41_unlock_episode($1,$2) result',[reader,j({
+    episodeId:String(epIds.get(8)),mode:'OWN',idempotencyKey:uid(),expectedPoints,...extra
+  })]);
+  assert.equal((await quote(2)).freeEpisode,true);
+  const initial=await quote(8);
+  assert.equal(initial.own.finalPoints,100);
+  await db.exec('insert into authoring.episode_rates(points) values(120)');
+  const fresh=await quote(8);
+  assert.equal(fresh.own.finalPoints,120);
+  assert.equal(fresh.rental.eligible,false);
+  assert.ok(fresh.bundles.length&&fresh.bundles.every(b=>b.grantType==='OWN'&&b.finalPoints===120*b.episodeCount));
+  const bundle={mode:'BUNDLE',bundleKind:'BUNDLE_ALL',bundleGrantType:'OWN'};
+  assert.equal((await buy(fresh.bundles.at(-1).finalPoints,{...bundle,expectedUnitPoints:100})).error,'PRICE_CHANGED');
+  assert.equal((await buy(100)).error,'PRICE_CHANGED');
+  assert.equal((await buy(undefined)).status,400);
+  assert.equal((await buy(120,{mode:'RENTAL_72H'})).status,400);
+  assert.equal((await quote(8)).balance,initial.balance);
+  const all=fresh.bundles.find(b=>b.kind==='BUNDLE_ALL');
+  assert.ok(all.episodeCount>0);
+  await db.exec('begin');
+  try{
+    assert.equal((await buy(all.finalPoints,{...bundle,expectedUnitPoints:120})).pointsSpent,120*all.episodeCount);
+  }finally{await db.exec('rollback');}
+  assert.equal((await buy(120)).pointsSpent,120);
+  await db.exec('insert into authoring.episode_rates(points) values(150)');
+  assert.equal((await buy(150)).error,'ALREADY_OWNED');
+  assert.equal((await quote(8)).balance,initial.balance-120);
+  assert.equal((await quote(3)).accessGranted,true);
+});

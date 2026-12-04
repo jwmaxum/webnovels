@@ -156,6 +156,20 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
     }
 
     if (method === 'GET') {
+      const params=url.searchParams;
+      if(params.has('report')){
+        const report=params.get('report');
+        const keys=report==='dashboard'?['report','from','to']:['report'];
+        if([...params.keys()].some(k=>!keys.includes(k)||params.getAll(k).length!==1))fail(400,'INVALID_QUERY');
+        if(report==='rate')return unwrapRpc(await db('rpc/admin_episode_rate',{},{
+          method:'POST',body:{p_admin:who.userId,p_points:null,p_revision:null}
+        }),fail);
+        const from=params.get('from'),to=params.get('to');
+        if(report!=='dashboard'||!PERIOD_RE.test(from)||!PERIOD_RE.test(to)||from>to)fail(400,'INVALID_PERIOD');
+        return {...unwrapRpc(await db('rpc/admin_finance_report',{},{
+          method:'POST',body:{p_admin:who.userId,p_from:from,p_to:to}
+        }),fail),payoutTreasuries};
+      }
       const authorId = url.searchParams.get('authorId');
       if (authorId != null && authorId !== '' && !BIGINT_RE.test(authorId)) {
         fail(400, 'INVALID_ID');
@@ -171,6 +185,14 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
       const body = await readBody(request);
       const action = body.action;
 
+      if(action==='set-rate'){
+        if(Object.keys(body).some(k=>!['action','points','revision'].includes(k))||
+           !Number.isInteger(body.points)||body.points<1||body.points>10000||
+           typeof body.revision!=='string'||!BIGINT_RE.test(body.revision))fail(400,'INVALID_PRICE');
+        return unwrapRpc(await db('rpc/admin_episode_rate',{},{
+          method:'POST',body:{p_admin:who.userId,p_points:body.points,p_revision:body.revision}
+        }),fail);
+      }
       if (action === 'reconcile') {
         const idemKey = request.headers.get('idempotency-key') || body.idempotencyKey || '';
         if (!UUID_RE.test(String(idemKey))) fail(400, 'INVALID_IDEMPOTENCY_KEY');
