@@ -38,26 +38,44 @@
     }
     if(item.kind==='publication'&&data.episodeNumber)node(section,'p','수정 요청 회차: '+data.episodeNumber+'화');
   }
-  async function render(root,valid,{pendingOnly=false}={}) {
+  async function render(root,valid,{pendingOnly=false,queue='pending',offset=0,workId,onDecision,expand=false,mount}={}) {
     if(window.WEBNOVELS_CONFIG?.publicationChangeReviewEnabled!==true)return;
     reset();const turn=generation,user=actor()?.userId,current=()=>turn===generation&&actor()?.userId===user&&allowed()&&valid();
     if(!allowed()){node(root,'p','공개 후 변경 검토 권한이 필요합니다.');return;}
-    const section=node(root,'section');section.className='co-panel admin-publication-review';node(section,'h3','발행 후 수정·삭제 검토');
+    const section=mount||node(root,'section');section.replaceChildren();section.hidden=false;
+    section.className='co-panel admin-publication-review';node(section,'h3','발행 후 수정·삭제 검토');
     node(section,'p','새 회차는 작가가 직접 발행합니다. 이 목록에서는 이미 발행된 작품의 변경 요청만 검토합니다. 승인 전까지 기존 공개본을 유지합니다.');
     const status=node(section,'p','요청을 불러오는 중입니다.');status.setAttribute('role','status');
     section.setAttribute('aria-busy','true');
     const api=async(action,data={},write=false)=>window.WebNovelsAuth.api('/api/v2/admin/workflow?'+new URLSearchParams({action,...(!write?data:{})}),write?{method:'POST',body:JSON.stringify(data)}:undefined);
     try {
-      const result=await api('publication-changes');if(!current())return;
-      const changes=pendingOnly?result.changes.filter(item=>!item.decision):result.changes;
+      const result=await api('publication-changes',{queue,offset,...(workId?{workId}:{})});if(!current())return;
+      const done=queue==='done',changes=result.changes.filter(item=>!!item.decision===done);
+      let waiting=result.pending??changes.filter(item=>!item.decision).length,finished=result.done??changes.filter(item=>item.decision).length;
+      const bar=node(section,'div');bar.className='review-switch';
+      function move(next,start=0){
+        if(!current())return;
+        return render(root,valid,{pendingOnly,queue:next,offset:start,workId,onDecision,mount:section});
+      }
+      function action(text,fn,selected){
+        const b=node(bar,'button',text);b.type='button';b.onclick=fn;b.className='btn btn-outline';
+        if(selected!==undefined)b.setAttribute('aria-pressed',String(selected));return b;
+      }
+      const pendingTab=action('',()=>move('pending'),!done),doneTab=action('',()=>move('done'),done);
+      pendingTab.className+=' review-needed';
+      if(offset)action('이전 25건',()=>move(queue,Math.max(0,offset-25)));
+      if(offset+25<(done?finished:waiting))action('다음 25건',()=>move(queue,offset+25));
       const summary=()=>{
-        const pending=changes.filter(item=>!item.decision).length;
-        status.textContent=pendingOnly?(pending?`검토 대기 ${pending}건 표시 · 오래된 요청부터 최대 100건`:'검토 대기 중인 변경 요청이 없습니다.'):
-          changes.length?`불러온 ${changes.length}건 · 검토 대기 ${pending}건 · 최대 100건`:'검토할 요청이 없습니다.';
+        pendingTab.textContent='검토 요청 '+waiting+'건';doneTab.textContent='검토 완료 '+finished+'건';
+        status.textContent=pendingOnly&&!done&&!waiting?'검토 대기 중인 변경 요청이 없습니다.':
+          '검토 대기 '+waiting+'건 · '+(done?'최근 처리 순':'오래된 요청 순')+' · '+(1+offset/25)+'페이지';
       };summary();
+      if(!changes.length)node(section,'p',done?'완료된 검토가 없습니다.':waiting?'이 페이지에 대기 중인 요청이 없습니다.':'검토할 요청이 없습니다.');
       for(const item of changes) {
         const card=node(section,'article');card.className='workflow-card';node(card,'h4',item.title+' · '+(labels[item.kind]||'변경 검토'));const decisionStatus=node(card,'p',item.decision==='APPROVE'?'승인 완료':item.decision==='REJECT'?'반려 완료':'검토 대기');
-        const button=node(card,'button','변경 내용 확인');button.type='button';button.className='btn btn-outline btn-sm';
+        if(item.createdAt)node(card,'p','접수 '+new Date(item.createdAt).toLocaleString('ko-KR'));
+        if(done)node(card,'p',(item.decidedAt?new Date(item.decidedAt).toLocaleString('ko-KR')+' · ':'')+(item.reason||''));
+        const button=node(card,'button','변경 내용 확인');button.type='button';button.className='btn btn-outline btn-sm'+(done?'':' review-needed');
         const body=node(card,'div');button.onclick=async()=>{
           if(!current())return;
           button.disabled=true;
@@ -84,7 +102,11 @@
                 if(busy||!current())return;
                 if(!pending){if(reason.value.trim().length<3||reason.value.trim().length>500){feedback.textContent='검토 사유를 3~500자로 입력해주세요.';return;}pending={changeId:item.id,decision,reason:reason.value.trim()};}
                 busy=true;body.querySelectorAll('button,textarea').forEach(e=>e.disabled=true);
-                try{const saved=await api('publication-decision',pending,true);if(!current())return;item.decision=saved.decision;summary();decisionStatus.textContent=saved.decision==='APPROVE'?'승인 완료':'반려 완료';feedback.textContent=saved.decision==='APPROVE'?'승인한 변경을 반영했습니다.':'반려했습니다. 기존 공개본은 유지됩니다.';pending=null;}
+                try{const saved=await api('publication-decision',pending,true);if(!current())return;item.decision=saved.decision;waiting--;finished++;summary();decisionStatus.textContent=saved.decision==='APPROVE'?'승인 완료':'반려 완료';feedback.textContent=saved.decision==='APPROVE'?'승인한 변경을 반영했습니다.':'반려했습니다. 기존 공개본은 유지됩니다.';pending=null;
+                  status.textContent+=' · '+item.title+' '+decisionStatus.textContent+' · '+feedback.textContent;
+                  card.hidden=true;
+                  if(onDecision)await onDecision(status.textContent);
+                  else {status.tabIndex=-1;status.focus?.();}}
                 catch(e){if(current()){
                   if([400,403,404,409].includes(e.status))pending=null;
                   feedback.textContent=e.code==='REVIEW_BASELINE_CHANGED'||e.code==='DRAFT_REVISION_CONFLICT'?'검토 기준이 변경되었습니다. 이 요청을 반려하고 작가에게 최신 버전으로 다시 요청하도록 안내해주세요.':e.status===403?'검토 권한이 변경되었습니다. 다시 로그인해 확인해주세요.':'처리 결과를 확인하지 못했습니다. 같은 결정으로 재시도해주세요.';
@@ -97,8 +119,9 @@
           }catch{if(current()){body.textContent='변경 내용을 불러오지 못했습니다. 다시 시도해주세요.';button.disabled=false;}}
           finally{if(current())body.setAttribute('aria-busy','false');}
         };
+        if(expand&&item===changes[0])await button.onclick();
       }
-      if(pendingOnly)return;
+      if(pendingOnly||workId)return;
       const minorDetails=node(section,'details');minorDetails.className='admin-minor-edits';
       node(minorDetails,'summary','소폭 수정 자동 반영 감사 이력 (5% 이하·작가의 말)');
       const minorBody=node(minorDetails,'div');
@@ -133,7 +156,7 @@
           }
         }catch{minorLoaded=false;if(current()){minorBody.replaceChildren();node(minorBody,'p','소폭 수정 이력을 불러오지 못했습니다.');}}
       };
-    }catch{if(current()){status.textContent='검토 목록을 불러오지 못했습니다. 연결 상태와 권한을 확인한 뒤 다시 시도해주세요.';const retry=node(section,'button','검토 목록 다시 불러오기');retry.type='button';retry.className='btn btn-outline';retry.onclick=()=>{if(current()){section.replaceChildren();section.hidden=true;return render(root,valid);}};}}
+    }catch{if(current()){status.textContent='검토 목록을 불러오지 못했습니다. 연결 상태와 권한을 확인한 뒤 다시 시도해주세요.';const retry=node(section,'button','검토 목록 다시 불러오기');retry.type='button';retry.className='btn btn-outline';retry.onclick=()=>{if(current()){return render(root,valid,{pendingOnly,queue,offset,workId,onDecision,expand,mount:section});}};}}
     finally{if(current())section.setAttribute('aria-busy','false');}
   }
   window.AdminPublicationChanges={render,reset};

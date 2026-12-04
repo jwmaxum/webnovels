@@ -40,3 +40,13 @@ test('review image fetch is authorized through RPC and cannot fetch arbitrary re
  const response=await publicationChangeApi({...base,db:async()=>({bucket:'authoring-webtoons',path:'webtoon/10/'+id+'/0/'+'a'.repeat(64)+'.png',mime:'image/png'})});
  assert.equal(fetched,1);assert.equal(response.headers.get('cache-control'),'no-store');assert.equal(response.headers.get('content-type'),'image/png');
 });
+
+test('review queue scopes work and status on the server and validates pagination',async()=>{
+ const calls=[];
+ const run=query=>publicationChangeApi({actor,fail,env:{AUTHOR_PUBLICATION_REVIEW_ENABLED:'true'},
+  request:new Request('https://app.test/api/v2/admin/workflow?action=publication-changes&'+query),
+  db:async(path,_,{body})=>{calls.push([path,body]);return {changes:[],done:0,pending:0};}});
+ await run('queue=done&workId=37&offset=25');
+ for(const bad of ['queue=all','queue=done&offset=-1','queue=pending&workId=0','queue=pending&queue=done'])await assert.rejects(run(bad),e=>e.status===400);
+ assert.deepEqual(calls,[['rpc/admin_review_queue',{p_user:id,p_work:'37',p_done:true,p_offset:25}]]);
+});

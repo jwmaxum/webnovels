@@ -6,7 +6,7 @@ export async function publicationChangeApi({ request, env, actor, db, readBody, 
   if (!operation) fail(400, 'INVALID_ACTION');
   const write = operation === 'decide';
   if (request.method !== (write ? 'POST' : 'GET')) fail(405, 'METHOD_NOT_ALLOWED');
-  const keys = operation === 'detail' ? ['changeId'] : operation === 'image' ? ['changeId', 'side', 'panelId'] : [];
+  const keys = operation === 'list' ? ['queue','offset','workId'] : operation === 'detail' ? ['changeId'] : operation === 'image' ? ['changeId', 'side', 'panelId'] : [];
   for (const key of url.searchParams.keys()) if (!['action', ...keys].includes(key) || url.searchParams.getAll(key).length !== 1) fail(400, 'INVALID_QUERY');
   const who = await actor(); if (!who.admin?.is_active) fail(403, 'ADMIN_REQUIRED');
   let data = {};
@@ -17,6 +17,16 @@ export async function publicationChangeApi({ request, env, actor, db, readBody, 
   } else for (const key of keys) if (url.searchParams.has(key)) data[key] = url.searchParams.get(key);
   if (operation !== 'list' && operation !== 'minor-edits' && !uuid.test(data.changeId || '')) fail(400, 'INVALID_FIELD');
   if (operation === 'image' && (!['before', 'after'].includes(data.side) || (data.panelId && !uuid.test(data.panelId)))) fail(400, 'INVALID_FIELD');
+  if(operation==='list' && Object.keys(data).length){
+    if(!['pending','done'].includes(data.queue)||!/^\d{1,8}$/.test(data.offset??'0')||
+      (data.workId!==undefined&&!/^[1-9]\d{0,17}$/.test(data.workId)))fail(400,'INVALID_QUERY');
+    const page=await db('rpc/admin_review_queue',{}, {method:'POST',body:{
+      p_user:who.userId,p_work:data.workId||null,p_done:data.queue==='done',p_offset:Number(data.offset||0)
+    }});
+    if(page?.error)fail([400,403].includes(page.status)?page.status:503,page.error);
+    if(!Array.isArray(page?.changes))fail(503,'DATABASE_UNAVAILABLE');
+    return page;
+  }
   const result = await db('rpc/admin_publication_changes', {}, { method: 'POST', body: { p_user: who.userId, p_action: operation, p_data: data } });
   if (result?.error) fail([400, 403, 404, 409].includes(result.status) ? result.status : 503, result.error);
   if (!result || typeof result !== 'object') fail(503, 'DATABASE_UNAVAILABLE');

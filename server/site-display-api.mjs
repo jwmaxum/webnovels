@@ -116,7 +116,12 @@ export async function siteDisplayAdminApi({request,user,actor,rpc,fail,env={}}){
     if(!revision(result?.revision)||!/^[a-f0-9]{64}$/.test(result.token||''))fail(503,'DISPLAY_UNAVAILABLE');
     const display=projectDisplayPublic(result.display,fail,true);
     await localizeDisplay(display,locale,env,rpc,fail);
-    return {...pick(result,['revision','token','separateDraft','excludedCount','endsAt','nextAt']),display};
+    const comparison={};
+    for(const key of ['currentDisplay','nextDisplay'])if(result[key]){
+      comparison[key]=projectDisplayPublic(result[key],fail,true);
+      await localizeDisplay(comparison[key],locale,env,rpc,fail);
+    }
+    return {...pick(result,['revision','token','separateDraft','excludedCount','endsAt','nextAt']),display,...comparison};
   }
   if(action==='choices'){
     if(!['all','rank','recommended','new','completed','manual'].includes(data.section??'all')||!text(data.q,100)||!['ALL','NOVEL','WEBTOON'].includes(data.type)||!Number.isInteger(data.offset)||data.offset<0||data.offset>100000)fail(400,'INVALID_QUERY');

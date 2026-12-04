@@ -322,7 +322,7 @@ test('home history previews a prior release without writes and requires explicit
   if(action==='get')return state();
   if(action==='choices')return {revision:server.revision,live:'0',total:0,items:[]};
   if(action==='history')return {items:[{id:releaseId,number:'4',status:'past',startsAt:'2026-12-01T00:00:00Z'}],more:false};
-  if(action==='historyPreview')return {revision:server.revision,token,display:{home:{layout:['ranking','hero']}},excludedCount:0};
+  if(action==='historyPreview')return {revision:server.revision,token,display:{blocks:[],home:{layout:['ranking','hero'],hero:{id:'2',title:'새 추천'}}},currentDisplay:{blocks:[],home:{layout:['hero','ranking'],hero:{id:'1',title:'기존 추천'}}},nextDisplay:{blocks:[],home:{layout:['hero','ranking']}},excludedCount:0};
   if(action==='restoreHome'){server.revision='1';return {...state(),saved:true};}
  }});
  app.c.ReaderCatalog={guestHome:async()=>[]};
@@ -333,6 +333,7 @@ test('home history previews a prior release without writes and requires explicit
  panel.open=true;await panel.ontoggle();
  await btn(app.root,'배치 미리보기').onclick();
  assert.deepEqual(frames[0],['ranking','hero']);
+ assert.match(app.root.textContent,/추가 · 새 추천/);assert.match(app.root.textContent,/제외 · 기존 추천/);assert.match(app.root.textContent,/예약 변경/);
  field(app.root,'홈 복원 사유 (3~440자)').value='이전 배치로 복원';
  app.c.confirm=()=>false;await btn(app.root,'이 배치로 복원·발행').onclick();
  assert.ok(!app.calls.some(x=>x.action==='restoreHome'));

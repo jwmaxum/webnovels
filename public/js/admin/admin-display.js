@@ -150,6 +150,36 @@
           el(area,'p',window.ReaderDisplay.sectionOrder(data.display).map(k=>names[k]).join(' → '));
           el(area,'p','비회원 홈 기준입니다. 현재 노출 조건에 맞지 않는 추천 항목 '+data.excludedCount+'개는 제외됩니다. 자동 랭킹과 연재 목록은 시점에 따라 달라집니다.');
           if(data.nextAt)el(area,'p','다음 예약 발행 · '+date(data.nextAt));
+          if(data.currentDisplay){
+            const versions=[['현재 공개',data.currentDisplay],['복원 후보',data.display]];
+            if(data.nextDisplay)versions.push(['다음 예약',data.nextDisplay]);
+            el(area,'h4','홈 배치 비교');
+            el(area,'p','왼쪽 배치와 비교해 이동한 영역과 추천 추가·제외를 표시합니다. 예약 시점의 작품 공개 상태에 따라 달라질 수 있습니다.');
+            const columns=el(area,'div',null,'release-comparison');
+            const rows=d=>window.ReaderDisplay.sectionOrder(d).map((k,i)=>{
+              const b=d.blocks.find(v=>v.key===k);
+              const works=k==='hero'?[d.home.hero].filter(Boolean):k==='recommendations'?d.home.featured:(d.home[k]||[]);
+              return {k,i,label:(names[k]||k)+(b?.title?' · '+b.title:'')+(b?.enabled===false?' (숨김)':''),works};
+            });
+            let previous=[];
+            for(const [index,[title,display]] of versions.entries()){
+              const col=el(columns,'section');el(col,'h5',title);
+              const next=rows(display);
+              for(const row of next){
+                const old=previous.find(x=>x.k===row.k),group=el(col,'div');
+                const moved=old&&old.i!==row.i;
+                const changed=old&&(moved||old.label!==row.label||old.works.map(x=>x.id).join()!==row.works.map(x=>x.id).join());
+                if(changed)group.className='release-changed';
+                el(group,'strong',(row.i+1)+'. '+row.label+(moved?' · 이전 '+(old.i+1)+'번째':'')+(changed?(index===2?' · 예약 변경':' · 변경'):''));
+                for(const [i,w] of row.works.entries()){
+                  const pos=old?.works.findIndex(x=>x.id===w.id);
+                  el(group,'div',(pos===-1?'추가 · ':pos>=0&&pos!==i?'순서 변경 · ':'')+(w.title||'#'+w.id));
+                }
+                for(const w of old?.works||[])if(!row.works.some(x=>x.id===w.id))el(group,'div','제외 · '+(w.title||'#'+w.id));
+              }
+              previous=next;
+            }
+          }
           if(data.endsAt)el(area,'p','현재 전시 종료 시각 유지 · '+date(data.endsAt));
           if(data.separateDraft)el(area,'p','별도 편집 중인 서버 초안은 유지됩니다. 나중에 초안을 발행하면 이 배치가 바뀔 수 있습니다.');
           const frame=document.createElement('iframe');

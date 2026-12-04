@@ -96,3 +96,39 @@ test('console/workflow busy states clear after errors and old actor responses ne
   const failed=setup({handler:()=>{throw Error('offline');}});await failed.workflow.render(failed.root,'cases');assert.match(failed.root.textContent,/조회 실패/);assert.equal(failed.root.attributes['aria-busy'],'false');
   assert(button(failed.root,'다시 불러오기'));
 });
+
+test('work list opens the highlighted scoped request directly and refreshes counts after a decision',async()=>{
+ let approved=false;
+ const app=setup({superAdmin:true,handler:action=>{
+   if(action==='work-list')return {works:[{id:'10',title:'작품',reviewCounts:{pending:approved?0:1,done:approved?1:0}}]};
+   if(action==='publication-changes')return {pending:1,done:0,changes:[{...record}]};
+   if(action==='publication-change')return {change};
+   if(action==='publication-decision'){approved=true;return {decision:'APPROVE'};}
+   throw Error(action);
+ }});
+ await app.workflow.render(app.root,'works');
+ const open=button(app.root,'검토 요청 1건');assert.match(open.className,/review-needed/);await open.onclick();
+ assert.match(app.calls[1].url,/workId=10/);
+ assert.ok(button(app.root,'승인하고 반영'));
+ app.root.querySelectorAll('textarea')[0].value='내용 일치 확인';
+ await button(app.root,'승인하고 반영').onclick();
+ assert.ok(button(app.root,'검토 완료 1건'));
+ assert.ok(!button(app.root,'검토 요청 1건'));
+});
+test('completed requests show decision reasons and do not offer a second decision',async()=>{
+ const app=setup({handler:(action,opts,n)=>action==='publication-changes'?
+   {pending:0,done:1,changes:n===1?[]:[{...record,decision:'REJECT',reason:'권리 확인 필요'}]}:{change}});
+ await app.review.render(app.root,app.valid);
+ await button(app.root,'검토 완료 1건').onclick();
+ assert.match(app.calls[1].url,/queue=done/);
+ await button(app.root,'변경 내용 확인').onclick();
+ assert.match(app.root.textContent,/권리 확인 필요/);assert.ok(!button(app.root,'승인하고 반영'));
+});
+test('work detail separates individual sales, monthly bundle totals and audited actions',async()=>{
+ const app=setup({superAdmin:true,handler:()=>({work:{id:'10',title:'작품',episodeCount:1,
+ episodes:[{number:1,title:'시작',views:'22',points:'100',status:'PUBLISHED'}],
+ months:[{month:'2026-10',points:'400',bundles:'300',earned:'300',rate:7500,status:'PAID'}],
+ events:[{action:'WORK_RESTORE',reason:'보존 확인'}]}})});
+ await app.workflow.render(app.root,'works',{workId:'10'});
+ for(const s of ['누적 조회 22회','유료 매출 400P','작가 배분 300P','100P','지급 완료','비공개 복원','보존 확인'])assert.ok(app.root.textContent.includes(s),app.root.textContent);
+});

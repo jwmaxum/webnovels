@@ -242,6 +242,84 @@
   const workStateLabels={PUBLIC:'공개',RESTRICTED:'제한',TRASH:'휴지통',PRIVATE:'비공개'};
   const workFilters=[['ALL','전체'],['PUBLIC','공개'],['RESTRICTED','제한'],['TRASH','휴지통']];
   const workState=item=>workStateLabels[item.state]||'상태 확인 필요';
+  function reviewControls(parent,item,c){
+    const counts=item.reviewCounts;
+    if(!counts||!can('CONTENT_REVIEW')||window.WEBNOVELS_CONFIG?.publicationChangeReviewEnabled!==true)return;
+    if(!counts.pending&&!counts.done){el(parent,'span','검토 내역 없음','display-hint');return;}
+    const controls=el(parent,'div',null,'review-switch');
+    const panel=el(parent,'div',null,'work-review-panel');
+    panel.hidden=true;
+    const open=async queue=>{
+      if(!current(c))return;
+      host.querySelectorAll?.('.work-review-panel').forEach(p=>{p.hidden=true;p.replaceChildren();});
+      panel.hidden=false;
+      button(panel,'검토 닫기',()=>{window.AdminPublicationChanges.reset();panel.replaceChildren();panel.hidden=true;});
+      await window.AdminPublicationChanges.render(panel,()=>current(c)&&!panel.hidden,{
+        workId:item.id,queue,expand:queue==='pending',
+        onDecision:async message=>{
+          if(!current(c))return;
+          await render(host,'works',c.options);
+          if(actor()?.userId===c.user&&context?.options===c.options){
+            const note=status(host,message);host.prepend?.(note);note.tabIndex=-1;note.focus?.();
+          }
+        }
+      });
+      if(current(c)&&!panel.hidden){panel.tabIndex=-1;panel.focus?.();}
+    };
+    if(counts.pending){
+      const b=button(controls,'검토 요청 '+counts.pending+'건',()=>open('pending'));
+      b.className+=' review-needed';b.setAttribute('aria-label',item.title+' '+b.textContent);
+    }
+    if(counts.done)button(controls,'검토 완료 '+counts.done+'건',()=>open('done'));
+  }
+
+  function insights(card,item){
+    if(!Array.isArray(item.episodes))return;
+    const points=n=>BigInt(n||0).toLocaleString('ko-KR')+'P';
+    const total=(rows,key)=>rows.reduce((n,row)=>n+BigInt(row[key]||0),0n);
+    const finance=Array.isArray(item.months);
+    function table(title,heads,rows){
+      const section=el(card,'section',null,'work-insights');
+      el(section,'h5',title+' · '+rows.length+'건');
+      if(!rows.length){el(section,'p','기록이 없습니다.');return;}
+      const wrap=el(section,'div',null,'cms-table-wrap');
+      wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',title);
+      const grid=el(wrap,'table',null,'cms-table'),head=el(el(grid,'thead'),'tr');
+      for(const label of heads)el(head,'th',label).scope='col';
+      const body=el(grid,'tbody');let shown=0;
+      const more=button(section,'25건 더 보기',()=>{
+        for(const values of rows.slice(shown,shown+25)){
+          const row=el(body,'tr');
+          values.forEach((v,i)=>el(row,i?'td':'th',v));
+        }
+        shown+=25;more.hidden=shown>=rows.length;
+      });
+      more.onclick();
+    }
+    const states={PUBLISHED:'공개 발행',DRAFT:'초안',SCHEDULED:'예약',WITHDRAWN:'공개 중단',HIDDEN:'숨김',CANCELLED:'취소',
+      ISSUED:'명세 발행',PAYOUT_REQUESTED:'송금 요청',APPROVED:'지급 승인',PAID:'지급 완료',REJECTED:'반려'};
+    const when=v=>v?date(v):'—';
+    el(card,'p','누적 조회 '+total(item.episodes,'views').toLocaleString('ko-KR')+'회'+(finance?
+      ' · 유료 매출 '+points(total(item.months,'points'))+' · 작가 배분 '+points(total(item.months,'earned')):''),'work-totals');
+    table('회차별 실적',['회차','제목','발행 상태','공개 시각','조회',...(finance?['개별 구매']:[])],
+      item.episodes.map(e=>[e.number+'화',e.title,states[e.status]||e.status,when(e.publishedAt),BigInt(e.views).toLocaleString('ko-KR'),...(finance?[points(e.points)]:[])]));
+    if(finance){
+      el(card,'p','묶음 구매는 월 매출에 한 번만 포함합니다. 작가 배분은 세금·보정 전이며, 지급 상태는 해당 작가의 월 전체 명세서 기준입니다.');
+      table('월별 매출과 정산',['기준월 (한국)','매출','포함된 묶음','작가 배분','정산 상태','요청','승인','지급'],
+        item.months.map(m=>[m.month,points(m.points),points(m.bundles),points(m.earned)+' ('+m.rate/100+'%)',
+          (states[m.status]||m.status||'명세 없음')+(m.currency?' · '+m.currency:''),when(m.requestedAt),when(m.approvedAt),when(m.paidAt)]));
+    }
+    if(item.events){
+      const actions={FIRST_PUBLIC:'최초 공개 기록',EPISODE:'회차 공개',WORK_TRASH:'휴지통 이동',WORK_RESTORE:'비공개 복원',
+        COPYRIGHT_HIDE:'저작권 신고 숨김',COPYRIGHT_DELETE:'신고 검토 삭제',COPYRIGHT_REPUBLISH:'신고 검토 재게시',RESTRICT:'숨김',UNRESTRICT:'숨김 해제',moderate:'노출 조치',trash:'삭제',restore:'복원',withdraw:'공개 중단',publish:'발행',update:'수정',commit:'표지 변경','restore-episode':'회차 복원','serial-state':'연재 상태'};
+      table('공개·검토·운영 이력',['시각','조치','사유 또는 회차'],item.events.map(e=>{
+        const [action,kind]=e.action.split('/');
+        return [when(e.at),kind?(action==='APPROVE'?'승인 · ':'반려 · ')+(actions[kind]||kind):actions[action]||action,e.reason||'—'];
+      }));
+    }
+  }
+
+
   function workDirectory(root,result,c,offset){
     const {options}=c;
     const search=el(root,'form',null,'workflow-form work-search');
@@ -268,6 +346,7 @@
       el(card,'p',[item.contentType==='WEBTOON'?'웹툰':'웹소설',item.author,workState(item),'#'+item.id].filter(Boolean).join(' · '),'work-meta');
       const view=button(card,'작품 상세',()=>navigate('works',{...options,workId:item.id},c));
       view.setAttribute('aria-label',item.title+' 작품 상세');
+      reviewControls(card,item,c);
       if(item.trashedAt)continue;
       visibilityControl(card,item,c);
       if(item.canTrash===true&&canDeleteWorks())publishedWorkTrash(card,item,c);
@@ -445,6 +524,8 @@
       ['유형',item.contentType==='WEBTOON'?'웹툰':item.contentType==='NOVEL'?'웹소설':'미등록'],['등록 회차',item.episodeCount]]){
       el(info,'dt',label);el(info,'dd',value);
     }
+    reviewControls(card,item,c);
+    insights(card,item);
     el(card,'h5','작품 전체 관리');
     visibilityControl(card,item,c);
     if(item.canTrash===true&&canDeleteWorks())publishedWorkTrash(card,item,c);
@@ -479,7 +560,7 @@
         result=options.workId?await api('work-detail',{workId:options.workId}):
           await api('work-list',{q:options.workSearch||'',status:options.workStatus||'ALL',offset});
       }else result=await api(page,page==='accounts'?{kind,offset}:page==='audit'?{offset,target:options.target||''}:page==='appeals'?{offset}:{});
-      if(!current(c))return;root.replaceChildren();el(root,'h3',({cases:'신고·검수 사건 처리',appeals:'이의제기와 후속 조치',accounts:'계정 지원',works:'콘텐츠 상태·제재',curation:'기간별 편집 추천',audit:'통합 감사 기록'})[page]);
+      if(!current(c))return;root.replaceChildren();el(root,'h3',({cases:'신고·검수 사건 처리',appeals:'이의제기와 후속 조치',accounts:'계정 지원',works:'작품·회차 관리',curation:'기간별 편집 추천',audit:'통합 감사 기록'})[page]);
       if(page==='cases'){
         if(can('CONTENT_REVIEW'))await window.AdminPublicationChanges?.render(root,()=>current(c));
         if(!current(c))return;

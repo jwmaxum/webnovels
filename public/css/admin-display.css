@@ -95,3 +95,18 @@
 @media(max-width:600px){
   #view-admin-cms .work-row > h4, #view-admin-cms .work-row .work-meta { flex-basis:100%; }
 }
+
+#view-admin-cms .review-switch {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-block:6px}
+#view-admin-cms .review-switch button,#view-admin-cms .review-needed {min-height:44px}
+#view-admin-cms button.review-needed {background:var(--color-primary-800);color:var(--text-on-primary);border-color:var(--color-primary-800);font-weight:700}
+#view-admin-cms button.review-needed:hover {background:var(--color-primary-900)}
+#view-admin-cms .review-switch [aria-pressed=true] {outline:2px solid var(--text-primary);outline-offset:2px}
+#view-admin-cms .work-review-panel {flex-basis:100%;min-width:0}
+#view-admin-cms .work-review-panel[hidden],#view-admin-cms .admin-publication-review [hidden],#view-admin-cms .work-insights [hidden] {display:none}
+#view-admin-cms .work-totals {padding:16px;background:var(--color-primary-50);color:var(--color-primary-900);font-weight:700}
+#view-admin-cms .work-insights {min-width:0;margin-block:18px}
+#view-admin-cms .work-insights .cms-table-wrap {max-width:100%;overflow:auto}
+#view-admin-cms .work-insights :is(th,td) {min-width:5em;overflow-wrap:anywhere}
+#view-admin-cms .release-comparison {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin-block:16px}
+#view-admin-cms .release-comparison section>div {padding:12px;border-bottom:1px solid var(--border-strong);overflow-wrap:anywhere}
+#view-admin-cms .release-changed {background:var(--color-primary-50);color:var(--color-primary-900);border-inline-start:4px solid var(--color-primary-800)}

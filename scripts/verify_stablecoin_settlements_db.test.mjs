@@ -307,6 +307,42 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   const paid=await income('confirm',request);assert.deepEqual(paid.statement.stablecoin,final.stablecoin);
   assert.equal((await income('confirm',request)).replayed,true);
   assert.equal((await generate('2018-01')).authorShareBps,6250);
+  for(const path of ['046_admin_published_work_trash','047_admin_work_filters','049_admin_work_deletion'])await db.exec(await source('launch/'+path));
+  for(const [path,names] of [['033_admin_cms_unification_and_policies',['stage46_find_admin','stage46_has_perm']],['048_admin_home_queues',['admin_queue_actor']]]){
+    const sql=await source('launch/'+path);
+    for(const name of names){
+      const start=sql.indexOf('create or replace function authoring.'+name+'(');assert.ok(start>=0,name);
+      await db.exec(sql.slice(start,sql.indexOf('$$;',start)+3));
+    }
+  }
+  const copyright=await source('launch/059_copyright_report_review');
+  const table=copyright.indexOf('create table if not exists authoring.copyright_reports(');
+  await db.exec(copyright.slice(table,copyright.indexOf(');',table)+2));
+  const migration66=await source('launch/066_admin_work_insights');
+  await db.exec(migration66);await db.exec(migration66);
+  const browse=async who=>(await one("select public.admin_work_browse($1,'',0,'ALL',$2) r",[who,workId])).r;
+  const queue=async who=>(await one('select public.admin_review_queue($1,$2,false,0) r',[who,workId])).r;
+  await db.exec('set role authenticated');await assert.rejects(queue(admin),/permission denied/);
+  await db.exec('reset role;set role service_role');
+  assert.equal((await queue(reader)).status,403);
+  assert.equal((await browse(reader)).status,403);
+  const detail=(await browse(admin)).work;
+  assert.ok(detail.episodes.length);assert.ok(Array.isArray(detail.events));
+  const feb=detail.months.find(m=>m.month==='2015-02');
+  assert.equal(feb.earned,'60075');assert.equal(feb.status,'PAYOUT_REQUESTED');
+  assert.equal(detail.reviewCounts.pending,(await queue(admin)).pending);
+  await db.exec('reset role');
+  await db.query("update public.admin_users set permissions=$2 where auth_user_id=$1",[limited,JSON.stringify(['CONTENT_METADATA_READ'])]);
+  await db.query("insert into authoring.publication_changes(user_id,work_id,kind,arguments,baseline,candidate) select $1,$2,'work',jsonb_build_object('n',n),'{}','{}' from generate_series(1,26)n",[reader,workId]);
+  const first=await queue(admin);assert.equal(first.pending,26);assert.equal(first.changes.length,25);
+  await db.query("insert into authoring.publication_change_decisions(change_id,admin_user_id,decision,reason,result) values($1,$2,'REJECT','검토 완료','{}')",[first.changes[0].id,admin]);
+  assert.equal((await queue(admin)).pending,25);
+  const done=(await one('select public.admin_review_queue($1,$2,true,0) r',[admin,workId])).r;
+  assert.equal(done.done,1);assert.equal(done.changes[0].reason,'검토 완료');
+  assert.equal((await queue(limited)).status,403);
+  const restricted=(await browse(limited)).work;
+  assert.ok(!restricted.months&&!restricted.events&&!restricted.reviewCounts);
+  assert.ok(restricted.episodes.every(e=>e.points===null));
  };
  await setNetwork('TRON','USDT',tron);
  await seedSale('2018-06');

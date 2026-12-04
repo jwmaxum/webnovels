@@ -328,7 +328,7 @@ test('quick home merges only explicit changes, preserves drafts and checks eligi
 
 test('cover preview is read-only, orders are independent, hidden titles and stale revisions cannot be forced into a shelf',async()=>{
  await db.exec("set webnovels.authoring_apply_verified='true'");
- for(const name of ['050_site_display_comparison','060_home_and_subadmins','061_home_cover_order','061_home_cover_order','062_home_section_order','062_home_section_order','064_home_history','064_home_history'])await db.exec(await read('database/launch/'+name+'.sql'));
+ for(const name of ['050_site_display_comparison','060_home_and_subadmins','061_home_cover_order','061_home_cover_order','062_home_section_order','062_home_section_order','064_home_history','064_home_history','067_home_comparison','067_home_comparison'])await db.exec(await read('database/launch/'+name+'.sql'));
  const run=async(data,user=curator)=>(await rows('select public.admin_home_choices($1,$2) result',[user,data]))[0].result;
  const d=await doc();d.selections=[select(1,'FEATURED'),select(3,'HERO'),select(2,'FEATURED')];
  await publish(d);const draft=await doc();draft.footerNote='private draft';await save(draft);
@@ -368,6 +368,7 @@ test('cover preview is read-only, orders are independent, hidden titles and stal
  const log=await history('history');assert.equal(log.items[0].status,'live');
  assert.equal((await history('history',{},viewer)).status,403);
  const releaseId=live,previewOld=await history('historyPreview',{releaseId});
+ assert.ok(previewOld.currentDisplay?.home);assert.equal(Boolean(previewOld.nextAt),Boolean(previewOld.nextDisplay));
  assert.equal(previewOld.revision,base.revision);assert.ok(!ids(previewOld.display.home.featured).includes('2'));
  assert.equal((await run({})).live,base.live,'preview is read only');
  const restore=mutation({releaseId,revision:previewOld.revision,token:previewOld.token});
