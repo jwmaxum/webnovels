@@ -185,6 +185,16 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
       const body = await readBody(request);
       const action = body.action;
 
+      if(action==='schedule-rate'||action==='cancel-rate'){
+        const cancel=action==='cancel-rate';
+        if(typeof body.revision!=='string'||!BIGINT_RE.test(body.revision)||
+           Object.keys(body).some(k=>!(cancel?['action','revision']:['action','revision','points','at']).includes(k))||
+           (!cancel&&(!Number.isInteger(body.points)||body.points<1||body.points>10000||
+            typeof body.at!=='string'||!Number.isFinite(Date.parse(body.at))||new Date(body.at).toISOString()!==body.at)))fail(400,'INVALID_PRICE');
+        return unwrapRpc(await db('rpc/admin_rate_plan',{},{
+          method:'POST',body:{p_admin:who.userId,p_points:cancel?null:body.points,p_revision:body.revision,p_at:cancel?null:body.at,p_cancel:cancel}
+        }),fail);
+      }
       if(action==='set-rate'){
         if(Object.keys(body).some(k=>!['action','points','revision'].includes(k))||
            !Number.isInteger(body.points)||body.points<1||body.points>10000||

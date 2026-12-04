@@ -432,6 +432,12 @@ test('global price applies to every new purchase, without repricing an owned epi
   // This fixture ends at launch-043. Exercise the pricing portion with its real purchase ledger.
   const migration=await readFile(new URL('../database/launch/069_global_price_finance.sql',import.meta.url),'utf8');
   await db.exec(migration.slice(migration.indexOf('-- Append-only'),migration.indexOf('create or replace function public.admin_finance_report')));
+  const collectionSql=await readFile(new URL('../database/launch/070_reader_collection.sql',import.meta.url),'utf8');
+  await db.exec(collectionSql.slice(collectionSql.indexOf('-- The collection'),collectionSql.indexOf('-- A scheduled')));
+  const shelf=(user,work=null)=>query('select public.reader_collection($1,$2,null) result',[user,work]);
+  assert.equal((await shelf(null)).status,401);
+  assert.deepEqual((await shelf(null,novelWorkId)).works[0].grants,{});
+  assert.equal((await shelf(reader,novelWorkId)).works[0].complete,false);
   const quote=n=>query('select public.stage41_episode_quote($1,$2,$3) result',[reader,novelWorkId,epIds.get(n)]);
   const buy=(expectedPoints,extra={})=>query('select public.stage41_unlock_episode($1,$2) result',[reader,j({
     episodeId:String(epIds.get(8)),mode:'OWN',idempotencyKey:uid(),expectedPoints,...extra
@@ -455,6 +461,15 @@ test('global price applies to every new purchase, without repricing an owned epi
   await db.exec('begin');
   try{
     assert.equal((await buy(all.finalPoints,{...bundle,expectedUnitPoints:120})).pointsSpent,120*all.episodeCount);
+    assert.equal((await shelf(reader,novelWorkId)).works[0].complete,false);
+    await db.query('update public.works set is_completed=true where id=$1',[novelWorkId]);
+    const full=(await shelf(reader)).works.find(w=>w.id===String(novelWorkId));
+    assert.equal(full.complete,true);
+    assert.equal(full.owned,6);
+    assert.equal(full.paid,6);
+    assert.equal((await shelf(reader,novelWorkId)).works[0].grants['8'],'OWN');
+    assert.equal((await buy(120)).error,'ALREADY_OWNED');
+    assert.equal((await quote(8)).balance,initial.balance-all.finalPoints);
   }finally{await db.exec('rollback');}
   assert.equal((await buy(120)).pointsSpent,120);
   await db.exec('insert into authoring.episode_rates(points) values(150)');

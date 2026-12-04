@@ -411,15 +411,18 @@
   function detailStatus(message) {
     localized($('detailLoadStatus'), message);
   }
-  function episodeRow(ep, id) {
+  function episodeRow(ep, id, collection) {
     const row = link('', `/read/${id}/${ep.episodeNumber}`, 'episode-row discovery-episode');
     const copy = () => window.ReaderI18n?.episode(id, ep) || ep;
     const title = message('span', () => copy().title, 'discovery-episode-title');
     title.dir = 'auto';
     localized(title, () => copy().titleLanguage || ep.originalLanguage || 'ko', 'lang');
     const published = ep.published_at || ep.publishedAt;
-    row.append(message('span', () => t('{number}화', { number: ep.episodeNumber }), 'discovery-episode-number'), title,
-      message('span', () => [t(Number(ep.episodeNumber) <= 2 ? '회원 무료' : '포인트 열람'), Number.isFinite(Date.parse(published)) ? date(published, true) : ''].filter(Boolean).join(' · '), 'discovery-episode-meta'));
+    const generic=()=>t(Number(ep.episodeNumber)<=2?'회원 무료':'포인트 열람');
+    const dated=label=>[label,Number.isFinite(Date.parse(published))?date(published,true):''].filter(Boolean).join(' · ');
+    const meta=message('span',()=>dated(collection?.label(ep.episodeNumber)||generic()),'discovery-episode-meta');
+    meta.clearPurchaseLabel=()=>{meta.textContent=dated(generic());};
+    row.append(message('span', () => t('{number}화', { number: ep.episodeNumber }), 'discovery-episode-number'), title,meta);
     return row;
   }
   async function loadEpisodes(id, request, append = false) {
@@ -430,9 +433,12 @@
     detailStatus(append ? '다음 공개 회차를 불러오는 중입니다.' : '공개 회차를 불러오는 중입니다.');
     pager?.replaceChildren(message('p', '회차를 불러오는 중입니다.', 'text-muted'));
     try {
-      const result = await window.ReaderCatalog.episodes(id, append ? episodeCursor : undefined);
+      const [result,collection] = await Promise.all([
+        window.ReaderCatalog.episodes(id, append ? episodeCursor : undefined),window.ReaderCollection?.detail(id)
+      ]);
       if (request !== detailRequest || id !== detailId) return;
-      const rows = result.episodes.map(ep => episodeRow(ep, id));
+      collection?.render($('collectionSummary'));
+      const rows = result.episodes.map(ep => episodeRow(ep, id, collection));
       if (append) el?.append(...rows); else el?.replaceChildren(...rows);
       if (!rows.length && !append) status(el, '공개된 회차가 없습니다.');
       episodeCursor = result.nextCursor; pager?.replaceChildren();
@@ -487,6 +493,7 @@
     resetMeta();
     const request = ++detailRequest; detailId = String(id); episodeBusy = false; episodeCursor = null;
     if (push && window.location.pathname !== '/works/' + id) window.history.pushState({}, '', '/works/' + encodeURIComponent(id));
+    $('collectionSummary')?.replaceChildren();
     activeWork = null; status($('detailEpisodeList'), '작품 정보를 불러오는 중입니다.');
     $('view-work-detail')?.setAttribute('aria-busy', 'true');
     $('detailEpisodeList')?.setAttribute('aria-busy', 'true');

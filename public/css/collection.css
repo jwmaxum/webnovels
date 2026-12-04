@@ -1,0 +1,12 @@
+#readerCollection { margin-block-end:16px; padding:14px; border:1px solid #c6cbcd; border-radius:12px; background:#fff; color:#292b2b; }
+#readerCollection h2 { font-size:1.12rem; margin:0; }
+.collection-note { margin-block:6px; line-height:1.48; overflow-wrap:anywhere; }
+.collection-entry { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-block:6px; border-block-start:1px solid #ecedee; }
+.collection-entry .btn { min-height:44px; white-space:normal; }
+.collection-work { display:flex; flex:1 1 260px; min-width:0; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 16px; min-height:44px; padding-block:4px; color:inherit; overflow-wrap:anywhere; }
+.collection-work:hover strong { text-decoration:underline; }
+.collection-work:focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }
+.collection-label { display:inline-block; background:#feeefa; color:#4f1d45; border-radius:6px; padding:4px 8px; font-weight:700; }
+#collectionSummary:not(:empty) { margin-block:10px; }
+#readerCollection [hidden] { display:none; }
+.reader-unlock-option,.reader-unlock-bundle-btn,.discovery-episode-meta { height:auto; white-space:normal; overflow-wrap:anywhere; line-height:1.4; }

@@ -111,6 +111,7 @@
     renderedLimit = limit;
     const ticket=++generation, account=user();
     const valid=()=>ticket===generation&&account===user();
+    window.ReaderCollection?.library(valid);
     const recent=document.getElementById('libraryContinueList'), favorites=document.getElementById('libraryFavoritesList');
     const authors=document.getElementById('libraryCreatorsList')||document.getElementById('libraryAuthorsList');
     const retry=()=>render(limit);
@@ -193,6 +194,10 @@
   }
   function reset(){
     generation++;renderedLimit=20;
+    const shelf=document.getElementById('readerCollection');
+    if(shelf){shelf.replaceChildren();shelf.hidden=true;}
+    document.getElementById('collectionSummary')?.replaceChildren();
+    window.ReaderCollection?.clearLabels();
     for(const id of ['libraryContinueList','libraryFavoritesList','libraryCreatorsList','libraryAuthorsList']){
       const el=document.getElementById(id);el?.replaceChildren();el?.setAttribute('aria-busy','false');
     }

@@ -47,19 +47,33 @@
       if(window.confirm('모든 작품의 새 구매에 '+current.points+'P → '+points+'P를 즉시 적용할까요?'))
         await load({action:'set-rate',points,revision:current.revision});
     },'btn btn-primary');
+    const at=el(el(controls,'label','예약 시각 (기기 시간)'),'input');at.type='datetime-local';
+    const schedule=button(controls,'변경 예약',async()=>{
+      if(!current||!input.reportValidity())return;
+      const time=new Date(at.value),points=Number(input.value);
+      if(!(time.getTime()>Date.now())||points===current.points){status.textContent='현재와 다른 단가와 미래 시각을 입력하세요.';return;}
+      if(window.confirm(date(time)+'부터 '+points+'P를 적용하고 독자에게 미리 안내할까요?'))
+        await load({action:'schedule-rate',points,revision:current.revision,at:time.toISOString()});
+    });
+    const cancel=button(controls,'예약 취소',async()=>{
+      if(current?.upcoming&&window.confirm('단가 변경 예약을 취소할까요?'))await load({action:'cancel-rate',revision:current.revision});
+    });
     const refresh=button(controls,'단가 다시 조회',()=>load());
     const log=el(panel,'details');el(log,'summary','최근 단가 변경 10건');
     const history=el(log,'div');
     async function load(data){
-      save.disabled=refresh.disabled=input.disabled=true;
+      schedule.disabled=cancel.disabled=save.disabled=refresh.disabled=input.disabled=true;
       try{
         const result=await api(data?'':'?report=rate',data?{method:'POST',body:JSON.stringify(data)}:undefined);
         if(!valid())return;
         current=result;input.value=String(result.points);
         status.textContent=(data?'저장 완료 · ':'')+'현재 회차당 '+digits(result.points)+'P ('+digits(result.points)+'원) · '+date(result.changedAt);
+        if(result.upcoming)status.textContent+=' · 예약 '+date(result.upcoming.at)+' → '+digits(result.upcoming.points)+'P';
+        cancel.hidden=!result.upcoming;cancel.disabled=!result.upcoming;
+        at.value='';at.disabled=schedule.disabled=!!result.upcoming;
         history.replaceChildren();
-        for(const h of result.history)el(history,'p',date(h.at)+' · '+digits(h.points)+'P');
-        save.disabled=input.disabled=false;
+        for(const h of result.history)el(history,'p',date(h.at)+' · '+digits(h.points)+'P'+(h.cancelled?' · 예약 취소':''));
+        save.disabled=input.disabled=!!result.upcoming;
       }catch(e){if(valid())status.textContent=e.code==='PRICE_CHANGED'?'다른 관리자가 변경했습니다. 단가를 다시 조회하세요.':'단가를 확인하지 못했습니다. 다시 조회하세요.';}
       finally{refresh.disabled=false;}
     }
@@ -116,6 +130,11 @@
           financeTable(el(grid,'div'),name+' 매출 상위 10',['순위 · '+name,...cols],ranking.filter(r=>r.kind===kind).map((r,i)=>[(i+1)+'. '+r.label+' #'+r.id,...amounts(r)]));
         const labels={LEDGER:'매출·배분 확인',MANUAL:'수동 확인',QUOTE:'견적 확인',WAIT:'송금 전',MATCH:'일치',PROOF:'송금 증빙 확인'};
         const states={PAYOUT_REQUESTED:'신청',APPROVED:'승인',PAID:'지급 완료'};
+        const issues=statements.filter(r=>['LEDGER','QUOTE','PROOF'].includes(r.check));
+        const exceptions=el(output,'details');exceptions.open=issues.length>0;
+        el(exceptions,'summary','불일치·증빙 확인 필요 '+issues.length+'건');
+        financeTable(exceptions,'확인할 정산',['정산월 · 작가','확인 항목','실지급(원)','네트워크','거래 해시'],
+          issues.map(r=>[r.month+' · '+r.author,labels[r.check],digits(r.net),r.network,r.tx]));
         financeTable(output,'저장된 송금 증빙과 장부 대조',['월 · 작가','상태','실지급(원)','결과','거래 해시'],statements.map(r=>[r.month+' · '+r.author,states[r.status],digits(r.net),labels[r.check],r.tx]));
         status.textContent=months.at(-1).month+' ~ '+months[0].month+' · 정산 '+statements.length+'건';
         let balances=[];

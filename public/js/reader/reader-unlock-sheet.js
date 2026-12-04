@@ -169,6 +169,7 @@
 
     header.append(titleBox, walletBox);
     card.append(header);
+    window.ReaderCollection?.notice(card,quote.policy);
 
     const statusEl = makeEl('p', 'reader-unlock-status', '');
     statusEl.id = 'readerUnlockStatus';
@@ -210,6 +211,16 @@
       } catch (err) {
         if (!valid()) return;
         inflight = false;
+        // Another device may have bought this episode while the sheet was open.
+        const already=err?.detail?.quote;
+        if(['ALREADY_OWNED','ALREADY_ACCESSIBLE'].includes(err?.code)&&already?.accessGranted===true&&
+           String(already.workId)===String(quote.workId)&&String(already.episodeId)===String(quote.episodeId)){
+          pendingAction=null;
+          if(typeof already.balance==='number')window.userPoints=already.balance;
+          reset();
+          await options.onUnlocked?.({pointsSpent:0,balance:already.balance},already);
+          return;
+        }
         if (err?.code === 'PRICE_CHANGED') {
           pendingAction = null;
           const fresh = err.detail?.quote;
@@ -276,6 +287,11 @@
     });
     if(quote.policy?.globalPrice){
       ownBtn.textContent+=' · KRW '+amount(ownFinal);
+      if(window.ReaderCollection){
+        card.append(makeEl('p','collection-note',window.ReaderCollection.help()));
+        ownBtn.textContent+=' · '+window.ReaderCollection.cost(quote.balance,ownFinal);
+        ownBtn.disabled ||= Number(quote.balance)<ownFinal;
+      }
       actions.append(ownBtn);
     }else actions.append(ownBtn, rentalBtn);
 
@@ -298,6 +314,10 @@
         const kindLabel = t(BUNDLE_LABELS[b.kind] || b.kind);
         const grantLabel = t(GRANT_LABELS[b.grantType] || b.grantType);
         bBtn.textContent = quote.policy?.globalPrice ? kindLabel+' · '+amount(b.episodeCount)+' × '+amount(quote.policy.ownPricePoints)+'P = '+amount(b.finalPoints)+'P'+exclText : t('{kind} {grant} ({count}화, {discount}% 할인) · {points}P', {kind:kindLabel, grant:grantLabel, count:b.episodeCount, discount:b.discountPercent, points:amount(b.finalPoints)}) + exclText;
+        if(quote.policy?.globalPrice&&window.ReaderCollection){
+          bBtn.textContent+=' · '+window.ReaderCollection.cost(quote.balance,b.finalPoints);
+          bBtn.disabled ||= Number(quote.balance)<Number(b.finalPoints);
+        }
         bBtn.onclick = () => runAction({
           workId: quote.workId,
           episodeId: quote.episodeId,

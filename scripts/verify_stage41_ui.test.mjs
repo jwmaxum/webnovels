@@ -64,9 +64,9 @@ test('index.html mounts #readerUnlockSheet inside #view-reader and loads reader-
 
   const scripts = nodes.filter(n => n.tagName === 'script').map(n => attr(n, 'src')).filter(Boolean);
   const readerIdx = scripts.findIndex(s => s.startsWith('/js/reader/reader.js?v='));
-  const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261204h');
+  const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261204j');
   assert.ok(readerIdx >= 0 && sheetIdx === readerIdx + 1);
-  assert.ok(html.includes('/js/reader/reader-position.js?v=20261128s41'));
+  assert.ok(html.includes('/js/reader/reader-position.js?v=20261204j'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
 });
 
@@ -252,6 +252,15 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
   assert.notEqual(selections[1].idempotencyKey,selections[0].idempotencyKey);
   await findAll(host2,n=>n.attrs['data-bundle-kind']==='BUNDLE_5')[0].onclick();
   assert.equal(selections[2].expectedPoints,540);
+  const stale=new Element();
+  let resumed;
+  ctx.ReaderUnlockSheet.render(stale,newQuote,{onUnlocked:result=>{resumed=result;}});
+  ctx.WebNovelsAuth.api=async()=>{throw Object.assign(Error('already purchased'),{
+    code:'ALREADY_OWNED',status:409,detail:{quote:{...newQuote,accessGranted:true,balance:350}}
+  });};
+  await findById(stale,'btnUnlockOwn').onclick();
+  assert.equal(resumed.pointsSpent,0);
+  assert.equal(ctx.userPoints,350);
 
   ctx.ReaderUnlockSheet.reset();
   assert.equal(get('readerUnlockSheet').hidden, true);
@@ -263,4 +272,29 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
   await ctx.openReaderDirect('10',3,false);
   assert.equal(rawCalls,2);
   assert.match(get('readerChapterStatus').textContent,/열람 정보를 불러오지 못했습니다/);
+});
+
+test('collection, account switching and remaining balances in five locales',async()=>{
+  const shelf=new Element(),summary=new Element();
+  let user='first',locale='en';
+  const data={works:[{id:'31',title:'Book',paid:3,owned:3,complete:true,grants:{3:'OWN'}}],policy:{ownPricePoints:120}};
+  const ctx={document:{getElementById:()=>shelf,createElement:tag=>new Element(tag)},
+    WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},ReaderI18n:{locale:()=>locale},
+    WebNovelsAuth:{getActor:()=>({userId:user}),api:async()=>data}};
+  ctx.window=ctx;vm.createContext(ctx);
+  vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
+  const collection=ctx.ReaderCollection;
+  for(const [lang,title] of [['en','Complete collection'],['ko','전권 소장'],['ja','全巻購入済み'],['zh-Hans','已购全本'],['ar','المجموعة كاملة']]){
+    locale=lang;
+    const view=await collection.detail('31');
+    view.render(summary);assert.ok(summary.textContent.includes(title));
+    assert.notEqual(view.label(3),'120P');assert.equal(view.label(4),'120P');
+  }
+  locale='en';
+  assert.equal(collection.cost(150,120),'Balance after purchase 30P');
+  assert.equal(collection.cost(50,120),'Additional points needed 70P');
+  collection.library(()=>true);await new Promise(resolve=>setImmediate(resolve));
+  assert.match(shelf.textContent,/Complete collection/);
+  const stale=await collection.detail('31');user='second';stale.render(summary);
+  assert.equal(summary.textContent,'');assert.equal(stale.label(3),'');
 });

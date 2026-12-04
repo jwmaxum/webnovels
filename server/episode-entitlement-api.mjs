@@ -84,6 +84,17 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const path = url.pathname;
   const rpc = (name, body) => db('rpc/' + name, {}, { method: 'POST', body });
 
+  if(path==='/api/v2/entitlements/collection'){
+    if(request.method!=='GET')fail(405,'METHOD_NOT_ALLOWED');
+    const params=url.searchParams,work=params.get('workId'),before=params.get('before');
+    if([...params].length>1||[...params.keys()].some(k=>!['workId','before'].includes(k))||
+      (work!==null&&!validBigint(work))||(before!==null&&!validBigint(before)))fail(400,'INVALID_ENTITLEMENT_REQUEST');
+    const who=await actor(work===null);
+    const result=await rpc('reader_collection',{p_user:who?.userId||null,p_work:work,p_before:before});
+    if(result?.error)fail([401,403].includes(result.status)?result.status:400,result.error);
+    if(!Array.isArray(result?.works))fail(503,'DATABASE_UNAVAILABLE');
+    return result;
+  }
   if (path === '/api/v2/entitlements/quote') {
     if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
     const keys = [...url.searchParams.keys()];

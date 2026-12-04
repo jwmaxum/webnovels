@@ -223,7 +223,7 @@
           if(!current())return;
           if(!saved?.profile||saved.profile.payoutMethod!==payload.payoutMethod||saved.profile.payoutCurrency!==currency||
              saved.profile.payoutWalletId!==wallet.id||saved.profile.payoutNetwork!==network)throw Error('UNCONFIRMED');
-          profile=saved.profile;summaryEpoch++;
+          profile=saved.profile;summaryEpoch++;void loadIncome();
           const summary=document.getElementById('creatorBankInfo');if(summary)summary.textContent=tr('savedWallet','수령 지갑과 통화를 저장했습니다.');
           tell(tr('savedWallet','수령 지갑과 통화를 저장했습니다.')+' · '+route().label+' · '+currency+' · '+wallet.addressDisplay);
         }catch(e){if(current()){if(e?.code==='WALLET_PROVIDER_NOT_FOUND')manual.open=true;tell(e?.code==='WALLET_PROVIDER_NOT_FOUND'?tr('noProvider','지갑 앱 또는 확장 프로그램에서 연결하세요.'):tr('payoutError','네트워크·주소·서명을 확인해주세요.'));}}
@@ -249,11 +249,22 @@
           incomeOutput.replaceChildren();
           node(incomeOutput,'h4',ym+' 작가 수익 '+points(data.authorPoints)+' · '+(data.shareBps/100)+'%');
           node(incomeOutput,'p','전체 매출 '+points(data.grossPoints)+' · 세금과 정산 보정 전 금액입니다. 확정된 지급액은 월별 명세서에서 확인하세요.');
+          if(data.lifetimePoints!=null){
+            node(incomeOutput,'p','누적 작가 배분 '+points(data.lifetimePoints)+' · 선택한 월의 신청 가능 예상액 '+BigInt(data.requestableKrw).toLocaleString('ko-KR')+'원');
+            node(incomeOutput,'p','등록 지갑이 있고 마감된 월의 실지급액이 10,000원 이상이면 신청할 수 있습니다. 이미 신청한 금액은 제외하며 최종 금액은 송금 요청 전 확인하세요.');
+          }
           const table=node(node(incomeOutput,'div',undefined,'author-table-scroll'),'table',undefined,'author-earnings-table');
           const head=node(node(table,'thead'),'tr');for(const label of ['작품','매출','작가 수익'])node(head,'th',label);
           const body=node(table,'tbody');
           for(const work of data.works){
-            const row=node(body,'tr');node(row,'th',work.title);node(row,'td',points(work.grossPoints));node(row,'td',points(work.authorPoints));
+            const row=node(body,'tr');const name=node(row,'th',work.title);
+            const sales=(data.episodes||[]).filter(e=>String(e.workId)===String(work.id));
+            if(sales.length){
+              const fold=node(name,'details');
+              node(fold,'summary','회차별 판매 · 총 '+sales.reduce((n,e)=>n+Number(e.units),0).toLocaleString('ko-KR')+'건');
+              for(const e of sales)node(fold,'p',(e.number==null?'지난 회차':e.number+'화 '+(e.title||''))+' · '+e.units+'건 · '+points(e.points));
+            }
+            node(row,'td',points(work.grossPoints));node(row,'td',points(work.authorPoints));
           }
           if(!data.works.length)node(incomeOutput,'p','등록한 작품이 없습니다.');
         }catch{if(valid()&&turn===incomeTurn){incomeOutput.replaceChildren();node(incomeOutput,'p','작품 수익을 조회하지 못했습니다.');button(incomeOutput,'수익 다시 조회',loadIncome);}}
@@ -355,7 +366,7 @@
                     if(!current())return;
                     if(res?.statement?.id!==s.id||!['PAYOUT_REQUESTED','APPROVED','PAID'].includes(res.statement.status))throw Error('UNCONFIRMED');
                     statements=statements.map(x=>x.id===s.id?res.statement:x);
-                    clearQuote();renderStatements();status.textContent=s.periodYm+' 송금 요청 상태 · '+transfer.states[res.statement.status];
+                    clearQuote();renderStatements();void loadIncome();status.textContent=s.periodYm+' 송금 요청 상태 · '+transfer.states[res.statement.status];
                   }catch(e){if(current()){note.textContent=ledgerMsg(e);status.textContent=note.textContent;}}
                   finally{statementBusy=false;confirm.disabled=false;cancel.disabled=false;}
                 });
@@ -370,7 +381,7 @@
                     if(!current())return;
                     if(!Array.isArray(updated?.statements))throw Error('INVALID_STATEMENTS');
                     statements=updated.statements;
-                    renderStatements();
+                    renderStatements();void loadIncome();
                   }catch{needsReload=true;if(current())status.textContent='명세서를 다시 불러오지 못했습니다. 수익 내역을 다시 열어 최신 금액을 확인하세요.';return;}
                 }
                 if(valid())status.textContent=ledgerMsg(e);
@@ -387,7 +398,7 @@
                 if(!current())return;
                 if(res?.statement?.id!==s.id||res.statement.status!=='CANCELLED')throw Error('UNCONFIRMED');
                 statements=statements.map(x=>x.id===s.id?res.statement:x);
-                renderStatements();
+                renderStatements();void loadIncome();
                 status.textContent=`${s.periodYm} 정산 신청을 취소했습니다.`;
               }catch(e){if(current())status.textContent=ledgerMsg(e);}
               finally{statementBusy=false;if(current())cancelButton.disabled=false;}
