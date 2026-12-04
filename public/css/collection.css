@@ -56,3 +56,20 @@
   .reader-inbox .notification-meta { display:flex; flex-wrap:wrap; justify-content:space-between; }
   .reader-inbox h2 { flex-basis:100%; }
 }
+
+/* Keep the filing controls inline and usable with long names and RTL labels. */
+.favorite-tools { display:flex; align-items:end; flex-wrap:wrap; gap:12px; margin-block:12px; }
+.favorite-tools>label { display:grid; gap:4px; min-inline-size:0; flex:1 1 14rem; font-size:.875rem; font-weight:600; }
+.favorite-tools select { min-height:44px; min-width:0; max-width:100%; padding:6px 10px; border:1px solid #737b7d; border-radius:7px; background:white; color:#121212; font-size:1rem; }
+.favorite-tools>div,.folder-editor { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
+.folder-editor summary { cursor:pointer; padding:11px 12px; min-height:44px; border-radius:8px; background:#f5f6f6; color:#292b2b; font-weight:600; }
+.folder-editor[open] { flex-basis:100%; padding:8px; border:1px solid #c6cbcd; border-radius:10px; }
+.folder-editor p:empty { display:none; }
+#readerCollection .fresh-episodes { color:#4f1d45; background:#feeefa; border-color:#8f357c; font-weight:700; }
+#readerCollection .collection-entry { padding-block:12px; }
+#readerCollection .collection-work { min-inline-size:0; }
+#libraryManageFavorites { min-height:44px; white-space:normal; }
+@media(max-width:540px){
+  .favorite-tools>div,.folder-editor,.folder-editor .shelf-tools>* { flex-basis:100%; }
+  #readerCollection .collection-entry .btn { max-inline-size:100%; height:auto; }
+}

@@ -552,3 +552,45 @@ test('dashboard settings, restored purchases, pagination and private data',async
  const history=await query("select public.dashboard_history($1,false,null,null,'2000-01-01') result",[reader]);
  assert.deepEqual(history.entries,[]);
 });
+
+test('unpaid favorites, personal folders, unread releases, resume and ownership separation',async()=>{
+ const migration=await readFile(new URL('../database/launch/073_reader_subscriptions.sql',import.meta.url),'utf8');
+ await db.exec(migration);await db.exec(migration);
+ const shelf=(u,filter='favorites',folder=null)=>query("select public.subscription_shelf($1,$2,null,'','recent',$3) result",[u,filter,folder]);
+ const file=(u,work,folder,previous=null)=>query('select public.file_favorite($1,$2,$3,$4) result',[u,work,folder,previous]);
+ const inbox=()=>query("select public.stage43_reader_notifications($1,'list','{}') result",[admin]);
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query('select * from authoring.favorite_filing'),/permission denied/);
+   if(role!=='service_role')await assert.rejects(shelf(reader),/permission denied/);
+   else assert.ok((await shelf(reader,'all')).works.some(w=>w.resume&&w.percent===95));
+  }finally{await db.exec('reset role');}
+ }
+ await db.query("insert into authoring.reader_favorites(user_id,work_id,created_at) values($1,$2,now()-interval '1 day') on conflict(user_id,work_id) do update set created_at=excluded.created_at",[admin,novelWorkId]);
+ await db.exec('set role service_role');
+ try{
+  assert.deepEqual(await file(admin,novelWorkId,'Night'),{folder:'Night'});
+  assert.deepEqual((await shelf(reader)).folders,[]);
+  assert.equal((await file(reader,null,'Other','Night')).status,404);
+  assert.deepEqual(await file(admin,null,'Books','Night'),{folder:'Books'});
+  const w=(await shelf(admin,'favorites','Books')).works[0];
+  assert.equal((await shelf(admin,'all')).unreadTotal,1);
+  assert.equal(w.owned,0);assert.equal(w.firstNew,9);assert.equal(w.unread,1);
+  assert.ok((await inbox()).notifications.some(n=>n.kind==='NEW_EPISODE'));
+  await query("select public.stage43_reader_notifications($1,'mark-all-read','{}') result",[admin]);
+  assert.equal((await shelf(admin,'updates')).works[0].unread,1);
+  assert.deepEqual(await query('select public.reader_alert_setting($1,$2,false) result',[admin,novelWorkId]),{enabled:false});
+  assert.equal((await shelf(admin,'alerts')).works.find(x=>x.id===String(novelWorkId)).alerts,false);
+  assert.ok(!(await query('select public.dashboard_suggestions($1) result',[admin])).works.some(x=>x.id===String(novelWorkId)));
+ }finally{await db.exec('reset role');}
+ // A saved reading record, independent of inbox status, clears the new count.
+ await db.query('insert into authoring.reader_progress(user_id,work_id,episode_id,progress) select $1,$2,id,12 from public.episodes where work_id=$2 and episode_number=9 on conflict(user_id,episode_id) do update set progress=12',[admin,novelWorkId]);
+ assert.equal((await shelf(admin,'updates')).unreadTotal,0);
+ assert.deepEqual(await file(admin,null,'','Books'),{folder:''});
+ assert.ok((await shelf(admin,'favorites','')).works.some(w=>w.id===String(novelWorkId)));
+ await file(admin,novelWorkId,'Again');
+ await db.query('delete from authoring.reader_favorites where user_id=$1 and work_id=$2',[admin,novelWorkId]);
+ assert.deepEqual((await shelf(admin)).folders,[]);
+ assert.ok((await shelf(reader,'all')).works.some(w=>w.owned===7));
+});

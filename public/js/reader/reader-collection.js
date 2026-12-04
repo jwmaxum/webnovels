@@ -4,7 +4,26 @@
   const labels={
     alerts:['Work alerts','작품 알림','作品通知','作品通知','إشعارات العمل'],
     on:['On','켜짐','オン','开启','مفعلة'],off:['Off','꺼짐','オフ','关闭','متوقفة'],
-    settings:['Manage new episode and restored purchase alerts below.','아래 소장 작품별로 새 회차와 열람 재개 알림을 설정하세요.','所蔵作品ごとに新着と再公開の通知を設定できます。','可为收藏作品设置更新和恢复阅读通知。','اضبط إشعارات الفصول الجديدة وعودة المشتريات لكل عمل.'],
+    favorites:['Following','관심 작품','お気に入り','关注作品','المتابَعة'],
+    updates:['New & unread','미열람 신간','未読の新着','未读更新','جديد لم يُقرأ'],
+    alertTab:['Alert settings','알림 설정','通知設定','通知设置','إعدادات الإشعارات'],
+    resume:['Continue','이어보기','続きを読む','继续阅读','متابعة القراءة'],
+    folder:['Folder','폴더','フォルダー','文件夹','المجلد'],
+    folders:['All folders','모든 폴더','すべてのフォルダー','全部文件夹','كل المجلدات'],
+    loose:['Unfiled','미분류','未分類','未分类','بلا مجلد'],
+    organize:['Organize','폴더 정리','整理','整理','تنظيم'],
+    name:['New or existing folder','새 폴더 또는 기존 폴더 이름','新規または既存の名前','新建或已有文件夹名','اسم مجلد جديد أو موجود'],
+    save:['Save','저장','保存','保存','حفظ'],
+    remove:['Move to unfiled','미분류로 이동','未分類に移動','移至未分类','إزالة من المجلد'],
+    rename:['Rename or merge','이름 변경·합치기','名前変更・統合','重命名或合并','تغيير الاسم أو الدمج'],
+    emptyFolder:['Remove folder, keep works','작품을 유지하고 폴더 삭제','作品を残して削除','删除文件夹并保留作品','حذف المجلد والاحتفاظ بالأعمال'],
+    confirmFolder:['Move all works to Unfiled?','모든 작품을 미분류로 이동할까요?','すべて未分類に移動しますか？','全部移至未分类？','نقل جميع الأعمال إلى غير المصنفة؟'],
+    unfollow:['Unfollow','관심 해제','お気に入り解除','取消关注','إلغاء المتابعة'],
+    confirmStop:['Unfollow? Purchases and their alert settings stay.','관심 등록을 해제할까요? 구매와 소장 알림 설정은 유지됩니다.','解除しますか？購入とその通知設定は残ります。','取消关注？购买及其通知设置保留。','إلغاء المتابعة؟ تبقى المشتريات وإعدادات إشعاراتها.'],
+    followHelp:['Use the heart on a work to follow new episodes before buying. Manage alerts in your library.','구매 전에도 작품의 하트를 누르면 새 회차를 구독합니다. 서재에서 알림을 설정하세요.','購入前でもハートで新着を購読できます。通知は本棚で設定できます。','购买前也可点爱心关注更新，在书架管理通知。','اضغط القلب لمتابعة الفصول قبل الشراء. أدِر الإشعارات في مكتبتك.'],
+    freshHelp:['Episodes released since you followed or bought the work, with no saved reading activity. Opening a notification does not clear this count.','관심 등록 또는 첫 구매 이후 발행된 회차 중 읽기 기록이 없는 회차입니다. 알림을 읽어도 이 수는 유지됩니다.','登録・購入後に公開され、読書記録がない話です。通知の既読とは別です。','关注或购买后发布且无阅读记录的章节。阅读通知不影响计数。','فصول صدرت بعد المتابعة أو الشراء بلا سجل قراءة. قراءة الإشعار لا تغير العدد.'],
+    settings:['Choose new episode and restored purchase alerts for each work.','관심·소장 작품별 새 회차와 구매 회차 열람 재개 알림을 설정하세요.','作品別に新着・再公開通知を設定できます。','按作品设置更新和恢复阅读通知。','اضبط إشعارات الفصول الجديدة وعودة المشتريات لكل عمل.'],
+    picks:['Based on favorites, purchases and recent reads','관심·구매·최근 독서 기반 추천','お気に入り・購入・最近の読書から','根据关注、购买和近期阅读推荐','بناءً على المتابعة والمشتريات والقراءة الأخيرة'],
     latest:['Latest','최신 회차','最新話','最新章节','أحدث فصل'],
     search:['Title or author','제목 또는 작가','タイトル・作者','书名或作者','العنوان أو المؤلف'],
     apply:['Apply','적용','適用','应用','تطبيق'],
@@ -16,7 +35,6 @@
     to:['Through (KST)','종료일 (한국 시간)','終了日 (韓国時間)','结束日期 (韩国时间)','حتى (توقيت كوريا)'],
     dates:['Check the date range.','날짜 범위를 확인하세요.','期間を確認してください。','请检查日期范围。','تحقق من التواريخ.'],
     csv:['Download CSV','CSV 내려받기','CSVを保存','下载 CSV','تنزيل CSV'],
-    picks:['From genres you read or own','읽거나 소장한 장르의 다른 작품','読んだ作品や所蔵作品と同じジャンル','根据阅读和收藏的类型推荐','من أنواع قرأتها أو اقتنيتها'],
     topup:['Top up points','포인트 충전','ポイントをチャージ','充值积分','شحن النقاط'],
     all:['Purchased','구매 작품','購入作品','已购作品','المشتريات'],
     complete:['Complete sets','전권 소장','全巻購入','已购全本','مجموعات كاملة'],
@@ -86,6 +104,7 @@
         box.replaceChildren();
         if(owner()!==user)return;
         if(work?.owned)add(box,'strong',summary(work),'collection-label');
+        if(user)add(box,'p',t('followHelp'),'collection-note');
         notice(box,data.policy);
         if(user&&work)purchase(box,work,()=>owner()===user&&box.isConnected!==false,
           ()=>window.ReaderDiscovery?.detail(id,false));
@@ -160,13 +179,15 @@
     if(typeof value!=='number'&&/^[\s\u0000-\u001f]*[=+@\-＝＋＠－]/u.test(str))str="'"+str;
     return '"'+str.replaceAll('"','""')+'"';
   }
-  let showAlerts=null;
+  let showAlerts=null,showFavorites=null;
   function library(valid){
-    showAlerts=null;
+    showAlerts=showFavorites=null;
     const box=document.getElementById('readerCollection');
     if(!box)return;
     box.replaceChildren();box.hidden=true;
     const user=owner();
+    const shortcut=document.getElementById('libraryManageFavorites');
+    if(shortcut?.id==='libraryManageFavorites'){shortcut.hidden=true;shortcut.onclick=null;}
     if(!enabled()||!user)return;
     const active=()=>valid()&&user===owner();
     void window.ReaderNotifications?.load?.().catch(()=>{});
@@ -184,6 +205,61 @@
     const search=field(tools,'search','search'),sort=field(tools,'sort','select');
     search.maxLength=100;
     for(const [value,key] of [['recent','recent'],['title','title'],['owned','most']])add(sort,'option',t(key)).value=value;
+    let selected=null,names=[];
+    const organizer=add(box,'section','','favorite-tools');
+    const picker=field(organizer,'folder','select');
+    picker.onchange=()=>{selected=picker.value==='*'?null:picker.value.slice(1);load(true);};
+    const manage=add(organizer,'div','');
+    function folderEditor(parent,w,current){
+      const bulk=!w,previous=bulk?selected:w.folder;
+      const details=add(parent,'details','','folder-editor');
+      const summary=add(details,'summary',bulk?t('organize'):t('folder')+' · '+(previous||t('loose')));
+      if(w)summary.setAttribute('aria-label',summary.textContent+' · '+w.title);
+      const form=add(details,'form','','shelf-tools');
+      const input=field(form,'name','text');
+      input.dir='auto';
+      input.maxLength=40;input.required=true;input.value=previous||'';
+      if(names.length){
+        const existing=field(form,'folder','select');
+        add(existing,'option','—').value='';
+        for(const name of names)add(existing,'option',name).value=name;
+        existing.onchange=()=>{input.value=existing.value;input.focus?.();};
+      }
+      const save=add(form,'button',t(bulk?'rename':'save'),'btn btn-primary');
+      save.type='submit';
+      const clear=action(form,t(bulk?'emptyFolder':'remove'),()=>{
+        if(!bulk||window.confirm(t('confirmFolder')))void apply('');
+      });
+      clear.hidden=!previous;
+      const message=add(details,'p','');message.setAttribute('role','status');
+      form.onsubmit=e=>{e.preventDefault();if(input.value.trim())void apply(input.value.trim());};
+      async function apply(folder){
+        if(!current()||save.disabled)return;
+        if(bulk&&folder!==previous&&names.includes(folder)&&!window.confirm(t('rename')+' · '+previous+' → '+folder+'?'))return;
+        save.disabled=clear.disabled=true;
+        try{
+          await window.WebNovelsAuth.api('/api/v2/entitlements/folder',{
+            method:'POST',body:JSON.stringify(bulk?{previous,folder}:{workId:w.id,folder})
+          });
+          if(!current())return;
+          if(bulk||selected!==null)selected=folder;
+          await load(true);
+          if(active())picker.focus?.();
+        }catch{if(current())message.textContent=t('retry');}
+        finally{save.disabled=clear.disabled=false;}
+      }
+    }
+    function renderFolders(data,current){
+      names=data.folders||[];
+      picker.disabled=false;picker.replaceChildren();manage.replaceChildren();
+      add(picker,'option',t('folders')).value='*';
+      add(picker,'option',t('loose')).value=':';
+      for(const name of names)add(picker,'option',name).value=':'+name;
+      if(selected&&!names.includes(selected)){selected=null;void load(true);return false;}
+      picker.value=selected===null?'*':':'+selected;
+      if(selected)folderEditor(manage,null,current);
+      return true;
+    }
     const dates=add(box,'form','','shelf-tools');
     const start=field(dates,'from','date'),end=field(dates,'to','date');
     for(const form of [tools,dates]){
@@ -209,10 +285,16 @@
       picks.hidden=mode!=='books';
     }).catch(()=>{});
     const tabs=['books','purchases','ledger'].map(key=>[key,action(modes,t(key),()=>{mode=key;load(true);})]);
-    const choices=['all','complete','partial','reading','finished','restricted'].map(key=>[key,action(filters,t(key),()=>{filter=key;load(true);})]);
-    showAlerts=()=>{
+    const choices=['all','favorites','updates','alerts','complete','partial','reading','finished','restricted'].map(key=>[key,action(filters,t(key==='alerts'?'alertTab':key),()=>{filter=key;load(true);})]);
+    showAlerts=()=>jump('alerts');
+    showFavorites=()=>jump('favorites');
+    if(shortcut?.id==='libraryManageFavorites'){
+      shortcut.hidden=false;shortcut.textContent=t('organize')+' · '+t('alerts');
+      shortcut.onclick=showFavorites;
+    }
+    function jump(target){
       if(!active())return;
-      mode='books';filter='all';search.value='';
+      mode='books';filter=target;selected=null;search.value='';
       void load(true);
       search.focus?.();tools.scrollIntoView?.({block:'center'});
     };
@@ -224,13 +306,41 @@
       const link=add(item,w.title?'a':'div','','collection-work');
       if(w.title)link.href='/works/'+encodeURIComponent(w.id);
       add(link,'strong',w.title||t('restricted')+' #'+w.id).dir='auto';
-      if(w.total||w.owned)add(link,'span',summary(w),w.complete?'collection-label':'');
+      if(w.paid||w.owned)add(link,'span',summary(w),w.complete?'collection-label':'');
       if(w.total)add(link,'span',t(w.finished?'finished':'read')+' '+w.read+' / '+w.total);
       if(w.author)add(link,'small',w.author).dir='auto';
+      if(w.resume&&w.title){
+        const resume=add(item,'a',t('resume')+' · #'+w.resume+' ('+num(w.percent)+'%)','btn btn-primary btn-sm');
+        resume.setAttribute('aria-label',resume.textContent+' · '+w.title);
+        resume.href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.resume);
+      }
+      if(w.firstNew&&w.unread&&w.title){
+        const fresh=add(item,'a',t('updates')+' '+num(w.unread)+' · #'+w.firstNew,'btn btn-outline btn-sm fresh-episodes');
+        fresh.setAttribute('aria-label',fresh.textContent+' · '+w.title);
+        fresh.href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.firstNew);
+      }
+      if(w.favorite&&w.title&&filter==='favorites'){
+        folderEditor(item,w,current);
+        if(window.ReaderHub?.active?.()){
+          const stop=action(item,t('unfollow'),async()=>{
+            if(!current()||stop.disabled||!window.confirm(t('confirmStop')))return;
+            stop.disabled=true;
+            try{
+              await window.ReaderHub.change('favorite',{workId:String(w.id)},{enabled:false});
+              if(!current())return;
+              const refresh=window.ReaderLibrary?.render?.();
+              if(refresh){showFavorites?.();await refresh;}
+              else await load(true);
+            }catch{if(current())status.textContent=t('retry');}
+            finally{stop.disabled=false;}
+          });
+          stop.setAttribute('aria-label',t('unfollow')+' · '+w.title);
+        }
+      }
       if(w.latest&&w.title){
         add(item,'a',t('latest')+' · #'+w.latest,'btn btn-outline btn-sm').href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.latest);
       }
-      if(typeof w.alerts==='boolean'&&(w.owned||w.restricted)){
+      if(typeof w.alerts==='boolean'&&(w.favorite||w.owned||w.restricted)){
         const toggle=action(item,'',async()=>{
           if(!current()||toggle.disabled)return;
           toggle.disabled=true;
@@ -275,7 +385,7 @@
     let path='';
     function queryPath(){
       const param=(key,val)=>val?'&'+key+'='+encodeURIComponent(val):'';
-      if(mode==='books')return 'shelf?filter='+filter+param('q',search.value?.trim())+param('sort',sort.value==='recent'?'':sort.value);
+      if(mode==='books')return 'shelf?filter='+filter+(filter==='favorites'&&selected!==null?'&folder='+encodeURIComponent(selected):'')+param('q',search.value?.trim())+param('sort',sort.value==='recent'?'':sort.value);
       return 'history?filter='+(mode==='ledger'?'all':'purchases')+param('from',start.value)+param('to',end.value);
     }
     async function exportHistory(){
@@ -305,13 +415,14 @@
     }
     async function load(reset){
       if(!active())return;
-      if(reset){turn++;cursor=null;list.replaceChildren();}
+      if(reset){turn++;cursor=null;list.replaceChildren();manage.replaceChildren();picker.disabled=true;}
       const seq=turn,current=()=>active()&&seq===turn;
       const books=mode==='books';
       for(const [key,b] of tabs)b.setAttribute('aria-pressed',String(key===mode));
       for(const [key,b] of choices)b.setAttribute('aria-pressed',String(key===filter));
       tools.hidden=filters.hidden=!books;dates.hidden=books;picks.hidden=!books||!picks.children.length;
-      hint.textContent=books?t('settings')+' '+t('help')+' '+t('rules'):'';
+      organizer.hidden=!books||filter!=='favorites';
+      hint.textContent=!books?'':filter==='favorites'?t('followHelp'):filter==='updates'?t('freshHelp'):filter==='alerts'?t('settings'):t('help')+' '+t('rules');
       if(reset){
         download.disabled=false;path=queryPath();
         if(!books&&start.value&&end.value&&start.value>end.value){
@@ -323,6 +434,11 @@
       try{
         const data=await window.WebNovelsAuth.api('/api/v2/entitlements/'+path+(cursor?'&before='+encodeURIComponent(cursor):''));
         if(!current())return;
+        if(books&&Number.isSafeInteger(data.unreadTotal)){
+          const updates=choices.find(([key])=>key==='updates')[1];
+          updates.textContent=t('updates')+' · '+num(data.unreadTotal);
+        }
+        if(!cursor&&books&&filter==='favorites'&&!renderFolders(data,current))return;
         const rows=books?data.works:data.entries;
         for(const row of rows)books?book(row,current):entry(row);
         status.textContent=[books?'':t('balance')+' '+num(data.balance)+'P',!cursor&&!rows.length?t('none'):''].filter(Boolean).join(' · ');

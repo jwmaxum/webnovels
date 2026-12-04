@@ -358,3 +358,25 @@ test('dashboard switches work alerts, links the latest episode and exports every
   assert.ok(clicked);assert.ok(calls.at(-1).endsWith('from=2026-12-01&before=older'));
   const csv=await blob.text();assert.ok(csv.includes("' =SUM(1,2)"));assert.ok(csv.includes('last'));assert.ok(csv.includes('"-100"'));
 });
+
+test('unpaid favorites expose filing, new episodes, saved progress and dashboard alert controls',async()=>{
+ const box=new Element(),calls=[];
+ const ctx={document:{getElementById:()=>box,createElement:tag=>new Element(tag)},
+  WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async(path,opts)=>{
+   calls.push([path,opts]);if(opts)return path.endsWith('/alerts')?{enabled:false}:{folder:'Night'};
+   if(path.endsWith('/suggestions'))return {works:[]};
+   return {folders:['Night'],unreadTotal:2,works:[{id:'8',title:'Moon',favorite:true,alerts:true,owned:0,total:6,paid:4,read:0,resume:1,percent:37,firstNew:5,unread:2,latest:6}]};
+  }}};
+ ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const button=text=>findAll(box,n=>n.tagName==='BUTTON'&&n.textContent.startsWith(text))[0];
+ ctx.ReaderCollection.library(()=>true);await tick();button('Following').onclick();await tick();
+ assert.ok(button('New & unread · 2'));
+ for(const n of [1,5,6])assert.ok(findAll(box,x=>x.href==='/read/8/'+n).length);
+ await button('Work alerts').onclick();assert.equal(button('Work alerts').attrs['aria-pressed'],'false');
+ const form=findAll(box,n=>n.tagName==='FORM'&&n.textContent.includes('New or existing folder'))[0];
+ findAll(form,n=>n.tagName==='INPUT')[0].value='Night';
+ form.onsubmit({preventDefault(){}});await tick();
+ assert.deepEqual(JSON.parse(calls.find(([path])=>path.endsWith('/folder'))[1].body),{workId:'8',folder:'Night'});
+ ctx.ReaderCollection.showAlerts();await tick();assert.match(calls.at(-1)[0],/filter=alerts/);
+});

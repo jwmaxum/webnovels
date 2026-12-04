@@ -92,16 +92,18 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     if(request.method!=='GET')fail(405,'METHOD_NOT_ALLOWED');
     const who=await actor(),params=url.searchParams,history=path.endsWith('/history');
     const before=params.get('before'),filter=params.get('filter')||'all';
-    if([...params.keys()].some(k=>!['filter','before',...(history?['from','to']:['q','sort'])].includes(k)||params.getAll(k).length!==1)||
-      !(history?['all','purchases']:['all','complete','partial','reading','finished','restricted']).includes(filter)||
+    if([...params.keys()].some(k=>!['filter','before',...(history?['from','to']:['q','sort','folder'])].includes(k)||params.getAll(k).length!==1)||
+      !(history?['all','purchases']:['all','complete','partial','reading','finished','restricted','favorites','updates','alerts']).includes(filter)||
       (before!==null&&!(history?UUID_RE.test(before):validBigint(before))))fail(400,'INVALID_ENTITLEMENT_REQUEST');
     const q=(params.get('q')||'').trim(),sort=params.get('sort')||'recent';
     const from=params.get('from'),to=params.get('to');
     const dateOk=d=>d===null||(/^[1-9]\d{3}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d));
     if(!dateOk(from)||!dateOk(to)||(from&&to&&from>to)||q.length>100||!['recent','title','owned'].includes(sort))
       fail(400,'INVALID_ENTITLEMENT_REQUEST');
-    const result=await rpc(history?'dashboard_history':'dashboard_shelf',{
-      ...(history?{p_from:from,p_to:to}:{p_search:q,p_sort:sort}),
+    const folder=params.get('folder');
+    if(folder!==null&&(filter!=='favorites'||folder.length>40))fail(400,'INVALID_ENTITLEMENT_REQUEST');
+    const result=await rpc(history?'dashboard_history':'subscription_shelf',{
+      ...(history?{p_from:from,p_to:to}:{p_search:q,p_sort:sort,p_folder:folder}),
       p_user:who.userId,p_before:before,...(history?{p_purchases:filter==='purchases'}:{p_filter:filter})
     });
     if(result?.error)fail(result.status===401?401:400,result.error);
@@ -157,6 +159,17 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const who = await actor();
   const body = await readBody(request);
 
+  if(path==='/api/v2/entitlements/folder'){
+    assertAllowedKeys(body,['workId','previous','folder'],fail);
+    const name=x=>typeof x==='string'&&x.length<=40&&x===x.trim()&&!/[\x00-\x1f\x7f]/.test(x);
+    const single=body.workId!==undefined;
+    if(!name(body.folder)||(single?(!validBigint(body.workId)||body.previous!==undefined):(!name(body.previous)||!body.previous)))
+      fail(400,'INVALID_FOLDER');
+    const result=await rpc('file_favorite',{p_user:who.userId,p_work:body.workId??null,p_folder:body.folder,p_previous:body.previous??null});
+    if(result?.error)fail([401,404].includes(result.status)?result.status:400,result.error);
+    if(result?.folder!==body.folder)fail(503,'DATABASE_UNAVAILABLE');
+    return result;
+  }
   if(path==='/api/v2/entitlements/alerts'){
     assertAllowedKeys(body,['workId','enabled'],fail);
     if(!validBigint(body.workId)||typeof body.enabled!=='boolean')fail(400,'INVALID_ENTITLEMENT_REQUEST');
