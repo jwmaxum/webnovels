@@ -54,7 +54,7 @@ test('first-work form unblocks domestic settlement route with guidance and submi
     app.field('cwTitle').value='첫 작품';
     select.value=choice;select.onchange();
     assert.equal(button.disabled,false);
-    assert.equal(app.field('cwPassNotice').hidden,choice!=='DOMESTIC_SETTLEMENT');
+    assert.doesNotMatch(app.root.innerHTML,/cwPassNotice|PASS 본인/);
     await form.onsubmit({target:form,preventDefault(){}});
     assert.deepEqual(JSON.parse(app.calls[1].options.body),{title:'첫 작품',firstWorkPath:choice});
     assert.deepEqual(app.navigations,['/creator/works/'+id+'/settings']);

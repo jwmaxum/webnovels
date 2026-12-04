@@ -52,7 +52,7 @@ function fixture(){
 
 test('settlement wizard is gated by authenticated server readiness and never creates a resident-number input',async()=>{
  const f=fixture();await f.mount({enabled:false});assert.equal(f.root.querySelector('form'),null);assert.match(f.root.textContent,/준비 중/);
- await f.mount();assert.match(f.root.textContent,/PASS 인증·은행 예금주 검증/);assert.match(f.root.textContent,/주민등록번호.*별도 수집/);
+ await f.mount();assert.doesNotMatch(f.root.textContent,/PASS/);assert.match(f.root.textContent,/서류 확인만으로 지급이 완료되지는 않습니다/);assert.match(f.root.textContent,/주민등록번호.*별도 수집/);
  assert.equal(f.all(f.root).some(el=>el.name&&/rrn|resident|national/i.test(el.name)),false);assert.equal(f.named('legalName').autocomplete,'off');assert.deepEqual(f.calls,[]);
 });
 

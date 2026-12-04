@@ -9,12 +9,12 @@ export const TAX_ENTITY_LABELS = Object.freeze({
 
 export function computeSettlementTax({
   grossPoints = 0,
-  authorShareBps = 6250,
+  authorShareBps = 7500,
   reconciliationAdjKrw = 0,
   taxEntityType = 'INDIVIDUAL'
 }) {
   const pts = Math.max(0, Math.trunc(Number(grossPoints) || 0));
-  const bps = Math.min(9500, Math.max(1000, Math.trunc(Number(authorShareBps) || 6250)));
+  const bps = Math.min(9500, Math.max(1000, Math.trunc(Number(authorShareBps) || 7500)));
   const adj = Math.trunc(Number(reconciliationAdjKrw) || 0);
   const baseShareKrw = Math.floor((pts * bps) / 10000);
   const grossKrw = Math.max(0, baseShareKrw + adj);
@@ -63,7 +63,7 @@ export function formatStatementText(stmt = {}) {
     `수령 방식: ${stmt.payoutMethod || ''} (${stmt.payoutCurrency || 'KRW'})`,
     ...(stmt.payoutWalletAddress ? [`수령 지갑: ${stmt.payoutWalletAddress}`] : []),
     `총 매출 포인트: ${pts(stmt.grossPoints)}`,
-    `작가 배분율: ${(Number(stmt.authorShareBps || 6250) / 100).toFixed(2)}%`,
+    `작가 배분율: ${(Number(stmt.authorShareBps || 7500) / 100).toFixed(2)}%`,
     `소급 대사 보정: ${won(stmt.reconciliationAdjKrw)}`,
     `배분 총액: ${won(stmt.grossKrw)}`,
     `소득세(원천): ${won(stmt.incomeTaxKrw)}`,

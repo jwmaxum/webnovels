@@ -111,8 +111,8 @@ test('beta UI has only rights consent, skips PASS SDK, and never sets verified s
  const documents=(await enrollmentDocuments()).filter(d=>d.id!=='identity-privacy');
  const context={crypto,AbortSignal,URLSearchParams,location:{search:''},fetch:async()=>Response.json({enabled:true,mode:'FREE_BETA',documents}),WebNovelsAuth:{message:e=>e.message,validate:async()=>({userId:'verified-session'}),api:async(path,options)=>{const action=path.split('/').pop(),body=options?.body?JSON.parse(options.body):null;calls.push({action,body});if(action==='status')return {completed:false};if(action==='complete')return {completed:true,identityVerified:false};assert.fail('No PASS invocation');}}};
  context.window=context;vm.createContext(context);vm.runInContext(await read('public/js/core/author-enrollment.js'),context);
- await context.AuthorEnrollment.mount(root);assert.equal(elements.get('identitySection').hidden,true);assert.equal(elements.get('rights').checked,false);
- assert.match(elements.get('intro').textContent,/본인확인 완료 표시를 부여하지/);
+ await context.AuthorEnrollment.mount(root);assert.equal(elements.has('identitySection'),false);assert.equal(elements.get('rights').checked,false);
+ assert.equal(elements.has('start'),false);
  await assert.rejects(context.AuthorEnrollment.complete('새필명'),/동의/);
  elements.get('rights').checked=true;await context.AuthorEnrollment.complete('새필명');
  assert.equal(root.dataset.verified,'false');assert.equal(calls[1].body.rightsAccepted,true);assert.equal('privacyAccepted' in calls[1].body,false);assert.equal('attemptId' in calls[1].body,false);

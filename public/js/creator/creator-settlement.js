@@ -78,14 +78,18 @@
     canvas.onpointercancel=()=>{drag=null;};
     return {root,value:()=>prepared?{...prepared}:null,clear,dispose:clear};
   }
-  const LEDGER_ERRORS={SETTLEMENT_LEDGER_V2_NOT_ACTIVATED:'정산 원장 2.0 기능이 아직 활성화되지 않았습니다.',MINIMUM_PAYOUT_NOT_MET:'실지급 예정액이 최소 출금 기준(10,000원) 미만입니다.',PAYOUT_WALLET_REQUIRED:'크립토 정산 시 본인 명의로 연결된 활성 지갑과 호환 통화를 선택해야 합니다.',PAYOUT_REF_ALREADY_USED:'이미 사용된 지급 참조번호입니다.',STATEMENT_NOT_FOUND:'정산 명세서를 찾을 수 없습니다.',INVALID_STATEMENT_PERIOD:'정산 기준월(YYYY-MM)을 확인해주세요.',INVALID_TAX_PROFILE:'세무 구분과 정산 수령 방식을 확인해주세요.',INVALID_PAYOUT_STATE:'현재 명세서 상태에서는 요청을 처리할 수 없습니다.'};
+  const LEDGER_ERRORS={QUOTE_EXPIRED:'시세 유효 시간이 지났습니다. 예상 송금액을 다시 확인해주세요.',QUOTE_CHANGED:'지갑 또는 금액이 변경됐습니다. 명세서를 다시 산출하고 확인해주세요.',QUOTE_REQUIRED:'예상 송금액을 먼저 확인해주세요.',SETTLEMENT_LEDGER_V2_NOT_ACTIVATED:'정산 원장 2.0 기능이 아직 활성화되지 않았습니다.',MINIMUM_PAYOUT_NOT_MET:'실지급 예정액이 최소 출금 기준(10,000원) 미만입니다.',PAYOUT_WALLET_REQUIRED:'크립토 정산 시 본인 명의로 연결된 활성 지갑과 호환 통화를 선택해야 합니다.',PAYOUT_REF_ALREADY_USED:'이미 사용된 지급 참조번호입니다.',STATEMENT_NOT_FOUND:'정산 명세서를 찾을 수 없습니다.',INVALID_STATEMENT_PERIOD:'정산 기준월(YYYY-MM)을 확인해주세요.',INVALID_TAX_PROFILE:'세무 구분과 정산 수령 방식을 확인해주세요.',INVALID_PAYOUT_STATE:'현재 명세서 상태에서는 요청을 처리할 수 없습니다.'};
   const ledgerMsg=e=>(e?.code||e?.message)==='WEB3_PAYOUT_REQUIRED'?'수령 지갑을 저장하고 해당 월의 명세서를 다시 산출해주세요.':window.SettlementTransfer?.errors[e?.code||e?.message]||LEDGER_ERRORS[e?.code||e?.message]||error(e);
   async function mountLedger(container,{valid:outerValid=()=>true}={}){
     if(!container||window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled!==true)return;
     const turn=epoch,user=actor()?.userId;
     const valid=()=>turn===epoch&&outerValid()&&container.isConnected!==false&&actor()?.userId===user&&actor()?.author?.status==='APPROVED';
     container.replaceChildren();
-    node(container,'h3','수령 방법과 월별 정산');
+    node(container,'h3','작품 수익과 지갑 정산');
+    const earnings=node(container,'section',undefined,'wallet-income');
+    node(earnings,'p','유료 회차와 묶음 구매 매출의 75%가 작가 수익입니다. 무료 조회는 포함되지 않습니다. 월 합계에서 1P 미만을 버리고 작품별로 나눕니다.');
+    const incomeOutput=node(earnings,'div');
+    incomeOutput.setAttribute('aria-live','polite');
     const status=node(container,'p','정산 원장을 불러오는 중입니다.','settlement-status');
     status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     try{
@@ -102,7 +106,10 @@
       let wallets=Array.isArray(walletsRes?.wallets)?walletsRes.wallets:[];
 
       const form=node(container,'form',undefined,'settlement-ledger-form');
-      const entityLabel=node(form,'label','세무 구분');
+      node(form,'h4','수령 지갑 등록');
+      const taxOptions=node(form,'details');
+      node(taxOptions,'summary','세금 계산 설정 · 기존 구분 유지 (신규 기본값은 개인 작가)');
+      const entityLabel=node(taxOptions,'label','세무 구분');
       const entitySelect=node(entityLabel,'select',undefined,'form-input');
       for(const [val,txt] of [['INDIVIDUAL','개인 작가 (3.3% 원천징수)'],['SOLE_PROPRIETOR','개인사업자 (+VAT 10%)'],['CORPORATION','법인 사업자 (+VAT 10%)'],['FOREIGN','해외 거주 작가 (22% 원천징수)']]){
         const opt=node(entitySelect,'option',txt);opt.value=val;
@@ -159,7 +166,7 @@
       }
       networkSelect.onchange=()=>showNetwork(curSelect.value,walletSelect.value);
       showNetwork(profile.payoutCurrency,profile.payoutWalletId);
-      const saveProfBtn=node(form,'button','세무·수령 설정 저장','btn btn-outline');
+      const saveProfBtn=node(form,'button','수령 지갑 저장','btn btn-outline');
       saveProfBtn.type='submit';
       form.onsubmit=async event=>{
         event.preventDefault();if(!valid()||saveProfBtn.disabled)return;
@@ -173,7 +180,7 @@
           if(!valid())return;
           if(!saved?.profile||saved.profile.payoutMethod!==payload.payoutMethod||saved.profile.payoutCurrency!==payload.payoutCurrency||saved.profile.payoutWalletId!==payload.payoutWalletId||saved.profile.payoutNetwork!==payload.payoutNetwork)throw Error('UNCONFIRMED');
           profile=saved.profile;
-          summaryEpoch++;const summary=document.getElementById('creatorBankInfo');if(summary)summary.textContent='수령 지갑 등록';
+          clearQuote();summaryEpoch++;const summary=document.getElementById('creatorBankInfo');if(summary)summary.textContent='수령 지갑 등록';
           status.textContent='수령 지갑과 통화를 저장했습니다. 변경된 설정은 새로 산출하는 명세서에 적용됩니다.';
         }catch(e){if(valid())status.textContent=ledgerMsg(e);}
         finally{if(valid())saveProfBtn.disabled=false;}
@@ -184,10 +191,43 @@
       const closedMonth=new Date(Date.parse(nowYm+'-01T00:00:00Z')-86400000).toISOString().slice(0,7);
       const periodInput=node(node(genBar,'label','정산 기준월'),'input',undefined,'form-input');
       periodInput.type='month';periodInput.value=closedMonth;
+      earnings.insertBefore?.(periodInput.parentNode,incomeOutput);
+      let incomeTurn=0;
+      async function loadIncome(){
+        const turn=++incomeTurn,ym=periodInput.value;
+        incomeOutput.replaceChildren();
+        node(incomeOutput,'p','작품 수익을 조회하고 있습니다.');
+        try{
+          const data=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements?periodYm='+encodeURIComponent(ym));
+          if(!valid()||turn!==incomeTurn)return;
+          if(data?.periodYm!==ym||!Array.isArray(data.works))throw Error('INVALID_INCOME');
+          const points=v=>BigInt(v).toLocaleString('ko-KR')+'P';
+          incomeOutput.replaceChildren();
+          node(incomeOutput,'h4',ym+' 작가 수익 '+points(data.authorPoints)+' · '+(data.shareBps/100)+'%');
+          node(incomeOutput,'p','전체 매출 '+points(data.grossPoints)+' · 세금과 정산 보정 전 금액입니다. 확정된 지급액은 월별 명세서에서 확인하세요.');
+          const table=node(node(incomeOutput,'div',undefined,'author-table-scroll'),'table',undefined,'author-earnings-table');
+          const head=node(node(table,'thead'),'tr');for(const label of ['작품','매출','작가 수익'])node(head,'th',label);
+          const body=node(table,'tbody');
+          for(const work of data.works){
+            const row=node(body,'tr');node(row,'th',work.title);node(row,'td',points(work.grossPoints));node(row,'td',points(work.authorPoints));
+          }
+          if(!data.works.length)node(incomeOutput,'p','등록한 작품이 없습니다.');
+        }catch{if(valid()&&turn===incomeTurn){incomeOutput.replaceChildren();node(incomeOutput,'p','작품 수익을 조회하지 못했습니다.');button(incomeOutput,'수익 다시 조회',loadIncome);}}
+      }
+      periodInput.onchange=()=>{clearQuote();void loadIncome();};void loadIncome();
       const genBtn=node(genBar,'button','월별 명세서 산출','btn btn-primary');
       genBtn.type='button';
-      node(genBar,'p','이번 달은 예상 명세서를 조회할 수 있습니다. 지갑 정산은 해당 월 종료 후 신청하며, 적용 시세와 수령 수량은 신청 시 확정됩니다.');
+      const previewMonth=button(genBar,'예상 송금액 확인',()=>generateMonth(true));
+      previewMonth.className='btn btn-primary';
+      genBtn.className='btn btn-outline';
+      node(genBar,'p','지갑을 저장하고 예상 송금액 확인을 누르면 선택한 월의 명세서가 자동으로 계산됩니다. 마감된 월의 실지급액이 10,000원 이상이면 요청할 수 있습니다.');
 
+      const confirmation=node(container,'section',undefined,'wallet-quote');
+      confirmation.setAttribute('aria-live','polite');
+      let quoteTurn=0;
+      function clearQuote(){quoteTurn++;confirmation.replaceChildren();confirmation.hidden=true;}
+      clearQuote();
+      form.addEventListener?.('change',clearQuote);
       const tableWrap=node(container,'div',undefined,'author-table-scroll');
       const downloadStatement=s=>{
         const lines=[
@@ -195,7 +235,7 @@
           `기간: ${s.periodYm} | 상태: ${s.status}`,
           `세무구분: ${s.taxEntityType} | 수령: ${s.payoutMethod} (${s.payoutCurrency})`,
           ...(s.payoutWalletAddress?[`수령 네트워크: ${transfer.network(s.payoutNetwork??s.stablecoin?.network??'ETH')?.label||'확인 필요'} | 지갑주소: ${s.payoutWalletAddress}`]:[]),
-          `매출포인트: ${Number(s.grossPoints||0)}P | 배분율: ${(Number(s.authorShareBps||6250)/100).toFixed(2)}%`,
+          `매출포인트: ${Number(s.grossPoints||0)}P | 배분율: ${(Number(s.authorShareBps||7500)/100).toFixed(2)}%`,
           `소급보정: ${Number(s.reconciliationAdjKrw||0)}원 | 배분총액: ${Number(s.grossKrw||0)}원`,
           `소득세: ${Number(s.incomeTaxKrw||0)}원 | 지방세: ${Number(s.localTaxKrw||0)}원 | VAT: ${Number(s.vatKrw||0)}원`,
           `실지급액: ${Number(s.netPayableKrw||0)}원`,
@@ -209,10 +249,11 @@
         setTimeout(()=>URL.revokeObjectURL(url),0);
       };
 
+      const requestButtons=new Map();
       let tableVersion=0,statementBusy=false;
       const renderStatements=()=>{
         if(!valid())return;
-        const seq=++tableVersion;
+        clearQuote();requestButtons.clear();const seq=++tableVersion;
         const current=()=>valid()&&seq===tableVersion;
         const table=node(document.createElement('div'),'table',undefined,'author-earnings-table');
         const thead=node(table,'thead'),hr=node(thead,'tr');
@@ -244,14 +285,39 @@
               if(!current()||statementBusy||requestButton.disabled)return;
               statementBusy=true;requestButton.disabled=true;
               let needsReload=false;
-              status.textContent='정산 신청을 처리하는 중입니다.';
+              clearQuote();const turn=quoteTurn;
+              status.textContent='예상 송금액을 확인하고 있습니다.';
               try{
-                const res=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements',{method:'POST',body:JSON.stringify({action:'request',statementId:s.id})});
-                if(!current())return;
-                if(res?.statement?.id!==s.id||!['PAYOUT_REQUESTED','APPROVED','PAID'].includes(res.statement.status))throw Error('UNCONFIRMED');
-                statements=statements.map(x=>x.id===s.id?res.statement:x);
-                renderStatements();
-                status.textContent=`${s.periodYm} 정산 상태 · ${window.SettlementTransfer.states[res.statement.status]}`;
+                const quote=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements',{method:'POST',body:JSON.stringify({action:'quote',statementId:s.id})});
+                if(!current()||turn!==quoteTurn)return;
+                const facts=transfer.details({...s,stablecoin:quote?.stablecoin});
+                if(!facts||!quote.quoteId||quote.statementId!==s.id||!Number.isFinite(Date.parse(quote.expiresAt)))throw Error('UNCONFIRMED');
+                confirmation.hidden=false;
+                node(confirmation,'h4',s.periodYm+' 예정 송금액 · '+facts[1][1]);
+                node(confirmation,'p','실지급 기준 '+Number(quote.stablecoin.netPayableKrw).toLocaleString('ko-KR')+'원 · 관리자 확인 후 등록 지갑으로 송금합니다.');
+                if(quote.breakdown){
+                  const b=quote.breakdown;
+                  node(confirmation,'p','배분액(보정 포함) '+Number(b.grossKrw).toLocaleString('ko-KR')+'원 · 세금 차감 '+(Number(b.income)+Number(b.local)).toLocaleString('ko-KR')+'원 · VAT '+Number(b.vat).toLocaleString('ko-KR')+'원');
+                }
+                transfer.renderDetails(confirmation,facts);
+                node(confirmation,'p','확인 기한 · '+new Date(quote.expiresAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST');
+                const note=node(confirmation,'p','수량, 네트워크와 수령 주소를 확인해주세요.');
+                const confirm=button(confirmation,'확인 후 송금 요청',async()=>{
+                  if(!current()||turn!==quoteTurn||statementBusy)return;
+                  if(Date.now()>=Date.parse(quote.expiresAt)){note.textContent=LEDGER_ERRORS.QUOTE_EXPIRED;return;}
+                  statementBusy=true;confirm.disabled=true;cancel.disabled=true;
+                  try{
+                    const res=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements',{method:'POST',body:JSON.stringify({action:'request',statementId:s.id,quoteId:quote.quoteId})});
+                    if(!current())return;
+                    if(res?.statement?.id!==s.id||!['PAYOUT_REQUESTED','APPROVED','PAID'].includes(res.statement.status))throw Error('UNCONFIRMED');
+                    statements=statements.map(x=>x.id===s.id?res.statement:x);
+                    clearQuote();renderStatements();status.textContent=s.periodYm+' 송금 요청 상태 · '+transfer.states[res.statement.status];
+                  }catch(e){if(current()){note.textContent=ledgerMsg(e);status.textContent=note.textContent;}}
+                  finally{statementBusy=false;confirm.disabled=false;cancel.disabled=false;}
+                });
+                const cancel=button(confirmation,'돌아가기',()=>{clearQuote();requestButton.focus?.();});
+                status.textContent='예상 송금액을 확인한 뒤 송금 요청을 눌러주세요.';
+                confirm.focus?.();confirmation.scrollIntoView?.({block:'nearest'});
               }catch(e){
                 if(!current())return;
                 if(e?.code==='STATEMENT_CHANGED'){
@@ -266,6 +332,7 @@
                 if(valid())status.textContent=ledgerMsg(e);
               }finally{statementBusy=false;if(current())requestButton.disabled=needsReload;}
             });
+            requestButtons.set(s.id,requestButton);
             if(s.periodYm>=nowYm){requestButton.disabled=true;node(tdAct,'p','기준월 종료 후 신청');}
           }else if(s.status==='PAYOUT_REQUESTED'){
             const cancelButton=button(tdAct,'신청 취소',async()=>{
@@ -287,21 +354,25 @@
         tableWrap.replaceChildren(table);
       };
 
-      genBtn.onclick=async()=>{
+      genBtn.onclick=()=>generateMonth(false);
+      async function generateMonth(preview){
         if(!valid()||statementBusy||genBtn.disabled)return;
         if(profile.payoutMethod!=='CRYPTO_WALLET'||!profile.payoutWalletId){status.textContent='수령 지갑을 저장한 뒤 명세서를 산출하세요.';return;}
         const ym=String(periodInput.value||'').trim();
-        statementBusy=true;genBtn.disabled=true;status.textContent='정산 명세서를 산출하는 중입니다.';
+        clearQuote();statementBusy=true;previewMonth.disabled=genBtn.disabled=true;status.textContent='정산 명세서를 산출하는 중입니다.';
         try{
           const res=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements',{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({action:'generate',periodYm:ym})});
           if(!valid())return;
           const st=res?.statement;
           if(!st?.id||st.periodYm!==ym)throw Error('UNCONFIRMED');
           statements=[st,...statements.filter(x=>x.id!==st.id)];
-          renderStatements();
+          renderStatements();void loadIncome();
+          const request=requestButtons.get(st.id);
+          if(preview&&request&&!request.disabled){statementBusy=false;return await request.onclick();}
+          if(preview&&ym>=nowYm){status.textContent='이번 달 예상 수익을 산출했습니다. 월 마감 후 송금을 요청할 수 있습니다.';return;}
           status.textContent=res?.frozen?`${ym} 명세서는 이미 정산 처리 중이므로 기존 산출 내역을 유지합니다.`:`${ym} 정산 명세서를 산출했습니다.`;
         }catch(e){if(valid())status.textContent=ledgerMsg(e);}
-        finally{statementBusy=false;if(valid())genBtn.disabled=false;}
+        finally{statementBusy=false;if(valid())previewMonth.disabled=genBtn.disabled=false;}
       };
 
       renderStatements();
@@ -335,7 +406,7 @@
     const labels={PENDING:'서류 확인 대기',APPROVED:'서류 확인 완료',NEEDS_CHANGES:'보완 필요',WITHDRAWN:'철회',EXPIRED:'서류 보관 만료'};
     const renderStatus=()=>{status.textContent=(application?labels[application.status]||'등록 상태 확인 필요':'아직 신청하지 않았습니다.')+(application?.reviewNote?' · '+application.reviewNote:'');};renderStatus();
     statusUpdate=value=>{if(!valid()||busy||pending||pendingWithdraw)return;application=value;revision=value?.revision||'0';renderStatus();};
-    node(root,'p','계좌 등록과 서류 검토는 정산 준비 절차입니다. 서류 확인은 PASS 인증·은행 예금주 검증 또는 지급 완료를 뜻하지 않습니다. 페이지를 나가면 작성 중인 개인정보와 첨부는 이 기기에서도 비웁니다.');
+    node(root,'p','계좌 등록과 서류 검토는 정산 준비 절차입니다. 서류 확인만으로 지급이 완료되지는 않습니다. 페이지를 나가면 작성 중인 개인정보와 첨부는 이 기기에서도 비웁니다.');
     if(!collectionEnabled)node(root,'p',policy.collectionInfoText||'개인정보 보관·국외이전 조건을 확인 중입니다. 확인 전에는 개인정보 입력·첨부·제출을 받지 않습니다.','settlement-collection-notice');
     const form=node(root,'form',undefined,'settlement-form');form.autocomplete='off';
     const fields=node(form,'fieldset');node(fields,'legend','신청자 정보');

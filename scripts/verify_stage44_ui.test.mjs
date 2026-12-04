@@ -83,7 +83,7 @@ test('index.html retains #creatorTabsBar contract and bumps auth-session cache v
   assert.deepEqual(errors, []);
   const nav = html.split('id="creatorTabsBar"')[1].split('</div>')[0];
   assert.deepEqual([...nav.matchAll(/data-creator-tab="([^"]+)"/g)].map(m => m[1]), ['works', 'new-ep', 'home', 'earnings', 'profile']);
-  assert.ok(html.includes('/js/core/auth-session.js?v=20261130s48'));
+  assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
   assert.ok(html.includes('/app.js?v=20261031r6'));
   assert.ok(authSessionSrc.includes('CREATOR_ANALYTICS_V2_NOT_ACTIVATED'));
 });

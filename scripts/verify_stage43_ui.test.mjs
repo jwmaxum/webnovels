@@ -129,7 +129,7 @@ test('index.html mounts Stage 43 DOM slots with unique IDs, hidden defaults, and
 
   assert.ok(html.includes('/js/reader/reader-discovery.js?v=20261204b'));
   assert.ok(html.includes('/js/reader/reader-notifications.js?v=20261129s43'));
-  assert.ok(html.includes('/js/core/auth-session.js?v=20261130s48'));
+  assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
   assert.ok(html.includes('/app.js?v=20261031r6'), 'Must preserve R6 app.js cache query');
   assert.equal(authSessionSrc.includes('ReaderNotifications?.reset?.()'), true);
 });

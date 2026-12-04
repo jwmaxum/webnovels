@@ -26,7 +26,6 @@
     WORK_STATE_MIGRATION_REQUIRED:'기존 작품의 관리 정보 확인이 필요합니다. 운영자에게 문의해주세요.',
     IDEMPOTENCY_CONFLICT:'이전 등록 요청과 내용이 다릅니다. 목록에서 등록 결과를 먼저 확인해주세요.',
     FIRST_WORK_PATH_REQUIRED:'첫 작품 등록 화면을 다시 열고 등록 유형을 선택해주세요.',
-    FIRST_WORK_PASS_REQUIRED:'정산을 원하는 국내 작가는 PASS 본인확인이 필요합니다. 인증 서비스를 준비 중입니다.',
     INVALID_FIELD:'입력 길이와 선택 항목을 확인해주세요.'
   }[error.code] || '작품 요청에 실패했습니다. 입력을 유지한 채 다시 시도해주세요.');
   function navigate(path) { window.navigateTo(path); }
@@ -169,11 +168,11 @@
     if(!isCurrent())return;
     const saved=pending();
     const pathControl=state.required?`<label for="cwFirstWorkPath">첫 작품 등록 유형</label>
-      <select id="cwFirstWorkPath" class="form-control" aria-describedby="cwFirstWorkHelp cwPassNotice" required ${saved?.firstWorkPath?'disabled':''}>
+      <select id="cwFirstWorkPath" class="form-control" aria-describedby="cwFirstWorkHelp" required ${saved?.firstWorkPath?'disabled':''}>
         <option value="">등록 유형을 선택해주세요</option>${options(Object.entries(firstWorkPaths),saved?.firstWorkPath)}
       </select>
       <p id="cwFirstWorkHelp">국내·외국인 작가 모두 첫 작품을 바로 등록할 수 있습니다. 수익 정산을 원하면 이후 수익 내역에서 본인 지갑을 연결하세요.</p>
-      <p id="cwPassNotice" role="status" hidden>국내 정산 예정 작가로 바로 등록할 수 있습니다. 첫 회차 발행 후 수익 정산 신청 시 본인·계좌 확인을 진행합니다.</p>`:'';
+`:'';
     root().innerHTML=`<button type="button" class="btn btn-ghost" id="cwBack">← 내 작품</button><h3>새 작품 시작하기</h3>${registrationSteps(1)}
       <p>작품마다 웹소설 또는 웹툰을 선택할 수 있습니다. 같은 작가 계정으로 두 종류를 모두 등록할 수 있으며, 기존 작품의 발행 이력과 관계없이 새 작품을 시작할 수 있습니다.</p>
       <form id="cwCreateForm">${pathControl}<label for="cwTitle">작품명</label><input id="cwTitle" class="form-control" maxlength="200" required value="${e(saved?.title||'')}" ${saved?'readonly':''}>
@@ -183,14 +182,7 @@
         <button type="submit" class="btn btn-primary">${saved?'등록 결과 확인 / 재시도':'비공개 작품 만들기'}</button></form>`;
     root().querySelector('#cwBack').onclick=()=>navigate('/creator/works');
     const form=root().querySelector('#cwCreateForm'),path=root().querySelector('#cwFirstWorkPath');
-    if(path){
-      const notice=root().querySelector('#cwPassNotice'),button=form.querySelector('button[type="submit"]');
-      path.onchange=()=>{
-        const domestic=path.value==='DOMESTIC_SETTLEMENT';
-        notice.hidden=!domestic;button.disabled=busy;
-      };
-      path.onchange();
-    }
+    if (path) path.onchange = () => { form.querySelector('button[type="submit"]').disabled = busy; };
     form.onsubmit=submitCreate;
   }
   async function create(title,firstWorkPath) {

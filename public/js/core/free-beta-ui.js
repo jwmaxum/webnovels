@@ -38,12 +38,12 @@
      notice.setAttribute('aria-label', t('freeBetaNotice', '무료 베타 안내'));
      notice.setAttribute('data-i18n-aria-label', 'static.freeBetaNotice');
      notice.appendChild(element('strong', '무료 베타', 'free-beta-badge', 'freeBeta'));
-     notice.appendChild(element('p', '무료 회차를 감상할 수 있습니다. 포인트 구매와 유료 후원, PASS 인증은 준비 중입니다.', null, 'freeBetaIntro'));
+     notice.appendChild(element('p', '무료 회차를 감상할 수 있습니다. 유료 회차는 포인트로 열람하세요.', null, 'freeBetaIntro'));
     }
     const link=element('a', '문의·오류 제보', null, 'reportIssue');link.href='mailto:ultodangto1@gmail.com';notice.appendChild(link);host.prepend(notice);}
   }
   const intro=document.querySelector('#authForm-signup-author > p');
-  if(intro)intro.textContent='작가는 이메일 확인과 저작권 동의 후 필명으로 가입합니다. PASS 실명 인증은 추후 제공하며, 현재 본인확인 완료로 표시하지 않습니다. 별도 이메일 ID·필명 가입과 계정별 웹소설·웹툰 연재가 가능합니다.';
+  if(intro)intro.textContent='작가는 이메일 확인과 저작권 동의 후 필명으로 가입합니다. 정산 시 본인 지갑을 등록하세요. 별도 이메일 ID·필명 가입과 계정별 웹소설·웹툰 연재가 가능합니다.';
   for(const id of ['authForm-login','authForm-signup','authForm-signup-author'])help(document.getElementById(id));
   document.querySelectorAll('[data-creator-tab="profile"]').forEach(button=>{button.textContent=window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true?'내 정보·정산 지갑':'내 정보·정산 준비';});
  }

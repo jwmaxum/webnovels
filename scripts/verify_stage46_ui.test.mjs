@@ -101,7 +101,7 @@ test('index.html retains valid markup, Stage 46 auth cache tags, and R6 app.js',
   assert.deepEqual(errors, []);
   for (const tag of [
     '/supabase-admin.js?v=20261130s48',
-    '/js/core/auth-session.js?v=20261130s48',
+    '/js/core/auth-session.js?v=20261204e',
     '/js/core/auth-ui.js?v=20261130s48',
     '/js/core/wallet-connect.js?v=20261130s48',
     '/app.js?v=20261031r6'

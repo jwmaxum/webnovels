@@ -37,3 +37,16 @@
   #view-creator .author-settlement, #view-admin-cms .admin-settlement-review { padding: 16px 12px; }
   #view-creator .settlement-image-editor, #view-admin-cms .settlement-review-detail { padding: 12px; }
 }
+
+/* Keep the quote separate from historical statements and long wallet addresses readable. */
+#view-creator .wallet-income, #view-creator .wallet-quote {
+  margin-block: 16px; padding: 16px; min-width: 0; overflow-wrap: anywhere;
+  background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: 12px;
+}
+#view-creator .wallet-quote { border-inline-start: 4px solid var(--color-primary-800); }
+#view-creator .wallet-quote[hidden] { display: none; }
+#view-creator .wallet-quote h4, #view-creator .wallet-income h4 { color: var(--text-strong); font-variant-numeric: tabular-nums; }
+#view-creator .wallet-quote button { min-height: 44px; margin: 4px; }
+#view-creator .wallet-quote button:first-of-type { background: var(--color-primary-800); color: var(--text-on-primary); }
+#view-creator .wallet-income td { text-align: end; font-variant-numeric: tabular-nums; }
+#view-creator .wallet-income th { text-align: start; }

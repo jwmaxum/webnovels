@@ -67,7 +67,7 @@ test('index.html mounts #readerUnlockSheet inside #view-reader and loads reader-
   const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261201points');
   assert.ok(readerIdx >= 0 && sheetIdx === readerIdx + 1);
   assert.ok(html.includes('/js/reader/reader-position.js?v=20261128s41'));
-  assert.ok(html.includes('/js/core/auth-session.js?v=20261130s48'));
+  assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
 });
 
 test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlock options safely when enabled, reuses idempotency key on retry, and reloads content in place', async () => {

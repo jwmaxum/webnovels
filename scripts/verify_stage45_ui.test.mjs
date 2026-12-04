@@ -47,6 +47,7 @@ class Element {
         if (ch && typeof ch === 'object') {
           if (sel === 'button' && ch.tagName === 'BUTTON') out.push(ch);
           if (sel === 'form' && ch.tagName === 'FORM') out.push(ch);
+          if (sel === 'select' && ch.tagName === 'SELECT') out.push(ch);
           visit(ch);
         }
       }
@@ -78,7 +79,7 @@ test('index.html bumps auth-session cache version for Stage 45 and retains R6 ap
   const errors = [];
   parse(html, { onParseError: e => errors.push(e) });
   assert.deepEqual(errors, []);
-  assert.ok(html.includes('/js/core/auth-session.js?v=20261130s48'));
+  assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
   assert.ok(html.includes('/app.js?v=20261031r6'));
   assert.ok(authSessionSrc.includes('SETTLEMENT_LEDGER_V2_NOT_ACTIVATED'));
 });
@@ -184,6 +185,7 @@ for(const [network,currency,tokenContract] of routes)test('author registers a si
         if (path === '/api/v2/wallets') {
           return { wallets: [...(linked?[owned]:[]),{ id: 'other-id', chain: 'TRON', addressDisplay: 'T-test-address' }] };
         }
+        if(path.startsWith('/api/v2/creator/settlement/statements?periodYm='))return {periodYm:path.split('=')[1],shareBps:7500,grossPoints:'10000',authorPoints:'7500',works:[{title:'작품별 수익 검증',grossPoints:'10000',authorPoints:'7500'}]};
         if (path === '/api/v2/creator/settlement/statements' && !opts) {
           const historic={id:'legacy-bank',payoutMethod:'BANK',payoutCurrency:'KRW',periodYm:'2025-10',status:'ISSUED'};
           return { statements: issued?[issued,historic]:[historic], reconciliations: [{ periodYm: '2026-11', sourceLedger: 'CRYPTO_ENTITLEMENTS', deltaKrw: 10000, reasonRef: '<OP16>' }] };
@@ -199,12 +201,16 @@ for(const [network,currency,tokenContract] of routes)test('author registers a si
             };
             return {statement:issued,frozen:false};
           }
-          if (body.action === 'request') {
+          if(body.action==='quote'){
             requests++;
             if(requests===1){
               issued={...issued,grossPoints:100100,grossKrw:72560,vatKrw:7256,netPayableKrw:79816};
               throw Object.assign(Error(),{code:'STATEMENT_CHANGED'});
             }
+            return {quoteId:'preview',statementId:stmtId,stablecoin:snapshot,expiresAt:'2099-01-01T00:00:00Z'};
+          }
+          if (body.action === 'request') {
+            assert.equal(body.quoteId,'preview');
             return { statement: { ...issued,status: 'PAYOUT_REQUESTED',stablecoin:snapshot } };
           }
         }
@@ -218,6 +224,8 @@ for(const [network,currency,tokenContract] of routes)test('author registers a si
   vm.runInContext(settlementSrc, ctx);
 
   await ctx.CreatorSettlement.mountLedger(container);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(container.textContent,/작품별 수익 검증/);assert.match(container.textContent,/7,500P/);
   assert.ok(container.textContent.includes('OP16'));
   assert.ok(container.textContent.includes('10,000원'));
   assert.ok(container.querySelectorAll('button').some(b=>b.textContent==='명세서 저장'));
@@ -226,7 +234,7 @@ for(const [network,currency,tokenContract] of routes)test('author registers a si
 
   // Historical bank profiles must choose an explicitly verified wallet for new settlements.
   const form = container.querySelectorAll('form')[0];
-  const selectors=form.children.flatMap(n=>n.children.filter(x=>x.tagName==='SELECT'));
+  const selectors=form.querySelectorAll('select');
   assert.ok(selectors.every(select=>select.children.every(option=>option.value!=='BANK')));
   const beforeSave=apiCalls.length;
   await form.onsubmit({preventDefault(){}});
@@ -267,8 +275,10 @@ for(const [network,currency,tokenContract] of routes)test('author registers a si
   assert.match(container.textContent,/79,816원/);
   assert.match(container.textContent,/명세서가 변경되었습니다/);
   await reqBtn.click();assert.equal(requests,1);
-  await container.querySelectorAll('button').find(b=>b.textContent==='정산 신청').click();
+  await container.querySelectorAll('button').find(b=>b.textContent==='예상 송금액 확인').click();
   assert.equal(requests,2);
+  assert.ok(!apiCalls.some(x=>x.opts?.body&&JSON.parse(x.opts.body).action==='request'));
+  await container.querySelectorAll('button').find(b=>b.textContent==='확인 후 송금 요청').click();
   assert.ok(container.textContent.includes('승인 대기'));
   assert.ok(container.textContent.includes('57.000123 '+currency));
   assert.ok(container.textContent.includes(address));

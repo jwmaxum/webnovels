@@ -84,7 +84,15 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
     const who = await actor(true);
     if (who.author?.status !== 'APPROVED') fail(403, 'AUTHOR_REQUIRED');
 
+    const income=async(action,data)=>unwrapRpc(await db('rpc/author_wallet_income',{},{
+      method:'POST',body:{p_user:who.userId,p_action:action,p_data:data}
+    }),fail);
     if (method === 'GET') {
+      if(url.searchParams.has('periodYm')){
+        const periodYm=url.searchParams.get('periodYm');
+        if(!PERIOD_RE.test(periodYm))fail(400,'INVALID_STATEMENT_PERIOD');
+        return income('income',{periodYm});
+      }
       const res = await db('rpc/stage45_payout_workflow', {}, {
         method: 'POST',
         body: { p_user: who.userId, p_action: 'list', p_data: {} }
@@ -108,18 +116,23 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         return unwrapRpc(res, fail);
       }
 
-      if (action === 'request' || action === 'cancel') {
+      if (['quote','request','cancel'].includes(action)) {
         if (typeof body.statementId !== 'string' || !UUID_RE.test(body.statementId)) {
           fail(400, 'INVALID_PAYOUT_STATE');
         }
+        if(action==='request'){
+          if(Object.keys(body).some(k=>!['action','statementId','quoteId'].includes(k)))fail(400,'INVALID_PAYOUT_STATE');
+          if(!UUID_RE.test(body.quoteId||''))fail(409,'QUOTE_REQUIRED');
+          return income('confirm',{statementId:body.statementId,quoteId:body.quoteId});
+        }
         if (Object.keys(body).some(key => !['action','statementId'].includes(key))) fail(400,'INVALID_PAYOUT_STATE');
         const pData = {statementId:body.statementId};
-        if (action === 'request') {
+        if (action === 'quote') {
           const statement = await detail(who.userId, body.statementId);
           if (statement.payoutMethod === 'BANK' && !['PAYOUT_REQUESTED','APPROVED','PAID'].includes(statement.status)) {
             fail(409,'WEB3_PAYOUT_REQUIRED');
           }
-          if (statement.payoutMethod === 'CRYPTO_WALLET' && statement.status === 'ISSUED') {
+          if (statement.payoutMethod === 'CRYPTO_WALLET' && ['ISSUED','CANCELLED'].includes(statement.status)) {
             const currency = statement.payoutCurrency;
             const network = statement.payoutNetwork ?? 'ETH';
             if (!payoutAsset(network,currency)) fail(409,'PAYOUT_REISSUE_REQUIRED');
@@ -129,7 +142,7 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
             Object.assign(pData,{quoteNetwork:network,quoteCurrency:currency,rateKrw:String(quote.prices[currency]),quotedAt:quote.quotedAt,rateSource:quote.sources[currency]});
           }
         }
-        return workflow(who.userId, action, pData);
+        return action==='quote'?income('quote',pData):workflow(who.userId, action, pData);
       }
       fail(400, 'INVALID_PAYOUT_STATE');
     }

@@ -169,7 +169,7 @@
   function showCreate(state) {
     const seq = start(state); if (seq == null) return;
     heading(state, '새 문의·피드백', true);
-    notice(state.root, '발생한 상황과 원하는 도움을 적어 주세요. 문의 접수는 작품 공개 승인이나 PASS 본인확인을 대신하지 않습니다.');
+    notice(state.root, '발생한 상황과 원하는 도움을 적어 주세요. 정산 문의에는 기준월과 작품명을 적어 주세요.');
     const form = el(state.root, 'form', null, 'beta-support-form');
     const category = select(form, '문의 유형', 'category', categories);
     const categoryHint = el(form, 'p', '이용 중 궁금한 점과 필요한 도움을 적어 주세요.', 'beta-support-action-hint');

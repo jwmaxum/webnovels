@@ -47,7 +47,7 @@ test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, 
 
   assert.ok(html.indexOf('id="walletSignatureNotice"') < html.indexOf('id="btnLinkEvmWallet"'));
   assert.match(html, /서명은 지갑 주소의 소유를 확인[^<]*출금이나 자산 전송 권한을 부여하지 않습니다/);
-  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261201eth', 'auth-session.js?v=20261130s48']) {
+  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261201eth', 'auth-session.js?v=20261204e']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });

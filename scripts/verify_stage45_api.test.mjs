@@ -67,18 +67,19 @@ test('settlement-tax.mjs and settlement-ledger-api.mjs have zero node:* imports 
     assert.equal(/from\s+['"]node:/.test(src), false);
   }
 
-  assert.deepEqual(computeSettlementTax({ grossPoints: 100000, taxEntityType: 'INDIVIDUAL' }), {
+  assert.deepEqual(computeSettlementTax({ grossPoints: 100000, authorShareBps:6250, taxEntityType: 'INDIVIDUAL' }), {
     grossPoints: 100000, authorShareBps: 6250, reconciliationAdjKrw: 0,
     grossKrw: 62500, incomeTaxKrw: 1875, localTaxKrw: 187, vatKrw: 0, netPayableKrw: 60438
   });
-  assert.deepEqual(computeSettlementTax({ grossPoints: 100000, taxEntityType: 'CORPORATION' }), {
+  assert.deepEqual(computeSettlementTax({ grossPoints: 100000, authorShareBps:6250, taxEntityType: 'CORPORATION' }), {
     grossPoints: 100000, authorShareBps: 6250, reconciliationAdjKrw: 0,
     grossKrw: 62500, incomeTaxKrw: 0, localTaxKrw: 0, vatKrw: 6250, netPayableKrw: 68750
   });
-  assert.deepEqual(computeSettlementTax({ grossPoints: 100000, taxEntityType: 'FOREIGN' }), {
+  assert.deepEqual(computeSettlementTax({ grossPoints: 100000, authorShareBps:6250, taxEntityType: 'FOREIGN' }), {
     grossPoints: 100000, authorShareBps: 6250, reconciliationAdjKrw: 0,
     grossKrw: 62500, incomeTaxKrw: 12500, localTaxKrw: 1250, vatKrw: 0, netPayableKrw: 48750
   });
+  assert.equal(computeSettlementTax({grossPoints:100000,taxEntityType:'INDIVIDUAL'}).grossKrw,75000);
   assert.match(formatStatementText({ id: stmtId, periodYm: '2026-11', netPayableKrw: 60438 }), /60,438 KRW/);
 });
 
@@ -221,7 +222,7 @@ function cryptoFixture({currency='USDC', network='ETH', status='APPROVED', admin
   changes(chain,statement);
   const writes=[], lookups=[];
   const db=makeFetch({adminRole,rpcHandler:(fn,body)=>{
-    assert.equal(fn,'stage45_payout_workflow');
+    assert.equal(fn,['quote','confirm'].includes(body.p_action)?'author_wallet_income':'stage45_payout_workflow');
     if(body.p_action==='transfer-detail')return Response.json({statement});
     writes.push(body);
     return Response.json({statement:{...statement,status:body.p_action==='request'?'PAYOUT_REQUESTED':'PAID'}});
@@ -255,15 +256,21 @@ function cryptoFixture({currency='USDC', network='ETH', status='APPROVED', admin
 test('stablecoin requests use server-sourced fresh KRW prices only for the saved currency', async()=>{
   for(const [network,currency] of [['ETH','USDC'],['ETH','USDT'],['AVAX_C','USDC'],['AVAX_C','USDT'],['TRON','USDT']]) {
     const fixture=cryptoFixture({network,currency,status:'ISSUED'});
-    const res=await fixture.run(creatorStatements,{action:'request'});
+    const res=await fixture.run(creatorStatements,{action:'quote'});
     assert.equal(res.status,200);
     assert.deepEqual(fixture.writes[0].p_data,{statementId:stmtId,quoteNetwork:network,quoteCurrency:currency,rateKrw:'1450.25',
       quotedAt:new Date(when).toISOString(),rateSource:'upbit-krw'});
     assert.deepEqual(fixture.lookups,[]);
   }
+  const confirmed=cryptoFixture({status:'ISSUED'}),quoteId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  assert.equal((await confirmed.run(creatorStatements,{action:'request'})).status,409);
+  assert.equal((await confirmed.run(creatorStatements,{action:'request',quoteId,rateKrw:'1'})).status,400);
+  assert.equal((await confirmed.run(creatorStatements,{action:'request',quoteId})).status,200);
+  assert.equal(confirmed.writes[0].p_action,'confirm');
+  assert.deepEqual(confirmed.writes[0].p_data,{statementId:stmtId,quoteId});
   const unavailable=cryptoFixture({status:'ISSUED',stale:true});
-  assert.equal((await (await unavailable.run(creatorStatements,{action:'request'})).json()).error,'PRICE_ORACLE_UNAVAILABLE');
-  assert.equal((await unavailable.run(creatorStatements,{action:'request',rateKrw:'1'})).status,400);
+  assert.equal((await (await unavailable.run(creatorStatements,{action:'quote'})).json()).error,'PRICE_ORACLE_UNAVAILABLE');
+  assert.equal((await unavailable.run(creatorStatements,{action:'quote',rateKrw:'1'})).status,400);
   assert.equal(unavailable.writes.length,0);
 });
 
@@ -330,16 +337,16 @@ test('live beta accepts only wallet payout intake while prior bank liabilities r
   assert.equal(set.status,409);assert.equal((await set.json()).error,'WEB3_PAYOUT_REQUIRED');
   assert.equal((await (await api(jsonReq(profile),env)).json()).profile.payoutMethod,'BANK');
   for(status of ['ISSUED','CANCELLED']){
-    const attempt=await post(creatorStatements,{action:'request',statementId:stmtId});
+    const attempt=await post(creatorStatements,{action:'quote',statementId:stmtId});
     assert.equal(attempt.status,409);assert.equal((await attempt.json()).error,'WEB3_PAYOUT_REQUIRED');
   }
   assert.deepEqual(operations,[]);
   status='PAYOUT_REQUESTED';
-  assert.equal((await post(creatorStatements,{action:'request',statementId:stmtId})).status,200);
+  assert.equal((await post(creatorStatements,{action:'request',statementId:stmtId})).status,409);
   assert.equal((await post(adminSettlement,{action:'approve',statementId:stmtId})).status,200);
   status='APPROVED';
   assert.equal((await post(adminSettlement,{action:'mark-paid',statementId:stmtId,payoutRef:'historic-bank-receipt'})).status,200);
-  assert.deepEqual(operations,['request','approve','mark-paid']);
+  assert.deepEqual(operations,['approve','mark-paid']);
 });
 
 test('TRON USDT verifies a solid mainnet transfer with exact base58 destination and bare canonical tx ID',async()=>{
