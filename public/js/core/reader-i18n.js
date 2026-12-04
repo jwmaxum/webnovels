@@ -10,11 +10,12 @@
   const metadata = new Map();
   const attributes = ['placeholder', 'aria-label', 'title', 'alt'];
   const owned = (record, key) => record && Object.hasOwn(record, key) ? record[key] : undefined;
-  let override = null;
+  let override = defaultLocale;
   try {
     const stored = window.localStorage.getItem(preference);
-    if (locales.includes(stored)) override = stored;
-  } catch { /* Device language still works when browser storage is restricted. */ }
+    if (stored === 'auto') override = null;
+    else if (locales.includes(stored)) override = stored;
+  } catch { /* Use English until a language is selected. */ }
 
   function deviceLocale() {
     const browser = window.navigator;
@@ -64,8 +65,7 @@
     if (locale !== 'auto' && !locales.includes(locale)) return false;
     override = locale === 'auto' ? null : locale;
     try {
-      if (override) window.localStorage.setItem(preference, override);
-      else window.localStorage.removeItem(preference);
+      window.localStorage.setItem(preference, locale);
     } catch { /* Session selection still applies. */ }
     return updateLocale();
   }
@@ -85,6 +85,8 @@
     const operations = typeof viewId === 'string'
       ? viewId === 'view-creator' || viewId === 'view-admin-cms'
       : /^\/(?:admin|author|creator)(?:\/|$)/.test(path);
+    const modal=document.getElementById?.('modalAuth');
+    if(modal){modal.lang=current;modal.dir=current==='ar'?'rtl':'ltr';}
     document.documentElement.lang = operations ? 'ko' : current;
     document.documentElement.dir = !operations && current === 'ar' ? 'rtl' : 'ltr';
   }

@@ -145,7 +145,7 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
 }
 
 // Supabase Storage must remove the blobs itself, after database commit.
-async function clearRemovedFiles(objects,id,user,env,fetchImpl){
+export async function clearRemovedFiles(objects,id,user,env,fetchImpl){
   const groups=new Map();
   for(const [bucket,path] of objects){
     const valid=['authoring-originals','authoring-webtoons','authoring-covers'].includes(bucket)

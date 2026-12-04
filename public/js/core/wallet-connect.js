@@ -4,6 +4,7 @@
 
   const CHAINS = { EVM: 'EVM (AVAX/ETH/BNB)', TRON: 'Tron (TRC-20)', SOLANA: 'Solana' };
   let busy = false;
+  const tr=(key,fallback)=>window.ReaderI18n?.t('static.'+key)||fallback;
 
   const $ = id => document.getElementById(id);
   const enabled = () => window.WEBNOVELS_CONFIG?.walletAuthEnabled === true;
@@ -119,7 +120,7 @@
     }
   }
 
-  async function linkWallet(chain, label = '') {
+  async function linkWallet(chain, label = '', options = {}) {
     if (busy) return null;
     if (!enabled()) {
       const msg = '지갑 연결 기능이 아직 활성화되지 않았습니다.';
@@ -134,10 +135,12 @@
     busy = true;
     setStatus('myWalletStatus', `${CHAINS[chain] || chain} 서명 확인을 진행합니다...`);
     try {
-      const signed = await requestAddressAndSign(chain, address => window.WebNovelsAuth.api('/api/v2/wallets/challenge', {
+      const signed = await requestAddressAndSign(chain, address => {
+        if(options.matches&&!options.matches(address))throw Error('ADDRESS_MISMATCH');
+        return window.WebNovelsAuth.api('/api/v2/wallets/challenge', {
         method: 'POST',
         body: JSON.stringify({ chain, address })
-      }));
+      });});
       const verified = await window.WebNovelsAuth.api('/api/v2/wallets/verify', {
         method: 'POST',
         body: JSON.stringify({
@@ -155,6 +158,7 @@
       window.showToast?.(msg);
       return verified;
     } catch (error) {
+      if(options.reportErrors)throw error;
       const msg = error?.code === 'WALLET_PROVIDER_NOT_FOUND'
         ? error.message
         : (window.WebNovelsAuth?.message?.(error) || error?.message || '지갑 연결에 실패했습니다.');
@@ -198,7 +202,7 @@
       return null;
     }
     busy = true;
-    setStatus('walletLoginStatus', `${CHAINS[chain] || chain} 지갑 서명 로그인을 확인합니다...`);
+    setStatus('walletLoginStatus', tr('signing','지갑 서명 로그인을 확인합니다...'));
     try {
       const signed = await requestAddressAndSign(chain, async address => {
         const res = await fetch('/api/v2/auth/wallet/challenge', {
@@ -217,17 +221,13 @@
         address: signed.address,
         signature: signed.signature
       });
-      setStatus('walletLoginStatus', '지갑 서명 로그인이 완료되었습니다.');
+      setStatus('walletLoginStatus', tr('signedIn','지갑 서명 로그인이 완료되었습니다.'));
       window.closeAllModals?.();
       await window.openAccountHome?.();
-      window.showToast?.('지갑 서명 승인으로 로그인했습니다.');
+      window.showToast?.(tr('signedIn','지갑 서명 승인으로 로그인했습니다.'));
       return actor;
     } catch (error) {
-      const msg = error?.code === 'WALLET_PROVIDER_NOT_FOUND'
-        ? error.message
-        : (window.WebNovelsAuth?.message?.({ code: error?.code }) !== '인증 요청에 실패했습니다. 잠시 후 다시 시도해주세요.'
-          ? window.WebNovelsAuth.message({ code: error?.code, message: error?.message })
-          : (error?.message || '지갑 서명 로그인에 실패했습니다.'));
+      const msg = error?.code==='WALLET_PROVIDER_NOT_FOUND'?tr('noProvider',error.message):tr('signError','지갑 서명 로그인에 실패했습니다.');
       setStatus('walletLoginStatus', msg);
       window.showToast?.(msg);
       return null;

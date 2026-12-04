@@ -1,0 +1,61 @@
+/* Tighten interface spacing without changing manuscript, novel or comic typography. */
+body :is(.cdg-section.reader-primary-section,.reader-display-section) { margin-block: 18px; }
+body .cdg-section .cdg-section-head { margin-bottom: 9px; gap: 6px 12px; flex-wrap: wrap; }
+body .reader-work-grid { row-gap: 14px; }
+body :is(.cdg-section-head,.reader-work-grid,.library-list) :is(h2,h3,h4) { line-height: 1.35; overflow-wrap: anywhere; }
+#modalAuth .auth-form { row-gap: 8px; }
+#modalAuth .auth-form :is(label,p) { line-height: 1.45; margin-block: 2px; }
+#modalAuth .auth-tabs { margin-bottom: 12px; }
+#modalAuth :is(button,.form-control),#view-creator .settlement-ledger-form :is(button,input,select) {
+  height: auto; min-height: 40px; max-width: 100%; line-height: 1.4; padding-block: 8px;
+}
+#modalAuth button,#view-creator .settlement-ledger-form button,#view-admin-cms .workflow-card button {
+  white-space: normal; overflow-wrap: anywhere; height: auto;
+}
+#modalAuth #walletLoginBox > div > button { flex: 1 1 100%; }
+#view-admin-cms .admin-workspace-header { margin-bottom: 10px; gap: 5px 12px; }
+#view-admin-cms .admin-workspace-header p { margin-top: 3px; line-height: 1.45; }
+#view-admin-cms #adminOperationsNav.admin-primary-nav { gap: 3px; }
+#view-admin-cms #adminOperationsNav.admin-primary-nav :is(a,button) { padding-block: 8px; min-height: 40px; }
+#view-admin-cms .work-row { padding: 9px 12px; gap: 5px 10px; }
+#view-admin-cms .work-row .review-switch { margin-block: 0; }
+#view-admin-cms .cms-table :is(th,td) { padding-block: 8px; line-height: 1.45; }
+#view-admin-cms :is(.workflow-card,.co-panel,.work-insights) > :is(h4,h5,p) { margin-block: 5px; line-height: 1.45; overflow-wrap: anywhere; }
+#view-admin-cms .trash-empty summary,#view-creator .settlement-ledger-form summary { padding-block: 8px; cursor: pointer; font-weight: 650; }
+#view-admin-cms .trash-empty fieldset { min-width: 0; }
+#view-admin-cms .trash-empty fieldset label { display: flex; align-items: center; gap: 8px; min-height: 40px; overflow-wrap: anywhere; }
+#view-admin-cms .trash-empty input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+#view-admin-cms .payout-destination { padding: 12px; background: var(--color-primary-50); color: var(--text-strong); border-inline-start: 4px solid var(--color-primary-800); }
+#view-admin-cms .payout-destination code { display: block; margin-block: 6px; overflow-wrap: anywhere; user-select: all; }
+#view-creator :is(.author-table,.author-earnings-table) :is(th,td) { padding-block: 8px; line-height: 1.45; }
+#view-creator .settlement-ledger-form { gap: 8px 14px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+#view-creator .settlement-ledger-form > :not(label),#view-creator .settlement-ledger-form > label:has(input[name=publicAddress]) { grid-column: 1/-1; }
+#view-creator .settlement-ledger-form > label:nth-of-type(3) { grid-column: 1/-1; }
+#view-creator .settlement-ledger-form :is(label,details,div) { min-width: 0; }
+#view-creator .settlement-ledger-form :is(input,select,textarea) { width: 100%; box-sizing: border-box; min-width: 0; }
+#view-creator .settlement-ledger-form :is(p,h4) { margin-block: 4px; line-height: 1.45; overflow-wrap: anywhere; }
+#view-creator .settlement-ledger-form button { margin: 4px; }
+#view-creator .settlement-ledger-form [hidden] { display: none; }
+#view-creator .settlement-status { overflow-wrap: anywhere; }
+@media (max-width: 580px) {
+  #view-creator .settlement-ledger-form { grid-template-columns: minmax(0,1fr); }
+  #view-creator .settlement-ledger-form button { width: 100%; margin-inline: 0; }
+  #view-admin-cms .settlement-transfer-facts,#view-creator .settlement-transfer-facts { grid-template-columns: minmax(0,1fr); }
+}
+@media (pointer: coarse) {
+  #modalAuth :is(button,.form-control),#view-creator .settlement-ledger-form :is(button,input,select),
+  #view-admin-cms #adminOperationsNav.admin-primary-nav :is(a,button) { min-height: 44px; }
+}
+:lang(ar) #modalAuth :is(label,p,button) { line-height: 1.65; }
+#modalAuth .auth-language { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px; margin:0 0 8px; }
+#modalAuth .auth-language select { max-width:100%; min-height:40px; padding:6px; font:inherit; color:var(--text-primary); background:var(--bg-elevated); border:1px solid var(--control-border); border-radius:6px; }
+#modalAuth .auth-tabs button { min-width:0; }
+#view-creator :is(.studio-work-card,.studio-work-summary) { padding:14px; gap:12px; }
+#view-creator .studio-work-heading p { margin-bottom:6px; line-height:1.45; }
+#view-creator .studio-work-actions { margin-block:8px; gap:6px; }
+#creatorTab-new-ep .studio-editor-heading { gap:8px; margin-bottom:12px; }
+#view-creator :is(#cwSettings,#cwCreateForm) p { line-height:1.45; margin-block:5px; }
+#view-creator .settlement-ledger-form[dir=rtl] :is(p,label,button) { line-height:1.65; }
+#view-creator .settlement-ledger-form [role=status] { unicode-bidi:plaintext; }
+#view-admin-cms .trash-empty .workflow-form { display:grid; gap:8px; max-width:44rem; grid-template-columns:minmax(0,1fr); }
+#view-admin-cms .trash-empty button[type=submit] { color:var(--text-on-primary); background:var(--color-primary-900); }

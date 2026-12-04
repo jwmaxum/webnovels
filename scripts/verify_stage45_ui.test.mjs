@@ -45,6 +45,7 @@ class Element {
     const visit = cur => {
       for (const ch of cur.children || []) {
         if (ch && typeof ch === 'object') {
+          if (sel === 'input' && ch.tagName === 'INPUT') out.push(ch);
           if (sel === 'button' && ch.tagName === 'BUTTON') out.push(ch);
           if (sel === 'form' && ch.tagName === 'FORM') out.push(ch);
           if (sel === 'select' && ch.tagName === 'SELECT') out.push(ch);
@@ -176,6 +177,8 @@ for(const [network,currency,tokenContract] of routes)test('author registers a si
       getActor: () => ({ userId: 'a1', author: { id: '1', status: 'APPROVED' } }),
       api: async (path, opts) => {
         apiCalls.push({ path, opts });
+        if(path==='/api/v2/wallets/challenge')return {challengeId:'proof',message:'Sign this exact message'};
+        if(path==='/api/v2/wallets/verify'){assert.equal(JSON.parse(opts.body).signature,'signed');return {wallet:owned};}
         if (path === '/api/v2/creator/settlement/tax-profile' && !opts) {
           return { profile: { taxEntityType: 'INDIVIDUAL', payoutMethod: 'BANK', payoutCurrency: 'KRW', payoutWalletId: null, authorShareBps: 6250 } };
         }
@@ -252,6 +255,18 @@ for(const [network,currency,tokenContract] of routes)test('author registers a si
   assert.doesNotMatch(form.textContent,/T-test-address/);
   await form.querySelectorAll('button').find(b=>b.textContent==='지갑 연결·서명 인증').click();
   assert.equal(wallet.value,walletId);
+  assert.equal(apiCalls.at(-1).path,'/api/v2/creator/settlement/tax-profile');
+  assert.equal(JSON.parse(apiCalls.at(-1).opts.body).payoutWalletId,walletId);
+  const addressInput=form.querySelectorAll('input').find(i=>i.name==='publicAddress');
+  assert.equal(addressInput.value,address);
+  addressInput.value='invalid';addressInput.oninput();const beforeInvalid=apiCalls.length;
+  await form.onsubmit({preventDefault(){}});assert.equal(apiCalls.length,beforeInvalid);
+  addressInput.value=address;addressInput.oninput();assert.equal(wallet.value,walletId);
+  await form.querySelectorAll('button').find(b=>b.textContent==='소유 확인 메시지 만들기').click();
+  form.querySelectorAll('input').find(i=>i.name==='signature').value='signed';
+  await form.querySelectorAll('button').find(b=>b.textContent==='서명 확인 후 등록 완료').click();
+  assert.equal(apiCalls.at(-2).path,'/api/v2/wallets/verify');
+  assert.equal(apiCalls.at(-1).path,'/api/v2/creator/settlement/tax-profile');
   const entityType=chain==='TRON'?'FOREIGN':'INDIVIDUAL';entity.value=entityType;
   await form.onsubmit({preventDefault(){}});
   assert.deepEqual(JSON.parse(apiCalls.at(-1).opts.body),{taxEntityType:entityType,payoutMethod:'CRYPTO_WALLET',payoutNetwork:network,payoutCurrency:currency,payoutWalletId:walletId});

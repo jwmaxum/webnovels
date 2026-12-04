@@ -132,3 +132,21 @@ test('work detail separates individual sales, monthly bundle totals and audited 
  await app.workflow.render(app.root,'works',{workId:'10'});
  for(const s of ['누적 조회 22회','유료 매출 400P','작가 배분 300P','100P','지급 완료','비공개 복원','보존 확인'])assert.ok(app.root.textContent.includes(s),app.root.textContent);
 });
+
+test('only a super administrator can explicitly select and permanently empty trash',async()=>{
+ const works=[{id:'37',title:'retired',version:'5',trashedAt:'2026-01-01'}];
+ const handler=action=>action==='work-list'?{works}:action==='empty-trash'?{items:[{id:'37',status:'deleted'}]}:{items:[]};
+ const limited=setup({permissions:['WORK_DELETE'],handler});
+ await limited.workflow.render(limited.root,'works',{workStatus:'TRASH'});
+ assert.doesNotMatch(limited.root.textContent,/선택 항목 영구 삭제/);
+ const app=setup({superAdmin:true,handler});
+ await app.workflow.render(app.root,'works',{workStatus:'TRASH'});
+ const form=button(app.root,'선택 항목 영구 삭제').parent;
+ const [check,reason,pw,again]=form.querySelectorAll('input');
+ assert.ok(!check.checked);check.checked=true;reason.value='retired';pw.value=again.value='synthetic';
+ app.context.confirm=()=>false;await form.onsubmit({preventDefault(){}});
+ assert.ok(!app.calls.some(c=>c.action==='empty-trash'));
+ app.context.confirm=()=>true;await form.onsubmit({preventDefault(){}});
+ const body=JSON.parse(app.calls.find(c=>c.action==='empty-trash').options.body);
+ assert.deepEqual(body.items,[{id:'37',version:'5'}]);assert.equal(pw.value,'');assert.equal(again.value,'');
+});

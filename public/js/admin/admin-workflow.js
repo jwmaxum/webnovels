@@ -320,6 +320,55 @@
   }
 
 
+  function emptyTrash(root,rows,c){
+    if(actor()?.admin?.role!=='SUPER_ADMIN')return;
+    const panel=el(root,'details',null,'co-panel trash-empty');
+    el(panel,'summary','휴지통 비우기 · 영구 삭제');
+    el(panel,'p','선택한 작품의 원고·회차·이미지를 영구 삭제합니다. 복원할 수 없습니다. 거래·신고·미처리 요청 등이 연결된 작품은 보호하고 감사 기록은 보존합니다.');
+    const form=el(panel,'form',null,'workflow-form');
+    const choices=el(form,'fieldset');el(choices,'legend','이 페이지에서 비울 작품 선택');
+    const selected=new Map();
+    function add(item,title){
+      const label=el(choices,'label'),box=el(label,'input');box.type='checkbox';
+      el(label,'span',title+' · #'+item.id);
+      selected.set(box,{id:item.id,version:item.version});
+    }
+    for(const item of rows)if(item.trashedAt)add(item,item.title);
+    button(choices,'전체 선택',()=>selected.forEach((_,box)=>box.checked=true));
+    const reason=field(form,'영구 삭제 사유'),pw=field(form,'관리자 비밀번호','','password'),again=field(form,'비밀번호 재입력','','password');
+    for(const input of [pw,again])input.autocomplete='current-password';
+    const submit=el(form,'button','선택 항목 영구 삭제','btn btn-outline');submit.type='submit';
+    const note=status(panel,'');
+    let loaded=false;
+    panel.ontoggle=async()=>{
+      if(!panel.open||loaded)return;loaded=true;
+      try{
+        const data=await api('trash-cleanups');
+        if(current(c))for(const item of data.items)add(item,'남은 파일 삭제 재시도');
+      }catch{loaded=false;if(current(c))note.textContent='파일 정리 대기 목록을 불러오지 못했습니다. 다시 열어주세요.';}
+    };
+    form.onsubmit=async event=>{
+      event.preventDefault();if(!current(c)||submit.disabled)return;
+      const items=[...selected].filter(([box])=>box.checked).map(([,item])=>item);
+      if(!items.length||items.length>30||reason.value.trim().length<3||!pw.value||pw.value!==again.value){
+        note.textContent='1~30개를 선택하고 사유 3자 이상과 같은 비밀번호를 두 번 입력해주세요.';return;
+      }
+      if(!window.confirm(items.map(x=>'#'+x.id).join(', ')+' 원고와 이미지를 영구 삭제합니다. 복원할 수 없습니다. 계속할까요?'))return;
+      submit.disabled=true;
+      const data={items,confirmed:true,password:pw.value,passwordConfirmation:again.value,reason:reason.value.trim(),requestId:crypto.randomUUID()};
+      pw.value=again.value='';note.textContent='삭제 가능 여부와 파일을 확인 중입니다.';
+      try{
+        const result=await api('empty-trash',data,true);
+        if(!current(c))return;
+        const names={deleted:'영구 삭제 완료',cleanup:'DB 삭제 완료 · 휴지통 비우기에서 파일 정리 재시도 필요',protected:'연결된 기록이 있어 보존',changed:'상태 변경으로 보존'};
+        const message=result.items.map(x=>'#'+x.id+' '+names[x.status]).join(' / ');
+        await render(root,'works',c.options);
+        if(context?.options===c.options){const report=status(root,message);root.prepend?.(report);report.tabIndex=-1;report.focus?.();}
+      }catch(e){if(current(c))note.textContent=e.code==='ADMIN_REAUTH_FAILED'?'관리자 비밀번호를 확인하세요.':'처리 결과를 확인하지 못했습니다. 목록과 파일 정리 대기를 새로 확인하세요.';}
+      finally{submit.disabled=false;}
+    };
+  }
+
   function workDirectory(root,result,c,offset){
     const {options}=c;
     const search=el(root,'form',null,'workflow-form work-search');
@@ -333,6 +382,7 @@
       navigate('works',{...options,workId:undefined,workSearch,workStatus,offset:nextOffset},c);
     search.onsubmit=event=>{event.preventDefault();return loadWorks(0,q.value.trim(),filter.value);};
     if(options.workSearch||options.workStatus&&options.workStatus!=='ALL')button(search,'초기화',()=>loadWorks(0,'','ALL'));
+    if(options.workStatus==='TRASH'||result.works.some(item=>item.trashedAt))emptyTrash(root,result.works,c);
     if(can('CURATION_WRITE'))button(root,'추천 콘텐츠 관리',()=>{if(current(c)&&can('CURATION_WRITE'))return window.AdminOperations?.navigate('curation');});
     if(can('CONTENT_REVIEW')){
       status(root,'신규 회차의 최초 발행은 작가가 직접 진행합니다. 공개본 변경 요청은 검토함에서 확인하세요.');

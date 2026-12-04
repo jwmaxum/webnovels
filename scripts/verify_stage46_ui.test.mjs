@@ -103,13 +103,13 @@ test('index.html retains valid markup, Stage 46 auth cache tags, and R6 app.js',
     '/supabase-admin.js?v=20261130s48',
     '/js/core/auth-session.js?v=20261204e',
     '/js/core/auth-ui.js?v=20261130s48',
-    '/js/core/wallet-connect.js?v=20261130s48',
+    '/js/core/wallet-connect.js?v=20261204g',
     '/app.js?v=20261031r6'
   ]) {
     assert.ok(html.includes(tag), `Missing ${tag}`);
   }
-  assert.ok(html.includes('EVM (AVAX/ETH/BNB) 연결'));
-  assert.ok(html.includes('EVM (AVAX/ETH/BNB) 지갑 로그인'));
+  assert.ok(html.includes('Connect AVAX/ETH/BNB Wallet'));
+  assert.ok(html.includes('AVAX/ETH/BNB Wallet Login'));
   assert.ok(walletSrc.includes("EVM: 'EVM (AVAX/ETH/BNB)'"));
   assert.ok(cryptoFinanceSrc.includes("['EVM (AVAX/ETH/BNB)', treasuries.EVM]"));
   assert.ok(authSessionSrc.includes('ADMIN_CMS_V2_NOT_ACTIVATED'));

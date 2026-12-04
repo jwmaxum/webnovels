@@ -44,7 +44,17 @@
           const facts=display.details(s);
           const network=s.stablecoin?.network,route=display.network(network);
           const treasury=route&&treasuries.find(entry=>entry?.network===network&&display.address(entry.address,network))?.address;
-          if(facts)display.renderDetails(card,facts);
+          if(facts){
+            const destination=el(card,'section',null,'payout-destination');
+            destination.className='payout-destination';
+            el(destination,'strong','송금 네트워크 · Chain');
+            el(destination,'p',route.label+' · '+s.payoutCurrency);
+            el(destination,'strong','수령 지갑 · Public Address');
+            const address=el(destination,'code',s.stablecoin.recipient);address.dir='ltr';
+            const copy=el(destination,'button','수령 주소 복사');copy.type='button';copy.className='btn btn-outline';
+            copy.onclick=async()=>{try{await navigator.clipboard.writeText(s.stablecoin.recipient);copy.textContent='주소 복사 완료';}catch{copy.textContent='위 주소를 직접 복사하세요';}};
+            display.renderDetails(card,facts);
+          }
           if(s.payoutRef)el(card,'p','송금 기록 '+s.payoutRef);
           if(!['PAYOUT_REQUESTED','APPROVED'].includes(s.status))continue;
           const feedback=el(card,'p');feedback.setAttribute('role','status');

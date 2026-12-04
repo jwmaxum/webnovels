@@ -103,6 +103,10 @@ test('published work trash requires deletion privileges and two independent pass
    },
    db:async(path,q,{body})=>{
     events.push(path);
+    if(action==='empty-trash'){
+      assert.deepEqual(body,{p_admin:id,w:'10',p_version:'3',p_reason:good.reason});
+      return {deleted:true,objects:[],owner:id};
+    }
     if(action==='moderate'){
       assert.deepEqual(body,{p_user:id,p_action:action,p_data:{workId:'10',version:'3',requestId:id,reason:good.reason,decision:'RESTRICT'}});
       return {saved:true};
@@ -112,6 +116,11 @@ test('published work trash requires deletion privileges and two independent pass
    }
   });
  };
+ const purge={password:good.password,passwordConfirmation:good.passwordConfirmation,reason:good.reason,requestId:id,items:[{id:'10',version:'3'}],confirmed:true};
+ assert.deepEqual(await run({action:'empty-trash',data:purge}),{items:[{id:'10',status:'deleted'}]});
+ await assert.rejects(run({action:'empty-trash',data:purge,failSecond:true}),{code:'ADMIN_REAUTH_FAILED'});
+ await assert.rejects(run({action:'empty-trash',data:{...purge,confirmed:false}}),{status:400});
+ await assert.rejects(run({action:'empty-trash',data:purge,who:{...actor,admin:{...actor.admin,role:'ADMIN'}}}),{status:403});
  const {passwordConfirmation,...moderation}=good;moderation.decision='RESTRICT';
  await assert.rejects(run({action:'moderate',data:{...moderation,password:''}}),{status:400});
  await assert.rejects(run({action:'moderate',data:moderation,redirect:true}),{status:403});
