@@ -59,6 +59,7 @@ test('locale change preserves the submitted query and draft input while dropping
   const {context,nodes}=app;
   context.currentActiveView='view-discover';
   context.navigator={languages:['ko-KR']};
+  context.localStorage={getItem:key=>key==='webnovels_reader_locale'?'auto':null,setItem(){}};
   context.location=new URL('https://app.test/discover?type=NOVEL&q=cat&tag=romance&cursor=OLD');
   context.history={state:{route:'discover'},replaceState(state,title,path){context.location=new URL(path,context.location);}};
   context.CustomEvent=class{constructor(type){this.type=type;}};

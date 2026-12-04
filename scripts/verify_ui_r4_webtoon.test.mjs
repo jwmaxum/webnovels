@@ -34,6 +34,7 @@ test('panel geometry is reserved while loading and decoding; a loaded panel clea
 test('switching language updates a mounted webtoon panel without reloading images or moving the reader',async()=>{
  const app=fixture(),root=app.element(),pending=gate();let requests=0;
  app.context.navigator={languages:['ko-KR']};
+  app.context.localStorage={getItem:key=>key==='webnovels_reader_locale'?'auto':null,setItem(){}};
  app.context.document.documentElement={lang:'ko'};
  app.context.document.querySelectorAll=()=>[];
  app.context.CustomEvent=class{constructor(type){this.type=type;}};
