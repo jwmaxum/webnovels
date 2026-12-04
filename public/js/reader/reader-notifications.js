@@ -10,8 +10,29 @@
     SYSTEM: '시스템'
   };
 
+  const copy={
+    inbox:['Notifications','알림','通知','通知','الإشعارات'],
+    mark:['Mark all as read','모두 읽음','すべて既読にする','全部标为已读','تحديد الكل كمقروء'],
+    empty:['No notifications.','새로운 알림이 없습니다.','通知はありません。','暂无通知。','لا توجد إشعارات.'],
+    loading:['Loading…','알림을 불러오는 중입니다...','読み込み中…','加载中…','جارٍ التحميل…'],
+    unread:['Unread','읽지 않은 알림','未読','未读','غير مقروء'],
+    read:['All caught up.','모든 알림을 확인했습니다.','すべて既読です。','全部已读。','تمت قراءة الكل.'],
+    NEW_EPISODE:['New episode','새 회차','新着エピソード','新章节','فصل جديد'],
+    COMMENT_REPLY:['Reply','댓글 답글','返信','回复','رد'],
+    SYSTEM:['System','시스템','システム','系统','النظام']
+  };
+  const locale=()=>window.ReaderI18n?.locale?.()||'en';
+  const text=key=>copy[key]?.[['en','ko','ja','zh','ar'].indexOf(locale().split('-')[0])]||copy[key]?.[0]||KIND_LABEL[key]||'Notification';
+  function localize(){
+    for(const id of ['readerNotificationsLabel','readerNotificationsHeading','btnNotificationsMarkAll']){
+      const el=$(id);if(el)el.textContent=text(id==='btnNotificationsMarkAll'?'mark':'inbox');
+    }
+    $('readerNotificationsBell')?.setAttribute('aria-label',text('inbox')+' ('+unreadCount+')');
+    $('readerNotificationsPanel')?.setAttribute('aria-label',text('inbox'));
+  }
   let generation = 0;
   let bound = false;
+  let badgeOwner=null;
   let panelOpen = false;
   let items = [];
   let unreadCount = 0;
@@ -31,7 +52,7 @@
     const ms = Date.parse(value || '');
     if (!Number.isFinite(ms)) return '';
     try {
-      return new Date(ms).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      return new Date(ms).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     } catch {
       return '';
     }
@@ -47,6 +68,7 @@
   }
 
   function renderBadge() {
+    localize();
     const badge = $('readerNotificationsUnread');
     if (!badge) return;
     if (unreadCount > 0) {
@@ -63,7 +85,7 @@
     if (!list) return;
     renderBadge();
     if (!items.length) {
-      list.replaceChildren(node('p', '새로운 알림이 없습니다.', 'text-muted small'));
+      list.replaceChildren(node('p', text('empty'), 'text-muted small'));
       return;
     }
 
@@ -74,7 +96,7 @@
 
       const meta = node('div', null, 'notification-meta');
       meta.append(
-        node('span', KIND_LABEL[item.kind] || '알림', 'notification-kind-badge'),
+        node('span', text(item.kind), 'notification-kind-badge'),
         node('span', formatTime(item.createdAt), 'text-muted small')
       );
 
@@ -123,6 +145,7 @@
   }
 
   function syncVisibility() {
+    localize();
     bindControls();
     const bell = $('readerNotificationsBell');
     const panel = $('readerNotificationsPanel');
@@ -131,6 +154,12 @@
       bell.hidden = !visible;
       bell.setAttribute('aria-expanded', visible && panelOpen ? 'true' : 'false');
     }
+    const user=visible?window.WebNovelsAuth.getActor()?.userId:null;
+    if(user&&badgeOwner!==user){
+      badgeOwner=user;
+      void load().catch(()=>{if(badgeOwner===user)badgeOwner=null;});
+    }
+    if(!visible)badgeOwner=null;
     if (!visible) {
       panelOpen = false;
       if (panel) panel.hidden = true;
@@ -144,7 +173,7 @@
       return { notifications: [], unreadCount: 0 };
     }
     const epoch = generation;
-    setStatus('알림을 불러오는 중입니다...');
+    setStatus(text('loading'));
     try {
       const qs = new URLSearchParams({ limit: String(limit) });
       if (unreadOnly) qs.set('unreadOnly', 'true');
@@ -152,7 +181,7 @@
       if (epoch !== generation) return { notifications: items, unreadCount };
       items = Array.isArray(data?.notifications) ? data.notifications : [];
       unreadCount = Number.isFinite(Number(data?.unreadCount)) ? Number(data.unreadCount) : 0;
-      setStatus(unreadCount > 0 ? `읽지 않은 알림 ${unreadCount}건` : '모든 알림을 확인했습니다.');
+      setStatus(unreadCount>0?text('unread')+' '+unreadCount:text('read'));
       renderList();
       return { notifications: items, unreadCount };
     } catch (err) {
@@ -172,7 +201,7 @@
     if (epoch !== generation) return null;
     items = items.map(it => (String(it.id) === String(id) ? { ...it, isRead: true } : it));
     if (Number.isFinite(Number(data?.unreadCount))) unreadCount = Number(data.unreadCount);
-    setStatus(unreadCount > 0 ? `읽지 않은 알림 ${unreadCount}건` : '모든 알림을 확인했습니다.');
+    setStatus(unreadCount>0?text('unread')+' '+unreadCount:text('read'));
     renderList();
     return data;
   }
@@ -187,7 +216,7 @@
     if (epoch !== generation) return null;
     items = items.map(it => ({ ...it, isRead: true }));
     unreadCount = 0;
-    setStatus('모든 알림을 읽음 처리했습니다.');
+    setStatus(text('read'));
     renderList();
     return data;
   }
@@ -295,6 +324,13 @@
     syncVisibility();
   }
 
+  window.addEventListener?.('reader:localechange',()=>{
+    localize();
+    if(active()&&hasActor())void load().catch(()=>{});
+  });
+  window.addEventListener?.('focus',()=>{
+    if(active()&&hasActor()&&!panelOpen)void load().catch(()=>{});
+  });
   window.ReaderNotifications = Object.freeze({
     active,
     syncVisibility,

@@ -59,7 +59,7 @@
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
   <link rel="stylesheet" href="/css/compact.css?v=20261204g">
-  <link rel="stylesheet" href="/css/collection.css?v=20261204j">
+  <link rel="stylesheet" href="/css/collection.css?v=20261204k">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261204h">
 </head>
 <body class="theme-default" data-user-role="GUEST" data-active-view="view-home">
@@ -201,11 +201,11 @@
             </div>
             <div class="reader-notifications-wrap" style="position:relative;">
               <button type="button" class="btn btn-outline btn-sm" id="readerNotificationsBell" aria-expanded="false" aria-controls="readerNotificationsPanel" aria-label="알림함 열기" hidden>
-                알림 <span class="badge" id="readerNotificationsUnread" hidden>0</span>
+                <span id="readerNotificationsLabel">알림</span> <span class="badge" id="readerNotificationsUnread" hidden>0</span>
               </button>
               <section id="readerNotificationsPanel" class="card glass-panel reader-notifications-panel" aria-label="독자 알림함" hidden>
                 <div class="flex-between mb-2">
-                  <strong>인앱 알림함</strong>
+                  <strong id="readerNotificationsHeading">인앱 알림함</strong>
                   <button type="button" class="btn btn-ghost btn-xs" id="btnNotificationsMarkAll">모두 읽음</button>
                 </div>
                 <p id="readerNotificationsStatus" class="text-muted small" role="status" aria-live="polite"></p>
@@ -2599,15 +2599,15 @@
   <script src="/js/reader/crypto-wallet-topup.js?v=20261201eth"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-collection.js?v=20261204j"></script>
+  <script src="/js/reader/reader-collection.js?v=20261204k"></script>
   <script src="/js/reader/reader-discovery.js?v=20261204j"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261204j"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
   <script src="/js/reader/reader.js?v=20261128s38"></script>
-  <script src="/js/reader/reader-unlock-sheet.js?v=20261204j"></script>
+  <script src="/js/reader/reader-unlock-sheet.js?v=20261204k"></script>
   <script src="/js/reader/reader-hub.js?v=116"></script>
-  <script src="/js/reader/reader-notifications.js?v=20261129s43"></script>
+  <script src="/js/reader/reader-notifications.js?v=20261204k"></script>
   <script src="/js/reader/growth-studio.js?v=122"></script>
   <script src="/js/reader/continue-reading.js?v=20261106ml01"></script>
   <div class="modal-backdrop" id="modalCreatorFiles" role="dialog" aria-modal="true" aria-labelledby="creatorFilesWorkTitle" hidden>
@@ -2758,7 +2758,7 @@
   <script src="/js/core/author-enrollment.js?v=20261204e"></script>
   <script src="/js/core/account-access.js?v=20261031r6"></script>
   <script src="/js/core/appeals.js?v=117"></script>
-  <script src="/js/core/beta-support.js?v=20261204e"></script>
+  <script src="/js/core/beta-support.js?v=20261204k"></script>
   <script src="/js/core/wallet-connect.js?v=20261204g"></script>
   <script src="/js/core/auth-ui.js?v=20261130s48"></script>
   <script src="/js/core/service-status.js?v=114"></script>

@@ -194,3 +194,13 @@ test('HTML and lazy loader wire support to reader, author and administrator with
   assert.match(admin, /AdminBetaOperations\.render/); assert.match(admin, /AdminBetaOperations\?\.reset/);
   assert.doesNotMatch(source, /localStorage|innerHTML|\/api\/v2\/author\//);
 });
+
+test('restricted purchase opens an editable inquiry without attaching a private work or sending',async()=>{
+  const s=setup();
+  const modal=s.document.createElement('div');modal.id='betaSupportModal';modal.hidden=true;
+  const root=s.document.createElement('div');root.id='betaSupportContent';modal.append(root);s.document.body.append(modal);
+  await s.context.BetaSupport.open({purchaseWork:'37',subject:'Reading help',receipt:'receipt-123'});
+  assert.equal(field(root,'title').value,'Reading help · #37 · receipt-123');
+  assert.equal(field(root,'workId').value,'');
+  assert.equal(field(root,'category').value,'QUESTION');
+});

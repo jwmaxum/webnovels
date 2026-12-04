@@ -477,3 +477,47 @@ test('global price applies to every new purchase, without repricing an owned epi
   assert.equal((await quote(8)).balance,initial.balance-120);
   assert.equal((await quote(3)).accessGranted,true);
 });
+
+test('library filters, private receipts, release notices and exact bundle selection',async()=>{
+  const migration=await readFile(new URL('../database/launch/071_library_management.sql',import.meta.url),'utf8');
+  // Earlier fixture loads the relevant pricing and collection functions separately.
+  await db.exec("set webnovels.authoring_apply_verified='true';insert into authoring.migrations(version) values('launch-070') on conflict do nothing");
+  await db.exec(migration);await db.exec(migration);
+  const shelf=async(filter='all')=>(await query('select public.reader_shelf($1,$2,null) result',[reader,filter])).works.find(w=>w.id===String(novelWorkId));
+  const history=(u=reader,cursor=null)=>query('select public.reader_point_history($1,true,$2) result',[u,cursor]);
+  const inbox=()=>query("select public.stage43_reader_notifications($1,'list','{}') result",[reader]);
+  await db.exec('set role authenticated');
+  await assert.rejects(shelf(),/permission denied/);await assert.rejects(history(),/permission denied/);
+  await db.exec('reset role;set role service_role');
+  assert.equal((await shelf('partial')).owned,6);
+  const receipt=await history();assert.ok(receipt.entries.some(x=>x.quantity>1));
+  assert.equal((await history(admin,receipt.entries[0].id)).status,400);
+  await db.exec('reset role');
+  await db.query('update public.works set is_completed=true where id=$1',[novelWorkId]);
+  assert.equal((await shelf('complete')).complete,true);
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress) select $1,$2,id,95 from public.episodes where work_id=$2 on conflict(user_id,episode_id) do update set progress=95",[reader,novelWorkId]);
+  assert.equal((await shelf('finished')).finished,true);
+  await db.query('update public.works set is_completed=false where id=$1',[novelWorkId]);
+  const draft=uid();
+  await query("select public.creator_drafts($1,'save',$2,$3,$4,$5) result",[admin,novelWorkId,draft,j({title:'New extra',content:'Extra episode '.repeat(20),authorComment:'',expectedRevision:'0'}),uid()]);
+  const pub=await query("select public.creator_publications_v18($1,'publish',$2,$3,null,$4,$5) result",[admin,novelWorkId,draft,j({revision:'1',episodeNumber:9,mode:'NOW',rightsConfirmed:true}),uid()]);
+  assert.ok(pub.publication,JSON.stringify(pub));
+  const episodeId=String(pub.publication.episodeId);
+  assert.equal((await shelf('reading')).firstMissing,9);
+  assert.equal((await shelf()).missing,1);
+  const notices=async()=>(await inbox()).notifications.filter(n=>String(n.episodeId)===episodeId);
+  assert.equal((await notices()).length,1);assert.equal((await notices()).length,1);
+  const q=await query('select public.stage41_episode_quote($1,$2,$3) result',[reader,novelWorkId,episodeId]);
+  const all=q.bundles.find(b=>b.kind==='BUNDLE_ALL');
+  assert.deepEqual(all.episodeNumbers,[9]);
+  const buy=selection=>query('select public.stage41_unlock_episode($1,$2) result',[reader,j({episodeId,mode:'BUNDLE',bundleKind:'BUNDLE_ALL',bundleGrantType:'OWN',expectedUnitPoints:150,expectedPoints:150,selection,idempotencyKey:uid()})]);
+  assert.equal((await buy('0'.repeat(32))).error,'PRICE_CHANGED');
+  assert.equal((await buy(all.selection)).pointsSpent,150);
+  assert.equal((await shelf()).missing,0);
+  await db.query('update authoring.work_state set trashed_at=now() where work_id=$1',[novelWorkId]);
+  const hidden=await shelf('restricted');assert.equal(hidden.title,null);assert.equal(hidden.restricted,7);
+  assert.equal((await notices()).length,0);
+  assert.ok((await history()).entries.filter(x=>x.workId===String(novelWorkId)).every(x=>!x.title&&!x.episode));
+  await db.query('update authoring.work_state set trashed_at=null where work_id=$1',[novelWorkId]);
+  assert.equal((await shelf()).owned,7);
+});

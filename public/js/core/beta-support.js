@@ -166,7 +166,7 @@
     } catch (error) { if (current(state, seq)) { summary.textContent = '목록 조회 실패'; list.replaceChildren(); notice(list, errorText(error), true); button(list, '목록 다시 불러오기', () => { if (current(state, seq)) return showList(state, offset); }); } }
     finally { if (current(state, seq)) list.setAttribute('aria-busy', 'false'); }
   }
-  function showCreate(state) {
+  function showCreate(state, purchase) {
     const seq = start(state); if (seq == null) return;
     heading(state, '새 문의·피드백', true);
     notice(state.root, '발생한 상황과 원하는 도움을 적어 주세요. 정산 문의에는 기준월과 작품명을 적어 주세요.');
@@ -175,6 +175,12 @@
     const categoryHint = el(form, 'p', '이용 중 궁금한 점과 필요한 도움을 적어 주세요.', 'beta-support-action-hint');
     const title = field(form, '제목 (3~120자)', 'title'); title.required = true; title.minLength = 3; title.maxLength = 120;
     const message = formMessage(form);
+    // Restricted titles cannot be attached through the public work selector.
+    // Keep the reference in the editable subject and let the member write and send.
+    if(purchase){
+      category.value='QUESTION';
+      title.value=[purchase.subject,'#'+purchase.purchaseWork,purchase.receipt].filter(Boolean).join(' · ').slice(0,120);
+    }
     const workId = field(form, '관련 작품 번호 (선택)', 'workId'); workId.inputMode = 'numeric'; workId.pattern = '[1-9][0-9]{0,17}'; workId.maxLength = 18;
     const help = notice(form, '작품 번호는 작품 주소에서 확인할 수 있습니다. 저작권 분쟁은 대상 작품과 권리 관계를 적어 주세요. 작품별 신고·제재 이의제기는 기존 신고·이의제기 메뉴와 연결해 검토합니다.');
     const label = el(form, 'label', null, 'beta-support-check');
@@ -263,6 +269,7 @@
     const state = { root, admin: !!options.admin, user: actor().userId, isCurrent: options.isCurrent || (() => true), alive: true, seq: 0, busy: false, retry: null, status: options.admin && options.needsAction ? needsAction : '', category: '' };
     roots.set(root, state);
     if(state.admin&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(options.caseId||''))await showDetail(state,options.caseId);
+    else if(!state.admin&&/^[1-9][0-9]{0,18}$/.test(options.purchaseWork||''))showCreate(state,options);
     else await showList(state);
   }
   function close() {
@@ -271,7 +278,7 @@
     if (modal) modal.hidden = true;
     if (returnFocus?.isConnected && !returnFocus.disabled) returnFocus.focus(); returnFocus = null;
   }
-  async function open() {
+  async function open(options={}) {
     const modal = document.getElementById('betaSupportModal'), root = document.getElementById('betaSupportContent');
     if (!modal || !root) return;
     if (modal.hidden) {
@@ -282,7 +289,7 @@
       }
     }
     modal.hidden = false; document.getElementById('betaSupportClose')?.focus();
-    await render(root);
+    await render(root,{purchaseWork:options?.purchaseWork,receipt:options?.receipt,subject:options?.subject});
   }
   function reset(root) { if (root) { if (roots.has(root)) dispose(roots.get(root)); return; } for (const state of [...roots.values()]) dispose(state); close(); }
   document.addEventListener('click', event => {

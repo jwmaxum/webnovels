@@ -42,6 +42,7 @@
       String(payload.mode || ''),
       String(payload.bundleKind || ''),
       String(payload.bundleGrantType || ''),
+      String(payload.selection || ''),
       String(payload.expectedUnitPoints ?? ''),
       String(payload.expectedPoints ?? '')
     ].join(':');
@@ -99,6 +100,7 @@
       ...(payload.workId != null ? { workId: String(payload.workId) } : {}),
       episodeId: String(payload.episodeId),
       mode: payload.mode,
+      ...(payload.selection?{selection:payload.selection}:{}),
       ...(payload.expectedUnitPoints !== undefined ? {expectedUnitPoints:payload.expectedUnitPoints} : {}),
       ...(payload.expectedPoints !== undefined ? { expectedPoints: payload.expectedPoints } : {}),
       ...(payload.mode === 'BUNDLE'
@@ -324,6 +326,7 @@
           mode: 'BUNDLE',
           bundleKind: b.kind,
           bundleGrantType: b.grantType,
+          selection:b.selection,
           ...(quote.policy?.globalPrice ? {expectedUnitPoints:quote.policy.ownPricePoints} : {}),
           expectedPoints: b.finalPoints
         });

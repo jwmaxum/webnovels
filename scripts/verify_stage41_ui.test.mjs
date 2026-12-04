@@ -64,7 +64,7 @@ test('index.html mounts #readerUnlockSheet inside #view-reader and loads reader-
 
   const scripts = nodes.filter(n => n.tagName === 'script').map(n => attr(n, 'src')).filter(Boolean);
   const readerIdx = scripts.findIndex(s => s.startsWith('/js/reader/reader.js?v='));
-  const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261204j');
+  const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261204k');
   assert.ok(readerIdx >= 0 && sheetIdx === readerIdx + 1);
   assert.ok(html.includes('/js/reader/reader-position.js?v=20261204j'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
@@ -297,4 +297,33 @@ test('collection, account switching and remaining balances in five locales',asyn
   assert.match(shelf.textContent,/Complete collection/);
   const stale=await collection.detail('31');user='second';stale.render(summary);
   assert.equal(summary.textContent,'');assert.equal(stale.label(3),'');
+});
+
+test('shelf filters, purchase history, private references and explicit remaining purchase confirmation',async()=>{
+  const shelf=new Element(),calls=[],orders=[],support=[];
+  const book={id:'31',title:'Book',owned:2,paid:5,total:7,read:1,firstMissing:5,missing:3};
+  const ctx={document:{getElementById:()=>shelf,createElement:tag=>new Element(tag)},
+    WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},BetaSupport:{open:x=>support.push(x)},
+    WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async path=>{
+      calls.push(path);
+      if(path.includes('/history'))return {balance:700,entries:[{id:'receipt',kind:'EPISODE_SPEND',delta:-300,balance:700,quantity:3,workId:'31',at:'2026-12-01'}]};
+      return {works:path.includes('restricted')?[{id:'32',restricted:1,title:null}]:[book]};
+    }},
+    ReaderUnlockSheet:{fetchQuote:async()=>({workId:'31',episodeId:'105',balance:1000,policy:{ownPricePoints:100},
+      bundles:[{kind:'BUNDLE_ALL',grantType:'OWN',episodeCount:3,episodeNumbers:[5,6,8],selection:'snapshot',finalPoints:300}]}),
+      unlock:async p=>{orders.push(p);return {balance:700,pointsSpent:300};}}};
+  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const button=label=>findAll(shelf,n=>n.tagName==='BUTTON'&&n.textContent.startsWith(label))[0];
+  ctx.ReaderCollection.library(()=>true);await tick();
+  await button('Buy remaining').onclick();
+  assert.equal(orders.length,0);assert.match(shelf.textContent,/5–6, 8/);assert.match(shelf.textContent,/Balance after purchase 700P/);
+  await button('Confirm purchase').onclick();await tick();
+  assert.equal(orders.length,1);assert.equal(orders[0].selection,'snapshot');assert.equal(orders[0].expectedPoints,300);
+  button('Unavailable').onclick();await tick();
+  assert.ok(calls.at(-1).endsWith('filter=restricted'));assert.ok(!shelf.textContent.includes('Book ·'));
+  button('Contact support').onclick();assert.equal(support[0].purchaseWork,'32');
+  button('Purchases').onclick();await tick();assert.match(shelf.textContent,/-300P/);
+  button('Contact support').onclick();assert.equal(support[1].receipt,'receipt');
+  button('Point history').onclick();await tick();assert.ok(calls.at(-1).endsWith('/history?filter=all'));
 });

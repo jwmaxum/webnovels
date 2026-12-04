@@ -10,3 +10,14 @@
 #collectionSummary:not(:empty) { margin-block:10px; }
 #readerCollection [hidden] { display:none; }
 .reader-unlock-option,.reader-unlock-bundle-btn,.discovery-episode-meta { height:auto; white-space:normal; overflow-wrap:anywhere; line-height:1.4; }
+.collection-filters { display:flex; flex-wrap:wrap; gap:6px; margin-block:10px; }
+.collection-filters button,.collection-buy button { min-height:44px; white-space:normal; }
+.collection-filters [aria-pressed="true"] { background:#8f357c; color:white; border-color:#8f357c; }
+#readerCollection :focus-visible,.collection-buy :focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }
+.collection-status,.collection-entry,.collection-quote { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.collection-entry time { font-size:.875rem; color:#606567; }
+.collection-title { flex:1 1 14rem; min-width:0; }
+.collection-quote { padding:12px; margin-block:8px; background:#f5f6f6; border-radius:8px; color:#292b2b; }
+.collection-quote button+button { margin-inline-start:8px; }
+.collection-buy { max-width:100%; }
+@media(max-width:540px){.collection-buy,.collection-work { flex-basis:100%; } .collection-buy>button { width:100%; }}

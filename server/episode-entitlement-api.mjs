@@ -84,6 +84,20 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const path = url.pathname;
   const rpc = (name, body) => db('rpc/' + name, {}, { method: 'POST', body });
 
+  if(['/api/v2/entitlements/shelf','/api/v2/entitlements/history'].includes(path)){
+    if(request.method!=='GET')fail(405,'METHOD_NOT_ALLOWED');
+    const who=await actor(),params=url.searchParams,history=path.endsWith('/history');
+    const before=params.get('before'),filter=params.get('filter')||'all';
+    if([...params.keys()].some(k=>!['filter','before'].includes(k)||params.getAll(k).length!==1)||
+      !(history?['all','purchases']:['all','complete','partial','reading','finished','restricted']).includes(filter)||
+      (before!==null&&!(history?UUID_RE.test(before):validBigint(before))))fail(400,'INVALID_ENTITLEMENT_REQUEST');
+    const result=await rpc(history?'reader_point_history':'reader_shelf',{
+      p_user:who.userId,p_before:before,...(history?{p_purchases:filter==='purchases'}:{p_filter:filter})
+    });
+    if(result?.error)fail(result.status===401?401:400,result.error);
+    if(!Array.isArray(history?result?.entries:result?.works))fail(503,'DATABASE_UNAVAILABLE');
+    return result;
+  }
   if(path==='/api/v2/entitlements/collection'){
     if(request.method!=='GET')fail(405,'METHOD_NOT_ALLOWED');
     const params=url.searchParams,work=params.get('workId'),before=params.get('before');
@@ -134,7 +148,7 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const body = await readBody(request);
 
   if (path === '/api/v2/entitlements/unlock') {
-    assertAllowedKeys(body, ['workId', 'episodeId', 'mode', 'bundleKind', 'bundleGrantType', 'expectedPoints', 'expectedUnitPoints', 'idempotencyKey'], fail);
+    assertAllowedKeys(body, ['workId', 'episodeId', 'mode', 'bundleKind', 'bundleGrantType', 'expectedPoints', 'expectedUnitPoints', 'selection', 'idempotencyKey'], fail);
     const hdrKey = request.headers.get('Idempotency-Key');
     const idem = hdrKey || body.idempotencyKey;
     if (hdrKey && body.idempotencyKey && hdrKey.toLowerCase() !== String(body.idempotencyKey).toLowerCase()) {
@@ -144,6 +158,7 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     if (!validBigint(String(body.episodeId || ''))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
     if (body.workId !== undefined && !validBigint(String(body.workId))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
     if (!['RENTAL_72H', 'OWN', 'BUNDLE'].includes(body.mode)) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    if(body.selection!==undefined&&(body.mode!=='BUNDLE'||typeof body.selection!=='string'||!/^[a-f0-9]{32}$/.test(body.selection)))fail(400,'INVALID_ENTITLEMENT_REQUEST');
     if (body.expectedUnitPoints !== undefined && (body.mode !== 'BUNDLE' || !Number.isInteger(body.expectedUnitPoints) || body.expectedUnitPoints < 1 || body.expectedUnitPoints > 10000)) fail(400,'INVALID_ENTITLEMENT_REQUEST');
     if (body.expectedPoints !== undefined
       && (!Number.isInteger(body.expectedPoints) || body.expectedPoints < 0 || body.expectedPoints > 2147483647)) {
@@ -162,6 +177,7 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
       ...(body.workId !== undefined ? { workId: String(body.workId) } : {}),
       episodeId: String(body.episodeId),
       mode: body.mode,
+      ...(body.selection!==undefined?{selection:body.selection}:{}),
       ...(body.expectedUnitPoints !== undefined ? { expectedUnitPoints: body.expectedUnitPoints } : {}),
       ...(body.expectedPoints !== undefined ? { expectedPoints: body.expectedPoints } : {}),
       ...(body.mode === 'BUNDLE' ? { bundleKind: body.bundleKind, bundleGrantType: body.bundleGrantType } : {}),
