@@ -11,6 +11,10 @@
   };
 
   const copy={
+    manage:['Work alerts','작품별 알림 설정','作品別通知','作品通知设置','إعدادات إشعارات الأعمال'],
+    restored:['Available again','다시 열람 가능','再公開','恢复阅读','متاح مجددًا'],
+    more:['Earlier notifications','이전 알림 더 보기','以前の通知','更早的通知','إشعارات أقدم'],
+    failed:['Could not update notifications. Try again.','알림을 갱신하지 못했습니다. 다시 시도해 주세요.','通知を更新できませんでした。','无法更新通知。','تعذر تحديث الإشعارات.'],
     inbox:['Notifications','알림','通知','通知','الإشعارات'],
     mark:['Mark all as read','모두 읽음','すべて既読にする','全部标为已读','تحديد الكل كمقروء'],
     empty:['No notifications.','새로운 알림이 없습니다.','通知はありません。','暂无通知。','لا توجد إشعارات.'],
@@ -27,13 +31,18 @@
     for(const id of ['readerNotificationsLabel','readerNotificationsHeading','btnNotificationsMarkAll']){
       const el=$(id);if(el)el.textContent=text(id==='btnNotificationsMarkAll'?'mark':'inbox');
     }
+    const manage=$('notificationsManage');
+    if(manage){
+      manage.textContent=text('manage');
+      manage.hidden=window.WEBNOVELS_CONFIG?.episodeEntitlementsEnabled!==true;
+    }
     $('readerNotificationsBell')?.setAttribute('aria-label',text('inbox')+' ('+unreadCount+')');
     $('readerNotificationsPanel')?.setAttribute('aria-label',text('inbox'));
   }
   let generation = 0;
   let bound = false;
   let badgeOwner=null;
-  let panelOpen = false;
+  let next=null, only=false, requestId=0;
   let items = [];
   let unreadCount = 0;
   let lastSpoilerIds = new Set();
@@ -81,6 +90,9 @@
   }
 
   function renderList() {
+    const more=$('notificationsMore'),filter=$('notificationsFilter');
+    if(more){more.hidden=!next;more.textContent=text('more');more.disabled=false;}
+    if(filter){filter.textContent=text('unread');filter.setAttribute('aria-pressed',String(only));}
     const list = $('readerNotificationsList');
     if (!list) return;
     renderBadge();
@@ -96,7 +108,7 @@
 
       const meta = node('div', null, 'notification-meta');
       meta.append(
-        node('span', text(item.kind), 'notification-kind-badge'),
+        node('span', text(item.restored?'restored':item.kind)+(item.isRead?'':' · '+text('unread')), 'notification-kind-badge'),
         node('span', formatTime(item.createdAt), 'text-muted small')
       );
 
@@ -119,14 +131,15 @@
 
   async function openNotification(item) {
     if (!item) return;
+    const epoch=generation;
     if (!item.isRead && item.id) {
       try {
         await markRead(item.id);
       } catch {
-        // Ignore mark-read error on navigation; user can retry in drawer.
+        setStatus(text('failed'));return;
       }
     }
-    closePanel();
+    if(epoch!==generation||!hasActor())return;
     const target = safePath(item.linkPath);
     if (typeof window.navigateTo === 'function') {
       window.navigateTo(target);
@@ -136,11 +149,14 @@
   function bindControls() {
     if (bound) return;
     bound = true;
+    $('notificationsManage')?.addEventListener('click',()=>window.ReaderCollection?.showAlerts?.());
+    $('notificationsFilter')?.addEventListener('click',()=>load({unreadOnly:!only}).catch(()=>{}));
+    $('notificationsMore')?.addEventListener('click',()=>load({before:next}).catch(()=>{}));
     $('readerNotificationsBell')?.addEventListener('click', () => {
       void togglePanel();
     });
     $('btnNotificationsMarkAll')?.addEventListener('click', () => {
-      void markAllRead();
+      void markAllRead().catch(()=>setStatus(text('failed')));
     });
   }
 
@@ -152,41 +168,44 @@
     const visible = active() && hasActor();
     if (bell) {
       bell.hidden = !visible;
-      bell.setAttribute('aria-expanded', visible && panelOpen ? 'true' : 'false');
     }
+    if(panel)panel.hidden=!visible;
     const user=visible?window.WebNovelsAuth.getActor()?.userId:null;
     if(user&&badgeOwner!==user){
       badgeOwner=user;
       void load().catch(()=>{if(badgeOwner===user)badgeOwner=null;});
     }
     if(!visible)badgeOwner=null;
-    if (!visible) {
-      panelOpen = false;
-      if (panel) panel.hidden = true;
-    }
     return visible;
   }
 
-  async function load({ unreadOnly = false, limit = 20 } = {}) {
+  async function load({ unreadOnly = only, limit = 5, before = null } = {}) {
     if (!active() || !hasActor()) {
       syncVisibility();
       return { notifications: [], unreadCount: 0 };
     }
     const epoch = generation;
+    const seq=++requestId;
+    if($('notificationsMore'))$('notificationsMore').disabled=true;
     setStatus(text('loading'));
     try {
       const qs = new URLSearchParams({ limit: String(limit) });
+      if(before)qs.set('before',before);
       if (unreadOnly) qs.set('unreadOnly', 'true');
       const data = await window.WebNovelsAuth.api('/api/v2/reader/notifications?' + qs.toString());
-      if (epoch !== generation) return { notifications: items, unreadCount };
-      items = Array.isArray(data?.notifications) ? data.notifications : [];
+      if (epoch !== generation || seq!==requestId) return { notifications: items, unreadCount };
+      only=unreadOnly;
+      const previous=before?items.length:0;
+      next=data?.next||null;
+      items=(before?items:[]).concat(Array.isArray(data?.notifications)?data.notifications:[]);
       unreadCount = Number.isFinite(Number(data?.unreadCount)) ? Number(data.unreadCount) : 0;
       setStatus(unreadCount>0?text('unread')+' '+unreadCount:text('read'));
       renderList();
+      if(before)$('readerNotificationsList')?.children[previous]?.querySelector?.('button')?.focus();
       return { notifications: items, unreadCount };
     } catch (err) {
-      if (epoch !== generation) return { notifications: items, unreadCount };
-      setStatus(window.WebNovelsAuth?.message?.(err) || '알림을 불러오지 못했습니다.');
+      if (epoch !== generation || seq!==requestId) return { notifications: items, unreadCount };
+      renderList();setStatus(text('failed'));
       throw err;
     }
   }
@@ -199,7 +218,8 @@
       body: JSON.stringify({ action: 'mark-read', id: String(id) })
     });
     if (epoch !== generation) return null;
-    items = items.map(it => (String(it.id) === String(id) ? { ...it, isRead: true } : it));
+    requestId++;
+    items = items.map(it => (String(it.id) === String(id) ? { ...it, isRead: true } : it)).filter(it=>!only||!it.isRead);
     if (Number.isFinite(Number(data?.unreadCount))) unreadCount = Number(data.unreadCount);
     setStatus(unreadCount>0?text('unread')+' '+unreadCount:text('read'));
     renderList();
@@ -214,7 +234,8 @@
       body: JSON.stringify({ action: 'mark-all-read' })
     });
     if (epoch !== generation) return null;
-    items = items.map(it => ({ ...it, isRead: true }));
+    requestId++;if(only)next=null;
+    items = only?[]:items.map(it => ({ ...it, isRead: true }));
     unreadCount = 0;
     setStatus(text('read'));
     renderList();
@@ -222,24 +243,18 @@
   }
 
   function closePanel() {
-    panelOpen = false;
-    const panel = $('readerNotificationsPanel');
-    const bell = $('readerNotificationsBell');
-    if (panel) panel.hidden = true;
-    if (bell) bell.setAttribute('aria-expanded', 'false');
+    // Compatibility for callers that used to dismiss the header drawer.
+    $('readerNotificationsPanel')?.blur?.();
   }
 
   async function togglePanel() {
-    if (!syncVisibility()) return false;
-    panelOpen = !panelOpen;
-    const panel = $('readerNotificationsPanel');
-    const bell = $('readerNotificationsBell');
-    if (panel) panel.hidden = !panelOpen;
-    if (bell) bell.setAttribute('aria-expanded', String(panelOpen));
-    if (panelOpen) {
-      await load().catch(() => {});
-    }
-    return panelOpen;
+    if(!syncVisibility())return false;
+    await window.navigateTo?.('/library');
+    const panel=$('readerNotificationsPanel');
+    panel?.focus?.({preventScroll:true});
+    panel?.scrollIntoView?.({block:'start'});
+    await load({unreadOnly:false}).catch(()=>{});
+    return true;
   }
 
   async function loadSpoilers(episodeId) {
@@ -313,12 +328,11 @@
   }
 
   function reset() {
-    generation++;
+    generation++;next=null;only=false;badgeOwner=null;
     items = [];
     unreadCount = 0;
     lastSpoilerIds = new Set();
-    closePanel();
-    renderBadge();
+    renderList();
     $('readerNotificationsList')?.replaceChildren();
     setStatus('');
     syncVisibility();
@@ -329,7 +343,7 @@
     if(active()&&hasActor())void load().catch(()=>{});
   });
   window.addEventListener?.('focus',()=>{
-    if(active()&&hasActor()&&!panelOpen)void load().catch(()=>{});
+    if(active()&&hasActor()&&(!next||items.length<=5))void load().catch(()=>{});
   });
   window.ReaderNotifications = Object.freeze({
     active,

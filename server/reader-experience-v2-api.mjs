@@ -89,6 +89,10 @@ export async function readerExperienceV2Api({ request, env, actor, db, readBody,
       const pData = {};
       const limit = parseOptionalInt(sp.get('limit'), 1, 50, fail, 'INVALID_LIMIT');
       if (limit !== undefined) pData.limit = limit;
+      if(sp.has('before')){
+        if(sp.getAll('before').length!==1||!UUID_RE.test(sp.get('before')))fail(400,'INVALID_NOTIFICATION');
+        pData.before=sp.get('before');
+      }
       const unreadOnly = parseBoolFlag(sp.get('unreadOnly'), fail, 'INVALID_NOTIFICATION');
       if (unreadOnly !== undefined) pData.unreadOnly = unreadOnly;
 

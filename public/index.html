@@ -59,7 +59,7 @@
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
   <link rel="stylesheet" href="/css/compact.css?v=20261204g">
-  <link rel="stylesheet" href="/css/collection.css?v=20261204k">
+  <link rel="stylesheet" href="/css/collection.css?v=20261204m">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261204h">
 </head>
 <body class="theme-default" data-user-role="GUEST" data-active-view="view-home">
@@ -200,17 +200,10 @@
               </select>
             </div>
             <div class="reader-notifications-wrap" style="position:relative;">
-              <button type="button" class="btn btn-outline btn-sm" id="readerNotificationsBell" aria-expanded="false" aria-controls="readerNotificationsPanel" aria-label="알림함 열기" hidden>
+              <button type="button" class="btn btn-outline btn-sm" id="readerNotificationsBell" aria-controls="readerNotificationsPanel" aria-label="알림함 열기" hidden>
                 <span id="readerNotificationsLabel">알림</span> <span class="badge" id="readerNotificationsUnread" hidden>0</span>
               </button>
-              <section id="readerNotificationsPanel" class="card glass-panel reader-notifications-panel" aria-label="독자 알림함" hidden>
-                <div class="flex-between mb-2">
-                  <strong id="readerNotificationsHeading">인앱 알림함</strong>
-                  <button type="button" class="btn btn-ghost btn-xs" id="btnNotificationsMarkAll">모두 읽음</button>
-                </div>
-                <p id="readerNotificationsStatus" class="text-muted small" role="status" aria-live="polite"></p>
-                <div id="readerNotificationsList" class="reader-notifications-list"></div>
-              </section>
+
             </div>
             <div class="user-profile-menu" id="userProfileMenu">
               <button class="btn btn-primary btn-sm" id="btnHeaderLogin" data-i18n="static.login">로그인</button>
@@ -1183,6 +1176,17 @@
 
 
             <div class="library-main">
+              <section id="readerNotificationsPanel" tabindex="-1" class="reader-inbox" aria-label="독자 알림함" hidden>
+                <div class="flex-between mb-2">
+                  <h2 id="readerNotificationsHeading">Notifications</h2>
+                  <button type="button" class="btn btn-outline btn-sm" id="notificationsManage" hidden>Work alerts</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="notificationsFilter" aria-pressed="false">Unread</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnNotificationsMarkAll">모두 읽음</button>
+                </div>
+                <p id="readerNotificationsStatus" class="text-muted small" role="status" aria-live="polite"></p>
+                <div id="readerNotificationsList" class="reader-notifications-list"></div>
+                <button type="button" class="btn btn-outline btn-sm" id="notificationsMore" hidden>More</button>
+              </section>
               <section id="readerCollection" hidden></section>
               <div class="library-tabs" role="tablist" aria-label="내 서재 탭" data-i18n-aria-label="static.libraryTabs">
                 <button type="button" class="active" id="library-tab-continue" role="tab" aria-controls="libraryTab-continue" aria-selected="true" data-library-tab="continue" data-i18n="static.continueReading">이어읽기</button>
@@ -2599,7 +2603,7 @@
   <script src="/js/reader/crypto-wallet-topup.js?v=20261201eth"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-collection.js?v=20261204k"></script>
+  <script src="/js/reader/reader-collection.js?v=20261204m"></script>
   <script src="/js/reader/reader-discovery.js?v=20261204j"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261204j"></script>
@@ -2607,7 +2611,7 @@
   <script src="/js/reader/reader.js?v=20261128s38"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261204k"></script>
   <script src="/js/reader/reader-hub.js?v=116"></script>
-  <script src="/js/reader/reader-notifications.js?v=20261204k"></script>
+  <script src="/js/reader/reader-notifications.js?v=20261204m"></script>
   <script src="/js/reader/growth-studio.js?v=122"></script>
   <script src="/js/reader/continue-reading.js?v=20261106ml01"></script>
   <div class="modal-backdrop" id="modalCreatorFiles" role="dialog" aria-modal="true" aria-labelledby="creatorFilesWorkTitle" hidden>

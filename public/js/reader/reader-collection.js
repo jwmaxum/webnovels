@@ -2,6 +2,21 @@
 (function(){
   'use strict';
   const labels={
+    alerts:['Work alerts','작품 알림','作品通知','作品通知','إشعارات العمل'],
+    on:['On','켜짐','オン','开启','مفعلة'],off:['Off','꺼짐','オフ','关闭','متوقفة'],
+    settings:['Manage new episode and restored purchase alerts below.','아래 소장 작품별로 새 회차와 열람 재개 알림을 설정하세요.','所蔵作品ごとに新着と再公開の通知を設定できます。','可为收藏作品设置更新和恢复阅读通知。','اضبط إشعارات الفصول الجديدة وعودة المشتريات لكل عمل.'],
+    latest:['Latest','최신 회차','最新話','最新章节','أحدث فصل'],
+    search:['Title or author','제목 또는 작가','タイトル・作者','书名或作者','العنوان أو المؤلف'],
+    apply:['Apply','적용','適用','应用','تطبيق'],
+    sort:['Sort by','정렬','並び順','排序','ترتيب'],
+    recent:['Work number ↓','작품 번호순 ↓','作品番号順 ↓','作品编号 ↓','رقم العمل ↓'],
+    title:['Title','제목순','タイトル順','按标题','العنوان'],
+    most:['Most owned episodes','소장 회차 많은 순','所蔵話数順','收藏章节最多','الأكثر اقتناءً'],
+    from:['From (KST)','시작일 (한국 시간)','開始日 (韓国時間)','开始日期 (韩国时间)','من (توقيت كوريا)'],
+    to:['Through (KST)','종료일 (한국 시간)','終了日 (韓国時間)','结束日期 (韩国时间)','حتى (توقيت كوريا)'],
+    dates:['Check the date range.','날짜 범위를 확인하세요.','期間を確認してください。','请检查日期范围。','تحقق من التواريخ.'],
+    csv:['Download CSV','CSV 내려받기','CSVを保存','下载 CSV','تنزيل CSV'],
+    picks:['From genres you read or own','읽거나 소장한 장르의 다른 작품','読んだ作品や所蔵作品と同じジャンル','根据阅读和收藏的类型推荐','من أنواع قرأتها أو اقتنيتها'],
     topup:['Top up points','포인트 충전','ポイントをチャージ','充值积分','شحن النقاط'],
     all:['Purchased','구매 작품','購入作品','已购作品','المشتريات'],
     complete:['Complete sets','전권 소장','全巻購入','已购全本','مجموعات كاملة'],
@@ -140,7 +155,14 @@
     });
     const panel=add(area,'div','','collection-quote');panel.hidden=true;
   }
+  function csvCell(value){
+    let str=String(value??'');
+    if(typeof value!=='number'&&/^[\s\u0000-\u001f]*[=+@\-＝＋＠－]/u.test(str))str="'"+str;
+    return '"'+str.replaceAll('"','""')+'"';
+  }
+  let showAlerts=null;
   function library(valid){
+    showAlerts=null;
     const box=document.getElementById('readerCollection');
     if(!box)return;
     box.replaceChildren();box.hidden=true;
@@ -152,13 +174,48 @@
     add(box,'h2',t('shelf'));
     const modes=add(box,'div','','collection-filters');
     const filters=add(box,'div','','collection-filters');
+    function field(parent,key,type){
+      const label=add(parent,'label',t(key));
+      const input=add(label,type==='select'?'select':'input','');
+      if(type!=='select')input.type=type;
+      return input;
+    }
+    const tools=add(box,'form','','shelf-tools');
+    const search=field(tools,'search','search'),sort=field(tools,'sort','select');
+    search.maxLength=100;
+    for(const [value,key] of [['recent','recent'],['title','title'],['owned','most']])add(sort,'option',t(key)).value=value;
+    const dates=add(box,'form','','shelf-tools');
+    const start=field(dates,'from','date'),end=field(dates,'to','date');
+    for(const form of [tools,dates]){
+      add(form,'button',t('apply'),'btn btn-outline').type='submit';
+      form.onsubmit=e=>{e.preventDefault();load(true);};
+    }
+    sort.onchange=()=>load(true);
+    search.onsearch=()=>{if(!search.value)load(true);};
+    const download=action(dates,t('csv'),exportHistory);
     const hint=add(box,'p','','collection-note');
     const status=add(box,'p','','collection-status');status.setAttribute('role','status');
     const list=add(box,'div','');
     let mode='books',filter='all',cursor=null,turn=0;
     const more=action(box,t('more'),()=>load(false));
+    const picks=add(box,'section','','shelf-picks');picks.hidden=true;
+    if(window.WebNovelsAuth?.api)void window.WebNovelsAuth.api('/api/v2/entitlements/suggestions').then(data=>{
+      if(!active()||!data?.works?.length)return;
+      add(picks,'h3',t('picks'));
+      for(const w of data.works){
+        const link=add(picks,'a','');link.href='/works/'+encodeURIComponent(w.id);
+        add(link,'small',w.genre).dir='auto';add(link,'strong',w.title).dir='auto';
+      }
+      picks.hidden=mode!=='books';
+    }).catch(()=>{});
     const tabs=['books','purchases','ledger'].map(key=>[key,action(modes,t(key),()=>{mode=key;load(true);})]);
     const choices=['all','complete','partial','reading','finished','restricted'].map(key=>[key,action(filters,t(key),()=>{filter=key;load(true);})]);
+    showAlerts=()=>{
+      if(!active())return;
+      mode='books';filter='all';search.value='';
+      void load(true);
+      search.focus?.();tools.scrollIntoView?.({block:'center'});
+    };
     function support(parent,id,receipt){
       action(parent,t('support'),()=>{if(active())window.BetaSupport?.open({purchaseWork:id,receipt,subject:t('support')});});
     }
@@ -169,6 +226,30 @@
       add(link,'strong',w.title||t('restricted')+' #'+w.id).dir='auto';
       if(w.total||w.owned)add(link,'span',summary(w),w.complete?'collection-label':'');
       if(w.total)add(link,'span',t(w.finished?'finished':'read')+' '+w.read+' / '+w.total);
+      if(w.author)add(link,'small',w.author).dir='auto';
+      if(w.latest&&w.title){
+        add(item,'a',t('latest')+' · #'+w.latest,'btn btn-outline btn-sm').href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.latest);
+      }
+      if(typeof w.alerts==='boolean'&&(w.owned||w.restricted)){
+        const toggle=action(item,'',async()=>{
+          if(!current()||toggle.disabled)return;
+          toggle.disabled=true;
+          try{
+            const result=await window.WebNovelsAuth.api('/api/v2/entitlements/alerts',{
+              method:'POST',body:JSON.stringify({workId:w.id,enabled:!w.alerts})
+            });
+            if(!current())return;
+            w.alerts=result.enabled;paint();
+          }catch{if(current())status.textContent=t('retry');}
+          finally{toggle.disabled=false;}
+        });
+        function paint(){
+          toggle.textContent=t('alerts')+' · '+t(w.alerts?'on':'off');
+          toggle.setAttribute('aria-label',t('alerts')+' · '+(w.title||'#'+w.id));
+          toggle.setAttribute('aria-pressed',String(w.alerts));
+        }
+        paint();
+      }
       if(w.firstOwned){
         const open=add(item,'a',t('owned')+' · #'+w.firstOwned,'btn btn-outline btn-sm');
         open.href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.firstOwned);
@@ -188,8 +269,39 @@
       if(spend)add(item,'span',row.episode?'#'+row.episode:t('episodes')+' × '+num(row.quantity));
       add(item,'strong',(row.delta>0?'+':'')+num(row.delta)+'P');
       add(item,'span',t('balance')+' '+num(row.balance)+'P');
-      add(item,'time',new Date(row.at).toLocaleString(locale())).dateTime=row.at;
+      add(item,'time',new Date(row.at).toLocaleString(locale(),{timeZone:'Asia/Seoul'})+' KST').dateTime=row.at;
       if(spend)support(item,row.workId,row.id);
+    }
+    let path='';
+    function queryPath(){
+      const param=(key,val)=>val?'&'+key+'='+encodeURIComponent(val):'';
+      if(mode==='books')return 'shelf?filter='+filter+param('q',search.value?.trim())+param('sort',sort.value==='recent'?'':sort.value);
+      return 'history?filter='+(mode==='ledger'?'all':'purchases')+param('from',start.value)+param('to',end.value);
+    }
+    async function exportHistory(){
+      if(!active()||mode==='books'||download.disabled)return;
+      if(start.value&&end.value&&start.value>end.value){status.textContent=t('dates');return;}
+      const seq=turn,route=queryPath(),seen=new Set(),lines=['UTC,Type,Work ID,Title,Episode,Quantity,Points,Balance,Receipt'];
+      const current=()=>active()&&turn===seq&&route===queryPath();
+      download.disabled=true;
+      try{
+        let next=null;
+        do{
+          const page=await window.WebNovelsAuth.api('/api/v2/entitlements/'+route+(next?'&before='+encodeURIComponent(next):''));
+          if(!current())return;
+          for(const e of page.entries){
+            lines.push([new Date(e.at).toISOString(),e.kind,e.workId,e.title,e.episode,e.kind==='EPISODE_SPEND'?e.quantity:'',e.delta,e.balance,e.id].map(csvCell).join(','));
+          }
+          next=page.next;
+          if(seen.has(next))throw Error('cursor');
+          seen.add(next);
+        }while(next);
+        const url=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+        try{
+          const a=document.createElement('a');a.href=url;a.download='webnovels-'+mode+'.csv';a.click();
+        }finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
+      }catch{if(current())status.textContent=t('retry');}
+      finally{if(seq===turn)download.disabled=false;}
     }
     async function load(reset){
       if(!active())return;
@@ -198,11 +310,17 @@
       const books=mode==='books';
       for(const [key,b] of tabs)b.setAttribute('aria-pressed',String(key===mode));
       for(const [key,b] of choices)b.setAttribute('aria-pressed',String(key===filter));
-      filters.hidden=!books;hint.textContent=books?t('help')+' '+t('rules'):'';
+      tools.hidden=filters.hidden=!books;dates.hidden=books;picks.hidden=!books||!picks.children.length;
+      hint.textContent=books?t('settings')+' '+t('help')+' '+t('rules'):'';
+      if(reset){
+        download.disabled=false;path=queryPath();
+        if(!books&&start.value&&end.value&&start.value>end.value){
+          status.textContent=t('dates');more.hidden=true;box.setAttribute('aria-busy','false');return;
+        }
+      }
       more.disabled=true;more.hidden=true;status.textContent=t('loading');
       box.setAttribute('aria-busy','true');
       try{
-        const path=books?'shelf?filter='+filter:'history?filter='+(mode==='ledger'?'all':'purchases');
         const data=await window.WebNovelsAuth.api('/api/v2/entitlements/'+path+(cursor?'&before='+encodeURIComponent(cursor):''));
         if(!current())return;
         const rows=books?data.works:data.entries;
@@ -221,5 +339,5 @@
   window.addEventListener?.('pageshow',event=>{
     if(event.persisted&&/^\/(library|works|read)(\/|$)/.test(window.location.pathname))window.location.reload();
   });
-  window.ReaderCollection=Object.freeze({detail,library,cost,notice,clearLabels,help:()=>t('help')});
+  window.ReaderCollection=Object.freeze({detail,library,showAlerts:()=>showAlerts?.(),cost,notice,clearLabels,help:()=>t('help')});
 })();

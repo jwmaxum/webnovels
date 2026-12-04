@@ -521,3 +521,34 @@ test('library filters, private receipts, release notices and exact bundle select
   await db.query('update authoring.work_state set trashed_at=null where work_id=$1',[novelWorkId]);
   assert.equal((await shelf()).owned,7);
 });
+
+test('dashboard settings, restored purchases, pagination and private data',async()=>{
+ const migration=await readFile(new URL('../database/launch/072_reader_dashboard.sql',import.meta.url),'utf8');
+ await db.exec(migration);await db.exec(migration);
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query('select * from authoring.reader_alert_settings'),/permission denied/);
+   if(role!=='service_role')await assert.rejects(db.query('select public.dashboard_suggestions($1)',[reader]),/permission denied/);
+   else assert.ok(Array.isArray((await query('select public.dashboard_suggestions($1) result',[reader])).works));
+  }finally{await db.exec('reset role');}
+ }
+ const settings=on=>query('select public.reader_alert_setting($1,$2,$3) result',[reader,novelWorkId,on]);
+ const shelf=q=>query("select public.dashboard_shelf($1,'all',null,$2,'title') result",[reader,q]);
+ const inbox=data=>query("select public.stage43_reader_notifications($1,'list',$2) result",[reader,j(data)]);
+ const hide=flag=>db.query('update authoring.work_state set trashed_at=case when $2 then now() else null end where work_id=$1',[novelWorkId,flag]);
+ const book=(await shelf('')).works.find(w=>w.id===String(novelWorkId));
+ assert.equal(book.latest,9);assert.equal(book.alerts,true);
+ assert.ok((await shelf(book.title)).works.length);assert.equal((await shelf('no_such_title_123')).works.length,0);
+ assert.deepEqual(await settings(false),{enabled:false});
+ await hide(true);await hide(false);
+ assert.equal((await inbox({})).notifications.filter(n=>n.restored).length,0);
+ await settings(true);await hide(true);await hide(false);await hide(false);
+ const page=await inbox({limit:1});
+ assert.ok(page.next);assert.equal(page.notifications.length,1);
+ assert.ok((await inbox({before:page.next})).notifications.every(n=>n.id!==page.next));
+ assert.equal((await inbox({})).notifications.filter(n=>n.restored).length,1);
+ await hide(true);assert.equal((await inbox({})).notifications.filter(n=>n.restored).length,0);await hide(false);
+ const history=await query("select public.dashboard_history($1,false,null,null,'2000-01-01') result",[reader]);
+ assert.deepEqual(history.entries,[]);
+});

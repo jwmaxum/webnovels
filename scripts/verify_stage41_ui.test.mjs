@@ -327,3 +327,34 @@ test('shelf filters, purchase history, private references and explicit remaining
   button('Contact support').onclick();assert.equal(support[1].receipt,'receipt');
   button('Point history').onclick();await tick();assert.ok(calls.at(-1).endsWith('/history?filter=all'));
 });
+
+test('dashboard switches work alerts, links the latest episode and exports every filtered page safely',async()=>{
+  const box=new Element(),calls=[];
+  let blob,clicked=false;
+  const ctx={Blob,setTimeout:fn=>fn(),URL:{createObjectURL:b=>{blob=b;return 'blob:local';},revokeObjectURL:()=>{}},
+    document:{getElementById:()=>box,createElement:tag=>Object.assign(new Element(tag),{click:()=>{clicked=true;}})},
+    WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},
+    WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async(path,opts)=>{
+      calls.push(path);
+      if(path.endsWith('/alerts')){
+        assert.deepEqual(JSON.parse(opts.body),{workId:'13',enabled:false});
+        return {enabled:false};
+      }
+      if(path.includes('/history')){
+        const second=path.includes('before=older');
+        return {balance:100,entries:[{id:second?'last':'first',kind:'EPISODE_SPEND',title:' =SUM(1,2)',at:'2026-12-01',delta:-100,balance:100}],next:second?null:'older'};
+      }
+      return {works:[{id:'13',title:'Moon',latest:7,total:7,paid:5,owned:1,alerts:true}]};
+    }}};
+  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const button=text=>findAll(box,n=>n.tagName==='BUTTON'&&n.textContent.startsWith(text))[0];
+  ctx.ReaderCollection.library(()=>true);await tick();
+  assert.ok(findAll(box,n=>n.href==='/read/13/7').length);
+  const toggle=button('Work alerts');await toggle.onclick();assert.equal(toggle.attrs['aria-pressed'],'false');
+  button('Point history').onclick();await tick();
+  findAll(box,n=>n.type==='date')[0].value='2026-12-01';
+  await button('Download CSV').onclick();
+  assert.ok(clicked);assert.ok(calls.at(-1).endsWith('from=2026-12-01&before=older'));
+  const csv=await blob.text();assert.ok(csv.includes("' =SUM(1,2)"));assert.ok(csv.includes('last'));assert.ok(csv.includes('"-100"'));
+});

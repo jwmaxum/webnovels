@@ -114,7 +114,7 @@ test('index.html mounts Stage 43 DOM slots with unique IDs, hidden defaults, and
 
   for (const id of [
     'readerNotificationsBell', 'readerNotificationsUnread', 'readerNotificationsPanel',
-    'btnNotificationsMarkAll', 'readerNotificationsStatus', 'readerNotificationsList',
+    'notificationsMore', 'notificationsFilter', 'notificationsManage', 'btnNotificationsMarkAll', 'readerNotificationsStatus', 'readerNotificationsList',
     'discoverV2Filters', 'discoverExcludeTagBar', 'discoverWeekdayBar',
     'btnDiscoverNewBooster', 'discoveryNewBoosterSort'
   ]) {
@@ -128,7 +128,7 @@ test('index.html mounts Stage 43 DOM slots with unique IDs, hidden defaults, and
   }
 
   assert.ok(html.includes('/js/reader/reader-discovery.js?v=20261204j'));
-  assert.ok(html.includes('/js/reader/reader-notifications.js?v=20261204k'));
+  assert.ok(html.includes('/js/reader/reader-notifications.js?v=20261204m'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
   assert.ok(html.includes('/app.js?v=20261031r6'), 'Must preserve R6 app.js cache query');
   assert.equal(authSessionSrc.includes('ReaderNotifications?.reset?.()'), true);
@@ -204,11 +204,11 @@ test('reader-discovery.js uses /api/v2/reader/discover-v2 when v2 filters active
   assert.equal(nodes.discoverV2Filters.hidden, true);
 });
 
-test('reader-notifications.js manages notification drawer safely, clears on reset(), and toggles spoiler blur without innerHTML', async () => {
+test('reader-notifications.js manages dashboard notifications safely, clears on reset(), and toggles spoiler blur without innerHTML', async () => {
   const nodes = {};
   for (const id of [
     'readerNotificationsBell', 'readerNotificationsUnread', 'readerNotificationsPanel',
-    'btnNotificationsMarkAll', 'readerNotificationsStatus', 'readerNotificationsList',
+    'notificationsMore', 'notificationsFilter', 'notificationsManage', 'btnNotificationsMarkAll', 'readerNotificationsStatus', 'readerNotificationsList',
     'readerCommentsList'
   ]) {
     nodes[id] = new Element('div');
@@ -227,8 +227,10 @@ test('reader-notifications.js manages notification drawer safely, clears on rese
       message: e => e?.message || '오류',
       api: async (path, opts) => {
         if (path.startsWith('/api/v2/reader/notifications?')) {
+          if(path.includes('before=n2'))return {notifications:[{id:'older',kind:'SYSTEM',restored:true}],unreadCount:1};
+          if(path.includes('unreadOnly=true'))return {notifications:[],unreadCount:0};
           return {
-            unreadCount: 1,
+            next:'n2',unreadCount: 1,
             notifications: [
               { id: 'n1', kind: 'NEW_EPISODE', title: '<script>새 회차</script>', body: '1화 공개', linkPath: '/read/10/1', isRead: false, createdAt: '2026-11-29T00:00:00Z' },
               { id: 'n2', kind: 'SYSTEM', title: '악성 링크 차단', body: '', linkPath: '//evil.test/steal', isRead: true, createdAt: '2026-11-28T00:00:00Z' }
@@ -252,6 +254,7 @@ test('reader-notifications.js manages notification drawer safely, clears on rese
   assert.equal(nodes.readerNotificationsBell.hidden, false);
 
   await ctx.ReaderNotifications.togglePanel();
+  assert.equal(navs.at(-1), '/library');
   assert.equal(nodes.readerNotificationsPanel.hidden, false);
   assert.equal(nodes.readerNotificationsUnread.textContent, '1');
   assert.equal(nodes.readerNotificationsList.children.length, 2);
@@ -263,6 +266,9 @@ test('reader-notifications.js manages notification drawer safely, clears on rese
 
   await ctx.ReaderNotifications.markAllRead();
   assert.equal(markAllCalled, true);
+  await ctx.ReaderNotifications.load({before:'n2'});
+  assert.equal(nodes.readerNotificationsList.children.length,3);
+  await ctx.ReaderNotifications.load({unreadOnly:true});
   assert.equal(nodes.readerNotificationsUnread.hidden, true);
 
   // Spoiler blur test

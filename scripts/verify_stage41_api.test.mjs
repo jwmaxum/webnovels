@@ -43,8 +43,8 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
       if (path.endsWith('/authors')) return Response.json([{ id: 7, auth_user_id: uid, status: 'APPROVED' }]);
       if (path.endsWith('/admin_users')) return Response.json([]);
 
-      if(path.endsWith('/rpc/reader_shelf'))return Response.json({works:[],scope:body});
-      if(path.endsWith('/rpc/reader_point_history'))return Response.json({entries:[],scope:body});
+      if(path.endsWith('/rpc/dashboard_shelf'))return Response.json({works:[],scope:body});
+      if(path.endsWith('/rpc/dashboard_history'))return Response.json({entries:[],scope:body});
       if(path.endsWith('/rpc/reader_collection'))return Response.json({works:[],scope:body});
       if (path.endsWith('/rpc/stage41_episode_quote')) {
         rpcCalls.push({ fn: 'quote', body });
@@ -112,9 +112,12 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
     assert.equal((await library(path+'?userId=other')).status,400);
     assert.equal((await library(path+'?filter=all&filter=all')).status,400);
   }
+  assert.equal((await library('history?from=2026-02-30')).status,400);
+  assert.equal((await library('history?from=2026-02-10&to=2026-02-09')).status,400);
+  assert.equal((await library('shelf?sort=unknown')).status,400);
   assert.equal((await library('history?before=42')).status,400);
-  assert.deepEqual((await (await library('shelf?filter=finished&before=55')).json()).scope,{p_user:uid,p_filter:'finished',p_before:'55'});
-  assert.deepEqual((await (await library('history?filter=purchases')).json()).scope,{p_user:uid,p_purchases:true,p_before:null});
+  assert.deepEqual((await (await library('shelf?filter=finished&before=55')).json()).scope,{p_user:uid,p_search:'',p_sort:'recent',p_filter:'finished',p_before:'55'});
+  assert.deepEqual((await (await library('history?filter=purchases')).json()).scope,{p_user:uid,p_from:null,p_to:null,p_purchases:true,p_before:null});
   const guestContent = await api(new Request('https://app.test/api/v2/episodes/103/content'), baseEnv);
   assert.equal(guestContent.status, 401);
   const lockedContent = await api(new Request('https://app.test/api/v2/episodes/103/content', {

@@ -84,14 +84,24 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const path = url.pathname;
   const rpc = (name, body) => db('rpc/' + name, {}, { method: 'POST', body });
 
+  if(path==='/api/v2/entitlements/suggestions'){
+    if(request.method!=='GET'||url.search)fail(400,'INVALID_ENTITLEMENT_REQUEST');
+    return rpc('dashboard_suggestions',{p_user:(await actor()).userId});
+  }
   if(['/api/v2/entitlements/shelf','/api/v2/entitlements/history'].includes(path)){
     if(request.method!=='GET')fail(405,'METHOD_NOT_ALLOWED');
     const who=await actor(),params=url.searchParams,history=path.endsWith('/history');
     const before=params.get('before'),filter=params.get('filter')||'all';
-    if([...params.keys()].some(k=>!['filter','before'].includes(k)||params.getAll(k).length!==1)||
+    if([...params.keys()].some(k=>!['filter','before',...(history?['from','to']:['q','sort'])].includes(k)||params.getAll(k).length!==1)||
       !(history?['all','purchases']:['all','complete','partial','reading','finished','restricted']).includes(filter)||
       (before!==null&&!(history?UUID_RE.test(before):validBigint(before))))fail(400,'INVALID_ENTITLEMENT_REQUEST');
-    const result=await rpc(history?'reader_point_history':'reader_shelf',{
+    const q=(params.get('q')||'').trim(),sort=params.get('sort')||'recent';
+    const from=params.get('from'),to=params.get('to');
+    const dateOk=d=>d===null||(/^[1-9]\d{3}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().startsWith(d));
+    if(!dateOk(from)||!dateOk(to)||(from&&to&&from>to)||q.length>100||!['recent','title','owned'].includes(sort))
+      fail(400,'INVALID_ENTITLEMENT_REQUEST');
+    const result=await rpc(history?'dashboard_history':'dashboard_shelf',{
+      ...(history?{p_from:from,p_to:to}:{p_search:q,p_sort:sort}),
       p_user:who.userId,p_before:before,...(history?{p_purchases:filter==='purchases'}:{p_filter:filter})
     });
     if(result?.error)fail(result.status===401?401:400,result.error);
@@ -147,6 +157,14 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const who = await actor();
   const body = await readBody(request);
 
+  if(path==='/api/v2/entitlements/alerts'){
+    assertAllowedKeys(body,['workId','enabled'],fail);
+    if(!validBigint(body.workId)||typeof body.enabled!=='boolean')fail(400,'INVALID_ENTITLEMENT_REQUEST');
+    const result=await rpc('reader_alert_setting',{p_user:who.userId,p_work:body.workId,p_enabled:body.enabled});
+    if(result?.error)fail(result.status===403?403:400,result.error);
+    if(typeof result?.enabled!=='boolean')fail(503,'DATABASE_UNAVAILABLE');
+    return result;
+  }
   if (path === '/api/v2/entitlements/unlock') {
     assertAllowedKeys(body, ['workId', 'episodeId', 'mode', 'bundleKind', 'bundleGrantType', 'expectedPoints', 'expectedUnitPoints', 'selection', 'idempotencyKey'], fail);
     const hdrKey = request.headers.get('Idempotency-Key');
