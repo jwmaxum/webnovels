@@ -7,7 +7,7 @@ test('Bithumb fills live KRW markets during upstream outages and partial quotes 
       {market:'KRW-SOL',trade_price:100,timestamp:timestamp-3600000}]) : new Response(null,{status:429})});
   assert.deepEqual(quotes.prices,{BNB:900000});
   assert.equal(quotes.sources.BNB,'bithumb-krw');
-  assert.deepEqual(quotes.assets.map(asset=>asset.code),['BNB_BSC']);
+  assert.deepEqual(quotes.assets,[]);
 });
 import assert from 'node:assert/strict';
 import {

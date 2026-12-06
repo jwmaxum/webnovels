@@ -119,6 +119,17 @@
     if (!valid()) return;
 
     status.textContent = `시세 기준(KST): ${quotes.quotedAtKst}`;
+    quotes.assets=(quotes.assets||[]).filter(a=>a.network!=='BSC');
+    if(!quotes.assets.length)status.textContent='현재 충전 가능한 자산의 시세가 없습니다. 잠시 후 다시 확인해 주세요.';
+    const language=(window.ReaderI18n?.locale?.()||'ko').split('-')[0];
+    const networkWarning={
+      en:'Do not send via BNB Smart Chain (BEP-20). Use only the network shown on your order.',
+      ko:'BNB Smart Chain(BEP-20)으로 보내지 마세요. 주문에 표시된 네트워크만 사용하세요.',
+      ja:'BNB Smart Chain（BEP-20）には送金せず、注文に表示されたネットワークを使用してください。',
+      zh:'请勿通过 BNB Smart Chain（BEP-20）转账。仅使用订单所示网络。',
+      ar:'لا ترسل عبر BNB Smart Chain (BEP-20). استخدم الشبكة المحددة في الطلب فقط.'
+    };
+    el(wrap,'p',networkWarning[language]||networkWarning.en,'reserve-warning');
     let selectedTier = (quotes.tiers.find(t => t.recommended) || quotes.tiers[0]).code;
     const delayed = asset => summary.watchDelayedNetworks?.includes(asset.network) ||
       (asset.code === 'ETH_ETH' && summary.ethNativeWatchReady !== true);
@@ -159,6 +170,7 @@
     const updatePreview = () => {
       const tier = quotes.tiers.find(t => t.code === tierSelect.value) || quotes.tiers[0];
       const asset = quotes.assets.find(a => a.code === assetSelect.value) || quotes.assets[0];
+      if(!asset)return;
       const price = quotes.prices[asset.currency];
       const linked = (summary.linkedWallets || []).filter(w => w.chain === asset.chain);
       previewAmount.textContent = `예상 입금 수량: 약 ${formatUnitsApprox(tier.krwAmount, price, asset.decimals)} ${asset.currency} (${tier.totalPoints.toLocaleString('ko-KR')}P 지급)`;
@@ -253,6 +265,7 @@
         el(ordersList, 'p', `${o.quotedAtKst} · ${o.expectedAmountDecimal} ${o.currency} (${o.network}) · ${o.totalPoints}P · 상태: ${o.status}`, 'small');
         if (o.status === 'PENDING') {
           const asset=quotes.assets.find(a=>a.network===o.network&&a.currency===o.currency);
+          if(o.network==='BSC'){el(ordersList,'p',networkWarning[language]||networkWarning.en,'small');continue;}
           if(tracked(o)&&(unavailable||!asset||delayed(asset))){
             el(ordersList,'p','입금 확인이 지연되고 있습니다. 추가 송금하지 마세요. 이미 보냈다면 자동 확인을 기다리거나 문의해 주세요.','small');
             continue;

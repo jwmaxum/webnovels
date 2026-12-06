@@ -308,7 +308,7 @@ test('explicit grants deny anon/authenticated direct table and RPC access', asyn
 test('notices CMS enforces RBAC, rejects XSS/bad length, preserves append-only audit, and exposes published items only', async () => {
   const migration=await readFile(new URL('../database/launch/053_cms_public_documents.sql',import.meta.url),'utf8');
   await db.exec(migration);await db.exec(migration);
-  for (const name of ['037_wallet_watch_availability','038_native_eth_topup','054_policy_review_and_checkout_assets','055_creator_draft_trash','056_policy_public_check_history']) {
+  for (const name of ['037_wallet_watch_availability','038_native_eth_topup','054_policy_review_and_checkout_assets','055_creator_draft_trash','056_policy_public_check_history','076_pause_bsc_checkout']) {
     await db.exec(await readFile(new URL(`../database/launch/${name}.sql`,import.meta.url),'utf8'));
   }
   await db.exec(await readFile(new URL('../database/launch/056_policy_public_check_history.sql',import.meta.url),'utf8'));
@@ -457,7 +457,7 @@ test('policies CMS enforces SUPER_ADMIN authority and archives prior published v
   }
 });
 
-test('Solana token checkout is denied without changing existing orders',async()=>{
+test('BSC and Solana token checkout are denied without changing existing orders',async()=>{
   const count=()=>query('select count(*)::int result from authoring.crypto_deposit_orders');
   const before=await count();
   for(const currency of ['USDC','USDT']){
@@ -465,6 +465,10 @@ test('Solana token checkout is denied without changing existing orders',async()=
       const result=await query('select public.crypto_create_order($1,$2) result',[reader,j(order)]);
       assert.deepEqual(result,{error:'CRYPTO_ASSET_DISABLED',status:409});
     }
+  }
+  for(const order of [{network:'BSC'},{currency:'BNB'},...['BNB_BSC','USDT_BSC','USDC_BSC'].map(assetCode=>({assetCode}))]){
+    const result=await query('select public.crypto_create_order($1,$2) result',[reader,j(order)]);
+    assert.deepEqual(result,{error:'CRYPTO_ASSET_DISABLED',status:409});
   }
   assert.equal(await count(),before);
 });

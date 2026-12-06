@@ -20,6 +20,9 @@ const publicSolana = [defaults.SOLANA,'https://api.mainnet.solana.com','https://
 
 export function watcherRpcEndpoints(network,method,configured) {
   const endpoint = configured?.replace(/\/$/,'');
+  if (network === 'ETH' && (!endpoint || endpoint === defaults.ETH) && method === 'eth_getLogs') {
+    return [defaults.ETH,'https://eth.drpc.org'];
+  }
   if (network === 'BSC' && (!endpoint || publicBsc.includes(endpoint))) {
     // The official dataseeds reject eth_getLogs. ERC-20 receipts use log-capable nodes.
     if (method === 'eth_getLogs') return [defaults.BSC,'https://bsc.rpc.blxrbdn.com'];
@@ -38,6 +41,11 @@ export function watcherRpc(network,configured) {
     const errors=[];
     for(const endpoint of watcherRpcEndpoints(network,method,configured)) {
       try {
+        if(network==='ETH'&&method==='eth_getLogs'&&endpoint==='https://eth.drpc.org'){
+          const chain=await json(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_chainId',params:[]})});
+          if(chain?.result!=='0x1')throw Error('CHAIN_READ_FAILED');
+        }
         const data=await json(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
         if(data.error || data.result==null)throw Error('CHAIN_READ_FAILED');

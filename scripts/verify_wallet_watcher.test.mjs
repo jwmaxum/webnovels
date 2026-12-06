@@ -274,3 +274,17 @@ test('Solana catch-up scans every account before committing a wider window',asyn
     assert.equal(pos.ms,i===2?start+21600000:start);
   }
 });
+
+test('ETH log fallback checks mainnet and keeps dedicated RPC private',async t=>{
+  let chain='0x1';const hosts=[];
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const host=new URL(url).hostname;hosts.push(host);
+    if(host!=='eth.drpc.org')return new Response(null,{status:403});
+    return Response.json({result:JSON.parse(init.body).method==='eth_chainId'?chain:[]});
+  });
+  assert.deepEqual(await watcherRpc('ETH')('eth_getLogs',[]),[]);
+  chain='0x38';await assert.rejects(watcherRpc('ETH')('eth_getLogs',[]),/CHAIN_READ_FAILED/);
+  hosts.length=0;
+  await assert.rejects(watcherRpc('ETH','https://private.example/rpc')('eth_getLogs',[]),/HTTP_403/);
+  assert.deepEqual(hosts,['private.example']);
+});

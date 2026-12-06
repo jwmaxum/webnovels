@@ -34,7 +34,7 @@ export const CRYPTO_PAYMENT_ASSETS = Object.freeze({
 });
 
 export const CRYPTO_CHECKOUT_ASSETS = Object.freeze(Object.fromEntries(
-  Object.entries(CRYPTO_PAYMENT_ASSETS).filter(([code]) => code !== 'USDC_SOLANA' && code !== 'USDT_SOLANA')
+  Object.entries(CRYPTO_PAYMENT_ASSETS).filter(([code,asset]) => asset.network !== 'BSC' && code !== 'USDC_SOLANA' && code !== 'USDT_SOLANA')
 ));
 
 const UPBIT_MARKETS = Object.freeze({

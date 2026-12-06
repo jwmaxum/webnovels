@@ -148,7 +148,7 @@
         const amounts=r=>[digits(r.sales),digits(r.earned),digits(BigInt(r.sales)-BigInt(r.earned))];
         monthlyReport(output,report);
         financeTable(output,'독자 충전 입금 감시',['네트워크','감시 상태','확인한 체인 시각','감시 작업 갱신'],
-          (report.watch||[]).map(w=>[w.network,w.healthy&&w.scanned?'정상':'지연·확인 필요',date(w.scanned),date(w.updated)]));
+          (report.watch||[]).map(w=>[w.network==='BSC'?'BSC · 신규 충전 중지, 기존 입금 감시':w.network,w.healthy&&w.scanned?'정상':'지연·확인 필요',date(w.scanned),date(w.updated)]));
         const grid=el(output,'div',null,'finance-ranks');
         for(const [kind,name] of [['works','작품'],['authors','작가']])
           financeTable(el(grid,'div'),name+' 매출 상위 10',['순위 · '+name,...cols],ranking.filter(r=>r.kind===kind).map((r,i)=>[(i+1)+'. '+r.label+' #'+r.id,...amounts(r)]));
