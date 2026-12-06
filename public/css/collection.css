@@ -112,3 +112,19 @@
 .wc-content code { overflow-wrap:anywhere; color:#121212; }
 .wc-note { display:block; font-size:.82rem; color:#606567; margin-block:10px; }
 .wc-controls :focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }
+
+.wallet-browser-label,#walletBrowserLogin,#walletBrowserLink { display:block; margin-block:8px 5px; font-size:.92rem; }
+.wallet-browser-action { flex:1 1 9rem; min-height:44px; white-space:normal; overflow-wrap:anywhere; }
+.wallet-alternative { margin-block:10px; border-block-start:1px solid var(--border-default,#ecedee); }
+.wallet-alternative summary { cursor:pointer; padding-block:12px; color:var(--text-primary,#292b2b); font-weight:600; overflow-wrap:anywhere; }
+.wallet-alternative summary:focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }
+#financeOverviewBar:not([hidden]) { display:grid; gap:8px; margin-block:10px; }
+#financeOverviewBar .finance-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:8px; }
+#financeOverviewBar a { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; min-height:44px; padding:10px 12px; border:1px solid #c6cbcd; border-radius:8px; background:white; color:#292b2b; text-decoration:none; }
+#financeOverviewBar a.needs-action { background:#feeefa; color:#4f1d45; border-color:#d14fb7; }
+#financeOverviewBar a:is(:hover,:focus-visible) { text-decoration:underline; outline:2px solid #8f357c; }
+#financeOverviewBar .finance-tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+
+.admin-settlement-review .finance-tools { display:flex; flex-wrap:wrap; gap:6px; margin-block:10px; align-items:center; }
+.admin-settlement-review .finance-tools [aria-pressed="true"] { background:#4f1d45; color:white; border-color:#4f1d45; }
+.admin-settlement-review .settlement-transfer-card[hidden] { display:none; }

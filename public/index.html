@@ -59,7 +59,7 @@
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
   <link rel="stylesheet" href="/css/compact.css?v=20261204g">
-  <link rel="stylesheet" href="/css/collection.css?v=20261206b">
+  <link rel="stylesheet" href="/css/collection.css?v=20261206c">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261204h">
 </head>
 <body class="theme-default" data-user-role="GUEST" data-active-view="view-home">
@@ -1167,14 +1167,15 @@
                 <h3 class="small" style="margin:0 0 6px;">연결된 Web3 지갑 (Public 주소)</h3>
                 <p id="myWalletStatus" class="text-muted small" role="status"></p>
                 <div id="myWalletList"></div>
-                <div id="walletPairLink"></div>
-                <div id="walletMobileLink"></div>
+                <strong id="walletBrowserLink"></strong>
                 <p id="walletSignatureNotice" class="small" data-i18n="static.walletSignNotice">이 서명은 지갑 주소의 소유를 확인하는 데만 사용됩니다. 사이트에 출금이나 자산 전송 권한을 부여하지 않습니다.</p>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
-                  <button type="button" class="btn btn-outline btn-sm" id="btnLinkEvmWallet" onclick="window.WebNovelsWallet?.linkWallet('EVM')" data-i18n="static.linkEvm">Connect AVAX/ETH/BNB Wallet</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="btnLinkTronWallet" onclick="window.WebNovelsWallet?.linkWallet('TRON')" data-i18n="static.linkTron">Connect Tron Wallet</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="btnLinkSolanaWallet" onclick="window.WebNovelsWallet?.linkWallet('SOLANA')" data-i18n="static.linkSol">Connect Solana Wallet</button>
+                  <button type="button" class="btn btn-primary btn-sm wallet-browser-action" id="btnLinkEvmWallet" onclick="window.WebNovelsWallet?.linkWallet('EVM')" data-i18n="static.linkEvm">Connect AVAX/ETH/BNB Wallet</button>
+                  <button type="button" class="btn btn-primary btn-sm wallet-browser-action" id="btnLinkTronWallet" onclick="window.WebNovelsWallet?.linkWallet('TRON')" data-i18n="static.linkTron">Connect Tron Wallet</button>
+                  <button type="button" class="btn btn-primary btn-sm wallet-browser-action" id="btnLinkSolanaWallet" onclick="window.WebNovelsWallet?.linkWallet('SOLANA')" data-i18n="static.linkSol">Connect Solana Wallet</button>
                 </div>
+                <div id="walletPairLink"></div>
+                <div id="walletMobileLink"></div>
               </div>
             </aside>
 
@@ -1237,6 +1238,7 @@
                 <div><h2 id="adminWorkspaceHeading">운영 현황</h2><p id="adminWorkspaceDescription"></p></div>
               </header>
               <nav id="adminSectionTabs" class="admin-section-tabs" aria-label="현재 업무의 하위 메뉴"></nav>
+              <section id="financeOverviewBar" aria-label="입금·정산 현황" hidden></section>
               <div id="adminOperationsContent" class="card glass-panel p-4" role="region" aria-labelledby="adminWorkspaceHeading" tabindex="-1"></div>
             </div>
           </div>
@@ -1861,10 +1863,11 @@
             <button type="button" class="btn btn-ghost" onclick="showAuthOnboarding()" data-i18n="static.finishSignup">이메일 확인 후 가입 마무리</button>
             <div id="walletLoginBox" class="mt-3" hidden>
               <p class="text-muted small mb-2" data-i18n="static.walletIntro">Sign in with a linked wallet</p>
+              <strong id="walletBrowserLogin"></strong>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-outline btn-sm" id="btnWalletLoginEvm" onclick="window.WebNovelsWallet?.loginWithWallet('EVM')" data-i18n="static.walletEvm">AVAX/ETH/BNB Wallet Login</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btnWalletLoginTron" onclick="window.WebNovelsWallet?.loginWithWallet('TRON')" data-i18n="static.walletTron">Tron Wallet Login</button>
-                <button type="button" class="btn btn-outline btn-sm" id="btnWalletLoginSolana" onclick="window.WebNovelsWallet?.loginWithWallet('SOLANA')" data-i18n="static.walletSol">Solana Wallet Login</button>
+                <button type="button" class="btn btn-primary btn-sm wallet-browser-action" id="btnWalletLoginEvm" onclick="window.WebNovelsWallet?.loginWithWallet('EVM')" data-i18n="static.walletEvm">AVAX/ETH/BNB Wallet Login</button>
+                <button type="button" class="btn btn-primary btn-sm wallet-browser-action" id="btnWalletLoginTron" onclick="window.WebNovelsWallet?.loginWithWallet('TRON')" data-i18n="static.walletTron">Tron Wallet Login</button>
+                <button type="button" class="btn btn-primary btn-sm wallet-browser-action" id="btnWalletLoginSolana" onclick="window.WebNovelsWallet?.loginWithWallet('SOLANA')" data-i18n="static.walletSol">Solana Wallet Login</button>
               </div>
               <div id="walletPairLogin"></div>
               <p id="walletLoginStatus" class="text-muted small mt-2" role="status"></p>
@@ -2597,7 +2600,7 @@
   <script src="/js/core/reader-i18n.js?v=20261204g"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=126"></script>
-  <script src="/js/core/role-modules.js?v=20261206b"></script>
+  <script src="/js/core/role-modules.js?v=20261206c"></script>
   <script src="/js/core/router.js?v=20261128s40"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
@@ -2769,8 +2772,8 @@
   <script src="/js/core/account-access.js?v=20261031r6"></script>
   <script src="/js/core/appeals.js?v=117"></script>
   <script src="/js/core/beta-support.js?v=20261204k"></script>
-  <script id="wcBridge" src="/js/core/wallet-pairing.js?v=20261206b" data-integrity="sha384-wvZd64Z0rON7xTsIaF5vmRK1Mirte+vc9Op/j+OUgNdNdXc0fx4kz2zSc5J7my7K"></script>
-  <script src="/js/core/wallet-connect.js?v=20261206b"></script>
+  <script id="wcBridge" src="/js/core/wallet-pairing.js?v=20261206c" data-integrity="sha384-wvZd64Z0rON7xTsIaF5vmRK1Mirte+vc9Op/j+OUgNdNdXc0fx4kz2zSc5J7my7K"></script>
+  <script src="/js/core/wallet-connect.js?v=20261206c"></script>
   <script src="/js/core/auth-ui.js?v=20261130s48"></script>
   <script src="/js/core/service-status.js?v=114"></script>
   <script src="/js/core/free-beta-ui.js?v=20261204e"></script>

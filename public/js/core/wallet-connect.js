@@ -248,7 +248,7 @@
       if(options.reportErrors)throw error;
       if(!current())return null;
       const msg=explain(error);
-      if(error?.code==='WALLET_PROVIDER_NOT_FOUND'){const help=$('walletMobileLink')?.querySelector?.('details');if(help)help.open=true;}
+      if(error?.code==='WALLET_PROVIDER_NOT_FOUND'&&!window.WebNovelsPairing?.offer?.($('walletPairLink'),chain)){const help=$('walletMobileLink')?.querySelector?.('details');if(help)help.open=true;}
       setStatus('myWalletStatus', msg);
       window.showToast?.(msg);
       return null;
@@ -315,6 +315,7 @@
       return actor;
     } catch (error) {
       const msg=explain(error);
+      if(error?.code==='WALLET_PROVIDER_NOT_FOUND')window.WebNovelsPairing?.offer?.($('walletPairLogin'),chain);
       setStatus('walletLoginStatus', msg);
       window.showToast?.(msg);
       return null;

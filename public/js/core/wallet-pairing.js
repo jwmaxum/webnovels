@@ -10,6 +10,8 @@
     SOLANA:['Solana','SOLANA','solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp','solana_signMessage']
   };
   const labels={
+    browser:['Browser wallet · Recommended','브라우저 지갑 · 권장','ブラウザウォレット（推奨）','浏览器钱包（推荐）','محفظة المتصفح (موصى بها)'],
+    alternate:['Use a wallet app via WalletConnect QR','지갑 앱으로 연결 · WalletConnect QR','ウォレットアプリで接続 · WalletConnect QR','使用钱包应用连接 · WalletConnect QR','الاتصال بتطبيق المحفظة عبر WalletConnect QR'],
     connect:['WalletConnect QR','WalletConnect QR 연결','WalletConnect QR 接続','WalletConnect 扫码连接','اتصال WalletConnect'],
     unavailable:['WalletConnect is awaiting site configuration. Use a browser wallet.','WalletConnect 설정 대기 중입니다. 브라우저 지갑을 이용하세요.','設定待ちです。ブラウザウォレットをご利用ください。','等待站点配置，请使用浏览器钱包。','بانتظار إعداد الموقع. استخدم محفظة المتصفح.'],
     network:['Wallet network','지갑 네트워크','ネットワーク','钱包网络','شبكة المحفظة'],
@@ -37,14 +39,30 @@
   }
   function mount(parent,run,fixed){
     if(!parent)return null;
+    const heading=document.getElementById?.(parent.id==='walletPairLogin'?'walletBrowserLogin':'walletBrowserLink');
+    if(!fixed&&heading)heading.textContent=t('browser');
     if(!ready()){add(parent,'small',t('unavailable')).className='wc-note';return null;}
-    const row=add(parent,'div');row.className='wc-controls';
+    const alternative=add(parent,'details');alternative.className='wallet-alternative';
+    add(alternative,'summary',t('alternate'));
+    const row=add(alternative,'div');row.className='wc-controls';
     let select;
     if(!fixed){
       const label=add(row,'label',t('network'));select=add(label,'select');
       for(const [key,[name]] of Object.entries(networks))add(select,'option',name).value=key;
     }
-    return button(row,t('connect'),()=>run(select?.value),true);
+    return button(row,t('connect'),()=>run(select?.value));
+  }
+  function offer(parent,family){
+    const panel=parent?.querySelector?.('.wallet-alternative');
+    if(!panel||!ready())return false;
+    const select=panel.querySelector('select');
+    if(select&&chain(select.value)!==family){
+      const key=Object.keys(networks).find(k=>chain(k)===family);
+      if(key)select.value=key;
+    }
+    panel.open=true;
+    panel.querySelector('summary')?.focus();
+    return true;
   }
   const chain=key=>Object.hasOwn(networks,key)?networks[key][1]:null;
   let clientPromise,active=null;
@@ -185,5 +203,5 @@
     }
   }
   window.addEventListener?.('pagehide',cancel);
-  window.WebNovelsPairing=Object.freeze({mount,chain,sign,cancel,explain,ready});
+  window.WebNovelsPairing=Object.freeze({mount,offer,chain,sign,cancel,explain,ready,browserLabel:()=>t('browser')});
 })();

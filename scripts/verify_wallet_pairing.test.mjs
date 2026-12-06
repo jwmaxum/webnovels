@@ -109,3 +109,28 @@ test('two official SDK peers pair, sign and pass server verification over an in-
   assert.equal(result.status,0,result.stderr);
   assert.match(result.stdout,/verified/);
 });
+
+test('browser wallets precede optional direct pairing for linking and login',()=>{
+  const html=read('public/index.html');
+  for(const [browser,qr] of [['btnLinkSolanaWallet','walletPairLink'],['btnWalletLoginSolana','walletPairLogin']]){
+    assert.ok(html.indexOf(browser)>0&&html.indexOf(browser)<html.indexOf(qr));
+  }
+  const {ctx}=setup(),target=ctx.document.createElement('div');
+  const button=ctx.WebNovelsPairing.mount(target,()=>{});
+  assert.equal(target.children[0].tag,'details');
+  assert.ok(!target.children[0].open);
+  assert.match(button.className,/btn-outline/);
+});
+
+test('missing browser wallet offers the same family without connecting or signing',()=>{
+  const {ctx,calls}=setup();
+  const select={value:'ETH'},summary={focus(){this.focused=true;}};
+  const panel={querySelector:k=>k==='select'?select:summary};
+  const parent={querySelector:()=>panel};
+  assert.equal(ctx.WebNovelsPairing.offer(parent,'TRON'),true);
+  assert.equal(panel.open,true);assert.equal(select.value,'TRON');assert.equal(summary.focused,true);
+  select.value='AVAX_C';ctx.WebNovelsPairing.offer(parent,'EVM');
+  assert.equal(select.value,'AVAX_C');assert.deepEqual(calls,[]);
+  delete ctx.WEBNOVELS_CONFIG.walletConnectProjectId;
+  assert.equal(ctx.WebNovelsPairing.offer(parent,'EVM'),false);
+});

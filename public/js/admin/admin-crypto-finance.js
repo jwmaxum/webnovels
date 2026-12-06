@@ -76,7 +76,8 @@
 
   function renderQuotesAndTreasuries(wrap, data, valid) {
     const sec = el(wrap, 'section', null, 'co-panel');
-    el(sec, 'h4', '1. UTC+9(KST) 실시간 코인 시세 및 3대 수취 지갑');
+    el(sec, 'h4', '충전 수취 주소·네트워크별 잔액');
+    el(sec, 'p', '아래 주소는 독자 충전용입니다. 작가에게 송금할 때는 승인된 정산 명세의 네트워크와 수령 주소를 확인하세요.', 'small');
     const treasuries = data.treasuryWallets || {};
     const tList = el(sec, 'dl', null, 'members-values');
     for (const [chain, addr] of [['TRON (TRX/TRC-20)', treasuries.TRON], ['SOLANA (SOL/SPL)', treasuries.SOLANA], ['EVM (AVAX/ETH/BNB)', treasuries.EVM]]) {
@@ -280,7 +281,7 @@
 
   function renderSettlements(wrap, data, onNavigate) {
     const sec = el(wrap, 'section', null, 'co-panel');
-    el(sec, 'h4', '4. OP-16 정산 명세서 및 소급 대사 현황');
+    el(sec, 'h4', '작가 정산 명세·조정 내역');
     const summary = Array.isArray(data.settlementsByStatus) ? data.settlementsByStatus : [];
     if (summary.length) {
       const list = el(sec, 'dl', null, 'members-values');
@@ -375,7 +376,11 @@
     const statusEl = el(wrap, 'p', pendingOnly ? '대조할 입금을 불러오는 중입니다…' : '온체인 입금·시세·정산 원장 현황을 불러오는 중입니다…', 'text-muted small');
     statusEl.setAttribute('role', 'status');
 
-    const reload = () => render(root, { tab, pendingOnly, isCurrent, onNavigate });
+    const reload = () => {
+      if (!valid()) return;
+      window.AdminOperations?.refreshFinance?.();
+      return render(root, { tab, pendingOnly, isCurrent, onNavigate });
+    };
     try {
       if (pendingOnly) {
         const { unmatched } = await window.WebNovelsAuth.api('/api/v2/admin/crypto/unmatched');
@@ -389,7 +394,7 @@
       }
       const data = await window.WebNovelsAuth.api('/api/v2/admin/cms/crypto-finance');
       if (!valid()) return;
-      statusEl.textContent = 'LIVE 온체인 입금 및 OP-16 정산 원장을 실시간 조회했습니다.';
+      statusEl.textContent = '입금 및 정산 내역을 조회했습니다. 지갑 잔액은 네트워크별 확인 시각을 참고하세요.';
       renderIsolationBanner(wrap, data.testIsolation);
       renderFirstTopup(wrap, data.firstTopup);
       if (tab === 'reconciliation') {

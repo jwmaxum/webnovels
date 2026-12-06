@@ -429,3 +429,25 @@ test('inactive administrator metadata does not grant access to any screen',async
   await app.api.openRoute('/admin/content?tab=works',false);
   assert.equal(app.moduleCalls.length,0);assert.equal(app.calls.length,0);assert.equal(navLinks(app).length,0);denied(app);
 });
+
+test('finance overview separates incoming and outgoing queues, handles errors and clears stale results',async()=>{
+  let result={queues:{deposits:2,payouts:0}};
+  const app=setup({handler:()=>result});
+  const bar=app.nodes.financeOverviewBar=new Node();
+  await app.api.openRoute('/admin/finance?tab=payouts',false);
+  await app.api.refreshFinance();
+  assert.equal(bar.hidden,false);
+  assert.match(bar.textContent,/입금 대조 대기\s*2건/);
+  assert.match(bar.textContent,/정산 승인 대기\s*0건/);
+  const links=bar.querySelectorAll('a');
+  assert.equal(links[1].href,'/admin/finance?tab=reconciliation&status=PENDING_REVIEW');
+  assert.equal(links[2].href,'/admin/finance?tab=payouts&status=PAYOUT_REQUESTED');
+  result={queues:{deposits:-1}};
+  await app.api.refreshFinance();
+  assert.match(bar.textContent,/확인할 수 없습니다/);
+  assert.doesNotMatch(bar.textContent,/2건/);
+  const late=deferred();result=late.promise;
+  const pending=app.api.refreshFinance();app.api.reset();
+  late.resolve({queues:{deposits:9,payouts:9}});await pending;
+  assert.equal(bar.hidden,true);assert.equal(bar.textContent,'');
+});

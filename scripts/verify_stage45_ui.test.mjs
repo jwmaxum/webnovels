@@ -45,6 +45,7 @@ class Element {
     const visit = cur => {
       for (const ch of cur.children || []) {
         if (ch && typeof ch === 'object') {
+          if (sel === 'article' && ch.tagName === 'ARTICLE') out.push(ch);
           if (sel === 'input' && ch.tagName === 'INPUT') out.push(ch);
           if (sel === 'button' && ch.tagName === 'BUTTON') out.push(ch);
           if (sel === 'form' && ch.tagName === 'FORM') out.push(ch);
@@ -140,8 +141,15 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
   const btn=label=>root.querySelectorAll('button').find(b=>b.textContent===label);
   assert.ok(root.textContent.includes('100.000000 '+currency));assert.ok(root.textContent.includes(recipient));
   assert.match(root.textContent,/현재 회차당 120P/);assert.match(root.textContent,/부족 0.000001/);
+  const card=()=>root.querySelectorAll('article').find(el=>el.className==='settlement-transfer-card');
+  await btn('송금·확인 대기 0건').click();
+  assert.equal(card().hidden,true);
+  await btn('전체 1건').click();
+  assert.equal(card().hidden,false);
+  assert.equal(writes.length,0);
   const approve=btn('정산 승인');assert.ok(approve);
   await approve.click();
+  assert.ok(btn('송금·확인 대기 1건'));
   assert.deepEqual(writes[0],{action:'approve',statementId:statement.id});
   assert.ok(!btn('신청 취소'));assert.ok(root.textContent.includes(sender));assert.ok(root.textContent.includes(contract));
   assert.ok(!root.textContent.includes('0x'+'9'.repeat(40)));

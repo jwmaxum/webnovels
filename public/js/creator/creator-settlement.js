@@ -149,6 +149,8 @@
       node(walletHelp,'p',window.ReaderI18n?.t('static.walletSignNotice')||'국내·외국인 작가 모두 본인 지갑의 주소 소유 확인 메시지에 서명해 정산을 신청합니다. 이 서명은 출금 권한을 부여하지 않습니다.');
       const feedback=node(walletHelp,'p');feedback.setAttribute('role','status');
       const tell=text=>{feedback.textContent=status.textContent=text;};
+      const browserLabel=window.WebNovelsPairing?.browserLabel?.();
+      if(browserLabel)node(walletHelp,'strong',browserLabel,'wallet-browser-label');
       const linkButton=button(walletHelp,tr('connectSave','지갑 연결·서명 인증'),()=>run('connect'));
       linkButton.className='btn btn-primary';
       const saveProfBtn=node(walletHelp,'button',tr('saveWallet','수령 지갑 저장'),'btn btn-outline');
@@ -238,7 +240,7 @@
           profile=saved.profile;summaryEpoch++;void loadIncome();
           const summary=document.getElementById('creatorBankInfo');if(summary)summary.textContent=tr('savedWallet','수령 지갑과 통화를 저장했습니다.');
           tell(tr('savedWallet','수령 지갑과 통화를 저장했습니다.')+' · '+route().label+' · '+currency+' · '+wallet.addressDisplay);
-        }catch(e){if(current()){if(e?.code==='WALLET_PROVIDER_NOT_FOUND')manual.open=true;tell(window.WebNovelsWallet?.explain?.(e,phase) || (e?.code==='WALLET_PROVIDER_NOT_FOUND'?tr('noProvider','지갑 앱 또는 확장 프로그램에서 연결하세요.'):tr('payoutError','네트워크·주소·서명을 확인해주세요.')));}}
+        }catch(e){if(current()){if(e?.code==='WALLET_PROVIDER_NOT_FOUND'&&!window.WebNovelsPairing?.offer?.(walletHelp))manual.open=true;tell(window.WebNovelsWallet?.explain?.(e,phase) || (e?.code==='WALLET_PROVIDER_NOT_FOUND'?tr('noProvider','지갑 앱 또는 확장 프로그램에서 연결하세요.'):tr('payoutError','네트워크·주소·서명을 확인해주세요.')));}}
         finally{saving=false;if(valid())controls();}
       }
 

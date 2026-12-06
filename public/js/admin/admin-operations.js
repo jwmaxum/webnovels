@@ -21,7 +21,7 @@
     if (typeof document === 'undefined' || !document.head?.appendChild) return Promise.resolve(false);
     cryptoFinanceLoader = new Promise(resolve => {
       const s = document.createElement('script');
-      s.src = '/js/admin/admin-crypto-finance.js?v=20261202treasury';
+      s.src = '/js/admin/admin-crypto-finance.js?v=20261206c';
       s.async = false;
       s.onload = () => { if (!window.AdminCryptoFinance) cryptoFinanceLoader = null; resolve(!!window.AdminCryptoFinance); };
       s.onerror = () => { cryptoFinanceLoader = null; resolve(false); };
@@ -110,7 +110,7 @@
     if (heading) heading.textContent = tab?.label || '관리자 작업 영역';
     const descriptions = {
       home: '현재 운영 현황을 확인하고 필요한 업무로 이동하세요.', content: '작품과 회차를 확인하고, 관리자가 직접 추천 작품을 선정합니다.',
-      members: '독자와 작가의 계정 상태 및 지원 이력을 구분해 확인하세요.', finance: '정산 요청을 확인합니다. 결제·포인트 기능은 준비 상태와 구분해 안내합니다.',
+      members: '독자와 작가의 계정 상태 및 지원 이력을 구분해 확인하세요.', finance: '충전 입금을 대조하고 작가의 정산 승인과 송금 기록을 관리합니다.',
       inbox: '신고, 공개본 변경, 원고 복구와 문의를 업무별로 처리하세요. 최초 발행은 작가가 직접 진행합니다.', settings: '서비스 운영 조건과 외부 연결, 운영 권한 및 처리 기록을 관리하세요.'
     };
     if (description) description.textContent = descriptions[group?.key] || '주소와 접근 권한을 확인해 주세요.';
@@ -148,6 +148,53 @@
     for (const [key, label] of [['works', '작품'], ['readers', '독자'], ['authors', '작가'],
     ['pendingReviews', '대기 검수'], ['pendingReports', '대기 신고'], ['failedSchedules', '예약 실패']])
       el(parent, 'p', `${label}: ${result[key]}`);
+  }
+  let refreshFinance = null;
+  function clearFinance() {
+    refreshFinance = null;
+    const bar = document.getElementById('financeOverviewBar');
+    if (bar) { bar.hidden = true; bar.replaceChildren(); }
+  }
+  function financeOverview(isCurrent) {
+    clearFinance();
+    const bar = document.getElementById('financeOverviewBar');
+    if (!bar || route?.group !== 'finance' || own()?.role !== 'SUPER_ADMIN') return;
+    bar.hidden = false;
+    const tools = el(bar, 'div', null, 'finance-tools');
+    el(tools, 'strong', '입금·정산 현황');
+    const refresh = el(tools, 'button', '건수 새로고침', 'btn btn-outline btn-sm');
+    refresh.type = 'button';
+    const status = el(tools, 'span', '', 'small');
+    status.setAttribute('role', 'status');
+    const actions = el(bar, 'div', null, 'finance-actions');
+    link(actions, '관리 지갑·충전 주문', '/admin/finance?tab=payments');
+    const counts = [
+      ['deposits', link(actions, '입금 대조 대기', '/admin/finance?tab=reconciliation&status=PENDING_REVIEW')],
+      ['payouts', link(actions, '정산 승인 대기', '/admin/finance?tab=payouts&status=PAYOUT_REQUESTED')]
+    ].map(([key, card]) => [key, card, el(card, 'strong', '—')]);
+    link(actions, '작가 송금·지급 내역', '/admin/finance?tab=payouts');
+    let request = 0;
+    async function load() {
+      const seq = ++request;
+      const valid = () => seq === request && refreshFinance === load && isCurrent() && own()?.role === 'SUPER_ADMIN';
+      if (!valid()) return;
+      status.textContent = '건수 조회 중…';
+      for (const [, card, count] of counts) { card.className = ''; count.textContent = '—'; }
+      try {
+        const { queues } = await window.WebNovelsAuth.api('/api/v2/admin/cms/work-queues');
+        if (!valid()) return;
+        if (counts.some(([k]) => !Number.isSafeInteger(queues?.[k]) || queues[k] < 0)) throw Error('INVALID_QUEUE_COUNT');
+        for (const [key, card, count] of counts) {
+          count.textContent = queues[key].toLocaleString('ko-KR') + '건';
+          card.className = queues[key] ? 'needs-action' : '';
+        }
+        status.textContent = new Date().toLocaleTimeString('ko-KR') + ' 조회';
+      } catch {
+        if (valid()) status.textContent = '건수를 확인할 수 없습니다. 각 목록에서 확인하거나 다시 조회하세요.';
+      }
+    }
+    refresh.onclick = refreshFinance = load;
+    void load();
   }
   async function workQueues(isCurrent) {
     const section = el(root(), 'section', null, 'admin-work-queues');
@@ -317,7 +364,7 @@
       (!window.currentActiveView || window.currentActiveView === 'view-admin-cms');
     shell().hidden = false;
     document.getElementById('view-admin-cms')?.classList.add('stage9-admin');
-    renderNav(); root().replaceChildren(); message('운영 정보를 불러오는 중입니다…');
+    renderNav(); financeOverview(isCurrent); root().replaceChildren(); message('운영 정보를 불러오는 중입니다…');
     try {
       if (page === 'retired') {
         root().replaceChildren(); message('이 메뉴는 초기 운영 범위에서 제공하지 않습니다. 기존 기록은 보존됩니다.'); return;
@@ -566,6 +613,7 @@
     window.AdminRecovery?.reset();
     window.AdminBetaOperations?.reset();
     window.VirtualAccounts?.reset();
+    clearFinance();
     window.AdminConsole?.reset();
     window.AdminWorkflow?.reset();
     window.AdminMembers?.leave();
@@ -622,7 +670,7 @@
   window.switchAdminSubTab = (tab, shouldPush) => navigate(tab, shouldPush);
   window.loadAdminDashboard = () => active() ? openRoute(/^\/admin(?:\/|$)/.test(location.pathname) ? location.pathname + (location.search || '') : '/admin', false) : legacyDashboard?.();
   window.AdminOperations = Object.freeze({
-    active, api, navigate, openRoute, jump, refresh: render, reset() {
+    active, api, navigate, openRoute, jump, refreshFinance: () => refreshFinance?.(), refresh: render, reset() {
       turn++; route = null; clearModules();
       window.AdminMembers?.reset();
       window.AdminDisplay?.reset();

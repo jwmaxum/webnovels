@@ -154,13 +154,15 @@
     el(root,'h3',pendingOnly?'USDC · USDT 승인 대기 정산':'USDC · USDT 정산 요청');
     const status=notice(root,'정산 요청을 조회하고 있습니다.');status.setAttribute('role','status');
     let busy=false,version=0;
-    const refresh=button(root,'정산 요청 새로고침',()=>load());
+    const refresh=button(root,'정산 요청 새로고침',()=>{window.AdminOperations?.refreshFinance?.();return load();});
+    const filters=pendingOnly?null:el(root,'div',null,'finance-tools');
+    let selected='ALL';
     const rows=el(root,'div');
     const amount=n=>Number(n||0).toLocaleString('ko-KR');
     async function load(message=''){
       if(!valid()||busy)return;
       const seq=++version;
-      refresh.disabled=true;rows.replaceChildren();
+      refresh.disabled=true;filters?.replaceChildren();rows.replaceChildren();
       try{
         const result=await window.WebNovelsAuth.api(endpoint);
         if(!valid()||seq!==version)return;
@@ -169,8 +171,26 @@
         const statements=result.statements.filter(s=>s.payoutMethod==='CRYPTO_WALLET'&&states.includes(s.status));
         const treasuries=Array.isArray(result.payoutTreasuries)?result.payoutTreasuries:[result.payoutTreasury];
         status.textContent=message||(statements.length?`정산 신청 내역 ${statements.length}건`:pendingOnly?'승인 대기 중인 정산 요청이 없습니다.':'접수된 지갑 정산 요청이 없습니다.');
+        const cards=[],buttons=[];
+        const empty=filters?el(filters,'span','', 'small'):null;
+        function filter(key){
+          selected=key;
+          let shown=0;
+          for(const [state,card] of cards){card.hidden=key!=='ALL'&&key!==state;if(!card.hidden)shown++;}
+          for(const [state,b] of buttons)b.setAttribute('aria-pressed',String(key===state));
+          empty.textContent=shown?'':'해당 상태의 정산이 없습니다.';
+        }
+        if(filters){
+          empty.setAttribute('role','status');
+          for(const [key,label] of [['ALL','전체'],['PAYOUT_REQUESTED','승인 대기'],['APPROVED','송금·확인 대기'],['PAID','지급 완료'],['CANCELLED','취소']]){
+            const count=statements.filter(s=>key==='ALL'||s.status===key).length;
+            const b=button(filters,label+' '+count+'건',()=>filter(key));
+            buttons.push([key,b]);
+          }
+        }
         for(const s of statements){
           const card=el(rows,'article',null,'settlement-transfer-card');
+          cards.push([s.status,card]);
           el(card,'h4',`${s.periodYm} · ${s.authorPenName||'작가 '+s.authorId} · ${display.states[s.status]}`);
           el(card,'p',`매출 ${amount(s.grossPoints)}P · 배분액 ${amount(s.grossKrw)}원 · 실지급액 ${amount(s.netPayableKrw)}원`);
           const facts=display.details(s);
@@ -207,8 +227,11 @@
               busy=false;
               if(valid()&&seq===version){control.disabled=false;refresh.disabled=false;}
             }
-            if(success)onChange();
-            if(success)await load(action==='mark-paid'?'송금 거래를 검증하고 지급 완료로 기록했습니다.':action==='approve'?'승인했습니다. 아래 확정된 수량으로 송금하세요.':'정산 신청을 취소했습니다.');
+            if(success){
+              if(action==='approve'&&selected==='PAYOUT_REQUESTED')selected='APPROVED';
+              window.AdminOperations?.refreshFinance?.();onChange();
+            }
+            if(success)await load(action==='mark-paid'?'송금 거래를 검증하고 지급 완료로 기록했습니다.':action==='approve'?(pendingOnly?'승인했습니다. 상단 작가 송금·지급 내역에서 확정 수량을 확인하세요.':'승인했습니다. 아래 확정된 수량으로 송금하세요.'):'정산 신청을 취소했습니다.');
           }
           if(!facts){
             el(card,'p',s.stablecoin?'명세서의 네트워크·토큰·수령 정보를 확인할 수 없습니다. 송금 전에 원장을 확인하세요.':'이전 신청에는 확정된 송금 수량이 없습니다. 신청을 취소한 뒤 작가가 다시 신청할 수 있습니다.');
@@ -235,6 +258,7 @@
             const cancel=button(card,'신청 취소',()=>submit(cancel,'cancel'));
           }
         }
+        if(filters)filter(selected);
       }catch{if(valid()&&seq===version)status.textContent='정산 요청을 불러오지 못했습니다. 새로고침해주세요.';}
       finally{if(valid()&&seq===version)refresh.disabled=false;}
     }
