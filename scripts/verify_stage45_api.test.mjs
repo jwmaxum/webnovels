@@ -442,5 +442,8 @@ test('only active super admins can read revenue or change the global unit price'
   assert.equal((await api(change(120),baseEnv)).status,200);
   assert.deepEqual(calls.pop(),{name:'admin_episode_rate',body:{p_admin:uid,p_points:120,p_revision:'1'}});
   assert.equal((await api(jsonReq(path+'?report=dashboard&from=2026-01&to=2026-03'),baseEnv)).status,200);
-  assert.equal(calls.pop().name,'admin_finance_operations');
+  assert.equal(calls.pop().name,'admin_commerce_audit');
+  assert.equal((await api(jsonReq(path+'?report=watch'),baseEnv)).status,200);
+  assert.equal(calls.pop().name,'admin_watch_alerts');
+  assert.equal((await sub(jsonReq(path+'?report=watch'),baseEnv)).status,403);
 });

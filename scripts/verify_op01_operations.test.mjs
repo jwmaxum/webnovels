@@ -451,3 +451,18 @@ test('finance overview separates incoming and outgoing queues, handles errors an
   late.resolve({queues:{deposits:9,payouts:9}});await pending;
   assert.equal(bar.hidden,true);assert.equal(bar.textContent,'');
 });
+
+test('super admin sees active network delays and an unavailable check never looks healthy',async()=>{
+  let health={delayed:['ETH','BSC'],checkedAt:new Date().toISOString()},timer;
+  const app=setup({handler:url=>url.includes('report=watch')?health:{queues:{}}});
+  app.context.WEBNOVELS_CONFIG.adminCmsV2Enabled=true;
+  app.context.setTimeout=(fn,ms)=>{assert.equal(ms,60000);timer=fn;};
+  await app.api.openRoute('/admin',false);
+  const root=app.nodes.adminOperationsContent;
+  assert.match(root.textContent,/입금 감시 지연 · ETH 신규/);
+  assert.match(root.textContent,/기존 BSC/);
+  health={};await timer();assert.match(root.textContent,/감시 상태를 확인할 수 없습니다/);
+  health={delayed:[],checkedAt:new Date().toISOString()};await timer();
+  assert.match(root.textContent,/입금 감시 정상/);
+  app.api.reset();await timer();assert.equal(root.textContent,'');
+});

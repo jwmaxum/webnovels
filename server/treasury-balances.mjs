@@ -88,12 +88,20 @@ function tronReader(call) {
       requireValue(Object.keys(result).length === 0 || result.address === address);
       return { units: integerUnits(result.balance === undefined ? 0 : result.balance), height: null };
     }
+    // Lower bound for the subsequent solid balance read. Never claim an
+    // earlier cached balance proves a more recent payout.
+    let height=null;
+    try {
+      const block=await call('/walletsolidity/getnowblock',{});
+      const n=block?.block_header?.raw_data?.number;
+      if(Number.isSafeInteger(n)&&n>0)height=String(n);
+    } catch { /* Still show the balance, but defer reconciliation. */ }
     const result = await call('/walletsolidity/triggerconstantcontract', {
       owner_address: address, contract_address: asset.contractAddress, visible: true,
       function_selector: 'balanceOf(address)', parameter: tronAccountParameter(address)
     });
     requireValue(result?.result?.result === true && /^[a-f0-9]{64}$/i.test(result.constant_result?.[0]));
-    return { units: hexUnits(result.constant_result[0]), height: null };
+    return { units: hexUnits(result.constant_result[0]), height };
   };
 }
 async function provider(network, endpoint, fetchImpl, timeout) {

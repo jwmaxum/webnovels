@@ -347,7 +347,8 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   const purgeSql=await source('launch/068_empty_trash');await db.exec(purgeSql);await db.exec(purgeSql);
   {const rates=await source('launch/069_global_price_finance');
   await db.exec(rates);await db.exec(rates);
-  // This settlement-only fixture has no watcher. Supply its private read contracts.
+  await db.exec(await source('launch/036_confirmed_wallet_deposits'));
+  await db.exec(await source('launch/043_first_topup_reconciliation'));
   await db.exec(`create table if not exists authoring.crypto_watch_cursors(stream text primary key,position jsonb,updated_at timestamptz);
    create or replace function authoring.eth_native_watch_ready() returns boolean language sql as $$select true$$;
    insert into authoring.crypto_watch_cursors(stream,position,updated_at) values ('SOLANA','{"ms":1000}',now()),('ETH',jsonb_build_object('blockTimeMs',extract(epoch from now())*1000),now()) on conflict do nothing;`);
@@ -385,6 +386,35 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   assert.equal(dashboard.months[0].earned,'60075');
   assert.equal(dashboard.ranking.find(x=>x.kind==='works').id,String(workId));
   await db.exec('reset role');
+  const audit=await source('launch/077_commerce_audit');
+  await db.exec(audit);await db.exec(audit);
+  const check=async who=>(await one("select public.admin_commerce_audit($1,'2015-01','2015-02') r",[who])).r;
+  await db.exec('set role anon');await assert.rejects(check(admin),/permission denied/);
+  await db.exec('reset role;set role authenticated');await assert.rejects(check(admin),/permission denied/);
+  await db.exec('reset role;set role service_role');
+  await assert.rejects(db.query('select * from authoring.treasury_openings'),/permission denied/);
+  assert.equal((await check(limited)).status,403);
+  const alerts=(await one('select public.admin_watch_alerts($1) r',[admin])).r;
+  assert.ok(alerts.delayed.includes('SOLANA')&&!alerts.delayed.includes('ETH'));
+  const missing=await check(admin);
+  assert.equal(missing.third.status,'WAITING');
+  assert.equal(missing.firstDeposit.status,'WAITING');
+  assert.ok(missing.spend.authors.some(a=>a.status==='MISMATCH'));
+  await db.exec('reset role');await db.exec('begin');
+  await db.query("insert into authoring.treasury_openings values ('ETH','USDC',$1,1000000000,1,'2010-01-01')",[address]);
+  await db.query("insert into authoring.crypto_observations(network,asset,tx_hash,recipient,units,confirmed_at,confirmations,reason) values('ETH','USDC_ETH','audit',$1,3000000,now(),12,'TEST')",[address]);
+  await db.exec(`insert into authoring.crypto_point_ledger(auth_user_id,entry_type,delta_points,balance_after,ref_type,ref_id,detail,created_at)
+   select auth_user_id,'EPISODE_SPEND',-points_paid,0,'EPISODE_ENTITLEMENT',id,'{}',granted_at from authoring.episode_entitlements
+   where granted_at>='2015-01-01' and granted_at<'2015-03-01' and points_paid>0 on conflict do nothing`);
+  const reconciled=await check(admin);
+  const allocation=reconciled.spend.authors.find(a=>a.month==='2015-02');
+  assert.equal(allocation.debit,allocation.sales);assert.equal(allocation.earned,'60075');
+  assert.equal(allocation.sales,'80101');assert.equal(allocation.platform,'20026');assert.equal(allocation.status,'MATCHED');
+  assert.equal(reconciled.assets[0].received,'3000000');assert.equal(reconciled.assets[0].review,1);
+  assert.ok(BigInt(reconciled.assets[0].paid)>0n);
+  assert.equal(reconciled.assets[0].unproven,0);
+  await assert.rejects(db.exec("update authoring.settlement_statements set stablecoin_transfer=stablecoin_transfer-'recipient' where payout_network='ETH' and payout_currency='USDC' and status='PAID'"),/FROZEN_STABLECOIN_TRANSFER/);
+  await db.exec('rollback');
   const next=await source('launch/070_reader_collection');
   await db.exec(next);await db.exec(next);
   const plan=async (rev,cancel=false)=>(await one("select public.admin_rate_plan($1,$2,$3,now()+interval '1 day',$4) r",[admin,cancel?null:150,rev,cancel])).r;

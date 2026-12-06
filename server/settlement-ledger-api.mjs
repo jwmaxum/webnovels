@@ -161,12 +161,15 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         const report=params.get('report');
         const keys=report==='dashboard'?['report','from','to']:['report'];
         if([...params.keys()].some(k=>!keys.includes(k)||params.getAll(k).length!==1))fail(400,'INVALID_QUERY');
+        if(report==='watch')return unwrapRpc(await db('rpc/admin_watch_alerts',{},{
+          method:'POST',body:{p_admin:who.userId}
+        }),fail);
         if(report==='rate')return unwrapRpc(await db('rpc/admin_episode_rate',{},{
           method:'POST',body:{p_admin:who.userId,p_points:null,p_revision:null}
         }),fail);
         const from=params.get('from'),to=params.get('to');
         if(report!=='dashboard'||!PERIOD_RE.test(from)||!PERIOD_RE.test(to)||from>to)fail(400,'INVALID_PERIOD');
-        return {...unwrapRpc(await db('rpc/admin_finance_operations',{},{
+        return {...unwrapRpc(await db('rpc/admin_commerce_audit',{},{
           method:'POST',body:{p_admin:who.userId,p_from:from,p_to:to}
         }),fail),payoutTreasuries};
       }

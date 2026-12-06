@@ -240,6 +240,31 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, retired
     (select count(*) from authoring.entitlement_idempotency) receipts`).then(result => result.rows);
   const before = await counts();
   const target = {workId:String(novelWorkId),episodeId:String(epIds.get(3))};
+  // Branch the funded fixture before the historical rental/upgrade cases.
+  await db.exec('begin');
+  try{
+    const load=name=>readFile(new URL('../database/launch/'+name+'.sql',import.meta.url),'utf8');
+    const ledger=await load('032_crypto_krw_settlement_ledger_and_tax');
+    await db.exec(ledger.slice(ledger.indexOf('begin;')+6,ledger.lastIndexOf('commit;')));
+    const pricing=await load('069_global_price_finance');
+    await db.exec(pricing.slice(pricing.indexOf('-- Append-only'),pricing.indexOf('create or replace function public.admin_finance_report')));
+    const checks=await load('077_commerce_audit');
+    await db.exec(checks.slice(checks.indexOf('-- No personal'),checks.indexOf('create or replace function public.admin_watch_alerts')));
+    await db.exec(checks.slice(checks.indexOf('create or replace function authoring.purchase_distribution'),checks.indexOf('create or replace function public.admin_commerce_audit')));
+    const pc=signedInDevice('synthetic.desktop.session'),phone=signedInDevice('synthetic.mobile.session');
+    const paid=await (await pc('/api/v2/entitlements/unlock',{...target,mode:'OWN',expectedPoints:100,idempotencyKey:uid()})).json();
+    assert.equal(paid.balance,9900);
+    const once=await counts();
+    assert.equal((await phone('/api/v2/episodes/'+target.episodeId+'/content')).status,200);
+    const resumed=await (await phone('/api/v2/entitlements/quote?episodeId='+target.episodeId)).json();
+    assert.equal(resumed.accessGranted,true);assert.equal(resumed.balance,9900);
+    assert.deepEqual(await counts(),once);
+    assert.deepEqual(await query('select authoring.first_purchase_check() result'),{status:'MATCHED',grants:1,entries:1,points:100});
+    const split=await query("select authoring.purchase_distribution(now()-interval '1 day',now()+interval '1 day') result");
+    assert.equal(split.orphanDebits,0);assert.equal(split.authors.length,1);
+    const row=split.authors[0];assert.equal(row.status,'ESTIMATED');
+    assert.deepEqual([row.debit,row.sales,row.earned,row.platform],['100','100','75','25']);
+  }finally{await db.exec('rollback');}
   for (const selection of [{mode:'OWN'}, {mode:'RENTAL_72H'},
     {mode:'BUNDLE',bundleKind:'BUNDLE_5',bundleGrantType:'OWN'},
     {mode:'BUNDLE',bundleKind:'BUNDLE_ALL',bundleGrantType:'RENTAL_72H'}]) {
@@ -314,6 +339,9 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, retired
   assert.match((await chapter.json()).episode.content,/3화 본문/);
   assert.deepEqual(await counts(),beforeReopen);
   assert.deepEqual((await db.query(firstOwnedThirdEpisodeQuery)).rows,[{spend_entries:1,charge_matches:true}]);
+  const audit=await readFile(new URL('../database/launch/077_commerce_audit.sql',import.meta.url),'utf8');
+  await db.exec(audit.slice(audit.indexOf('-- No personal'),audit.indexOf('create or replace function public.admin_watch_alerts')));
+  assert.deepEqual(await query('select authoring.first_purchase_check() result'),{status:'MATCHED',grants:1,entries:1,points:50});
 
   // 이미 영구 소장된 회차 재구매 차단
   const alreadyOwn = await query('select public.stage41_unlock_episode($1,$2) result', [

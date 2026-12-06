@@ -115,6 +115,48 @@
     financeTable(host,'지급 기록월별 송금 자산',['월','네트워크','통화','건수','송금 수량','실지급(원)'],
       (report.paidAssets||[]).map(p=>[p.month,p.network,p.currency,p.payments,p.atomic==null?'증빙 확인':units(BigInt(p.atomic)),digits(p.net)]));
   }
+  function auditReport(host,report){
+    const first=report.firstDeposit||{},third=report.third||{},spend=report.spend;
+    const states={WAITING:'검증 대기',OBSERVED:'입금 감지 · 지급 확인 대기',MATCHED:'장부 일치',MISMATCH:'불일치',ESTIMATED:'차감 일치 · 배분 예상'};
+    const issues=(spend?.authors||[]).filter(a=>a.status==='MISMATCH');
+    const warning=!spend||!first.status||!third.status||first.status==='MISMATCH'||third.status==='MISMATCH'||issues.length||spend.orphanDebits;
+    const section=el(host,'section');
+    el(section,'h4','첫 충전과 3화 소장 · 전체 기간');
+    const summary=el(section,'p',warning?'거래 확인 필요':'거래 대조 현황',warning?'reserve-warning':'');
+    summary.setAttribute('role',warning?'alert':'status');
+    el(section,'p','첫 충전 · '+(states[first.status]||'조회 불가')+(first.orderId?
+      ' · '+first.currency+' 주문 '+first.expectedAmount+' / 입금 '+(first.receivedAmount??'미확인')+' · 예정 '+first.expectedPoints+'P / 지급 '+(first.creditedPoints??'미확인')+'P':''));
+    el(section,'p','첫 충전 회원의 이후 3화 소장 · '+(states[third.status]||'조회 불가')+
+      (third.entries==null?'':' · 소장권 '+third.grants+'건 / 차감 '+third.entries+'건 / 구매 '+third.points+'P'));
+    notice(section,'장부는 소장권과 최초 구매 차감을 대조합니다. 다른 기기의 실제 화면 확인은 별도입니다.');
+    el(section,'p','선택 기간 · 구매와 연결되지 않은 차감 '+(spend?.orphanDebits??'미확인')+'건 · 작가별 불일치 '+(spend?issues.length:'미확인')+'건');
+    financeTable(section,'독자 차감과 작가 배분 · 정산월 기준',
+      ['월','작가','구매','차감(P)','매출(P)','배분율','작가(원)','플랫폼(원)','대조'],
+      (spend?.authors||[]).map(a=>[a.month,(a.author||'미확인')+' #'+a.authorId,a.orders,digits(a.debit),digits(a.sales),
+        a.bps/100+'%',digits(a.earned),digits(a.platform),(states[a.status]||'확인 필요')+(a.issues?' · 차감 오류 '+a.issues+'건':'')]));
+  }
+  function reconcileAssets(host,report,balances){
+    let warnings=0;
+    const rows=report.payoutTreasuries.flatMap(({network,address})=>(network==='TRON'?['USDT']:['USDT','USDC']).map(currency=>{
+      const same=x=>x.network===network&&x.currency===currency&&(network==='TRON'?x.address===address:x.address?.toLowerCase()===address.toLowerCase());
+      const opening=report.assets?.find(same),live=balances.find(same);
+      const match=live?.status==='OK'&&/^(\d+)(?:\.(\d{1,6})0*)?$/.exec(live.balance);
+      const actual=match?BigInt(match[1]+(match[2]||'').padEnd(6,'0')):null;
+      const expected=opening&&!opening.unproven?BigInt(opening.opening)+BigInt(opening.received)-BigInt(opening.paid):null;
+      const current=opening&&actual!==null&&/^\d+$/.test(live.height)&&BigInt(live.height)>=BigInt(opening.height)&&BigInt(live.height)>=BigInt(opening.lastBlock||0);
+      const diff=current&&expected!==null?actual-expected:null;
+      const healthy=report.watch?.some(w=>w.network===network&&w.healthy);
+      const state=!opening?'기준 잔액 없음':opening.unproven?'지급 증빙 확인':!current?'최신 잔액 확인 대기':
+        diff!==0n?'차이 확인':!healthy?'입금 감시 지연':opening.review?'미대조 입금 확인':opening.payments?'일치':'지급 전 · 잔액 일치';
+      if(!state.endsWith('일치'))warnings++;
+      const amount=n=>n==null?'—':units(BigInt(n));
+      return [network+' · '+currency,amount(opening?.opening),amount(opening?.received),amount(opening?.paid),amount(expected),amount(actual),amount(diff),state,date(live?.observedAt)];
+    }));
+    const message=el(host,'p',warnings?'자산 대조 확인 필요 '+warnings+'건 · 재송금 전 입금 지연, 외부 이동과 지급 기록을 확인하세요.':'정산 지갑 잔액 대조 완료',warnings?'reserve-warning':'reserve-ok');
+    message.setAttribute('role',warnings?'alert':'status');
+    notice(host,'최초 잔액에 감지된 입금(검토 대기 포함)을 더하고 지급 완료액을 뺀 값입니다. 외부 자금 이동 또는 확인 시차로 차이가 생길 수 있습니다. 잔액 갱신으로 다시 대조하세요.');
+    financeTable(host,'정산 후 운영 자산 · 기준 설정 이후',['자산','최초','입금','지급','예상','온체인','실제 − 예상','결과','조회 시각'],rows);
+  }
   function financeOverview(root,valid){
     const panel=el(root,'section',null,'finance-panel');
     el(panel,'h3','매출과 작가 정산');
@@ -127,7 +169,7 @@
     const status=notice(panel,'');status.setAttribute('role','status');
     const output=el(panel,'div');
     let generation=0;
-    async function load(){
+    async function load(afterPayment=false){
       const seq=++generation;output.replaceChildren();
       if(!from.value||!to.value||from.value>to.value){status.textContent='조회 기간을 확인하세요.';return;}
       status.textContent='매출 집계 중';
@@ -146,6 +188,7 @@
         const reserves=el(output,'div');notice(reserves,'지갑 잔액 조회 중');
         const cols=['매출(P)','작가(원)','플랫폼(원)'];
         const amounts=r=>[digits(r.sales),digits(r.earned),digits(BigInt(r.sales)-BigInt(r.earned))];
+        auditReport(output,report);
         monthlyReport(output,report);
         financeTable(output,'독자 충전 입금 감시',['네트워크','감시 상태','확인한 체인 시각','감시 작업 갱신'],
           (report.watch||[]).map(w=>[w.network==='BSC'?'BSC · 신규 충전 중지, 기존 입금 감시':w.network,w.healthy&&w.scanned?'정상':'지연·확인 필요',date(w.scanned),date(w.updated)]));
@@ -165,6 +208,9 @@
         try{balances=(await window.WebNovelsAuth.api('/api/v2/admin/cms/treasury-balances')).balances||[];}catch{}
         if(!valid()||seq!==generation)return;
         reserves.replaceChildren();
+        reconcileAssets(reserves,report,balances);
+        // Repeat after the shared 12-second chain cache expires. Never submit a payment again.
+        if(afterPayment)window.setTimeout?.(()=>{if(valid()&&seq===generation)void load();},16000);
         const rows=reserveRows(report,balances);
         const alerts=rows.filter(row=>/^(부족|판단 보류)/.test(row[5]));
         const warning=el(reserves,'div',null,alerts.length?'reserve-warning':'reserve-ok');
@@ -265,7 +311,7 @@
             if(success){
               if(action==='mark-paid'){try{window.sessionStorage?.removeItem(draftKey);}catch{}}
               if(action==='approve'&&selected==='PAYOUT_REQUESTED')selected='APPROVED';
-              window.AdminOperations?.refreshFinance?.();onChange();
+              window.AdminOperations?.refreshFinance?.();onChange(action==='mark-paid');
             }
             if(success)await load(action==='mark-paid'?'송금 거래를 검증하고 지급 완료로 기록했습니다.':action==='approve'?(pendingOnly?'승인했습니다. 상단 작가 송금·지급 내역에서 확정 수량을 확인하세요.':'승인했습니다. 아래 확정된 수량으로 송금하세요.'):'정산 신청을 취소했습니다.');
           }

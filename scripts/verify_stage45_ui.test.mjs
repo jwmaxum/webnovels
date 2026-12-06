@@ -119,9 +119,11 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
     WebNovelsAuth:{getActor:()=>({userId:'admin',admin:{role,is_active:true}}),api:async(path,options)=>{
       if(path.startsWith('/api/v2/admin/console?'))return {items:[],total:0};
       if(path.endsWith('?report=rate'))return {points:120,revision:'2',history:[]};
-      if(path.includes('?report=dashboard'))return {months:[{month:'2026-10',sales:'120',earned:'90',unrequested:'90'}],statements:[],ranking:[],
+      if(path.includes('?report=dashboard'))return {
+        watch:[{network,healthy:true}],assets:[{network,currency,address:sender,opening:'110000000',received:'20000000',paid:statement.status==='PAID'?'30000000':'10000000',height:'10',lastBlock:'15',payments:1,unproven:0,review:0}],
+        firstDeposit:{status:'WAITING'},third:{status:'WAITING'},spend:{authors:[],orphanDebits:0},months:[{month:'2026-10',sales:'120',earned:'90',unrequested:'90'}],statements:[],ranking:[],
         payoutTreasuries:[{network,address:sender}],reserves:[{network,currency,atomic:'100000001'}]};
-      if(path.endsWith('/treasury-balances'))return {balances:[{network,currency,address:sender,status:'OK',balance:'100'}]};
+      if(path.endsWith('/treasury-balances'))return {balances:[{network,currency,address:sender,status:'OK',height:'20',balance:'100'}]};
       assert.equal(path,'/api/v2/admin/settlement/reconcile');
       if(!options){
         reads++;
@@ -151,6 +153,9 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
   assert.equal(card().hidden,false);
   assert.equal(writes.length,0);
   assert.match(root.textContent,/송금 전 잔액 확인 필요/);
+  assert.match(root.textContent,/첫 충전 · 검증 대기/);
+  assert.match(root.textContent,/차이 확인/);
+  assert.match(root.textContent,/−20.000000/);
   assert.ok(btn('월별 리포트 CSV 저장'));
   const qrPanel=()=>root.querySelectorAll('details').find(e=>e.className==='transfer-qr');
   assert.equal(qrPanel(),undefined);
@@ -177,6 +182,7 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
   assert.equal(retry.children[0].children[0].value,hash);
   allowPaid=true;await retry.onsubmit({preventDefault(){}});
   assert.equal(storage.size,0);
+  assert.doesNotMatch(root.textContent,/차이 확인/);
   assert.deepEqual(writes[2],{action:'mark-paid',statementId:statement.id,txHash:hash});
   assert.ok(root.textContent.includes(hash));assert.ok(!btn('송금 확인·지급 완료 기록'));
   const readCount=reads;role='SUB_ADMIN';await ctx.AdminConsole.render(root,'settlements');

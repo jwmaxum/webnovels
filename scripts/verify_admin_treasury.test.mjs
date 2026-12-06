@@ -21,6 +21,7 @@ function fixtures(url, options, { bscWrong = false, solUnavailable = false } = {
   if(options.redirect==='error')throw TypeError('Unsupported redirect mode on the deployed compatibility date');
   assert.equal(options.redirect, 'manual');
   if (target.hostname === 'tron.test') {
+    if (target.pathname === '/walletsolidity/getnowblock') return Response.json({block_header:{raw_data:{number:98765}}});
     if (target.pathname === '/walletsolidity/getaccount') return Response.json({address:body.address,balance:1250000});
     assert.equal(target.pathname, '/walletsolidity/triggerconstantcontract');
     assert.equal(body.function_selector, 'balanceOf(address)');
@@ -59,6 +60,7 @@ test('treasury reads every supported asset with finalized snapshots and keeps ex
   assert.equal(rows.USDT_TRON.balance,'0.000001');
   assert.equal(rows.SOL_SOLANA.balance,'0.999999999');
   assert.equal(rows.USDT_SOLANA.balance,'1.500001');
+  assert.equal(rows.USDT_TRON.height,'98765');
   assert.equal(rows.USDC_SOLANA.balance,'0');
   assert.equal(rows.ETH_ETH.height,'291');
   assert.equal(rows.USDT_BSC.balance,'1.000000000000000007');

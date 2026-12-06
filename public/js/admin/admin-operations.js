@@ -151,6 +151,7 @@
   }
   let refreshFinance = null;
   function clearFinance() {
+    window.clearTimeout?.(watchTimer);
     refreshFinance = null;
     const bar = document.getElementById('financeOverviewBar');
     if (bar) { bar.hidden = true; bar.replaceChildren(); }
@@ -195,6 +196,35 @@
     }
     refresh.onclick = refreshFinance = load;
     void load();
+  }
+  let watchTimer;
+  function watchAlerts(isCurrent){
+    if(own()?.role!=='SUPER_ADMIN')return;
+    const box=el(root(),'section',null,'admin-watch-alert');
+    const status=el(box,'p','입금 감시 확인 중');
+    status.setAttribute('role','status');
+    link(box,'입금 감시·거래 대조 보기','/admin/finance?tab=payouts','btn btn-outline btn-sm');
+    const valid=()=>isCurrent()&&own()?.role==='SUPER_ADMIN'&&box.isConnected!==false;
+    async function refresh(){
+      if(!valid())return;
+      try{
+        const result=await window.WebNovelsAuth.api('/api/v2/admin/settlement/reconcile?report=watch');
+        if(!valid())return;
+        if(!Array.isArray(result?.delayed)||!Number.isFinite(Date.parse(result.checkedAt)))throw Error('INVALID_HEALTH');
+        const delayed=result.delayed.filter(n=>n!=='BSC');
+        const warning=delayed.length>0;
+        box.className=warning?'reserve-warning':'reserve-ok';
+        status.setAttribute('role',warning?'alert':'status');
+        status.textContent=(warning?'입금 감시 지연 · '+delayed.join(', ')+' 신규 주문 일시 중지':'충전 지원 네트워크 입금 감시 정상')+
+          (result.delayed.includes('BSC')?' · 기존 BSC 입금 감시 지연':'')+' · '+new Date(result.checkedAt).toLocaleTimeString('ko-KR')+' 확인';
+      }catch{
+        if(!valid())return;
+        box.className='reserve-warning';status.setAttribute('role','alert');
+        status.textContent='입금 감시 상태를 확인할 수 없습니다. 잠시 후 다시 확인합니다.';
+      }
+      if(valid())watchTimer=window.setTimeout?.(refresh,60000);
+    }
+    void refresh();
   }
   async function workQueues(isCurrent) {
     const section = el(root(), 'section', null, 'admin-work-queues');
@@ -468,6 +498,7 @@
         root().replaceChildren();
         el(root(), 'h3', '운영 현황');
         const queues = [workQueues(isCurrent)];
+        watchAlerts(isCurrent);
         if (canRead('content-pages') && window.AdminDisplay?.renderVerificationQueue) {
           queues.push(window.AdminDisplay.renderVerificationQueue(root(), { isCurrent, addLink: link,
             historyPath: params => navigation.path({ group: 'content', tab: 'pages', params }) }));
