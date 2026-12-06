@@ -153,6 +153,7 @@
       linkButton.className='btn btn-primary';
       const saveProfBtn=node(walletHelp,'button',tr('saveWallet','수령 지갑 저장'),'btn btn-outline');
       saveProfBtn.type='submit';
+      const pairButton=window.WebNovelsPairing?.mount(walletHelp,()=>run('pair'),true);
       window.WebNovelsWallet?.mobileLink?.(walletHelp,async()=>{
         if(!valid()||saving)return;
         const result=await window.WebNovelsAuth.api('/api/v2/wallets');
@@ -174,6 +175,7 @@
         networkSelect.disabled=entitySelect.disabled=saving;
         curSelect.disabled=walletSelect.disabled=address.disabled=saving||!route();
         linkButton.disabled=saving||!route()||!active||!window.WebNovelsWallet?.linkWallet;
+        if(pairButton)pairButton.disabled=linkButton.disabled;
         issue.disabled=verify.disabled=saving||!route()||!active;
         saveProfBtn.disabled=saving;
       }
@@ -196,8 +198,8 @@
         if(!valid()||saving)return;
         if(!route())return tell(tr('chooseFirst','수령 네트워크를 선택하세요.'));
         const network=networkSelect.value,currency=curSelect.value,chain=route().walletChain;
-        const entered=address.value.trim(),expected=mode==='connect'&&match()?'':entered;
-        if(!route().currencies.includes(currency)||(mode!=='connect'&&!transfer.address(entered,network)))return tell(tr('invalidAddress','네트워크와 공개 주소를 확인해주세요.'));
+        const entered=address.value.trim(),connecting=mode==='connect'||mode==='pair',expected=connecting&&match()?'':entered;
+        if(!route().currencies.includes(currency)||((!connecting||entered)&&!transfer.address(entered,network)))return tell(tr('invalidAddress','네트워크와 공개 주소를 확인해주세요.'));
         const current=()=>valid()&&network===networkSelect.value&&currency===curSelect.value;
         let phase='signing';
         saving=true;controls();clearQuote();
@@ -218,7 +220,7 @@
               if(!challenge||challenge.address!==entered||!signature.value.trim())throw Error('SIGNATURE');
               linked=await post('/api/v2/wallets/verify',{chain,address:entered,challengeId:challenge.id,signature:signature.value.trim(),provider:'external',label:'Payout'});
             }else{
-              linked=await window.WebNovelsWallet.linkWallet(chain,'Payout',{reportErrors:true,matches:a=>current()&&(!expected||same(a,expected))});
+              linked=await window.WebNovelsWallet.linkWallet(chain,'Payout',{reportErrors:true,network:mode==='pair'?network:undefined,matches:a=>current()&&(!expected||same(a,expected))});
             }
             if(!current())return;
             wallet=linked?.wallet;

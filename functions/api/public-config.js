@@ -53,6 +53,8 @@ export function onRequestGet({ env }) {
   config.settlementReadinessEnabled = settlementReadinessEnabled(env);
   config.adultSelfAttestationEnabled = adultSelfAttestationEnabled(env);
   config.walletAuthEnabled = walletAuthEnabled(env);
+  const projectId=String(env.WALLETCONNECT_PROJECT_ID||'').trim();
+  if(config.walletAuthEnabled&&/^[a-f0-9]{32}$/i.test(projectId))config.walletConnectProjectId=projectId;
   config.cryptoCommerceEnabled = cryptoCommerceEnabled(env);
   config.episodeEntitlementsEnabled = episodeEntitlementsEnabled(env);
   config.creatorStudioV2Enabled = creatorStudioV2Enabled(env);

@@ -59,7 +59,7 @@
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
   <link rel="stylesheet" href="/css/compact.css?v=20261204g">
-  <link rel="stylesheet" href="/css/collection.css?v=20261206a">
+  <link rel="stylesheet" href="/css/collection.css?v=20261206b">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261204h">
 </head>
 <body class="theme-default" data-user-role="GUEST" data-active-view="view-home">
@@ -1167,6 +1167,7 @@
                 <h3 class="small" style="margin:0 0 6px;">연결된 Web3 지갑 (Public 주소)</h3>
                 <p id="myWalletStatus" class="text-muted small" role="status"></p>
                 <div id="myWalletList"></div>
+                <div id="walletPairLink"></div>
                 <div id="walletMobileLink"></div>
                 <p id="walletSignatureNotice" class="small" data-i18n="static.walletSignNotice">이 서명은 지갑 주소의 소유를 확인하는 데만 사용됩니다. 사이트에 출금이나 자산 전송 권한을 부여하지 않습니다.</p>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
@@ -1865,6 +1866,7 @@
                 <button type="button" class="btn btn-outline btn-sm" id="btnWalletLoginTron" onclick="window.WebNovelsWallet?.loginWithWallet('TRON')" data-i18n="static.walletTron">Tron Wallet Login</button>
                 <button type="button" class="btn btn-outline btn-sm" id="btnWalletLoginSolana" onclick="window.WebNovelsWallet?.loginWithWallet('SOLANA')" data-i18n="static.walletSol">Solana Wallet Login</button>
               </div>
+              <div id="walletPairLogin"></div>
               <p id="walletLoginStatus" class="text-muted small mt-2" role="status"></p>
             </div>
           </form>
@@ -2595,7 +2597,7 @@
   <script src="/js/core/reader-i18n.js?v=20261204g"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=126"></script>
-  <script src="/js/core/role-modules.js?v=20261206a"></script>
+  <script src="/js/core/role-modules.js?v=20261206b"></script>
   <script src="/js/core/router.js?v=20261128s40"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
@@ -2767,7 +2769,8 @@
   <script src="/js/core/account-access.js?v=20261031r6"></script>
   <script src="/js/core/appeals.js?v=117"></script>
   <script src="/js/core/beta-support.js?v=20261204k"></script>
-  <script src="/js/core/wallet-connect.js?v=20261206a"></script>
+  <script id="wcBridge" src="/js/core/wallet-pairing.js?v=20261206b" data-integrity="sha384-wvZd64Z0rON7xTsIaF5vmRK1Mirte+vc9Op/j+OUgNdNdXc0fx4kz2zSc5J7my7K"></script>
+  <script src="/js/core/wallet-connect.js?v=20261206b"></script>
   <script src="/js/core/auth-ui.js?v=20261130s48"></script>
   <script src="/js/core/service-status.js?v=114"></script>
   <script src="/js/core/free-beta-ui.js?v=20261204e"></script>

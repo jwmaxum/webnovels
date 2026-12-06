@@ -99,3 +99,16 @@
 .wallet-picker { width:min(92vw,26rem); border:1px solid #c6cbcd; border-radius:12px; padding:20px; background:white; color:#121212; }
 .wallet-picker::backdrop { background:rgb(0 0 0 / .5); }
 .wallet-picker button { width:100%; margin-block-start:8px; overflow-wrap:anywhere; }
+
+.wc-controls { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin-block:12px; }
+.wc-controls label { display:grid; flex:1 1 10rem; gap:4px; min-width:0; font-size:.875rem; }
+.wc-controls select,.wc-dialog select { width:100%; min-height:44px; color:#121212; background:white; border:1px solid #737b7d; border-radius:7px; padding:6px; font-size:1rem; }
+.wc-controls button,.wc-content a { min-height:44px; white-space:normal; }
+.wc-dialog { max-height:90dvh; overflow:auto; overflow-wrap:anywhere; }
+.wc-dialog h2 { font-size:1.14rem; }
+.wc-dialog p { margin-block:8px; line-height:1.45; }
+.wc-content { display:flex; flex-wrap:wrap; justify-content:center; gap:10px; }
+.wc-content img { display:block; width:min(100%,320px); height:auto; image-rendering:pixelated; margin-inline:10%; }
+.wc-content code { overflow-wrap:anywhere; color:#121212; }
+.wc-note { display:block; font-size:.82rem; color:#606567; margin-block:10px; }
+.wc-controls :focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }

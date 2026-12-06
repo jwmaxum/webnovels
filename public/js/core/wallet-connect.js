@@ -12,7 +12,7 @@
   const words={
     choose:['Choose a browser wallet','브라우저 지갑 선택','ブラウザウォレットを選択','选择浏览器钱包','اختر محفظة المتصفح'],
     cancel:['Cancel','취소','キャンセル','取消','إلغاء'],
-    mobile:['Register on your phone · QR','휴대폰에서 지갑 등록 · QR','スマホで登録 · QR','手机注册钱包 · QR','تسجيل المحفظة بالهاتف · QR'],
+    mobile:['Open registration on another device · Page QR','다른 기기에서 등록 페이지 열기 · 페이지 QR','スマホで登録 · QR','手机注册钱包 · QR','تسجيل المحفظة بالهاتف · QR'],
     guide:['Open this link in your wallet app’s browser. Sign in to the same WebNovels account, open My library, choose the network and sign the ownership message. This QR opens a page. It is not a payment or WalletConnect pairing code.','지갑 앱의 내장 브라우저에서 아래 주소를 여세요. 같은 WebNovels 계정으로 로그인한 뒤 내 서재에서 네트워크를 선택하고 소유 확인 메시지에 서명하세요. 페이지 이동용 QR이며 송금이나 WalletConnect 페어링에는 사용하지 않습니다.','ウォレット内ブラウザで開き、同じアカウントでログインして本棚で署名します。送金・WalletConnect用ではありません。','用钱包内置浏览器打开链接，登录同一账号，在书架选择网络并签名。此码仅打开网页，不能付款或配对。','افتح الرابط في متصفح المحفظة وسجّل الدخول بالحساب نفسه. اختر الشبكة في المكتبة ووقّع إثبات الملكية. الرمز لفتح الصفحة فقط.'],
     refresh:['Refresh verified wallets','인증 지갑 새로고침','認証済み一覧を更新','刷新已验证钱包','تحديث المحافظ الموثقة'],
     payout:['After signing, refresh here, select the verified address and save the payout network and currency.','서명 후 여기서 새로고침하고 인증 주소를 선택한 뒤 정산 네트워크와 통화를 저장하세요.','署名後に更新し、アドレス・ネットワーク・通貨を選んで保存してください。','签名后刷新，选择地址、网络和币种并保存。','بعد التوقيع حدّث القائمة واختر العنوان والشبكة والعملة واحفظها.'],
@@ -31,6 +31,8 @@
   };
   const word=k=>words[k][['en','ko','ja','zh','ar'].indexOf((window.ReaderI18n?.locale?.()||'en').split('-')[0])]||words[k][0];
   function explain(error,stage){
+    const pairing=window.WebNovelsPairing?.explain?.(error);
+    if(pairing)return pairing;
     const code=String(error?.code??error?.message);
     const key=({WALLET_CHALLENGE_EXPIRED:'expired',WALLET_ALREADY_LINKED_OTHER:'taken',WALLET_LIMIT_REACHED:'limit',WALLET_NOT_LINKED:'unlinked','4001':'rejected','-32002':'pending',WALLET_PROVIDER_NOT_FOUND:'missing',ADDRESS_MISMATCH:'mismatch',WALLET_MISMATCH:'mismatch'})[code];
     return word(stage==='saving'?'saving':typeof key==='string'?key:'verify');
@@ -91,7 +93,12 @@
     if (el) el.textContent = message || '';
   }
 
-  async function requestAddressAndSign(chain, messageProvider) {
+  async function requestAddressAndSign(chain, messageProvider, network) {
+    if(network){
+      const pairing=window.WebNovelsPairing;
+      if(!pairing||pairing.chain(network)!==chain)throw Object.assign(Error('WC_NETWORK'),{code:'WC_NETWORK'});
+      return pairing.sign(network,messageProvider);
+    }
     if (chain === 'EVM') {
       const eth = await evmProvider();
       if (!eth || typeof eth.request !== 'function') {
@@ -218,7 +225,7 @@
         return window.WebNovelsAuth.api('/api/v2/wallets/challenge', {
         method: 'POST',
         body: JSON.stringify({ chain, address })
-      });});
+      });},options.network);
       if(!current())throw Error('ACCOUNT_CHANGED');
       const verified = await window.WebNovelsAuth.api('/api/v2/wallets/verify', {
         method: 'POST',
@@ -273,7 +280,7 @@
     }
   }
 
-  async function loginWithWallet(chain) {
+  async function loginWithWallet(chain,network) {
     if (busy) return null;
     if (!enabled()) {
       const msg = '지갑 로그인이 아직 활성화되지 않았습니다.';
@@ -294,7 +301,7 @@
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw Object.assign(Error(body.error || 'WALLET_CHALLENGE_FAILED'), { code: body.error, status: res.status });
         return body;
-      });
+      },network);
       const actor = await window.WebNovelsAuth.loginWithWallet({
         challengeId: signed.challengeId,
         chain,
@@ -322,6 +329,12 @@
     if (loginBox) loginBox.hidden = !active;
     const mySection = $('myWalletSection');
     if (mySection) mySection.hidden = !active || !window.WebNovelsAuth?.getActor();
+    const pairing=window.WebNovelsPairing;
+    if(active&&pairing){
+      const link=$('walletPairLink'),login=$('walletPairLogin');
+      if(link&&!link.firstChild)pairing.mount(link,key=>linkWallet(pairing.chain(key),'',{network:key}));
+      if(login&&!login.firstChild)pairing.mount(login,key=>loginWithWallet(pairing.chain(key),key));
+    }
     const mobile=$('walletMobileLink');
     if(active&&mobile&&!mobile.firstChild)mobileLink(mobile,refreshWallets);
     if(mySection&&!mySection.hidden&&window.location?.hash==='#myWalletSection'&&!mobileFocused){
@@ -331,9 +344,10 @@
   }
 
   window.addEventListener?.('reader:localechange',()=>{
-    $('walletMobileLink')?.replaceChildren();syncUI();
+    for(const id of ['walletMobileLink','walletPairLink','walletPairLogin'])$(id)?.replaceChildren();syncUI();
   });
   function reset() {
+    window.WebNovelsPairing?.cancel();
     $('walletMobileLink')?.replaceChildren();
     setStatus('walletLoginStatus', '');
     setStatus('myWalletStatus', '');

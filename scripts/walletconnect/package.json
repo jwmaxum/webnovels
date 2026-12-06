@@ -1,0 +1,1 @@
+{"name":"webnovels-walletconnect-build","private":true,"type":"module","dependencies":{"@walletconnect/sign-client":"2.26.1"}}

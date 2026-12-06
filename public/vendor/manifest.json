@@ -62,6 +62,21 @@
       "sha256": "79ec86f82856005b1c887905cfccfcfbec3821ca61c7fd5a952faa5f778f791c",
       "integrity": "sha384-e9EFD6BGC90bkW9aDV5xbbBfzwN7G8YImHao2lfLVKV/hPB0E0go+H3I64h7oHtA",
       "bytes": 56694
+    },
+    {
+      "name": "@walletconnect/sign-client",
+      "version": "2.26.1",
+      "path": "public/vendor/walletconnect/sign-client-2.26.1.js",
+      "licensePath": "public/vendor/walletconnect/LICENSE.txt",
+      "source": {
+        "version": "2.26.1",
+        "registry": "https://registry.npmjs.org/@walletconnect/sign-client/2.26.1",
+        "integrity": "sha512-whXnixyot8/8Nyw/TYdfDPmHlVJ7v0ez23sfKZbQOGQm15g5M4pSGfuZAAqRPNASFYLRX5Kwow/FaAaqPolyNg==",
+        "tarball": "https://registry.npmjs.org/@walletconnect/sign-client/-/sign-client-2.26.1.tgz",
+        "license": "SEE LICENSE IN LICENSE.md"
+      },
+      "sha256": "b6717a1e1067400db2114445b80e459c24e81bf7def85ae75da6da0277603ac8",
+      "integrity": "sha384-wvZd64Z0rON7xTsIaF5vmRK1Mirte+vc9Op/j+OUgNdNdXc0fx4kz2zSc5J7my7K"
     }
   ]
 }

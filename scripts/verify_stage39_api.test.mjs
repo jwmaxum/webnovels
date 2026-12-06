@@ -24,13 +24,14 @@ const toHex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
 
 test('public-config exposes walletAuthEnabled strictly when WALLET_AUTH_ENABLED and P0_API_ENABLED are true', async () => {
   for (const missing of ['WALLET_AUTH_ENABLED', 'P0_API_ENABLED', null]) {
-    const env = { ...baseEnv };
+    const env = { ...baseEnv,WALLETCONNECT_PROJECT_ID:'a'.repeat(32) };
     if (missing) delete env[missing];
     const res = publicConfig({ request: new Request('https://app.test/api/public-config.js'), env });
     assert.equal(res.status, 200);
     const context = { window: {} };
     vm.runInNewContext(await res.text(), context);
     assert.equal(context.window.WEBNOVELS_CONFIG.walletAuthEnabled, missing === null);
+    assert.equal(context.window.WEBNOVELS_CONFIG.walletConnectProjectId,missing===null?'a'.repeat(32):undefined);
   }
 });
 

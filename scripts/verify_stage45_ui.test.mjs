@@ -176,7 +176,8 @@ for(const [network,currency,tokenContract] of routes)test('author registers a si
     crypto: { randomUUID: () => '44444444-4444-4444-8444-444444444444' },
     Date, Math, Number, Array, Promise, setTimeout, console,
     WEBNOVELS_CONFIG: { get settlementLedgerV2Enabled() { return ledgerFlag; }, walletAuthEnabled: true },
-    WebNovelsWallet:{mobileLink:(_parent,refresh,payout)=>{assert.equal(payout,true);ctx.refreshMobile=refresh;},linkWallet:async(selected)=>{assert.equal(selected,chain);linked=true;return {wallet:owned};}},
+    WebNovelsPairing:{mount:(parent,run,fixed)=>{assert.ok(fixed);ctx.pair=run;return {}; }},
+    WebNovelsWallet:{mobileLink:(_parent,refresh,payout)=>{assert.equal(payout,true);ctx.refreshMobile=refresh;},linkWallet:async(selected,label,options)=>{assert.equal(selected,chain);ctx.requestedNetwork=options.network;linked=true;return {wallet:owned};}},
     document: { getElementById: () => null, createElement: tag => new Element(tag) },
     WebNovelsAuth: {
       getActor: () => ({ userId: 'a1', author: { id: '1', status: 'APPROVED' } }),
@@ -270,6 +271,7 @@ for(const [network,currency,tokenContract] of routes)test('author registers a si
   assert.deepEqual(apiCalls.slice(beforeRefresh).map(x=>x.path),['/api/v2/wallets']);
   assert.equal(wallet.value,'');assert.ok(wallet.children.some(x=>x.value===walletId));
   wallet.value=walletId;wallet.onchange();assert.equal(addressInput.value,address);
+  await ctx.pair();assert.equal(ctx.requestedNetwork,network);assert.equal(JSON.parse(apiCalls.at(-2).opts.body).payoutWalletId,walletId);
   addressInput.value='invalid';addressInput.oninput();const beforeInvalid=apiCalls.length;
   await form.onsubmit({preventDefault(){}});assert.equal(apiCalls.length,beforeInvalid);
   addressInput.value=address;addressInput.oninput();assert.equal(wallet.value,walletId);
