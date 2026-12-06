@@ -166,7 +166,7 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         }),fail);
         const from=params.get('from'),to=params.get('to');
         if(report!=='dashboard'||!PERIOD_RE.test(from)||!PERIOD_RE.test(to)||from>to)fail(400,'INVALID_PERIOD');
-        return {...unwrapRpc(await db('rpc/admin_finance_report',{},{
+        return {...unwrapRpc(await db('rpc/admin_finance_operations',{},{
           method:'POST',body:{p_admin:who.userId,p_from:from,p_to:to}
         }),fail),payoutTreasuries};
       }
@@ -178,7 +178,11 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         method: 'POST',
         body: { p_user: who.userId, p_action: 'list', p_data: authorId ? { authorId } : {} }
       });
-      return {...unwrapRpc(res,fail),payoutTreasury:payoutTreasuries[0],payoutTreasuries};
+      return {...unwrapRpc(res,fail),payoutTreasury:payoutTreasuries[0],payoutTreasuries,
+        payoutContracts:payoutTreasuries.flatMap(({network})=>['USDC','USDT'].flatMap(currency=>{
+          const asset=payoutAsset(network,currency);
+          return asset?[{network,currency,contract:asset.contractAddress}]:[];
+        }))};
     }
 
     if (method === 'POST') {

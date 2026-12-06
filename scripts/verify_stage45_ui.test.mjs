@@ -45,6 +45,7 @@ class Element {
     const visit = cur => {
       for (const ch of cur.children || []) {
         if (ch && typeof ch === 'object') {
+          if (sel === 'details' && ch.tagName === 'DETAILS') out.push(ch);
           if (sel === 'article' && ch.tagName === 'ARTICLE') out.push(ch);
           if (sel === 'input' && ch.tagName === 'INPUT') out.push(ch);
           if (sel === 'button' && ch.tagName === 'BUTTON') out.push(ch);
@@ -111,6 +112,7 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
   const hash=(tron?'':'0x')+'4'.repeat(64);
   const statement={id:'22222222-2222-4222-8222-222222222222',authorId:'15',periodYm:'2026-10',status:'PAYOUT_REQUESTED',payoutMethod:'CRYPTO_WALLET',payoutCurrency:currency,payoutNetwork:network,netPayableKrw:143000,grossPoints:240000,grossKrw:150000,
     stablecoin:{network,currency,recipient,tokenContract:contract,amountAtomic:'100000000',rateKrw:'1430',quotedAt:'2026-11-01T00:00:00Z'}};
+  const storage=new Map();
   const root=new Element(),writes=[];
   let allowPaid=false,role='SUPER_ADMIN',reads=0;
   const ctx={Date, Number, URLSearchParams,document:{createElement:tag=>new Element(tag)},WEBNOVELS_CONFIG:{settlementLedgerV2Enabled:true},
@@ -124,7 +126,7 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
       if(!options){
         reads++;
         const wrongSender='0x'+'9'.repeat(40);
-        return {payoutTreasury:{network:'ETH',address:network==='ETH'?sender:wrongSender},
+        return {payoutContracts:[{network,currency,contract}],payoutTreasury:{network:'ETH',address:network==='ETH'?sender:wrongSender},
           ...(network==='ETH'?{}:{payoutTreasuries:[{network:'ETH',address:wrongSender},{network,address:sender}]}),statements:[structuredClone(statement)]};
       }
       const body=JSON.parse(options.body);writes.push(body);
@@ -136,6 +138,7 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
       }
       return {statement:structuredClone(statement)};
     }}};
+  ctx.sessionStorage={setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k),removeItem:k=>storage.delete(k)};
   ctx.window=ctx;vm.createContext(ctx);vm.runInContext(transferSrc,ctx);vm.runInContext(adminSrc,ctx);
   await ctx.AdminConsole.render(root,'settlements');
   const btn=label=>root.querySelectorAll('button').find(b=>b.textContent===label);
@@ -147,19 +150,33 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
   await btn('전체 1건').click();
   assert.equal(card().hidden,false);
   assert.equal(writes.length,0);
+  assert.match(root.textContent,/송금 전 잔액 확인 필요/);
+  assert.ok(btn('월별 리포트 CSV 저장'));
+  const qrPanel=()=>root.querySelectorAll('details').find(e=>e.className==='transfer-qr');
+  assert.equal(qrPanel(),undefined);
   const approve=btn('정산 승인');assert.ok(approve);
   await approve.click();
   assert.ok(btn('송금·확인 대기 1건'));
   assert.deepEqual(writes[0],{action:'approve',statementId:statement.id});
   assert.ok(!btn('신청 취소'));assert.ok(root.textContent.includes(sender));assert.ok(root.textContent.includes(contract));
   assert.ok(!root.textContent.includes('0x'+'9'.repeat(40)));
+  let encoded;
+  ctx.qrcode=()=>({addData:value=>{encoded=value;},make(){},createDataURL:()=>'data:image/gif;base64,AA=='});
+  qrPanel().open=true;qrPanel().ontoggle();assert.equal(encoded,recipient);
+  assert.ok(btn('정확한 수량 복사'));
   await approve.click();assert.equal(writes.length,1);
   const form=root.querySelectorAll('form').find(f=>f.className==='settlement-transfer-form');
   const input=form.children[0].children[0];
   input.value='invalid';await form.onsubmit({preventDefault(){}});assert.equal(writes.length,1);
-  input.value=hash;await form.onsubmit({preventDefault(){}});
+  input.value=hash;input.oninput();assert.equal(qrPanel().hidden,true);await form.onsubmit({preventDefault(){}});
   assert.match(root.textContent,/거래 확정을 기다리고/);assert.equal(statement.status,'APPROVED');assert.equal(input.value,hash);
-  allowPaid=true;await form.onsubmit({preventDefault(){}});
+  assert.equal(storage.size,1);
+  await btn('정산 요청 새로고침').click();
+  assert.equal(qrPanel().hidden,true);
+  const retry=root.querySelectorAll('form').find(f=>f.className==='settlement-transfer-form');
+  assert.equal(retry.children[0].children[0].value,hash);
+  allowPaid=true;await retry.onsubmit({preventDefault(){}});
+  assert.equal(storage.size,0);
   assert.deepEqual(writes[2],{action:'mark-paid',statementId:statement.id,txHash:hash});
   assert.ok(root.textContent.includes(hash));assert.ok(!btn('송금 확인·지급 완료 기록'));
   const readCount=reads;role='SUB_ADMIN';await ctx.AdminConsole.render(root,'settlements');

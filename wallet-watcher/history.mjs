@@ -111,7 +111,10 @@ export async function scanSolana(cursor,rpc) {
   const timestamp=await rpc('getBlockTime',[slot]);ensure(Number.isSafeInteger(timestamp) && timestamp>0);
   const safe=timestamp*1000-30000;
   if(!cursor)return {next:{ms:safe,floor:safe},events:[]};
-  const end=cursor.end??Math.min(safe,cursor.ms+windowMs);
+  // Solana pages backwards through every signature to the lower bound.
+  // A wider catch-up window avoids rescanning all accounts every five minutes.
+  // Finish any in-flight page set before advancing the durable watermark.
+  const end=cursor.end??Math.min(safe,cursor.ms+6*60*60*1000);
   if(end<=cursor.ms)return {next:cursor,events:[]};
   let addresses=cursor.addresses,deep=cursor.deep??[],inventoryAt=cursor.inventoryAt??0;
   if(!addresses){

@@ -347,6 +347,24 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   const purgeSql=await source('launch/068_empty_trash');await db.exec(purgeSql);await db.exec(purgeSql);
   {const rates=await source('launch/069_global_price_finance');
   await db.exec(rates);await db.exec(rates);
+  // This settlement-only fixture has no watcher. Supply its private read contracts.
+  await db.exec(`create table if not exists authoring.crypto_watch_cursors(stream text primary key,position jsonb,updated_at timestamptz);
+   create or replace function authoring.eth_native_watch_ready() returns boolean language sql as $$select true$$;
+   insert into authoring.crypto_watch_cursors(stream,position,updated_at) values ('SOLANA','{"ms":1000}',now()),('ETH',jsonb_build_object('blockTimeMs',extract(epoch from now())*1000),now()) on conflict do nothing;`);
+  const ops=await source('launch/075_finance_operations');
+  await db.exec(ops);await db.exec(ops);
+  const operations=async who=>(await one("select public.admin_finance_operations($1,to_char(now() at time zone 'Asia/Seoul','YYYY-MM'),to_char(now() at time zone 'Asia/Seoul','YYYY-MM')) r",[who])).r;
+  await db.exec('set role anon');await assert.rejects(operations(admin),/permission denied/);
+  await db.exec('reset role;set role authenticated');await assert.rejects(operations(admin),/permission denied/);
+  await db.exec('reset role;set role service_role');
+  assert.equal((await operations(limited)).status,403);
+  const overview=await operations(admin);
+  assert.equal(overview.watch.find(w=>w.network==='SOLANA').healthy,false);
+  assert.equal(overview.watch.find(w=>w.network==='ETH').healthy,true);
+  assert.ok(BigInt(overview.cash[0].net)>0n);
+  assert.ok(overview.paidAssets.some(p=>BigInt(p.atomic)>0n));
+  assert.ok(Array.isArray(overview.obligations));
+  await db.exec('reset role');
   const report=async who=>(await one("select public.admin_finance_report($1,'2015-01','2015-02') r",[who])).r;
   const rate=async (who,p=null,v=null)=>(await one('select public.admin_episode_rate($1,$2,$3) r',[who,p,v])).r;
   await db.exec('set role authenticated');await assert.rejects(report(admin),/permission denied/);

@@ -123,7 +123,7 @@
     const delayed = asset => summary.watchDelayedNetworks?.includes(asset.network) ||
       (asset.code === 'ETH_ETH' && summary.ethNativeWatchReady !== true);
     let busy = false;
-    let orderRevision = 0;
+    let orderRevision = 0, unavailable = false;
 
     const balCard = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
     const balValue = el(balCard, 'strong', `현재 보유 포인트: ${Number(summary.balance || 0).toLocaleString('ko-KR')}P`);
@@ -141,7 +141,8 @@
     el(controls, 'label', '결제 코인 및 네트워크 선택', 'small').htmlFor = 'cryptoAssetSelect';
     const assetSelect = el(controls, 'select', null, 'form-control mb-2');
     assetSelect.id = 'cryptoAssetSelect';
-    const firstAvailable = quotes.assets.find(a => !delayed(a));
+    const linkedTo = a => (summary.linkedWallets || []).some(w => w.chain === a.chain);
+    const firstAvailable = quotes.assets.find(a => !delayed(a) && linkedTo(a)) || quotes.assets.find(a => !delayed(a));
     for (const a of quotes.assets) {
       const opt = el(assetSelect, 'option', `${a.label} · 1 ${a.currency} = ₩${Number(quotes.prices[a.currency] || 0).toLocaleString('ko-KR')}${delayed(a) ? ' · 입금 확인 지연' : ''}`);
       opt.disabled = !!delayed(a);
@@ -149,6 +150,7 @@
       if (a === firstAvailable) opt.selected = true;
     }
 
+    if(firstAvailable)assetSelect.value=firstAvailable.code;
     const preview = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
     const previewAmount = el(preview, 'p', '');
     const previewTreasury = el(preview, 'p', '', 'small text-muted');
@@ -166,14 +168,17 @@
         : `⚠️ ${asset.chain} 체인의 연결된 회원 지갑이 없습니다. 내 서재에서 지갑을 먼저 연결해주세요.`;
     };
     tierSelect.onchange = updatePreview;
-    assetSelect.onchange = updatePreview;
     updatePreview();
 
     const actionFeedback = el(wrap, 'p', '', 'small');
     actionFeedback.setAttribute('role', 'status');
 
     const createBtn = el(wrap, 'button', '시세 고정 충전 주문 생성 (15분 유효)', 'btn btn-primary mb-3');
-    const canOrder = () => !delayed(quotes.assets.find(a => a.code === assetSelect.value) || firstAvailable || quotes.assets[0]);
+    const canOrder = () => {
+      const asset=quotes.assets.find(a=>a.code===assetSelect.value);
+      return !unavailable && !!asset && !delayed(asset) && linkedTo(asset);
+    };
+    assetSelect.onchange=()=>{updatePreview();createBtn.disabled=busy||!canOrder();};
     createBtn.disabled = !canOrder();
     createBtn.type = 'button';
     createBtn.id = 'cryptoCreateOrderBtn';
@@ -200,10 +205,26 @@
           const latest = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
           if (!valid()) return;
           if (!busy && revision === orderRevision) {
+            const credited=(latest.recentOrders||[]).filter(o=>o.status==='CREDITED'&&summary.recentOrders?.some(old=>old.id===o.id&&old.status==='PENDING'));
+            if(unavailable)actionFeedback.textContent='입금 확인 연결이 복구되었습니다.';
+            unavailable=false;
             summary = latest;
+            for(const [i,a] of quotes.assets.entries()){
+              const opt=assetSelect.children[i];
+              opt.disabled=!!delayed(a);
+              opt.textContent=a.label+' · 1 '+a.currency+' = ₩'+Number(quotes.prices[a.currency]||0).toLocaleString('ko-KR')+(delayed(a)?' · 입금 확인 지연':'');
+            }
+            updatePreview();createBtn.disabled=!canOrder();
+            if(credited.length)actionFeedback.textContent='입금 확인 완료 · '+credited.reduce((n,o)=>n+Number(o.totalPoints),0).toLocaleString('ko-KR')+'P 지급';
+
             balValue.textContent = `현재 보유 포인트: ${Number(summary.balance || 0).toLocaleString('ko-KR')}P`;
           }
-        } catch { /* A later tick retries without clearing the displayed order. */ }
+        } catch {
+          if(valid()&&!busy&&revision===orderRevision){
+            unavailable=true;createBtn.disabled=true;
+            actionFeedback.textContent='입금 상태를 확인할 수 없습니다. 다시 송금하지 마세요. 자동으로 재조회합니다.';
+          }
+        }
       }
       if (valid()) renderOrders();
     }
@@ -216,7 +237,8 @@
       const waiting = orders.filter(o => o.status === 'PENDING');
       const pending = waiting.filter(o => !tracked(o));
       verifyBox.hidden = !pending.length;
-      if (waiting.some(tracked)) refreshTimer = setTimeout(refreshOrders, 15000);
+      if (unavailable||waiting.some(tracked)) refreshTimer = setTimeout(refreshOrders, 15000);
+      else if(quotes.assets.some(delayed))refreshTimer=setTimeout(refreshOrders,60000);
       for (const o of pending) {
         const opt = el(orderSelect, 'option', `${o.expectedAmountDecimal} ${o.currency} (${o.network}) → ${o.totalPoints.toLocaleString('ko-KR')}P`);
         opt.value = o.id;
@@ -230,6 +252,11 @@
       for (const o of orders.slice(0, 10)) {
         el(ordersList, 'p', `${o.quotedAtKst} · ${o.expectedAmountDecimal} ${o.currency} (${o.network}) · ${o.totalPoints}P · 상태: ${o.status}`, 'small');
         if (o.status === 'PENDING') {
+          const asset=quotes.assets.find(a=>a.network===o.network&&a.currency===o.currency);
+          if(tracked(o)&&(unavailable||!asset||delayed(asset))){
+            el(ordersList,'p','입금 확인이 지연되고 있습니다. 추가 송금하지 마세요. 이미 보냈다면 자동 확인을 기다리거나 문의해 주세요.','small');
+            continue;
+          }
           depositInstructions(ordersList, o);
           if (tracked(o)) el(ordersList, 'p', '입금 확정 후 포인트가 자동 반영됩니다.', 'small');
         }

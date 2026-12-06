@@ -264,3 +264,13 @@ test('observation review API rejects member access and wrong-origin decisions be
   await assert.rejects(call('READER','GET','https://app.test'),/ADMIN_REQUIRED/);
   await assert.rejects(call('SUPER_ADMIN','POST','https://other.test'),/ORIGIN_REQUIRED/);
 });
+
+test('Solana catch-up scans every account before committing a wider window',async()=>{
+  const now=1800000000,start=(now-86400)*1000;
+  const rpc=async method=>({getGenesisHash:'5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d',getSlot:99,getBlockTime:now,getTokenAccountsByOwner:{value:[]},getSignaturesForAddress:[]})[method];
+  let pos={ms:start,floor:start};
+  for(let i=0;i<3;i++){
+    pos=(await scanSolana(pos,rpc)).next;
+    assert.equal(pos.ms,i===2?start+21600000:start);
+  }
+});

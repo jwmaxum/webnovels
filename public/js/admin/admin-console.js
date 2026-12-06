@@ -79,8 +79,8 @@
     }
     load();
   }
+  const units=n=>{const a=n<0n?-n:n;return (n<0n?'−':'')+digits(a/1000000n)+'.'+String(a%1000000n).padStart(6,'0');};
   function reserveRows(report,balances){
-    const units=n=>{const a=n<0n?-n:n;return (n<0n?'−':'')+digits(a/1000000n)+'.'+String(a%1000000n).padStart(6,'0');};
     return report.payoutTreasuries.flatMap(({network,address})=>(network==='TRON'?['USDT']:['USDC','USDT']).map(currency=>{
       const same=a=>network==='TRON'?a===address:a?.toLowerCase()===address.toLowerCase();
       const b=balances.find(x=>x.network===network&&x.currency===currency&&same(x.address)&&x.status==='OK');
@@ -89,9 +89,31 @@
       const match=/^(\d+)(?:\.(\d{1,6})0*)?$/.exec(b?.balance);
       const available=match?BigInt(match[1]+(match[2]||'').padEnd(6,'0')):null;
       const delta=available==null||needed==null?null:available-needed;
-      return [network+' · '+currency,needed==null?'확인 필요':units(needed),available==null?'조회 불가':units(available),
+      const amount=status=>{
+        const part=report.obligations?.find(x=>x.network===network&&x.currency===currency&&x.status===status);
+        return !part?'0.000000':part.atomic==null?'확인 필요':units(BigInt(part.atomic));
+      };
+      return [network+' · '+currency,amount('PAYOUT_REQUESTED'),amount('APPROVED'),needed==null?'확인 필요':units(needed),available==null?'조회 불가':units(available),
         delta==null?'판단 보류':delta<0n?'부족 '+units(-delta):'잔여 '+units(delta),date(b?.observedAt)];
     }));
+  }
+  function monthlyReport(host,report){
+    const headers=['월(KST)','회차 매출(P)','작가 배분(원)','플랫폼 배분(원)','미신청(원)','승인 대기(원)','송금 대기(원)','정산월 지급 완료(원)','지급 기록월 실지급(원)'];
+    const rows=report.months.map(m=>{
+      const net=status=>report.statements.filter(s=>s.month===m.month&&s.status===status).reduce((n,s)=>n+BigInt(s.net),0n);
+      const paid=report.cash?.find(p=>p.month===m.month);
+      return [m.month,BigInt(m.sales),BigInt(m.earned),BigInt(m.sales)-BigInt(m.earned),BigInt(m.unrequested),net('PAYOUT_REQUESTED'),net('APPROVED'),net('PAID'),BigInt(paid?.net||0)];
+    });
+    notice(host,'정산월은 수익 발생 월입니다. 마지막 열은 관리자가 지급 완료를 기록한 월 기준입니다. 두 지급 열을 합산하지 마세요. 플랫폼 배분에는 운영비·수수료를 반영하지 않습니다.');
+    financeTable(host,'월별 매출·배분·지급',headers,rows.map(([month,...values])=>[month,...values.map(digits)]));
+    button(host,'월별 리포트 CSV 저장',()=>{
+      const csv=[headers,...rows].map(row=>row.join(',')).join('\r\n');
+      const url=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
+      const a=document.createElement('a');a.href=url;a.download='webnovels-'+rows.at(-1)[0]+'-'+rows[0][0]+'.csv';a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
+    financeTable(host,'지급 기록월별 송금 자산',['월','네트워크','통화','건수','송금 수량','실지급(원)'],
+      (report.paidAssets||[]).map(p=>[p.month,p.network,p.currency,p.payments,p.atomic==null?'증빙 확인':units(BigInt(p.atomic)),digits(p.net)]));
   }
   function financeOverview(root,valid){
     const panel=el(root,'section',null,'finance-panel');
@@ -124,7 +146,9 @@
         const reserves=el(output,'div');notice(reserves,'지갑 잔액 조회 중');
         const cols=['매출(P)','작가(원)','플랫폼(원)'];
         const amounts=r=>[digits(r.sales),digits(r.earned),digits(BigInt(r.sales)-BigInt(r.earned))];
-        financeTable(output,'월별 매출',['월',...cols],months.map(r=>[r.month,...amounts(r)]));
+        monthlyReport(output,report);
+        financeTable(output,'독자 충전 입금 감시',['네트워크','감시 상태','확인한 체인 시각','감시 작업 갱신'],
+          (report.watch||[]).map(w=>[w.network,w.healthy&&w.scanned?'정상':'지연·확인 필요',date(w.scanned),date(w.updated)]));
         const grid=el(output,'div',null,'finance-ranks');
         for(const [kind,name] of [['works','작품'],['authors','작가']])
           financeTable(el(grid,'div'),name+' 매출 상위 10',['순위 · '+name,...cols],ranking.filter(r=>r.kind===kind).map((r,i)=>[(i+1)+'. '+r.label+' #'+r.id,...amounts(r)]));
@@ -141,7 +165,14 @@
         try{balances=(await window.WebNovelsAuth.api('/api/v2/admin/cms/treasury-balances')).balances||[];}catch{}
         if(!valid()||seq!==generation)return;
         reserves.replaceChildren();
-        financeTable(reserves,'전체 기간 송금 준비금 · 네트워크 수수료 제외',['지급 자산','신청 + 승인','온체인 잔액','지급 후','잔액 확인'],reserveRows(report,balances));
+        const rows=reserveRows(report,balances);
+        const alerts=rows.filter(row=>/^(부족|판단 보류)/.test(row[5]));
+        const warning=el(reserves,'div',null,alerts.length?'reserve-warning':'reserve-ok');
+        warning.setAttribute('role',alerts.length?'alert':'status');
+        el(warning,'strong',alerts.length?'송금 전 잔액 확인 필요':'조회된 잔액이 예정 지급액을 충당합니다.');
+        for(const row of alerts)el(warning,'p',row[0]+' · '+row[5]);
+        notice(reserves,'조회 시점 기준입니다. 송금 전 잔액을 갱신하고 네트워크 수수료용 기본 코인도 확인하세요.');
+        financeTable(reserves,'전체 기간 송금 준비금',['지급 자산','신청','승인','합계','온체인 잔액','지급 후','잔액 확인'],rows);
       }catch{if(valid()&&seq===generation)status.textContent='조회하지 못했습니다. 최대 12개월을 선택하고 다시 시도하세요.';}
     }
     load();return load;
@@ -196,6 +227,9 @@
           const facts=display.details(s);
           const network=s.stablecoin?.network,route=display.network(network);
           const treasury=route&&treasuries.find(entry=>entry?.network===network&&display.address(entry.address,network))?.address;
+          const sameAddress=(a,b)=>network==='TRON'?a===b:a?.toLowerCase()===b?.toLowerCase();
+          const allowed=facts&&treasury&&!sameAddress(treasury,s.stablecoin.recipient)&&
+            result.payoutContracts?.some(p=>p.network===network&&p.currency===s.payoutCurrency&&sameAddress(p.contract,s.stablecoin.tokenContract));
           if(facts){
             const destination=el(card,'section',null,'payout-destination');
             destination.className='payout-destination';
@@ -209,6 +243,7 @@
           }
           if(s.payoutRef)el(card,'p','송금 기록 '+s.payoutRef);
           if(!['PAYOUT_REQUESTED','APPROVED'].includes(s.status))continue;
+          const draftKey=['pending-payout',actor()?.userId,s.id,network,s.approvedAt].join('/');
           const feedback=el(card,'p');feedback.setAttribute('role','status');
           async function submit(control,action,extra={}){
             if(!valid()||seq!==version||busy||control.disabled)return;
@@ -228,6 +263,7 @@
               if(valid()&&seq===version){control.disabled=false;refresh.disabled=false;}
             }
             if(success){
+              if(action==='mark-paid'){try{window.sessionStorage?.removeItem(draftKey);}catch{}}
               if(action==='approve'&&selected==='PAYOUT_REQUESTED')selected='APPROVED';
               window.AdminOperations?.refreshFinance?.();onChange();
             }
@@ -235,22 +271,52 @@
           }
           if(!facts){
             el(card,'p',s.stablecoin?'명세서의 네트워크·토큰·수령 정보를 확인할 수 없습니다. 송금 전에 원장을 확인하세요.':'이전 신청에는 확정된 송금 수량이 없습니다. 신청을 취소한 뒤 작가가 다시 신청할 수 있습니다.');
+          }else if(!allowed){
+            el(card,'p','운영 지갑 또는 토큰 계약이 승인된 경로와 일치하지 않습니다. 송금을 중단하고 명세를 확인하세요.','reserve-warning');
           }else if(s.status==='PAYOUT_REQUESTED'){
             const approve=button(card,'정산 승인',()=>submit(approve,'approve'),'btn btn-primary');
-          }else if(!treasury){
-            el(card,'p','송금 지갑 정보를 불러오지 못했습니다. 송금 전 정산 요청을 새로고침하세요.');
+
           }else{
             display.renderDetails(card,[['운영 송금 지갑',treasury]]);
             el(card,'p',route.label+'에서 위 토큰과 수량을 한 거래로 송금하세요. 이미 송금했다면 해당 거래 해시를 입력하세요.');
+            const q=s.stablecoin,quantity=units(BigInt(q.amountAtomic)).replaceAll(',','');
+            const send=el(card,'details',null,'transfer-qr');
+            el(send,'summary','송금용 주소 QR · 수량 복사');
+            el(send,'strong',route.label+' · '+quantity+' '+s.payoutCurrency);
+            notice(send,'주소만 담긴 QR입니다. 지갑에서 네트워크·토큰 계약·수량을 별도로 확인하세요. 이미 보냈다면 다시 송금하지 말고 아래에 거래 해시를 입력하세요.');
+            const copyAmount=button(send,'정확한 수량 복사',async()=>{
+              try{await navigator.clipboard.writeText(quantity);copyAmount.textContent='수량 복사 완료';}
+              catch{copyAmount.textContent='위 수량을 직접 복사하세요';}
+            });
+            let rendered=false;
+            send.ontoggle=()=>{
+              if(!send.open||rendered||!valid()||seq!==version)return;
+              rendered=true;
+              try{
+                const qr=window.qrcode(0,'M');qr.addData(q.recipient,'Byte');qr.make();
+                const img=el(send,'img');img.alt=route.label+' '+s.payoutCurrency+' 작가 수령 주소 QR';img.src=qr.createDataURL(6,24);
+                const address=el(send,'code',q.recipient);address.dir='ltr';
+              }catch{notice(send,'QR을 표시할 수 없습니다. 위의 수령 주소를 복사하세요.');}
+            };
             const form=el(card,'form',null,'settlement-transfer-form');
             const input=el(el(form,'label',route.label+' 송금 거래 해시'),'input',null,'form-input');
             input.type='text';input.required=true;input.maxLength=66;input.autocomplete='off';input.placeholder=network==='TRON'?'64자리 16진수':'0x로 시작하는 66자';
+            input.oninput=()=>{send.hidden=!!input.value.trim();if(send.hidden)send.open=false;};
+            try{
+              const saved=display.transactionHash(window.sessionStorage?.getItem(draftKey)||'',network);
+              if(saved){input.value=saved;input.oninput();feedback.textContent='이 탭에서 확인 중이던 거래입니다. 다시 송금하지 말고 해시로 확인하세요.';}
+            }catch{}
             const record=el(form,'button','송금 확인·지급 완료 기록','btn btn-primary');record.type='submit';
             form.onsubmit=event=>{
               event.preventDefault();
               if(!valid()||seq!==version||busy)return;
               const hash=display.transactionHash(input.value,network);
               if(!hash){feedback.textContent='거래 해시 형식을 확인하세요. '+input.placeholder;return;}
+              send.hidden=true;send.open=false;
+              if(result.statements.some(other=>other.id!==s.id&&other.payoutNetwork===network&&other.payoutRef&&display.transactionHash(other.payoutRef,network)===hash)){
+                feedback.textContent='다른 정산에 이미 기록된 거래입니다. 다시 송금하지 말고 기존 지급 내역을 확인하세요.';return;
+              }
+              try{window.sessionStorage?.setItem(draftKey,hash);}catch{}
               return submit(record,'mark-paid',{txHash:hash});
             };
           }

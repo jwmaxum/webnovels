@@ -47,7 +47,7 @@ test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, 
 
   assert.ok(html.indexOf('id="walletSignatureNotice"') < html.indexOf('id="btnLinkEvmWallet"'));
   assert.match(html, /서명은 지갑 주소의 소유를 확인[^<]*출금이나 자산 전송 권한을 부여하지 않습니다/);
-  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261201eth', 'auth-session.js?v=20261204e']) {
+  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261206d', 'auth-session.js?v=20261204e']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });
@@ -57,7 +57,7 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   const created = [];
   const verified = [];
   let balance = 0;
-  let autoMode = false;
+  let autoMode = false, poll, recentOrders=[],watchDelayedNetworks=[];
 
   const findById = (node, id) => {
     if (node.id === id) return node;
@@ -66,7 +66,7 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   };
 
   const ctx = {
-    Number, String, console, clearTimeout, setTimeout,
+    Number, String, console, clearTimeout, setTimeout:fn=>{poll=fn;},
     WEBNOVELS_CONFIG: { cryptoCommerceEnabled: false },
     document: { createElement: t => new Element(t) },
     WebNovelsAuth: {
@@ -74,7 +74,7 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
       message: e => e?.message || '오류',
       api: async (path, opts) => {
         if (path === '/api/v2/crypto/summary') return { balance, linkedWallets: [{ chain: 'TRON', addressDisplay: 'TWallet111' }],
-          watchStartedAt:autoMode ? {TRON:'2026-11-01T00:00:00Z'} : {}, recentOrders: [], recentLedger: [] };
+          watchStartedAt:autoMode ? {TRON:'2026-11-01T00:00:00Z'} : {}, recentOrders, watchDelayedNetworks, recentLedger: [] };
         if (path === '/api/v2/crypto/orders') {
           created.push(JSON.parse(opts.body));
           return { order: { id: 'ord-1', currency: 'TRX', network: 'TRON', expectedAmountDecimal: '40', treasuryAddress: 'TYyjTQ4eZEYSA4QbzmtEWkHYK1h9g44HMM', totalPoints: 10000, status: 'PENDING', expiresAt:new Date(Date.now()+900000).toISOString(), createdAt:'2026-11-28T09:00:00Z',quotedAtKst: '2026-11-28T18:00:00+09:00' } };
@@ -135,6 +135,14 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   const verifySection = node => node.children?.some(c => c.id === 'cryptoTxHashInput')
     ? node : node.children?.map(verifySection).find(Boolean);
   assert.equal(verifySection(root).hidden, true);
+  recentOrders=[{id:'ord-1',createdAt:'2026-11-28T09:00:00Z',network:'TRON',currency:'TRX',status:'PENDING',totalPoints:10000}];
+  watchDelayedNetworks=['TRON'];await poll();
+  assert.equal(findById(root,'cryptoCreateOrderBtn').disabled,true);
+  assert.match(root.textContent,/추가 송금하지 마세요/);
+  watchDelayedNetworks=[];balance=20000;recentOrders=[{...recentOrders[0],status:'CREDITED'}];await poll();
+  assert.equal(findById(root,'cryptoCreateOrderBtn').disabled,false);
+  assert.match(root.textContent,/입금 확인 완료 · 10,000P 지급/);
+  assert.match(root.textContent,/20,000P/);
   assert.equal(verified.length, 1);
   ctx.CryptoWalletTopup.reset();
   assert.equal(root.hidden, true);

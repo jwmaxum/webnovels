@@ -77,9 +77,9 @@ export async function verifySettlementTransfer({ statement, txHash, env, fetchIm
     lower(log?.address) === lower(asset.contractAddress) && log.removed === false &&
     lower(log.transactionHash) === hash && lower(log.blockHash) === lower(receipt.blockHash) &&
     log.blockNumber === receipt.blockNumber && log.topics?.length === 3 && lower(log.topics[0]) === transferTopic &&
-    lower(log.topics[1]) === fromTopic && lower(log.topics[2]) === toTopic);
+    lower(log.topics[1]) === fromTopic);
   const log = matches[0];
-  if (matches.length !== 1 || !hashPattern.test(log.data) || BigInt(log.data) !== BigInt(snapshot.amountAtomic) ||
+  if (matches.length !== 1 || lower(log.topics[2]) !== toTopic || !hashPattern.test(log.data) || BigInt(log.data) !== BigInt(snapshot.amountAtomic) ||
       !quantityPattern.test(log.logIndex)) fail(409,'PAYOUT_TRANSFER_MISMATCH');
   return {network:asset.network,tokenContract:lower(asset.contractAddress),recipient,amountAtomic:String(snapshot.amountAtomic),
     blockNumber:BigInt(receipt.blockNumber).toString(),logIndex:BigInt(log.logIndex).toString()};
@@ -122,8 +122,8 @@ async function verifyTron({snapshot,asset,approvedAt,hash,env,fetchImpl,fail}) {
     const emitter = lower(log?.address);
     if ((emitter !== contract && emitter !== '41'+contract) || log?.topics?.length !== 3 ||
         lower(log.topics[0]) !== transferTopic.slice(2) ||
-        lower(log.topics[1]) !== fromTopic || lower(log.topics[2]) !== toTopic) continue;
-    if (logIndex !== -1 || !/^[a-f0-9]{64}$/i.test(log.data) ||
+        lower(log.topics[1]) !== fromTopic) continue;
+    if (logIndex !== -1 || lower(log.topics[2]) !== toTopic || !/^[a-f0-9]{64}$/i.test(log.data) ||
         BigInt('0x'+log.data) !== BigInt(snapshot.amountAtomic)) fail(409,'PAYOUT_TRANSFER_MISMATCH');
     logIndex = index;
   }

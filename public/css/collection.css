@@ -128,3 +128,11 @@
 .admin-settlement-review .finance-tools { display:flex; flex-wrap:wrap; gap:6px; margin-block:10px; align-items:center; }
 .admin-settlement-review .finance-tools [aria-pressed="true"] { background:#4f1d45; color:white; border-color:#4f1d45; }
 .admin-settlement-review .settlement-transfer-card[hidden] { display:none; }
+
+.reserve-warning,.reserve-ok,.transfer-qr { padding:12px; margin-block:12px; border-radius:8px; overflow-wrap:anywhere; }
+.reserve-warning { background:#ffede7; color:#70230d; border-inline-start:4px solid #a13012; }
+.reserve-ok { background:#e0f7e2; color:#12532a; }
+.transfer-qr { background:white; color:#292b2b; border:1px solid #c6cbcd; }
+.transfer-qr summary { cursor:pointer; padding-block:6px; font-weight:700; }
+.transfer-qr img { display:block; width:min(100%,260px); height:auto; image-rendering:pixelated; margin:8px auto; }
+.transfer-qr code { display:block; text-align:center; overflow-wrap:anywhere; }

@@ -399,6 +399,7 @@ test('unverified, mismatched or pre-approval transfers keep the approved stateme
     ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].topics[2]=topicAddress(TREASURY_WALLETS.EVM);}],
     ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].data='0x'+'0'.repeat(63)+'1';}],
     ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs[0].removed=true;}],
+    ['PAYOUT_TRANSFER_MISMATCH',c=>{const log=structuredClone(c.receipt.logs[0]);log.topics[2]=topicAddress('0x'+'7'.repeat(40));log.logIndex='0x4';c.receipt.logs.push(log);}],
     ['PAYOUT_TRANSFER_MISMATCH',c=>{c.receipt.logs.push({...c.receipt.logs[0],logIndex:'0x3'});}],
     ['PAYOUT_REISSUE_REQUIRED',(_c,s)=>{s.stablecoin=null;}]
   ];
@@ -441,5 +442,5 @@ test('only active super admins can read revenue or change the global unit price'
   assert.equal((await api(change(120),baseEnv)).status,200);
   assert.deepEqual(calls.pop(),{name:'admin_episode_rate',body:{p_admin:uid,p_points:120,p_revision:'1'}});
   assert.equal((await api(jsonReq(path+'?report=dashboard&from=2026-01&to=2026-03'),baseEnv)).status,200);
-  assert.equal(calls.pop().name,'admin_finance_report');
+  assert.equal(calls.pop().name,'admin_finance_operations');
 });
