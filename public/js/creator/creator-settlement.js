@@ -153,6 +153,14 @@
       linkButton.className='btn btn-primary';
       const saveProfBtn=node(walletHelp,'button',tr('saveWallet','수령 지갑 저장'),'btn btn-outline');
       saveProfBtn.type='submit';
+      window.WebNovelsWallet?.mobileLink?.(walletHelp,async()=>{
+        if(!valid()||saving)return;
+        const result=await window.WebNovelsAuth.api('/api/v2/wallets');
+        if(!valid()||saving)return;
+        wallets=Array.isArray(result?.wallets)?result.wallets:[];
+        resetProof();showWallets(null);clearQuote();controls();
+        tell(tr('chooseWallet','인증한 지갑 선택')+' · '+verifiedWallets().length);
+      },true);
       const manual=node(form,'details');node(manual,'summary',tr('manualSign','다른 지갑 앱에서 직접 서명'));
       const issue=button(manual,tr('getMessage','소유 확인 메시지 만들기'),()=>run('issue'));
       const proof=node(manual,'div');proof.hidden=true;
@@ -191,6 +199,7 @@
         const entered=address.value.trim(),expected=mode==='connect'&&match()?'':entered;
         if(!route().currencies.includes(currency)||(mode!=='connect'&&!transfer.address(entered,network)))return tell(tr('invalidAddress','네트워크와 공개 주소를 확인해주세요.'));
         const current=()=>valid()&&network===networkSelect.value&&currency===curSelect.value;
+        let phase='signing';
         saving=true;controls();clearQuote();
         try{
           let wallet=mode==='save'?match():null;
@@ -219,6 +228,7 @@
           }
           resetProof();showWallets(wallet.id);
           const payload={taxEntityType:entitySelect.value,payoutMethod:'CRYPTO_WALLET',payoutCurrency:currency,payoutNetwork:network,payoutWalletId:wallet.id};
+          phase='saving';
           const saved=await post('/api/v2/creator/settlement/tax-profile',payload);
           if(!current())return;
           if(!saved?.profile||saved.profile.payoutMethod!==payload.payoutMethod||saved.profile.payoutCurrency!==currency||
@@ -226,7 +236,7 @@
           profile=saved.profile;summaryEpoch++;void loadIncome();
           const summary=document.getElementById('creatorBankInfo');if(summary)summary.textContent=tr('savedWallet','수령 지갑과 통화를 저장했습니다.');
           tell(tr('savedWallet','수령 지갑과 통화를 저장했습니다.')+' · '+route().label+' · '+currency+' · '+wallet.addressDisplay);
-        }catch(e){if(current()){if(e?.code==='WALLET_PROVIDER_NOT_FOUND')manual.open=true;tell(e?.code==='WALLET_PROVIDER_NOT_FOUND'?tr('noProvider','지갑 앱 또는 확장 프로그램에서 연결하세요.'):tr('payoutError','네트워크·주소·서명을 확인해주세요.'));}}
+        }catch(e){if(current()){if(e?.code==='WALLET_PROVIDER_NOT_FOUND')manual.open=true;tell(window.WebNovelsWallet?.explain?.(e,phase) || (e?.code==='WALLET_PROVIDER_NOT_FOUND'?tr('noProvider','지갑 앱 또는 확장 프로그램에서 연결하세요.'):tr('payoutError','네트워크·주소·서명을 확인해주세요.')));}}
         finally{saving=false;if(valid())controls();}
       }
 

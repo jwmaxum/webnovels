@@ -45,7 +45,7 @@ test('index.html has unique Stage 39 Web3 UI IDs, hidden default gates, and bump
   ]) {
     assert.ok(ids.includes(id), `Missing #${id}`);
   }
-  for (const file of ['auth-session.js?v=20261204e', 'wallet-connect.js?v=20261204g', 'auth-ui.js?v=20261130s48']) {
+  for (const file of ['auth-session.js?v=20261204e', 'wallet-connect.js?v=20261206a', 'auth-ui.js?v=20261130s48']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });
@@ -85,7 +85,7 @@ test('wallet-connect.js handles EVM, Tron, and Solana linking & login without in
       return { ok: true, json: async () => ({ challengeId: 'ch-login', message: 'SIGN_LOGIN_MSG' }) };
     },
     ethereum: {
-      request: async ({ method, params }) => method === 'eth_requestAccounts' ? ['0x1b2F836E623A87144C3dC22b0bd94344eC9CbDdA'] : (assert.equal(params[0], 'SIGN_LINK_MSG'), '0xevmsig')
+      request: async ({ method, params }) => method === 'eth_requestAccounts' ? ['0x1b2F836E623A87144C3dC22b0bd94344eC9CbDdA'] : (assert.equal(method,'personal_sign'),assert.equal(params[0], '0x'+Buffer.from('SIGN_LINK_MSG').toString('hex')), '0xevmsig')
     },
     tronLink: {
       request: async () => { },
@@ -158,4 +158,43 @@ test('auth-session.js loginWithWallet signs out local, exchanges wallet proof vi
   assert.equal(loggedIn.userId, 'u1');
   assert.deepEqual(JSON.parse(JSON.stringify(calls.find(c => c[0] === 'verifyOtp')[1])), { token_hash: 'otp-hash-123', type: 'magiclink' });
   assert.equal(ctx.WebNovelsAuth.getActor().userId, 'u1');
+});
+
+test('announced wallets, UTF-8 signing, cancellation and public-only mobile registration QR',async()=>{
+ const body=new Element(),events={},calls=[];
+ let payload='',account='one';
+ const make=tag=>Object.assign(new Element(tag),{
+   setAttribute(k,v){this.attrs[k]=v;},showModal(){this.children[2].onclick();},close(){this.onclose();},remove(){},querySelector(){return null;},before(img){assert.match(img.src,/^data:image/);}
+ });
+ const ctx={TextEncoder,location:{origin:'https://webnovels.uk',search:'?secret=never-copy'},
+  addEventListener:(key,fn)=>{events[key]=fn;},document:{body,createElement:make,getElementById:()=>null},
+  WEBNOVELS_CONFIG:{walletAuthEnabled:true},WebNovelsAuth:{getActor:()=>({userId:account}),api:async(path,opts)=>{
+    calls.push(path);
+    if(path.endsWith('/challenge'))return {challengeId:'test',message:'지갑 확인'};
+    if(path.endsWith('/verify'))return {wallet:{id:'linked'}};
+    return {wallets:[]};
+  }}};
+ ctx.window=ctx;vm.createContext(ctx);
+ vm.runInContext(await read('public/vendor/qrcode-generator/qrcode-2.0.4.js'),ctx);
+ const qr=ctx.qrcode;ctx.qrcode=(...args)=>{const code=qr(...args),add=code.addData;code.addData=value=>{payload=value;add(value);};return code;};
+ vm.runInContext(walletSrc,ctx);
+ const wallet=ctx.WebNovelsWallet;
+ const panel=make('div');wallet.mobileLink(panel,async()=>{},true);
+ const details=panel.children[0];details.open=true;details.ontoggle();
+ assert.equal(payload,'https://webnovels.uk/library#myWalletSection');assert.deepEqual(calls,[]);
+ const announce=(name,request)=>events['eip6963:announceProvider']({detail:{info:{name},provider:{request}}});
+ announce('First',()=>{throw Error('wrong provider');});
+ let switchAccount=false;
+ announce('Second',async({method,params})=>{
+   if(method==='eth_requestAccounts')return ['0x123'];
+   assert.equal(method,'personal_sign');assert.equal(Buffer.from(params[0].slice(2),'hex').toString(),'지갑 확인');
+   if(switchAccount)account='two';
+   return 'signed';
+ });
+ assert.equal((await wallet.linkWallet('EVM','',{reportErrors:true})).wallet.id,'linked');
+ switchAccount=true;
+ await assert.rejects(wallet.linkWallet('EVM','',{reportErrors:true}),/ACCOUNT_CHANGED/);
+ assert.equal(calls.filter(p=>p.endsWith('/verify')).length,1);
+ assert.match(wallet.explain({code:4001}),/cancelled/);
+ assert.match(wallet.explain({},'saving'),/not saved/);
 });

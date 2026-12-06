@@ -594,3 +594,35 @@ test('unpaid favorites, personal folders, unread releases, resume and ownership 
  assert.deepEqual((await shelf(admin)).folders,[]);
  assert.ok((await shelf(reader,'all')).works.some(w=>w.owned===7));
 });
+
+test('private home and reversible suggestion exclusions preserve purchase access',async()=>{
+ const migration=await readFile(new URL('../database/launch/074_reader_discovery.sql',import.meta.url),'utf8');
+ await db.exec(migration);await db.exec(migration);
+ const home=u=>query('select public.reader_home_shelf($1) result',[u]);
+ const picks=u=>query('select public.dashboard_suggestions($1) result',[u]);
+ const choose=(u,w,hide)=>query('select public.reader_suggestion_choice($1,$2,$3) result',[u,w,hide]);
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query('select * from authoring.dismissed_suggestions'),/permission denied/);
+   if(role!=='service_role'){
+    await assert.rejects(home(reader),/permission denied/);
+    await assert.rejects(choose(reader,novelWorkId,true),/permission denied/);
+   }else{
+    assert.equal((await home(reader)).recent.filter(w=>w.id===String(novelWorkId)).length,1);
+    assert.deepEqual(await choose(reader,novelWorkId,true),{saved:true});
+    assert.equal((await picks(reader)).hiddenCount,1);assert.equal((await picks(admin)).hiddenCount,0);
+    assert.ok((await home(reader)).recent.some(w=>w.id===String(novelWorkId)));
+    await choose(reader,null,false);assert.equal((await picks(reader)).hiddenCount,0);
+   }
+  }finally{await db.exec('reset role');}
+ }
+ await db.query("insert into authoring.reader_favorites(user_id,work_id,created_at) values($1,$2,now()-interval '1 day')",[admin,novelWorkId]);
+ await db.query('delete from authoring.reader_progress where user_id=$1 and work_id=$2',[admin,novelWorkId]);
+ assert.equal((await home(admin)).updates[0].episode,9);
+ await db.query('update authoring.work_state set trashed_at=now() where work_id=$1',[novelWorkId]);
+ assert.equal((await home(admin)).updates.length,0);
+ assert.ok(!(await home(reader)).recent.some(w=>w.id===String(novelWorkId)));
+ assert.equal((await choose(admin,novelWorkId,true)).status,404);
+ await db.query('update authoring.work_state set trashed_at=null where work_id=$1',[novelWorkId]);
+});

@@ -84,6 +84,12 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const path = url.pathname;
   const rpc = (name, body) => db('rpc/' + name, {}, { method: 'POST', body });
 
+  if(path==='/api/v2/entitlements/home'){
+    if(request.method!=='GET'||url.search)fail(400,'INVALID_ENTITLEMENT_REQUEST');
+    const result=await rpc('reader_home_shelf',{p_user:(await actor()).userId});
+    if(result?.error)fail(401,'AUTH_REQUIRED');
+    return result;
+  }
   if(path==='/api/v2/entitlements/suggestions'){
     if(request.method!=='GET'||url.search)fail(400,'INVALID_ENTITLEMENT_REQUEST');
     return rpc('dashboard_suggestions',{p_user:(await actor()).userId});
@@ -159,6 +165,16 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const who = await actor();
   const body = await readBody(request);
 
+  if(path==='/api/v2/entitlements/suggestion-choice'){
+    assertAllowedKeys(body,['workId','hide','restoreAll'],fail);
+    const all=body.restoreAll===true;
+    if(typeof body.hide!=='boolean'||(all?(body.hide||body.workId!==undefined):(!validBigint(body.workId)||body.restoreAll!==undefined)))
+      fail(400,'INVALID_CHOICE');
+    const result=await rpc('reader_suggestion_choice',{p_user:who.userId,p_work:all?null:body.workId,p_hide:body.hide});
+    if(result?.error)fail([401,404].includes(result.status)?result.status:400,result.error);
+    if(!result?.saved)fail(503,'DATABASE_UNAVAILABLE');
+    return result;
+  }
   if(path==='/api/v2/entitlements/folder'){
     assertAllowedKeys(body,['workId','previous','folder'],fail);
     const name=x=>typeof x==='string'&&x.length<=40&&x===x.trim()&&!/[\x00-\x1f\x7f]/.test(x);

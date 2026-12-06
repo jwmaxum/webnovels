@@ -288,7 +288,7 @@ test('collection, account switching and remaining balances in five locales',asyn
     locale=lang;
     const view=await collection.detail('31');
     view.render(summary);assert.ok(summary.textContent.includes(title));
-    assert.notEqual(view.label(3),'120P');assert.equal(view.label(4),'120P');
+    assert.notEqual(view.label(3),'120P');assert.match(view.label(4),/120P$/);assert.ok(view.label(1));
   }
   locale='en';
   assert.equal(collection.cost(150,120),'Balance after purchase 30P');
@@ -379,4 +379,28 @@ test('unpaid favorites expose filing, new episodes, saved progress and dashboard
  form.onsubmit({preventDefault(){}});await tick();
  assert.deepEqual(JSON.parse(calls.find(([path])=>path.endsWith('/folder'))[1].body),{workId:'8',folder:'Night'});
  ctx.ReaderCollection.showAlerts();await tick();assert.match(calls.at(-1)[0],/filter=alerts/);
+});
+
+test('personal home, exclusions and next guide never purchase without confirmation',async()=>{
+ const home=new Element(),end=new Element(),summary=new Element(),calls=[];
+ home.id='personalReaderHome';
+ const ctx={document:{getElementById:id=>id==='personalReaderHome'?home:end,createElement:tag=>new Element(tag)},
+  WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async(path,opts)=>{
+   calls.push([path,opts]);
+   if(path.endsWith('/home'))return {recent:[{id:'5',title:'Moon',episode:3,percent:42}],updates:[{id:'6',title:'Sky',episode:5,unread:2}]};
+   if(path.endsWith('/suggestions'))return {works:[{id:'7',title:'Sun',genre:'Fantasy'}]};
+   return {works:[{id:'5',owned:1,paid:3,firstMissing:4,grants:{3:'OWN'}}],policy:{ownPricePoints:100}};
+  }},ReaderUnlockSheet:{fetchQuote:async()=>({workId:'5',balance:150,policy:{ownPricePoints:100},bundles:[{kind:'BUNDLE_ALL',grantType:'OWN',selection:'s',episodeCount:2,finalPoints:200}]})}};
+ ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ ctx.ReaderCollection.home();await tick();
+ assert.match(home.textContent,/Moon/);assert.match(home.textContent,/Sky/);
+ await findAll(home,x=>x.textContent==='Not interested')[0].onclick();
+ assert.deepEqual(JSON.parse(calls.find(([p])=>p.endsWith('suggestion-choice'))[1].body),{workId:'7',hide:true});
+ ctx.ReaderCollection.ending({id:'5'},{episodeNumber:4},()=>true);await tick();
+ assert.match(end.textContent,/Not purchased/);
+ (await ctx.ReaderCollection.detail('5')).render(summary);await tick();
+ assert.match(summary.textContent,/33%/);assert.match(summary.textContent,/200P/);assert.match(summary.textContent,/50P/);
+ assert.ok(!calls.some(([p])=>p.endsWith('/unlock')));
+ ctx.ReaderCollection.clearLabels();assert.equal(home.textContent,'');assert.equal(end.textContent,'');
 });

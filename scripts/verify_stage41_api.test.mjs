@@ -108,6 +108,14 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
   const library=(path,auth=true)=>api(new Request('https://app.test/api/v2/entitlements/'+path,{
     headers:auth?{Authorization:'Bearer a.b.c'}:{}
   }),baseEnv);
+  assert.equal((await library('home',false)).status,401);
+  assert.equal((await library('home?userId=other')).status,400);
+  const dismiss=body=>api(new Request('https://app.test/api/v2/entitlements/suggestion-choice',{
+    method:'POST',headers:{Origin:'https://app.test',Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:JSON.stringify(body)
+  }),baseEnv);
+  assert.equal((await dismiss({hide:false})).status,400);
+  assert.equal((await dismiss({hide:true,restoreAll:true})).status,400);
+  assert.equal((await dismiss({hide:true,workId:'12',userId:uid})).status,400);
   for(const path of ['shelf','history']){
     assert.equal((await library(path,false)).status,401);
     assert.equal((await library(path+'?userId=other')).status,400);

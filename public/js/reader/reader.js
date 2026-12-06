@@ -1420,6 +1420,7 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
     setText(document.getElementById('readerHeading'),'공개 회차를 불러오는 중입니다.');
     const recommendations=document.getElementById('readerRecommendBox');if(recommendations)recommendations.hidden=true;
     document.getElementById('readerRecommendGrid')?.replaceChildren();chapterStatus('공개 회차를 불러오는 중입니다.',true);
+    window.ReaderCollection?.ending?.(null);
     for(const id of ['btnPrevEp','btnNextEp','btnReaderEpisodes','btnReaderEpisodeList']){const el=document.getElementById(id);if(el)el.disabled=true;}
   };
   // The disabled legacy path must reject protected content before any view lookup.
@@ -1623,6 +1624,7 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
     btnPrev.onclick=()=>{if(valid()&&previous)window.openReaderDirect(work.id,previous.episodeNumber);};
   }
   if (btnNext) {
+    window.ReaderCollection?.ending?.(work,next,valid);
     btnNext.disabled=!next;
     btnNext.onclick=()=>{if(valid()&&next)window.openReaderDirect(work.id,next.episodeNumber);};
   }
