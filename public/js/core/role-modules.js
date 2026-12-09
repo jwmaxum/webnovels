@@ -6,9 +6,9 @@
       '/vendor/fflate/fflate-0.8.3.js', '/js/creator/file-codec.js?v=120',
       '/js/creator/file-image.js?v=106', '/js/creator/file-import-queue.js?v=106',
       '/js/creator/draft-engine.js?v=20261031r8', '/js/creator/draft-store.js?v=20261101r12',
-      '/js/creator/draft-diff.js?v=105', '/js/creator/creator-readiness.js?v=126',
-      '/js/creator/creator-webtoon.js?v=20261031r10', '/vendor/manuscript-paste.js?v=20261031r9', '/js/creator/creator-rich-editor.js?v=20261031r9', '/js/creator/creator-editor.js?v=20261101r12',
-      '/js/creator/creator-publications.js?v=20261128s38', '/js/creator/creator-recovery.js?v=123', '/js/creator/creator-files.js?v=132',
+      '/js/creator/draft-diff.js?v=105', '/js/creator/creator-readiness.js?v=20261209b',
+      '/js/creator/creator-webtoon.js?v=20261031r10', '/vendor/manuscript-paste.js?v=20261031r9', '/js/creator/creator-rich-editor.js?v=20261209b', '/js/creator/creator-editor.js?v=20261101r12',
+      '/js/creator/creator-publications.js?v=20261209b', '/js/creator/creator-recovery.js?v=123', '/js/creator/creator-files.js?v=132',
       '/js/shared/settlement-transfer.js?v=20261202', '/js/creator/creator-settlement.js?v=20261206c', '/js/shared/settlement-readiness.js?v=20261102op12', '/js/shared/payout-workflow.js?v=20261102op11', '/js/shared/payouts-test.js?v=20261102op11', '/js/creator/creator-dashboard.js?v=20261103op13', '/js/creator/creator.js?v=20261101r13',
       '/js/creator/creator-works.js?v=20261204e', '/js/creator/creator-distribution.js?v=124',
       '/js/creator/creator-operations.js?v=20261101r12'
@@ -51,8 +51,8 @@
     if (!flights.has(group)) {
       const user = actor().userId;
       const flight = (async () => {
-        const sources=group==='creator'&&window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled===true
-          ?[...groups[group],'/js/creator/creator-novel-translations.js?v=20261106ml03']:groups[group];
+        const sources = group === 'creator' && window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled === true
+          ? [...groups[group], '/js/creator/creator-novel-translations.js?v=20261106ml03'] : groups[group];
         for (const src of sources) {
           if (actor()?.userId !== user || !allowed(group)) throw new Error('MODULE_SESSION_CHANGED');
           await load(src);
@@ -61,7 +61,7 @@
         loaded.add(group);
       })();
       flights.set(group, flight);
-      flight.finally(() => flights.delete(group)).catch(() => {});
+      flight.finally(() => flights.delete(group)).catch(() => { });
     }
     return flights.get(group);
   }
@@ -96,6 +96,8 @@
       if (valid()) notice('화면을 불러오지 못했습니다. 입력 내용은 보존됩니다.', () => enter(group, resume));
     }
   }
-  window.WebNovelsModules = Object.freeze({ ready, allowed, ensure, enter,
-    cancel: () => { cancel(); notice(''); } });
+  window.WebNovelsModules = Object.freeze({
+    ready, allowed, ensure, enter,
+    cancel: () => { cancel(); notice(''); }
+  });
 })();

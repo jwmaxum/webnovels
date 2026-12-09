@@ -355,3 +355,109 @@ test('Router normalizes /#creator pathname to /creator so publication modal guar
   assert.equal(location.pathname, '/creator');
   assert.deepEqual(replaced, ['/creator']);
 });
+
+test('One-click immediate publish saves inline metadata, publishes without admin review, shows confirmation toast, and closes popup', async () => {
+  const paths = ['creator-readiness.js', 'creator-publications.js'].map(p => fileURLToPath(new URL('../public/js/creator/' + p, import.meta.url)));
+  const sources = await Promise.all(paths.map(p => readFile(p, 'utf8')));
+
+  const makeNode = (dataset = {}) => {
+    const classes = new Set();
+    return {
+      hidden: false, disabled: false, checked: false, value: '', textContent: '', innerHTML: '', children: [],
+      dataset,
+      classList: {
+        add(...xs) { xs.forEach(x => classes.add(x)); },
+        remove(...xs) { xs.forEach(x => classes.delete(x)); },
+        contains: x => classes.has(x)
+      },
+      scrollIntoView() {},
+      replaceChildren() { this.children = []; this.textContent = ''; },
+      append(...items) { this.children.push(...items); },
+      setAttribute() {}
+    };
+  };
+
+  const nodes = new Map();
+  nodes.set('publicationQuickMeta', makeNode({ inlineMeta: '1' }));
+  const get = id => { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); };
+  const radio = { value: 'NOW', checked: true };
+  const storage = new Map(), toasts = [], closedModals = [], apiCalls = [];
+  let catalogRefreshed = 0;
+
+  const draft = { userId: 'u-1', workId: '40', id: 'd-40', revision: '10', seq: 10, snapshot: { title: 'Risk Ahead 1화', content: '가슴 뛰는 모험의 시작을 알리는 첫 번째 회차 본문입니다.' } };
+  const window = {
+    WEBNOVELS_CONFIG: { authorPublishEnabled: true, adultSelfAttestationEnabled: true },
+    showToast: m => toasts.push(m),
+    openModal() {},
+    closeModal: id => closedModals.push(id),
+    refreshReaderCatalog: async () => { catalogRefreshed++; },
+    WebNovelsAuth: {
+      getActor: () => ({ userId: 'u-1', author: { id: '31', status: 'APPROVED' } }),
+      api: async (path, options = {}) => {
+        apiCalls.push({ path, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
+        if (path === '/api/v2/creator/works/40' && (!options.method || options.method === 'GET')) {
+          return {
+            work: {
+              id: '40', title: 'Risk Ahead', version: '1', description: '', genre: [],
+              rating: 'ALL', ai_usage_type: 'NONE', moderation_state: 'CLEAR', content_type: 'NOVEL',
+              hasPublicationHistory: false, publication_missing: ['소개', '장르', '이용등급', 'AI 사용 표기']
+            },
+            episodes: []
+          };
+        }
+        if (path === '/api/v2/creator/works/40' && options.method === 'PATCH') {
+          const body = JSON.parse(options.body);
+          return {
+            work: {
+              id: '40', title: 'Risk Ahead', version: '2', description: body.description, genre: body.genre,
+              rating: body.rating, ai_usage_type: body.ai_usage_type, moderation_state: 'CLEAR', content_type: 'NOVEL',
+              hasPublicationHistory: false, publication_missing: []
+            }
+          };
+        }
+        if (path.includes('/suggest')) return { episodeNumber: 1 };
+        if (path.includes('/publish/')) {
+          return { publication: { status: 'PUBLISHED', episodeNumber: 1, episodeId: '792', draftId: 'd-40', revision: '10' } };
+        }
+        return { publications: [] };
+      }
+    },
+    CreatorDraftEditor: {
+      getFileContext: () => draft,
+      getUiState: () => ({ hasDraft: true, readOnly: false, conflict: false, composing: false, pendingImages: false }),
+      preparePublication: async () => structuredClone(draft),
+      markPublished: async () => {},
+      startNext: async () => {}
+    },
+    ReaderContent: { render() {} }
+  };
+
+  const ctx = {
+    window,
+    document: { readyState: 'complete', getElementById: get, createElement: () => makeNode(), querySelector: () => radio, querySelectorAll: () => [radio] },
+    sessionStorage: { getItem: k => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) },
+    crypto: { randomUUID: () => 'key-direct-publish' },
+    Date,
+    location: { origin: 'https://app.test' },
+    navigator: {}
+  };
+  sources.forEach((s, i) => vm.runInNewContext(s, ctx, { filename: paths[i] }));
+
+  await window.CreatorPublications.open('40');
+  assert.equal(get('publicationQuickMeta').hidden, false);
+  assert.match(get('publicationQuickDesc').value, /가슴 뛰는 모험/);
+  assert.equal(get('publicationQuickGenre').value, '판타지');
+  assert.equal(get('publicationQuickRating').value, 'ALL');
+  assert.equal(get('publicationQuickAi').value, 'NONE');
+
+  get('publicationRights').checked = true;
+  await get('publicationCommit').onclick();
+
+  // Verified: PATCH metadata -> POST publish -> refresh catalog -> confirmation toast -> close modal
+  assert.equal(apiCalls.filter(c => c.path === '/api/v2/creator/works/40' && c.method === 'PATCH').length, 1);
+  assert.equal(apiCalls.filter(c => c.path.includes('/publish/')).length, 1);
+  assert.equal(catalogRefreshed, 1);
+  assert.ok(toasts.some(t => /Risk Ahead.*1화.*운영 사이트에 즉시 등록되었습니다/.test(t)));
+  assert.match(get('creatorPublicationNotice').textContent, /Risk Ahead.*1화.*운영 사이트에 즉시 등록되었습니다/);
+  assert.deepEqual(closedModals, ['modalCreatorPublication']);
+});

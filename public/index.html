@@ -2701,6 +2701,31 @@
           <p id="publicationSummary"></p>
           <div id="publicationChecklist" aria-label="공개 준비 체크리스트"></div>
           <button id="publicationWorkSettings" type="button" class="btn btn-outline" hidden>작품 정보 보완 (원고 저장 후 이동)</button>
+          <fieldset id="publicationQuickMeta" data-inline-meta="1" hidden>
+            <legend>작품 기본 정보 (바로 발행용)</legend>
+            <label>작품 소개 <textarea id="publicationQuickDesc" rows="2" maxlength="5000" placeholder="작품 소개를 입력해주세요"></textarea></label>
+            <label>장르 <select id="publicationQuickGenre">
+              <option value="판타지">판타지</option>
+              <option value="현대 판타지">현대 판타지</option>
+              <option value="무협">무협</option>
+              <option value="로맨스">로맨스</option>
+              <option value="로맨스 판타지">로맨스 판타지</option>
+              <option value="SF">SF</option>
+              <option value="미스터리">미스터리</option>
+              <option value="공포">공포</option>
+              <option value="일상">일상</option>
+            </select></label>
+            <label>이용등급 <select id="publicationQuickRating">
+              <option value="ALL">전체 이용가</option>
+              <option value="AGE_15">15세 이상</option>
+              <option value="AGE_19">19세 이상</option>
+            </select></label>
+            <label>AI 사용 표기 <select id="publicationQuickAi">
+              <option value="NONE">AI 사용 안 함</option>
+              <option value="ASSISTED">AI 보조 사용</option>
+              <option value="GENERATED">AI 생성 포함</option>
+            </select></label>
+          </fieldset>
           <div class="creator-editor-actions" hidden>
             <button type="button" id="publicationDesktop" class="btn btn-outline">PC 폭</button>
             <button type="button" id="publicationMobile" class="btn btn-outline">모바일 폭</button>

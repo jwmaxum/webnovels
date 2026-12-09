@@ -121,6 +121,9 @@
 #modalCreatorPublication #publicationMessage.publication-message-error { padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--border-strong); border-left: 4px solid var(--action-primary); border-radius: 8px; background: var(--bg-subtle); color: var(--text-strong); font-weight: 650; }
 #modalCreatorPublication .publication-preview { background: var(--bg-elevated); color: var(--text-primary); border-color: var(--border-default); }
 #modalCreatorPublication #publicationSummary { padding: 12px; background: var(--bg-subtle); border-radius: 8px; overflow-wrap: anywhere; }
+#modalCreatorPublication #publicationQuickMeta { padding: 14px; margin-block: 12px 16px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-subtle); }
+#modalCreatorPublication #publicationQuickMeta label { display: block; margin-block: 10px; font-size: 14px; font-weight: 650; }
+#modalCreatorPublication #publicationQuickMeta :is(textarea, select) { width: 100%; min-height: 44px; padding: 10px 12px; margin-top: 6px; border: 1px solid var(--control-border); border-radius: 8px; background: var(--bg-elevated); color: var(--text-primary); font-size: 16px; }
 #modalCreatorPublication #publicationControls fieldset { padding: 16px; margin-block: 20px; border: 1px solid var(--border-strong); border-radius: 8px; }
 #modalCreatorPublication #publicationControls label { display: block; margin-block: 12px; }
 #modalCreatorPublication [hidden] { display: none !important; }
