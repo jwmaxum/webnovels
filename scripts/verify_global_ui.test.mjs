@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const window={};
+vm.runInNewContext(read('public/js/core/global-messages.js'),{window});
+const rows=new Map(window.GlobalMessages.map(r=>[r[0],r]));
+test('global copy has distinct keys, complete columns and unchanged placeholders',()=>{
+ assert.equal(rows.size,window.GlobalMessages.length);
+ const slots=s=>(s.match(/\{\w+\}/g)||[]).sort();
+ for(const [key,row] of rows){
+  assert.equal(row.length,5,key);
+  for(const value of row.slice(1)){
+   assert.ok(value.trim()&&!/[가-힣]/.test(value),key);
+   assert.deepEqual(slots(value),slots(key),key);
+  }
+ }
+});
+test('auth, enrollment, payouts, review and novel pilot use shared copy',()=>{
+ for(const key of ['작가 가입 · 저작권 확약','한국어 원문 보기','관리자 권한이 없습니다.','정산 명세서','작가 검색·상세 관리','비공개 작품 만들기','번역 승인·공개'])assert.ok(rows.has(key),key);
+ const html=read('public/index.html');
+ assert.ok(html.indexOf('/global-messages.js?')<html.indexOf('/global-ui.js?'));
+ assert.ok(html.indexOf('/global-ui.js?')<html.indexOf('/author-enrollment.js?'));
+ for(const match of read('public/js/core/auth-session.js').split('const messages = {')[1].split('};')[0].matchAll(/:\s*'([^']*[가-힣][^']*)'/g))assert.ok(rows.has(match[1]),match[1]);
+});
+test('locale changes update only bound labels, preserve replaced status and isolate Arabic parameters',()=>{
+ let locale='ar',refresh;
+ const body={querySelectorAll:()=>[node]},node={matches:()=>false,closest:()=>null,childNodes:[],textContent:'',hasAttribute:()=>false};
+ const context={window:{...window,ReaderI18n:{locale:()=>locale},addEventListener:(_,f)=>{refresh=f;}},document:{body},MutationObserver:class{observe(){}}};
+ vm.runInNewContext(read('public/js/core/global-ui.js'),context);
+ const ui=context.window.GlobalUI;
+ ui.write(node,'작가 {count}명 · {page}페이지',{count:4,page:2});
+ assert.match(node.textContent,/\u20684\u2069/);
+ locale='en';refresh();assert.equal(node.textContent,'Authors · 4 · Page 2');
+ node.textContent='New server status';locale='ko';refresh();assert.equal(node.textContent,'New server status');
+ assert.equal(ui.text('original user text'),'original user text');
+});

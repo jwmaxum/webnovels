@@ -1,0 +1,50 @@
+.settlement-transfer-facts dd { unicode-bidi: isolate; overflow-wrap: anywhere; margin-inline-start: 0; }
+/* Shared shell rules. Preserve the author's paragraph alignment and reader font settings. */
+:is(#view-admin-cms, #view-creator, #modalAuth, #modalCreatorPublication) :is(fieldset, label, .form-group, .glass-panel, .cms-toolbar, .creator-tab-panel, .admin-subtab) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+:is(#view-admin-cms, #view-creator, #modalAuth, #modalCreatorPublication) :is(button, .btn, legend, label, summary, th, [role=status], [role=alert]) {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  block-size: auto;
+}
+:is(#view-admin-cms, #view-creator, #modalAuth, #modalCreatorPublication) :is(select, input, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+}
+:is(#view-admin-cms, #view-creator, #modalAuth) :is(input[type=email], input[type=url], input[type=tel], input[type=number], input[inputmode=decimal], code, [data-wallet-address]) {
+  direction: ltr;
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+}
+.author-enrollment-panel [data-enrollment=rightsText] { white-space: pre-line; overflow-wrap: anywhere; }
+.author-enrollment-panel [data-enrollment=rightsText] details { margin-block-start: .5rem; }
+#cwNovelTranslations :is(textarea,select) { inline-size: 100%; }
+#cwNovelTranslations [lang=ko] { text-align: start; white-space: pre-wrap; }
+#cwNovelTranslations textarea[lang=ar], .reader-paragraph:lang(ar) { letter-spacing: normal; line-height: 1.85; }
+html[dir=rtl] :is(#view-admin-cms, #view-creator, #modalAuth, #modalCreatorPublication) :is(label, legend, th, summary, .cms-header, .cms-intro, [role=status], [role=alert]) {
+  text-align: start;
+  letter-spacing: normal;
+  line-height: 1.65;
+}
+html[dir=rtl] :is(#view-admin-cms, #view-creator, #modalAuth, #modalCreatorPublication) :is(button, .btn, select) {
+  letter-spacing: normal;
+  line-height: 1.6;
+}
+html[dir=rtl] :is(#view-admin-cms, #view-creator, #modalCreatorPublication) :is(.lucide-chevron-left,.lucide-chevron-right,.lucide-arrow-left,.lucide-arrow-right) {
+  scale: -1 1;
+}
+@media (max-width: 700px) {
+  :is(#view-admin-cms, #view-creator, #modalAuth, #modalCreatorPublication) :is(button, .btn, select) { min-block-size: 44px; }
+  :is(#view-admin-cms, #view-creator) :is(.cms-toolbar, .cms-header, .studio-action-bar, .studio-work-actions) { flex-wrap: wrap; }
+  :is(#view-admin-cms, #view-creator) :is(.table-responsive,.table-container,.table-wrapper,.author-table-scroll) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-x: auto;
+  }
+  .author-enrollment-panel { margin-inline: 0; padding-inline: .65rem; }
+}

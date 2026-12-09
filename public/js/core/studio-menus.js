@@ -231,7 +231,7 @@ Read episode|독자 화면에서 보기|読者画面で見る|在阅读页查看
   const originals = new WeakMap();
   function translate(node) {
     for (const part of node.childNodes) {
-      if (part.nodeType !== 3 || node.closest?.('[contenteditable],#publicationPreview,#creatorRichBody')) continue;
+      if (window.GlobalUI?.bound(part) || part.nodeType !== 3 || node.closest?.('[contenteditable],#publicationPreview,#creatorRichBody')) continue;
       const old = originals.get(part), value = part.data;
       const source = old?.output === value ? old.source : value;
       const key = source.trim().replace(/^\/ /,'').replace(/ ·$/, '');

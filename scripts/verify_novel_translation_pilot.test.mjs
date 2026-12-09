@@ -28,6 +28,8 @@ before(async()=>{
  await db.exec('alter table auth.users add column if not exists deleted_at timestamptz; alter default privileges revoke execute on functions from public');
  const sql=await read('database/authoring/033_novel_translation_pilot.sql');
  await db.exec(sql);await db.exec(sql);
+ await db.exec(await read('database/launch/079_arabic_pilot.sql'));
+ await db.exec(await read('database/launch/079_arabic_pilot.sql'));
  await db.exec(`
   insert into works(id,author_id,status,rating,title,description,genre,published_at)
    values(31,1,'PUBLISHED','ALL','시범 작품','공개 소개',array['판타지'],now()-interval '1 day');
@@ -121,10 +123,22 @@ test('reserves once across concurrent calls, reviews exact revision and serves o
  assert.equal(localized.episode.content,text);
  assert.equal(localized.episode.translation.content,'  Opening\nDialogue  \n\nSecond');
  assert.equal(localized.episode.translation.title,'Title');
+ const ar={...episode,locale:'ar'},segments=['العنوان','البداية','حوار','النهاية'];
+ const arabic=caller({fetchImpl:async(_,options)=>{
+   assert.equal(JSON.parse(options.body).targetLanguageCode,'ar');
+   return Response.json({glossaryTranslations:segments.map(translatedText=>({translatedText}))});
+ }});
+ await arabic('generate',ar);
+ assert.deepEqual(await publicRows('311','ar'),[{locale:'en',segments:null}]);
+ const review=await arabic('detail',ar);
+ await arabic('approve',{...ar,versionId:version,revision:review.job.revision,segments,reviewed:true});
+ const translated=await withNovelTranslation({result,url:new URL('?translation=ar',origin),env,db:rpc,fail});
+ assert.equal(translated.episode.translation.title,segments[0]);
+ assert.equal(translated.episode.translation.content,'  البداية\nحوار  \n\nالنهاية');
  await db.exec(`update authoring.publication_heads set version_id='${nextVersion}' where episode_id=311`);
  assert.deepEqual(await publicRows(),[]);
  await db.exec(`update authoring.publication_heads set version_id='${version}' where episode_id=311`);
- await api('withdraw',work);assert.deepEqual(await publicRows(),[]);
+ await api('withdraw',work);assert.deepEqual(await publicRows(),[]);assert.deepEqual(await publicRows('311','ar'),[]);
 });
 
 test('translated formatted text keeps marks and plain line structure without HTML rendering',async()=>{
@@ -178,5 +192,16 @@ test('reader switches body language at the same paragraph and keeps original com
  assert.equal(body.lang,'en');assert.equal(heading.textContent,'Translated title');assert.equal(body.children[0].textContent,'Translated first');
  body.children[0].events.click();assert.deepEqual(quotes,[[0,'원문 첫 문단',version]]);assert.deepEqual(scrolls,[[0,15]]);
  picker.value='original';await picker.events.change();
+ context.ReaderI18n={locale:()=> 'ar',text:(node,value)=>{node.textContent=value;}};
+ context.ReaderContent.mountTranslation({panel,body,heading,original,locales:['ar'],isCurrent:()=>true,
+  load:async()=>({versionId:version,translation:{locale:'ar',title:'العنوان',content:'البداية'}}),onParagraph:()=>{}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(body.dir,'rtl');assert.equal(heading.lang,'ar');
+ panel.querySelector=()=>panel.children[0].children[1];
+ heading.textContent='원문 제목';heading.lang='ko';
+ context.ReaderContent.syncTranslation(panel);
+ assert.equal(heading.textContent,'العنوان');
+ const next=panel.children[0].children[1];next.value='original';await next.events.change();
+ assert.equal(body.dir,'ltr');
  assert.equal(body.lang,'ko');assert.equal(heading.textContent,'원문 제목');assert.equal(body.children[0].textContent,'원문 첫 문단');
 });

@@ -1,6 +1,12 @@
 // Stage 9 administrator operations. The old console remains dormant until cutover.
 (function () {
   'use strict';
+  // Mark only fixed interface labels. Member and manuscript values use the plain renderer.
+  function copyLabel(...args) {
+    const element = el(...args);
+    element.setAttribute?.('data-global-copy','');
+    return element;
+  }
   const active = () => window.WEBNOVELS_CONFIG?.adminOperationsEnabled === true || !!actor()?.accountServiceReady;
   const actor = () => window.WebNovelsAuth?.getActor();
   const root = () => document.getElementById('adminOperationsContent');
@@ -122,7 +128,7 @@
       event.preventDefault(); results.replaceChildren(); results.hidden = false;
       const rawQuery = input.value.trim().slice(0, 80);
       const query = rawQuery.toLocaleLowerCase('ko-KR');
-      if (!query) { el(results, 'p', '찾을 메뉴나 업무명을 입력해 주세요.'); return; }
+      if (!query) { copyLabel(results, 'p', '찾을 메뉴나 업무명을 입력해 주세요.'); return; }
       let count = 0;
       for (const section of groups()) for (const item of section.tabs) {
         const translate = window.StudioMenus?.text || (label => label);
@@ -164,7 +170,7 @@
     if (!bar || route?.group !== 'finance' || own()?.role !== 'SUPER_ADMIN') return;
     bar.hidden = false;
     const tools = el(bar, 'div', null, 'finance-tools');
-    el(tools, 'strong', '입금·정산 현황');
+    copyLabel(tools, 'strong', '입금·정산 현황');
     const refresh = el(tools, 'button', '건수 새로고침', 'btn btn-outline btn-sm');
     refresh.type = 'button';
     const status = el(tools, 'span', '', 'small');
@@ -188,7 +194,7 @@
         if (!valid()) return;
         if (counts.some(([k]) => !Number.isSafeInteger(queues?.[k]) || queues[k] < 0)) throw Error('INVALID_QUEUE_COUNT');
         for (const [key, card, count] of counts) {
-          count.textContent = queues[key].toLocaleString('ko-KR') + '건';
+          count.textContent = queues[key].toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR') + '건';
           card.className = queues[key] ? 'needs-action' : '';
         }
         status.textContent = new Date().toLocaleTimeString('ko-KR') + ' 조회';
@@ -203,7 +209,7 @@
   function watchAlerts(isCurrent){
     if(own()?.role!=='SUPER_ADMIN')return;
     const box=el(root(),'section',null,'admin-watch-alert');
-    const status=el(box,'p','입금 감시 확인 중');
+    const status=copyLabel(box,'p','입금 감시 확인 중');
     status.setAttribute('role','status');
     link(box,'입금 감시·거래 대조 보기','/admin/finance?tab=payouts','btn btn-outline btn-sm');
     const valid=()=>isCurrent()&&own()?.role==='SUPER_ADMIN'&&box.isConnected!==false;
@@ -230,8 +236,8 @@
   }
   async function workQueues(isCurrent) {
     const section = el(root(), 'section', null, 'admin-work-queues');
-    el(section, 'h3', '처리 대기');
-    const status = el(section, 'p', '처리할 건수를 불러오는 중입니다…'); status.setAttribute('role', 'status');
+    copyLabel(section, 'h3', '처리 대기');
+    const status = copyLabel(section, 'p', '처리할 건수를 불러오는 중입니다…'); status.setAttribute('role', 'status');
     const cards = el(section, 'div', null, 'admin-overview-grid');
     async function load() {
       status.textContent = '처리할 건수를 불러오는 중입니다…';
@@ -249,7 +255,7 @@
           const count = queues[key];
           if (!Number.isSafeInteger(count) || count < 0) throw Error('INVALID_QUEUE_COUNT');
           const card = link(cards, label, href, 'admin-overview-card');
-          el(card, 'strong', count.toLocaleString('ko-KR') + '건');
+          el(card, 'strong', count.toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR') + '건');
         }
         status.textContent = '';
         if (!cards.children.length) section.hidden = true;
@@ -271,7 +277,7 @@
     const workId=route.params.workId,offset=Number(route.params.offset||0),status=route.params.status||'PENDING';
     const endpoint='/api/v2/admin/workflow?action=';
     const path=params=>navigation.path({group:'inbox',tab:'copyright',params});
-    const format=value=>value?new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'';
+    const format=value=>value?new Date(value).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR',{timeZone:'Asia/Seoul'}):'';
     const relationship={RIGHTS_HOLDER:'권리자 본인',REPRESENTATIVE:'권리자의 대리인',OTHER:'기타 신고자'};
     const reviewState={REPUBLISH:'재게시 결정',DELETE:'삭제 결정'};
     const errorLabels={WORK_CONFLICT:'작품 상태가 바뀌거나 새 신고가 접수되었습니다. 목록을 갱신해 주세요.',
@@ -284,7 +290,7 @@
     else for(const [value,label] of [['PENDING','처리 대기'],['ALL','전체 이력']]){
       const filter=link(links,label,path({status:value}));if(value===status)filter.setAttribute('aria-current','page');
     }
-    const feedback=el(host,'p','신고 목록을 불러오는 중입니다…');feedback.setAttribute('role','status');
+    const feedback=copyLabel(host,'p','신고 목록을 불러오는 중입니다…');feedback.setAttribute('role','status');
     const content=el(host,'div');
     const pages=el(host,'div',null,'admin-section-tabs');
     let generation=0;

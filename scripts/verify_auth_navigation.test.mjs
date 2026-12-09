@@ -159,7 +159,7 @@ test('reader and admin profiles retain their own default destinations and role m
   await admin.c.WebNovelsAuth.init();await admin.c.initRouteHandler();
   assert.equal(admin.c.location.pathname,'/admin');assert.equal(admin.c.currentActiveView,'view-admin-cms');
   const sharedAdminScripts = [
-    '/js/shared/settlement-transfer.js?v=20261202', '/js/shared/settlement-readiness.js?v=20261102op12',
+    '/js/shared/settlement-transfer.js?v=20261211a', '/js/shared/settlement-readiness.js?v=20261102op12',
     '/js/shared/payouts-test.js?v=20261102op11', '/js/shared/payout-workflow.js?v=20261102op11',
     '/js/creator/draft-diff.js?v=105'
   ];

@@ -8,7 +8,18 @@
  const message=text=>{if(el('message'))el('message').textContent=text;};
  const rights=()=>documents.find(d=>d.id===(el('basis').value==='OWN'?'copyright-own':'copyright-licensed'));
  function renderDocument(){
-  const d=rights();el('rightsText').textContent=d?d.text+' (버전 '+d.version+')':'';
+  const d=rights(),panel=el('rightsText'),ui=window.GlobalUI;
+  if(!panel)return;
+  panel.textContent=d?d.text+' (버전 '+d.version+')':'';
+  if(d&&ui?.has(d.text)&&window.ReaderI18n?.locale()!=='ko'){
+   const original=document.createElement('details'),summary=document.createElement('summary');
+   const body=document.createElement('span');
+   body.lang='ko';body.dir='ltr';body.translate=false;body.textContent=panel.textContent;
+   summary.textContent=ui.text('한국어 원문 보기');
+   original.append(summary,body);
+   panel.textContent=ui.text('참고 번역')+' · '+ui.text('버전')+' '+d.version+'\n'+ui.text(d.text);
+   panel.append(original);
+  }
   el('rights').checked=false;
  }
  function reset(){epoch++;documents=[];enabled=completed=busy=false;if(root)el('rights').checked=false;root=null;}
@@ -49,5 +60,6 @@
    completed=true;return await window.WebNovelsAuth.validate();
   }finally{if(turn===epoch)busy=false;}
  }
+ window.addEventListener?.('reader:localechange',()=>{if(root?.isConnected&&documents.length)renderDocument();});
  window.AuthorEnrollment={mount,complete,reset};
 })();

@@ -1,6 +1,12 @@
 // Settlement preparation only: document review never enables payments or PASS.
 (function () {
   'use strict';
+  // Mark only fixed interface labels. Member and manuscript values use the plain renderer.
+  function copyLabel(...args) {
+    const element = node(...args);
+    element.setAttribute?.('data-global-copy','');
+    return element;
+  }
   const actor=()=>window.WebNovelsAuth?.getActor();
   let epoch=0,summaryEpoch=0,dispose=null,statusUpdate=null;
   const node=(parent,tag,value,cls)=>{const element=document.createElement(tag);if(value!==undefined)element.textContent=value;if(cls)element.className=cls;parent.append(element);return element;};
@@ -91,7 +97,7 @@
     node(earnings,'p',tr('incomeHelp','유료 회차와 묶음 구매 매출의 75%가 작가 수익입니다. 무료 조회는 포함되지 않습니다. 월 합계에서 1P 미만을 버리고 작품별로 나눕니다.'));
     const incomeOutput=node(earnings,'div');
     incomeOutput.setAttribute('aria-live','polite');
-    const status=node(container,'p','정산 원장을 불러오는 중입니다.','settlement-status');
+    const status=copyLabel(container,'p','정산 원장을 불러오는 중입니다.','settlement-status');
     status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     try{
       const reqs=[
@@ -254,18 +260,18 @@
       async function loadIncome(){
         const turn=++incomeTurn,ym=periodInput.value;
         incomeOutput.replaceChildren();
-        node(incomeOutput,'p','작품 수익을 조회하고 있습니다.');
+        copyLabel(incomeOutput,'p','작품 수익을 조회하고 있습니다.');
         try{
           const data=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements?periodYm='+encodeURIComponent(ym));
           if(!valid()||turn!==incomeTurn)return;
           if(data?.periodYm!==ym||!Array.isArray(data.works))throw Error('INVALID_INCOME');
-          const points=v=>BigInt(v).toLocaleString('ko-KR')+'P';
+          const points=v=>BigInt(v).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'P';
           incomeOutput.replaceChildren();
           node(incomeOutput,'h4',ym+' 작가 수익 '+points(data.authorPoints)+' · '+(data.shareBps/100)+'%');
           node(incomeOutput,'p','전체 매출 '+points(data.grossPoints)+' · 세금과 정산 보정 전 금액입니다. 확정된 지급액은 월별 명세서에서 확인하세요.');
           if(data.lifetimePoints!=null){
-            node(incomeOutput,'p','누적 작가 배분 '+points(data.lifetimePoints)+' · 선택한 월의 신청 가능 예상액 '+BigInt(data.requestableKrw).toLocaleString('ko-KR')+'원');
-            node(incomeOutput,'p','등록 지갑이 있고 마감된 월의 실지급액이 10,000원 이상이면 신청할 수 있습니다. 이미 신청한 금액은 제외하며 최종 금액은 송금 요청 전 확인하세요.');
+            node(incomeOutput,'p','누적 작가 배분 '+points(data.lifetimePoints)+' · 선택한 월의 신청 가능 예상액 '+BigInt(data.requestableKrw).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원');
+            copyLabel(incomeOutput,'p','등록 지갑이 있고 마감된 월의 실지급액이 10,000원 이상이면 신청할 수 있습니다. 이미 신청한 금액은 제외하며 최종 금액은 송금 요청 전 확인하세요.');
           }
           const table=node(node(incomeOutput,'div',undefined,'author-table-scroll'),'table',undefined,'author-earnings-table');
           const head=node(node(table,'thead'),'tr');for(const label of ['작품','매출','작가 수익'])node(head,'th',label);
@@ -275,13 +281,13 @@
             const sales=(data.episodes||[]).filter(e=>String(e.workId)===String(work.id));
             if(sales.length){
               const fold=node(name,'details');
-              node(fold,'summary','회차별 판매 · 총 '+sales.reduce((n,e)=>n+Number(e.units),0).toLocaleString('ko-KR')+'건');
+              node(fold,'summary','회차별 판매 · 총 '+sales.reduce((n,e)=>n+Number(e.units),0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'건');
               for(const e of sales)node(fold,'p',(e.number==null?'지난 회차':e.number+'화 '+(e.title||''))+' · '+e.units+'건 · '+points(e.points));
             }
             node(row,'td',points(work.grossPoints));node(row,'td',points(work.authorPoints));
           }
-          if(!data.works.length)node(incomeOutput,'p','등록한 작품이 없습니다.');
-        }catch{if(valid()&&turn===incomeTurn){incomeOutput.replaceChildren();node(incomeOutput,'p','작품 수익을 조회하지 못했습니다.');button(incomeOutput,'수익 다시 조회',loadIncome);}}
+          if(!data.works.length)copyLabel(incomeOutput,'p','등록한 작품이 없습니다.');
+        }catch{if(valid()&&turn===incomeTurn){incomeOutput.replaceChildren();copyLabel(incomeOutput,'p','작품 수익을 조회하지 못했습니다.');button(incomeOutput,'수익 다시 조회',loadIncome);}}
       }
       periodInput.onchange=()=>{clearQuote();void loadIncome();};void loadIncome();
       const genBtn=node(genBar,'button',tr('calculate','월별 명세서 산출'),'btn btn-primary');
@@ -328,15 +334,15 @@
         const thead=node(table,'thead'),hr=node(thead,'tr');
         for(const h of ['기준월','총 매출','배분액','세액/VAT','실지급액','상태','관리'])node(hr,'th',h);
         const tbody=node(table,'tbody');
-        if(!statements.length){const r=node(tbody,'tr'),td=node(r,'td','산출된 명세서가 없습니다.');td.colSpan=7;}
+        if(!statements.length){const r=node(tbody,'tr'),td=copyLabel(r,'td','산출된 명세서가 없습니다.');td.colSpan=7;}
         for(const s of statements){
           const r=node(tbody,'tr');
           node(r,'td',s.periodYm);
-          node(r,'td',Number(s.grossPoints||0).toLocaleString('ko-KR')+'P');
-          node(r,'td',Number(s.grossKrw||0).toLocaleString('ko-KR')+'원');
-          const taxTxt=Number(s.vatKrw||0)>0?`+VAT ${Number(s.vatKrw).toLocaleString('ko-KR')}원`:`-${(Number(s.incomeTaxKrw||0)+Number(s.localTaxKrw||0)).toLocaleString('ko-KR')}원`;
+          node(r,'td',Number(s.grossPoints||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'P');
+          node(r,'td',Number(s.grossKrw||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원');
+          const taxTxt=Number(s.vatKrw||0)>0?`+VAT ${Number(s.vatKrw).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')}원`:`-${(Number(s.incomeTaxKrw||0)+Number(s.localTaxKrw||0)).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')}원`;
           node(r,'td',taxTxt);
-          const net=node(r,'td',Number(s.netPayableKrw||0).toLocaleString('ko-KR')+'원');
+          const net=node(r,'td',Number(s.netPayableKrw||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원');
           const snapshot=window.SettlementTransfer.details(s);
           if(snapshot){
             const details=node(net,'details');node(details,'summary',snapshot[1][1]+' · 수령 정보');
@@ -345,10 +351,10 @@
             node(net,'p',(transfer.network(s.payoutNetwork??'ETH')?.label||'네트워크 확인 필요')+' · '+s.payoutCurrency+' · '+s.payoutWalletAddress);
           }
           if(s.payoutRef)node(net,'p','송금 기록 '+s.payoutRef);
-          node(r,'td',window.SettlementTransfer.states[s.status]||s.status);
+          copyLabel(r,'td',window.SettlementTransfer.states[s.status]||s.status);
           const tdAct=node(r,'td');
           if((s.status==='ISSUED'||s.status==='CANCELLED')&&s.payoutMethod==='BANK'){
-            node(tdAct,'p','지갑을 저장하고 이 달의 명세서를 다시 산출하세요.');
+            copyLabel(tdAct,'p','지갑을 저장하고 이 달의 명세서를 다시 산출하세요.');
           }else if((s.status==='ISSUED'||s.status==='CANCELLED')&&s.payoutMethod==='CRYPTO_WALLET'){
             const requestButton=button(tdAct,'정산 신청',async()=>{
               if(!current()||statementBusy||requestButton.disabled)return;
@@ -363,14 +369,14 @@
                 if(!facts||!quote.quoteId||quote.statementId!==s.id||!Number.isFinite(Date.parse(quote.expiresAt)))throw Error('UNCONFIRMED');
                 confirmation.hidden=false;
                 node(confirmation,'h4',s.periodYm+' 예정 송금액 · '+facts[1][1]);
-                node(confirmation,'p','실지급 기준 '+Number(quote.stablecoin.netPayableKrw).toLocaleString('ko-KR')+'원 · 관리자 확인 후 등록 지갑으로 송금합니다.');
+                node(confirmation,'p','실지급 기준 '+Number(quote.stablecoin.netPayableKrw).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원 · 관리자 확인 후 등록 지갑으로 송금합니다.');
                 if(quote.breakdown){
                   const b=quote.breakdown;
-                  node(confirmation,'p','배분액(보정 포함) '+Number(b.grossKrw).toLocaleString('ko-KR')+'원 · 세금 차감 '+(Number(b.income)+Number(b.local)).toLocaleString('ko-KR')+'원 · VAT '+Number(b.vat).toLocaleString('ko-KR')+'원');
+                  node(confirmation,'p','배분액(보정 포함) '+Number(b.grossKrw).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원 · 세금 차감 '+(Number(b.income)+Number(b.local)).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원 · VAT '+Number(b.vat).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원');
                 }
                 transfer.renderDetails(confirmation,facts);
-                node(confirmation,'p','확인 기한 · '+new Date(quote.expiresAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST');
-                const note=node(confirmation,'p','수량, 네트워크와 수령 주소를 확인해주세요.');
+                node(confirmation,'p','확인 기한 · '+new Date(quote.expiresAt).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR',{timeZone:'Asia/Seoul'})+' KST');
+                const note=copyLabel(confirmation,'p','수량, 네트워크와 수령 주소를 확인해주세요.');
                 const confirm=button(confirmation,tr('requestTransfer','확인 후 송금 요청'),async()=>{
                   if(!current()||turn!==quoteTurn||statementBusy)return;
                   if(Date.now()>=Date.parse(quote.expiresAt)){note.textContent=LEDGER_ERRORS.QUOTE_EXPIRED;return;}
@@ -402,7 +408,7 @@
               }finally{statementBusy=false;if(current())requestButton.disabled=needsReload;}
             });
             requestButtons.set(s.id,requestButton);
-            if(s.periodYm>=nowYm){requestButton.disabled=true;node(tdAct,'p','기준월 종료 후 신청');}
+            if(s.periodYm>=nowYm){requestButton.disabled=true;copyLabel(tdAct,'p','기준월 종료 후 신청');}
           }else if(s.status==='PAYOUT_REQUESTED'){
             const cancelButton=button(tdAct,'신청 취소',async()=>{
               if(!current()||statementBusy||cancelButton.disabled)return;
@@ -420,6 +426,7 @@
           }
           button(tdAct,'명세서 저장',()=>{if(current())downloadStatement(s);});
         }
+        tableWrap.tabIndex=0;tableWrap.setAttribute('role','region');tableWrap.setAttribute('aria-label','정산 명세서');
         tableWrap.replaceChildren(table);
       };
 
@@ -447,12 +454,16 @@
       renderStatements();
       if(reconciliations.length){
         const recBox=node(container,'section');
-        node(recBox,'h4','소급 대사 이력');
+        copyLabel(recBox,'h4','소급 대사 이력');
         for(const rc of reconciliations){
-          node(recBox,'p',`${rc.periodYm} · ${rc.sourceLedger} · 보정 ${Number(rc.deltaKrw||0).toLocaleString('ko-KR')}원 (${rc.reasonRef})`);
+          node(recBox,'p',`${rc.periodYm} · ${rc.sourceLedger} · 보정 ${Number(rc.deltaKrw||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')}원 (${rc.reasonRef})`);
         }
       }
-      status.textContent=`정산 명세서 ${statements.length}건 · ${profile.payoutMethod==='CRYPTO_WALLET'&&profile.payoutWalletId?'수령 통화 '+profile.payoutCurrency:'정산을 받으려면 수령 지갑을 저장하세요.'}`;
+      if(window.GlobalUI)window.GlobalUI.write(status,profile.payoutMethod==='CRYPTO_WALLET'&&profile.payoutWalletId
+        ? '정산 명세서 {count}건 · 수령 통화 {currency}'
+        : '정산 명세서 {count}건 · 정산을 받으려면 수령 지갑을 저장하세요.',
+        {count:statements.length,currency:profile.payoutCurrency});
+      else status.textContent=`정산 명세서 ${statements.length}건 · ${profile.payoutMethod==='CRYPTO_WALLET'&&profile.payoutWalletId?'수령 통화 '+profile.payoutCurrency:'정산을 받으려면 수령 지갑을 저장하세요.'}`;
     }catch(e){
       if(valid())status.textContent=ledgerMsg(e);
     }
@@ -504,7 +515,7 @@
     const feedback=node(form,'p');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
     const withdraw=button(root,'정산 본인 정보 철회·삭제',async()=>{
       if(!valid()||busy||pending||!application)return;if(!password.value){feedback.textContent='현재 로그인 비밀번호를 입력한 뒤 철회해주세요.';password.focus();return;}
-      if(!window.confirm('정산 본인 정보와 첨부를 삭제하고 신청을 철회할까요? 작품·계정·등록 계좌는 유지됩니다.'))return;
+      if(!window.confirm(window.GlobalUI?.text('정산 본인 정보와 첨부를 삭제하고 신청을 철회할까요? 작품·계정·등록 계좌는 유지됩니다.') ?? ('정산 본인 정보와 첨부를 삭제하고 신청을 철회할까요? 작품·계정·등록 계좌는 유지됩니다.')))return;
       pendingWithdraw ||= {key:crypto.randomUUID(),revision};
       const body={revision:pendingWithdraw.revision,password:password.value};password.value='';busy=true;withdraw.disabled=true;submit.disabled=true;fields.disabled=true;
       try{const result=await api('/withdraw',body,pendingWithdraw.key);if(!valid())return;application=result.application||null;revision=application?.revision||revision;pendingWithdraw=null;renderStatus();clearFields();withdraw.hidden=true;feedback.textContent='정산 본인 정보를 철회했습니다. 등록 계좌는 별도로 관리할 수 있습니다.';}

@@ -1,6 +1,12 @@
 /* Stage 17 operational forms. All decisions are enforced by the authenticated service RPC. */
 (function(){
   'use strict';
+  // Mark only fixed interface labels. Member and manuscript values use the plain renderer.
+  function copyLabel(...args) {
+    const element = el(...args);
+    element.setAttribute?.('data-global-copy','');
+    return element;
+  }
   const actor=()=>window.WebNovelsAuth?.getActor();
   const active=()=>window.WEBNOVELS_CONFIG?.adminWorkflowEnabled===true;
   const can=permission=>actor()?.admin?.role==='SUPER_ADMIN'||actor()?.admin?.permissions?.includes(permission);
@@ -9,7 +15,7 @@
   const labels={PENDING:'대기',APPROVED:'승인',REJECTED:'기각',REVIEWED:'처리됨',RESOLVED:'처리됨',ACCEPTED:'이의 인정',
     MAINTAIN:'원조치 유지',UNRESTRICT:'작품 제한 해제',UNBLOCK:'댓글 차단 해제',RESOLVE:'조치',REJECT:'기각',ACCEPT:'이의 인정'};
   let turn=0,host=null,context=null;
-  const date=value=>value?new Date(value).toLocaleString('ko-KR'):'미지정';
+  const date=value=>value?new Date(value).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR'):'미지정';
   const local=value=>{const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
   const utc=value=>value?new Date(value).toISOString():null;
   function el(parent,tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;parent.append(n);return n;}
@@ -129,7 +135,7 @@
         note.textContent=({ADMIN_REAUTH_FAILED:'관리자 비밀번호를 확인해주세요.',RATE_LIMITED:'잠시 후 다시 시도해주세요.',
           COPYRIGHT_REPORT_PENDING:'저작권 신고 검토를 먼저 완료해주세요.',ADMIN_FORBIDDEN:'작품 노출 관리 권한이 필요합니다.',
           WORK_CONFLICT:'작품 상태가 바뀌었습니다. 목록을 다시 열어주세요.'})[code]||'처리 상태를 확인하지 못했습니다. 목록을 다시 확인해주세요.';
-        if(code==='COPYRIGHT_REPORT_PENDING')el(panel,'a','저작권 신고 검토 열기').href='/admin/inbox?tab=copyright&workId='+encodeURIComponent(item.id);
+        if(code==='COPYRIGHT_REPORT_PENDING')copyLabel(panel,'a','저작권 신고 검토 열기').href='/admin/inbox?tab=copyright&workId='+encodeURIComponent(item.id);
         password.focus();
       }finally{password.value='';save.disabled=toggle.disabled=false;}
     };
@@ -157,7 +163,7 @@
         if(error.status===409){
           if(code==='COPYRIGHT_REPORT_PENDING'){
             note.textContent='저작권 신고를 검토한 뒤 공개 상태를 결정할 수 있습니다.';
-            const link=el(f,'a','저작권 신고 검토 열기','btn btn-outline btn-sm');
+            const link=copyLabel(f,'a','저작권 신고 검토 열기','btn btn-outline btn-sm');
             link.href='/admin/inbox?tab=copyright'+(pending?.workId?'&workId='+encodeURIComponent(pending.workId):'');
           }else{note.textContent='다른 처리와 충돌했습니다. 최신 상태를 다시 확인해 주세요. ('+code+')';button(f,'최신 상태 불러오기',()=>render(host,c.page,c.options));}
           return;
@@ -245,7 +251,7 @@
   function reviewControls(parent,item,c){
     const counts=item.reviewCounts;
     if(!counts||!can('CONTENT_REVIEW')||window.WEBNOVELS_CONFIG?.publicationChangeReviewEnabled!==true)return;
-    if(!counts.pending&&!counts.done){el(parent,'span','검토 내역 없음','display-hint');return;}
+    if(!counts.pending&&!counts.done){copyLabel(parent,'span','검토 내역 없음','display-hint');return;}
     const controls=el(parent,'div',null,'review-switch');
     const panel=el(parent,'div',null,'work-review-panel');
     panel.hidden=true;
@@ -275,13 +281,13 @@
 
   function insights(card,item){
     if(!Array.isArray(item.episodes))return;
-    const points=n=>BigInt(n||0).toLocaleString('ko-KR')+'P';
+    const points=n=>BigInt(n||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'P';
     const total=(rows,key)=>rows.reduce((n,row)=>n+BigInt(row[key]||0),0n);
     const finance=Array.isArray(item.months);
     function table(title,heads,rows){
       const section=el(card,'section',null,'work-insights');
       el(section,'h5',title+' · '+rows.length+'건');
-      if(!rows.length){el(section,'p','기록이 없습니다.');return;}
+      if(!rows.length){copyLabel(section,'p','기록이 없습니다.');return;}
       const wrap=el(section,'div',null,'cms-table-wrap');
       wrap.tabIndex=0;wrap.setAttribute('role','region');wrap.setAttribute('aria-label',title);
       const grid=el(wrap,'table',null,'cms-table'),head=el(el(grid,'thead'),'tr');
@@ -299,10 +305,10 @@
     const states={PUBLISHED:'공개 발행',DRAFT:'초안',SCHEDULED:'예약',WITHDRAWN:'공개 중단',HIDDEN:'숨김',CANCELLED:'취소',
       ISSUED:'명세 발행',PAYOUT_REQUESTED:'송금 요청',APPROVED:'지급 승인',PAID:'지급 완료',REJECTED:'반려'};
     const when=v=>v?date(v):'—';
-    el(card,'p','누적 조회 '+total(item.episodes,'views').toLocaleString('ko-KR')+'회'+(finance?
+    el(card,'p','누적 조회 '+total(item.episodes,'views').toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'회'+(finance?
       ' · 유료 매출 '+points(total(item.months,'points'))+' · 작가 배분 '+points(total(item.months,'earned')):''),'work-totals');
     table('회차별 실적',['회차','제목','발행 상태','공개 시각','조회',...(finance?['개별 구매']:[])],
-      item.episodes.map(e=>[e.number+'화',e.title,states[e.status]||e.status,when(e.publishedAt),BigInt(e.views).toLocaleString('ko-KR'),...(finance?[points(e.points)]:[])]));
+      item.episodes.map(e=>[e.number+'화',e.title,states[e.status]||e.status,when(e.publishedAt),BigInt(e.views).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR'),...(finance?[points(e.points)]:[])]));
     if(finance){
       el(card,'p','묶음 구매는 월 매출에 한 번만 포함합니다. 작가 배분은 세금·보정 전이며, 지급 상태는 해당 작가의 월 전체 명세서 기준입니다.');
       table('월별 매출과 정산',['기준월 (한국)','매출','포함된 묶음','작가 배분','정산 상태','요청','승인','지급'],
@@ -353,7 +359,7 @@
       if(!items.length||items.length>30||reason.value.trim().length<3||!pw.value||pw.value!==again.value){
         note.textContent='1~30개를 선택하고 사유 3자 이상과 같은 비밀번호를 두 번 입력해주세요.';return;
       }
-      if(!window.confirm(items.map(x=>'#'+x.id).join(', ')+' 원고와 이미지를 영구 삭제합니다. 복원할 수 없습니다. 계속할까요?'))return;
+      if(!window.confirm(window.GlobalUI?.text('{ids} 원고와 이미지를 영구 삭제합니다. 복원할 수 없습니다. 계속할까요?',{ids:items.map(x=>'#'+x.id).join(', ')}) ?? (items.map(x=>'#'+x.id).join(', ')+' 원고와 이미지를 영구 삭제합니다. 복원할 수 없습니다. 계속할까요?')))return;
       submit.disabled=true;
       const data={items,confirmed:true,password:pw.value,passwordConfirmation:again.value,reason:reason.value.trim(),requestId:crypto.randomUUID()};
       pw.value=again.value='';note.textContent='삭제 가능 여부와 파일을 확인 중입니다.';
@@ -409,7 +415,7 @@
   }
   async function trashContext(parent,item,c){
     const panel=el(parent,'section',null,'workflow-trash-records');
-    el(panel,'h4','휴지통 기록');
+    copyLabel(panel,'h4','휴지통 기록');
     el(panel,'p','휴지통 이동 '+date(item.trashedAt));
     const body=el(panel,'div');
     const sections=[
@@ -428,14 +434,14 @@
       host.replaceChildren();
       el(host,'h5',title+' · '+page.total+'건');
       if(key==='purchases')el(host,'p',`장부 차감 ${page.points}P · 소장·대여 열람권 기록`);
-      if(!page.items.length)el(host,'p','기록이 없습니다.');
+      if(!page.items.length)copyLabel(host,'p','기록이 없습니다.');
       else{
         const list=el(host,'ul');
         for(const row of page.items){
           const entry=el(list,'li');
           el(entry,'p',describe(row).filter(Boolean).join(' · '));
           if(key==='support'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(row.id||'')){
-            const anchor=el(entry,'a','문의 열기','btn btn-outline btn-sm');
+            const anchor=copyLabel(entry,'a','문의 열기','btn btn-outline btn-sm');
             const href='/admin/inbox?tab=support&caseId='+encodeURIComponent(row.id);
             anchor.href=href;anchor.setAttribute('aria-label',row.title+' 문의 열기');
             anchor.onclick=event=>{
@@ -487,7 +493,7 @@
   }
   function privateWorkRestore(card,item,c){
     const panel=el(card,'section',null,'co-panel workflow-card');
-    el(panel,'h5','비공개 복원');
+    copyLabel(panel,'h5','비공개 복원');
     const check=button(panel,'구매·예약 상태 확인',load);
     const note=status(panel,'');
     const body=el(panel,'div');
@@ -576,7 +582,7 @@
     }
     reviewControls(card,item,c);
     insights(card,item);
-    el(card,'h5','작품 전체 관리');
+    copyLabel(card,'h5','작품 전체 관리');
     visibilityControl(card,item,c);
     if(item.canTrash===true&&canDeleteWorks())publishedWorkTrash(card,item,c);
     auditLink(card,'WORK:'+item.id,c);

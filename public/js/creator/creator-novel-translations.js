@@ -1,7 +1,7 @@
 (function(){
   'use strict';
   const path='/api/v2/creator/novel-translations';
-  const languages={en:'영어',ja:'일본어','zh-Hans':'중국어 간체'};
+  const languages={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية'};
   const states={PROCESSING:'처리 중 · 중복 요청 차단',FAILED:'생성 실패 · 운영자 확인 필요',DRAFT:'검수 대기',APPROVED:'승인·공개'};
   function node(tag,text,classes){
     const el=document.createElement(tag);
@@ -54,12 +54,14 @@
           await post('consent',{accepted:true,version:state.consentVersion});await load();},body);
         say('');return;
       }
-      body.append(node('p','번역 동의 완료 · '+(state.glossaryVersion?'용어집 버전 '+state.glossaryVersion:'기본 번역 용어 사용')));
-      button('번역 동의 철회',async()=>{if(!window.confirm('동의를 철회하면 공개된 번역도 숨겨집니다. 계속하시겠습니까?')){say('');return;}
+      body.append(node('p',(window.GlobalUI?.text('번역 동의 완료')||'Consent recorded')+' · '+(state.glossaryVersion?(window.GlobalUI?.text('용어집 버전')||'Glossary version')+' '+state.glossaryVersion:(window.GlobalUI?.text('기본 번역 용어 사용')||'Default terminology'))));
+      button('번역 동의 철회',async()=>{if(!window.confirm(window.GlobalUI?.text('동의를 철회하면 공개된 번역도 숨겨집니다. 계속하시겠습니까?')||'Withdraw consent and hide published translations?')){say('');return;}
         await post('withdraw');await load();},body);
       if(!state.episodes?.length){body.append(node('p','공개된 무료 회차가 없습니다.'));say('');return;}
-      const episode=select('회차',state.episodes.map(ep=>[ep.id,ep.number+'화 · '+ep.title]),body);
+      const episode=select('회차',state.episodes.map(ep=>[ep.id,'#'+ep.number+' · '+ep.title]),body);
       const locale=select('번역 언어',Object.entries(languages),body);
+      const preferred=window.ReaderI18n?.locale?.();
+      if(Object.hasOwn(languages,preferred))locale.value=preferred;
       const editor=node('section');body.append(editor);
       async function detail(){
         const revision=++epoch,selection={episodeId:episode.value,locale:locale.value};
@@ -76,8 +78,10 @@
         if(!Array.isArray(job.segments)||!Array.isArray(data.source)||job.segments.length!==data.source.length)return;
         const inputs=data.source.map((original,index)=>{
           const group=node('fieldset',null,'studio-settings-required');
-          group.append(node('legend',index===0?'회차 제목':'텍스트 '+index),node('p',original));
+          const source=node('p',original);source.lang='ko';source.dir='auto';source.translate=false;
+          group.append(node('legend',index===0?'회차 제목':(window.GlobalUI?.text('텍스트')||'Passage')+' '+index),source);
           const label=node('label','번역문'),input=node('textarea',null,'form-control');
+          input.lang=selection.locale;input.dir=selection.locale==='ar'?'rtl':'ltr';input.translate=false;
           input.rows=3;input.maxLength=8000;input.value=job.segments[index];input.readOnly=job.state!=='DRAFT';
           label.append(input);group.append(label);editor.append(group);return input;
         });

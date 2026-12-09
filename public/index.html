@@ -61,6 +61,7 @@
   <link rel="stylesheet" href="/css/compact.css?v=20261204g">
   <link rel="stylesheet" href="/css/collection.css?v=20261206d">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261204h">
+  <link rel="stylesheet" href="/css/global-ui.css?v=20261211a">
 </head>
 <body class="theme-default" data-user-role="GUEST" data-active-view="view-home">
   <a class="reader-skip-link" href="#readerMain" data-i18n="static.skip">Skip to content</a>
@@ -2614,15 +2615,17 @@
   <script src="/js/core/reader-feature-messages.js?v=20261201points"></script>
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
   <script src="/js/core/reader-arabic-messages.js?v=20261204g"></script>
-  <script src="/js/core/reader-i18n.js?v=20261209e"></script>
-  <script src="/js/core/studio-menus.js?v=20261210a"></script>
+  <script src="/js/core/reader-i18n.js?v=20261211a"></script>
+  <script src="/js/core/global-messages.js?v=20261211a"></script>
+  <script src="/js/core/global-ui.js?v=20261211a"></script>
+  <script src="/js/core/studio-menus.js?v=20261211a"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=126"></script>
-  <script src="/js/core/role-modules.js?v=20261210a"></script>
+  <script src="/js/core/role-modules.js?v=20261211a"></script>
   <script src="/js/core/router.js?v=20261128s40"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
-  <script src="/js/reader/reader-content.js?v=20261106mlar"></script>
+  <script src="/js/reader/reader-content.js?v=20261211a"></script>
   <script src="/js/reader/reader-catalog.js?v=20261204b"></script>
   <script src="/js/reader/reader-display.js?v=20261206a"></script>
   <script src="/js/shared/live-commerce.js?v=20261104op15"></script>
@@ -2635,7 +2638,7 @@
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261204j"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
-  <script src="/js/reader/reader.js?v=20261206a"></script>
+  <script src="/js/reader/reader.js?v=20261211a"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261204k"></script>
   <script src="/js/reader/reader-hub.js?v=116"></script>
   <script src="/js/reader/reader-notifications.js?v=20261204m"></script>
@@ -2643,43 +2646,43 @@
   <script src="/js/reader/continue-reading.js?v=20261106ml01"></script>
   <div class="modal-backdrop" id="modalCreatorFiles" role="dialog" aria-modal="true" aria-labelledby="creatorFilesWorkTitle" hidden>
     <div class="modal-dialog creator-files-modal">
-      <div class="modal-header"><h3 id="creatorFilesWorkTitle">작품 파일 관리</h3><button type="button" class="modal-close" aria-label="파일 관리 닫기">×</button></div>
+      <div class="modal-header"><h3 data-global-copy id="creatorFilesWorkTitle">작품 파일 관리</h3><button data-global-copy type="button" class="modal-close" aria-label="파일 관리 닫기">×</button></div>
       <div class="modal-body">
         <p id="creatorFilesMessage" role="status" aria-live="polite"></p>
-        <nav class="studio-file-tabs" aria-label="작품 파일 작업">
-          <button type="button" class="btn btn-outline" data-file-section="import" aria-pressed="true">원고 가져오기</button>
+        <nav data-global-copy class="studio-file-tabs" aria-label="작품 파일 작업">
+          <button data-global-copy type="button" class="btn btn-outline" data-file-section="import" aria-pressed="true">원고 가져오기</button>
           <button type="button" class="btn btn-outline" data-file-section="cover" aria-pressed="false">썸네일 변경</button>
-          <button type="button" class="btn btn-outline" data-file-section="export" aria-pressed="false">백업·다운로드</button>
+          <button data-global-copy type="button" class="btn btn-outline" data-file-section="export" aria-pressed="false">백업·다운로드</button>
         </nav>
         <section id="creatorFileSection-import">
-        <h4>원고 가져오기</h4>
+        <h4 data-global-copy>원고 가져오기</h4>
         <p>TXT·DOCX·HWPX 파일을 선택해 제목·순서·변환 결과를 확인하세요. 파일당 2MiB, 본문 200,000자, 한 번에 20개까지 가능합니다. HWPX는 평문으로 가져오며 표·그림·서식 등 누락 경고를 확인해주세요. 암호화·스크립트 문서는 지원하지 않습니다. HWP 파일은 한글에서 HWPX 또는 TXT로 저장해주세요.</p>
-        <div id="creatorFileDrop" class="creator-file-drop"><label for="creatorFileInput">TXT·DOCX·HWPX 원고를 놓거나 선택하세요</label><input type="file" id="creatorFileInput" accept=".txt,.docx,.hwpx" multiple></div>
+        <div id="creatorFileDrop" class="creator-file-drop"><label data-global-copy for="creatorFileInput">TXT·DOCX·HWPX 원고를 놓거나 선택하세요</label><input type="file" id="creatorFileInput" accept=".txt,.docx,.hwpx" multiple></div>
         <p>새 비공개 초안으로 저장합니다. 저장 중 실패한 파일은 같은 요청으로 재시도합니다. 동일 파일을 다시 선택하면 별도의 새 초안으로 가져옵니다.</p>
-        <button type="button" id="creatorImportRun" class="btn btn-primary">확인한 파일 저장·재시도</button>
-        <button type="button" id="creatorImportStop" class="btn btn-outline">나머지 파일 중단</button>
+        <button data-global-copy type="button" id="creatorImportRun" class="btn btn-primary">확인한 파일 저장·재시도</button>
+        <button data-global-copy type="button" id="creatorImportStop" class="btn btn-outline">나머지 파일 중단</button>
         </section>
         <section id="creatorFileSection-cover" hidden>
-        <h4>썸네일 선택·자르기</h4>
+        <h4 data-global-copy>썸네일 선택·자르기</h4>
         <p>JPEG·PNG, 최대 4MB·1,200만 픽셀. 2:3 비율로 자른 표지를 서버에서 다시 인코딩합니다. 원본은 비공개이며 작품이 공개되어야 공개 표지가 표시됩니다.</p>
         <p id="creatorCoverPolicy" role="status"></p>
-        <input type="file" id="creatorCoverInput" accept="image/jpeg,image/png" aria-label="표지 파일 선택">
-        <canvas id="creatorCoverCanvas" width="600" height="900" aria-label="표지 자르기 미리보기"></canvas>
-        <label>확대 <input id="creatorCoverZoom" type="range" min="1" max="4" step="0.05" value="1"></label>
-        <label>가로 위치 <input id="creatorCoverX" type="range" min="0" max="100" value="50"></label>
-        <label>세로 위치 <input id="creatorCoverY" type="range" min="0" max="100" value="50"></label>
-        <button type="button" id="creatorCoverSave" class="btn btn-primary">표지 저장</button>
+        <input data-global-copy type="file" id="creatorCoverInput" accept="image/jpeg,image/png" aria-label="표지 파일 선택">
+        <canvas data-global-copy id="creatorCoverCanvas" width="600" height="900" aria-label="표지 자르기 미리보기"></canvas>
+        <label data-global-copy>확대 <input id="creatorCoverZoom" type="range" min="1" max="4" step="0.05" value="1"></label>
+        <label data-global-copy>가로 위치 <input id="creatorCoverX" type="range" min="0" max="100" value="50"></label>
+        <label data-global-copy>세로 위치 <input id="creatorCoverY" type="range" min="0" max="100" value="50"></label>
+        <button data-global-copy type="button" id="creatorCoverSave" class="btn btn-primary">표지 저장</button>
         </section>
         <section id="creatorFileSection-export" hidden>
-        <h4>원고 백업</h4>
-        <button type="button" id="creatorExportCurrent" class="btn btn-outline">편집 중 원고 TXT</button>
+        <h4 data-global-copy>원고 백업</h4>
+        <button data-global-copy type="button" id="creatorExportCurrent" class="btn btn-outline">편집 중 원고 TXT</button>
         <button type="button" id="creatorExportList" class="btn btn-outline">저장된 회차·초안 TXT 선택</button>
         <div id="creatorExportItems"></div>
-        <button type="button" id="creatorExportAll" class="btn btn-outline">작품 전체 ZIP (회차·초안·목록)</button>
+        <button data-global-copy type="button" id="creatorExportAll" class="btn btn-outline">작품 전체 ZIP (회차·초안·목록)</button>
         <p>ZIP에는 서버에 저장된 본문과 제목·회차 순서·공개/초안 상태·작가의 말이 포함됩니다. 편집 중 미동기 내용은 TXT로 별도 보관해주세요.</p>
         <div id="creatorOriginalFiles"></div>
         </section>
-        <div id="creatorImportList" aria-label="파일 처리 내역"></div>
+        <div data-global-copy id="creatorImportList" aria-label="파일 처리 내역"></div>
       </div>
     </div>
   </div>
@@ -2718,11 +2721,11 @@
         <section id="publicationDraftPanel">
           <p id="publicationSummary"></p>
           <div id="publicationChecklist" aria-label="공개 준비 체크리스트"></div>
-          <button id="publicationWorkSettings" type="button" class="btn btn-outline" hidden>작품 정보 보완 (원고 저장 후 이동)</button>
+          <button data-global-copy id="publicationWorkSettings" type="button" class="btn btn-outline" hidden>작품 정보 보완 (원고 저장 후 이동)</button>
           <fieldset id="publicationQuickMeta" data-inline-meta="1" hidden>
-            <legend>작품 기본 정보 (바로 발행용)</legend>
-            <label>작품 소개 <textarea id="publicationQuickDesc" rows="2" maxlength="5000" placeholder="작품 소개를 입력해주세요"></textarea></label>
-            <label>장르 <select id="publicationQuickGenre">
+            <legend data-global-copy>작품 기본 정보 (바로 발행용)</legend>
+            <label data-global-copy>작품 소개 <textarea id="publicationQuickDesc" rows="2" maxlength="5000" placeholder="작품 소개를 입력해주세요"></textarea></label>
+            <label data-global-copy>장르 <select id="publicationQuickGenre">
               <option value="판타지">판타지</option>
               <option value="현대 판타지">현대 판타지</option>
               <option value="무협">무협</option>
@@ -2733,22 +2736,22 @@
               <option value="공포">공포</option>
               <option value="일상">일상</option>
             </select></label>
-            <label>이용등급 <select id="publicationQuickRating">
-              <option value="ALL">전체 이용가</option>
-              <option value="AGE_15">15세 이상</option>
-              <option value="AGE_19">19세 이상</option>
+            <label data-global-copy>이용등급 <select id="publicationQuickRating">
+              <option data-global-copy value="ALL">전체 이용가</option>
+              <option data-global-copy value="AGE_15">15세 이상</option>
+              <option data-global-copy value="AGE_19">19세 이상</option>
             </select></label>
-            <label>AI 사용 표기 <select id="publicationQuickAi">
-              <option value="NONE">AI 사용 안 함</option>
-              <option value="ASSISTED">AI 보조 사용</option>
-              <option value="GENERATED">AI 생성 포함</option>
+            <label data-global-copy>AI 사용 표기 <select id="publicationQuickAi">
+              <option data-global-copy value="NONE">AI 사용 안 함</option>
+              <option data-global-copy value="ASSISTED">AI 보조 사용</option>
+              <option data-global-copy value="GENERATED">AI 생성 포함</option>
             </select></label>
           </fieldset>
           <div class="creator-editor-actions" hidden>
             <button type="button" id="publicationDesktop" class="btn btn-outline">PC 폭</button>
             <button type="button" id="publicationMobile" class="btn btn-outline">모바일 폭</button>
           </div>
-          <article id="publicationPreview" class="publication-preview" aria-label="독자 화면 미리보기" hidden>
+          <article data-global-copy id="publicationPreview" class="publication-preview" aria-label="독자 화면 미리보기" hidden>
             <h4 id="publicationPreviewTitle"></h4>
             <div id="publicationPreviewBody"></div>
             <div id="publicationPreviewComment"></div>
@@ -2761,11 +2764,11 @@
           </fieldset>
           <div id="publicationScheduleFields" hidden>
             <label>예약 시각 <input id="publicationDueAt" type="datetime-local" aria-describedby="publicationScheduleHelp"></label>
-            <p id="publicationScheduleHelp" class="text-muted small">현재보다 2분 넘게 뒤부터 1년 이내로 예약할 수 있습니다. 입력 시간을 고려해 5분 이상 여유를 두고, 선택한 표시 시간대 기준으로 입력하세요.</p>
-            <label>표시 시간대 <select id="publicationTimezone"><option value="Asia/Seoul">한국 시간 (UTC+9)</option><option value="UTC">UTC</option></select></label>
-            <section id="publicationRecurringBox" class="publication-recurring-box" hidden aria-label="요일 반복 연재 규칙">
-              <p class="small"><strong>요일 반복 예약</strong> · 연재 요일과 시각을 저장하면 기존 예약과 겹치지 않는 다음 슬롯을 자동으로 채울 수 있습니다.</p>
-              <div class="recurring-weekday-group" role="group" aria-label="반복 요일 선택">
+            <p data-global-copy id="publicationScheduleHelp" class="text-muted small">현재보다 2분 넘게 뒤부터 1년 이내로 예약할 수 있습니다. 입력 시간을 고려해 5분 이상 여유를 두고, 선택한 표시 시간대 기준으로 입력하세요.</p>
+            <label data-global-copy>표시 시간대 <select id="publicationTimezone"><option data-global-copy value="Asia/Seoul">한국 시간 (UTC+9)</option><option value="UTC">UTC</option></select></label>
+            <section data-global-copy id="publicationRecurringBox" class="publication-recurring-box" hidden aria-label="요일 반복 연재 규칙">
+              <p class="small"><strong data-global-copy>요일 반복 예약</strong> · 연재 요일과 시각을 저장하면 기존 예약과 겹치지 않는 다음 슬롯을 자동으로 채울 수 있습니다.</p>
+              <div data-global-copy class="recurring-weekday-group" role="group" aria-label="반복 요일 선택">
                 <label><input type="checkbox" id="recurringDay0" data-recurring-day="0"> 일</label>
                 <label><input type="checkbox" id="recurringDay1" data-recurring-day="1"> 월</label>
                 <label><input type="checkbox" id="recurringDay2" data-recurring-day="2"> 화</label>
@@ -2774,7 +2777,7 @@
                 <label><input type="checkbox" id="recurringDay5" data-recurring-day="5"> 금</label>
                 <label><input type="checkbox" id="recurringDay6" data-recurring-day="6"> 토</label>
               </div>
-              <label>반복 시각 <input type="time" id="publicationRecurringTime" value="21:00"></label>
+              <label data-global-copy>반복 시각 <input type="time" id="publicationRecurringTime" value="21:00"></label>
               <button type="button" id="btnSaveRecurringSchedule" class="btn btn-outline btn-sm">반복 규칙 저장</button>
               <button type="button" id="btnFillNextRecurringSlot" class="btn btn-outline btn-sm">다음 슬롯 자동 채우기</button>
               <p id="publicationRecurringStatus" class="text-muted small" role="status" aria-live="polite"></p>
@@ -2791,7 +2794,7 @@
         </section>
         <section id="publicationResult" hidden>
           <p id="publicationResultText"></p>
-          <button type="button" id="publicationRead" class="btn btn-outline">독자 화면 보기</button>
+          <button data-global-copy type="button" id="publicationRead" class="btn btn-outline">독자 화면 보기</button>
           <button type="button" id="publicationCopy" class="btn btn-outline">Copy link</button>
           <button type="button" id="publicationNext" class="btn btn-primary">Write next</button>
         </section>
@@ -2806,7 +2809,7 @@
     <section class="beta-support-dialog" role="dialog" aria-modal="true" aria-labelledby="betaSupportTitle" tabindex="-1">
       <div class="beta-support-dialog-header">
         <h2 id="betaSupportTitle">문의·피드백</h2>
-        <button type="button" class="btn btn-outline btn-sm" id="betaSupportClose" aria-label="문의·피드백 닫기">닫기</button>
+        <button data-global-copy type="button" class="btn btn-outline btn-sm" id="betaSupportClose" aria-label="문의·피드백 닫기">닫기</button>
       </div>
       <div id="betaSupportContent"></div>
     </section>
@@ -2816,7 +2819,7 @@
   <script src="/api/public-config.js"></script>
   <script src="/supabase-admin.js?v=20261130s48"></script>
   <script src="/js/core/auth-session.js?v=20261204e"></script>
-  <script src="/js/core/author-enrollment.js?v=20261204e"></script>
+  <script src="/js/core/author-enrollment.js?v=20261211a"></script>
   <script src="/js/core/account-access.js?v=20261031r6"></script>
   <script src="/js/core/appeals.js?v=117"></script>
   <script src="/js/core/beta-support.js?v=20261204k"></script>

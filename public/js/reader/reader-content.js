@@ -28,8 +28,10 @@
       comment.append(strong, note);
     }
   }
+  const controllers=new WeakMap();
+  function syncTranslation(panel){controllers.get(panel?.querySelector?.('select'))?.();}
   function mountTranslation({panel,body,heading,original,locales,load,isCurrent,onParagraph}) {
-    const names={en:'English',ja:'日本語','zh-Hans':'简体中文'};
+    const names={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية'};
     const available=Object.keys(names).filter(locale=>locales.includes(locale));
     if(!panel||!available.length)return;
     const label=document.createElement('label'),title=document.createElement('span'),select=document.createElement('select');
@@ -41,9 +43,11 @@
       if(locale==='original')text(option,'한국어 원문');else{option.lang=locale;option.textContent=names[locale];}
       select.append(option);
     }
-    const originalTitle=heading?.textContent||'',originalParagraphs=original.content.replace(/\r\n?/g,'\n').split('\n\n');
-    let seq=0;
-    select.addEventListener('change',async()=>{
+    const notice=document.getElementById?.('readerSourceLanguage');
+    let originalTitle=heading?.textContent||'',originalLang=heading?.lang||'ko',hideNotice=notice?.hidden;
+    const originalParagraphs=original.content.replace(/\r\n?/g,'\n').split('\n\n');
+    let seq=0,manual=false,shown=null,preference=window.ReaderI18n?.locale?.();
+    const show=async()=>{
       const request=++seq,locale=select.value;
       let snapshot=original,title=originalTitle,lang='ko',message='';
       if(locale!=='original'){
@@ -60,11 +64,28 @@
       const anchor=[...body.children].findIndex(node=>node.getBoundingClientRect().bottom>0);
       const top=body.children[anchor]?.getBoundingClientRect().top;
       render(body,null,snapshot,(index,_paragraph,version)=>onParagraph(index,originalParagraphs[index]||'',version));
-      body.lang=lang;if(heading)heading.textContent=title;
+      body.lang=lang;body.dir=lang==='ar'?'rtl':'ltr';
+      shown=lang==='ko'?null:{title,lang};
+      if(heading){heading.textContent=shown?.title??originalTitle;heading.lang=shown?.lang??originalLang;heading.dir='auto';}
+      if(notice)notice.hidden=!!shown||hideNotice;
       if(top!==undefined&&body.children[anchor])window.scrollBy(0,body.children[anchor].getBoundingClientRect().top-top);
       if(message)text(status,message);else{status.removeAttribute('data-i18n');status.textContent='';}
+    };
+    select.addEventListener('change',()=>{manual=true;return show();});
+    // Metadata may refresh twice on a language change. Keep an explicit reading choice.
+    controllers.set(select,()=>{
+      originalTitle=heading?.textContent||'';originalLang=heading?.lang||'ko';hideNotice=notice?.hidden;
+      if(shown&&heading){heading.textContent=shown.title;heading.lang=shown.lang;}
+      if(shown&&notice)notice.hidden=true;
+      const next=window.ReaderI18n?.locale?.();
+      if(manual||next===preference)return;
+      preference=next;
+      const target=available.includes(next)?next:'original';
+      if(select.value!==target){select.value=target;void show();}
     });
     label.append(title,select);panel.replaceChildren(label,status);panel.hidden=false;
+    const preferred=window.ReaderI18n?.locale?.();
+    if(available.includes(preferred)){select.value=preferred;void show();}
   }
-  window.ReaderContent = Object.freeze({render,mountTranslation});
+  window.ReaderContent = Object.freeze({render,mountTranslation,syncTranslation});
 })();

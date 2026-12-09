@@ -25,6 +25,8 @@ before(async () => {
   // Idempotency re-apply check
   await db.exec(sql48);
 
+  await db.exec(await read('database/launch/079_arabic_pilot.sql'));
+  await db.exec(await read('database/launch/079_arabic_pilot.sql'));
   await db.exec(`
     update auth.users set email='admin@example.test' where id='${admin}';
     update authoring.novel_translation_settings set enabled=true, character_limit=50000;
@@ -123,6 +125,9 @@ test('lorebook glossary sync exports only is_glossary_term=true rows and drives 
   assert.equal(detailPaid.versionId, paidVer);
   assert.equal(detailPaid.glossaryVersion, 1);
   assert.equal(detailPaid.glossaryTerms.length, 2);
+
+  const arabicDetail = await query("select public.stage48_novel_translation_author($1,'detail',$2,$3,$4) result", [admin,4801,4812,'ar']);
+  assert.equal(arabicDetail.versionId,paidVer);
 
   // Claim -> Finish -> Approve for PAID episode 4812 ('en')
   const claim = await query(

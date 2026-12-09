@@ -1,6 +1,12 @@
 // CMS inventory during migration. Every read/write is authorized again on the server.
 (function(){
   'use strict';
+  // Mark only fixed interface labels. Member and manuscript values use the plain renderer.
+  function copyLabel(...args) {
+    const element = el(...args);
+    element.setAttribute?.('data-global-copy','');
+    return element;
+  }
   let turn=0,offset=0,query='',current='',kind='author',source='CONTENT_REVIEW';
   const actor=()=>window.WebNovelsAuth?.getActor();
   const can=p=>actor()?.admin?.role==='SUPER_ADMIN'||actor()?.admin?.permissions?.includes(p);
@@ -12,11 +18,11 @@
     cases:'신고·콘텐츠 검수',appeals:'이의제기',settlements:'작가 정산',roles:'서브관리자 등록·권한',audit:'감사·처리 기록',settings:'서비스 운영 설정'};
   function el(parent,tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;parent.append(n);return n;}
   function button(parent,label,action,cls='btn btn-outline btn-sm'){const b=el(parent,'button',label,cls);b.type='button';b.onclick=action;return b;}
-  const date=value=>value?new Date(value).toLocaleString('ko-KR'):'—';
+  const date=value=>value?new Date(value).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR'):'—';
   function notice(root,text){return el(root,'p',text,'cms-notice');}
   const financeEndpoint='/api/v2/admin/settlement/reconcile';
   const api=(path,options)=>window.WebNovelsAuth.api(financeEndpoint+path,options);
-  const digits=n=>BigInt(n).toLocaleString('ko-KR');
+  const digits=n=>BigInt(n).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR');
   function financeTable(host,title,headers,rows){
     el(host,'h4',title);
     if(!rows.length){notice(host,'해당 내역이 없습니다.');return;}
@@ -33,7 +39,7 @@
   }
   function rateEditor(root,valid){
     const panel=el(root,'section',null,'finance-panel');
-    el(panel,'h3','전체 작품 회차 단가');
+    copyLabel(panel,'h3','전체 작품 회차 단가');
     notice(panel,'웹소설·웹툰 공통 · 회원 1~2화 무료 · 3화부터 소장할 때 한 번 차감합니다. 1P = 1원이며 충전 보너스와 기존 구매 내역은 유지됩니다.');
     const status=notice(panel,'단가 조회 중');status.setAttribute('role','status');
     const controls=el(panel,'div',null,'finance-controls');
@@ -44,7 +50,7 @@
       if(!current||!input.reportValidity())return;
       const points=Number(input.value);
       if(points===current.points){status.textContent='현재 단가와 같습니다.';return;}
-      if(window.confirm('모든 작품의 새 구매에 '+current.points+'P → '+points+'P를 즉시 적용할까요?'))
+      if(window.confirm(window.GlobalUI?.text('모든 작품의 새 구매에 {old}P → {next}P를 즉시 적용할까요?',{old:current.points,next:points}) ?? ('모든 작품의 새 구매에 '+current.points+'P → '+points+'P를 즉시 적용할까요?')))
         await load({action:'set-rate',points,revision:current.revision});
     },'btn btn-primary');
     const at=el(el(controls,'label','예약 시각 (기기 시간)'),'input');at.type='datetime-local';
@@ -52,11 +58,11 @@
       if(!current||!input.reportValidity())return;
       const time=new Date(at.value),points=Number(input.value);
       if(!(time.getTime()>Date.now())||points===current.points){status.textContent='현재와 다른 단가와 미래 시각을 입력하세요.';return;}
-      if(window.confirm(date(time)+'부터 '+points+'P를 적용하고 독자에게 미리 안내할까요?'))
+      if(window.confirm(window.GlobalUI?.text('{date}부터 {points}P를 적용하고 독자에게 미리 안내할까요?',{date:date(time),points}) ?? (date(time)+'부터 '+points+'P를 적용하고 독자에게 미리 안내할까요?')))
         await load({action:'schedule-rate',points,revision:current.revision,at:time.toISOString()});
     });
     const cancel=button(controls,'예약 취소',async()=>{
-      if(current?.upcoming&&window.confirm('단가 변경 예약을 취소할까요?'))await load({action:'cancel-rate',revision:current.revision});
+      if(current?.upcoming&&window.confirm(window.GlobalUI?.text('단가 변경 예약을 취소할까요?') ?? ('단가 변경 예약을 취소할까요?')))await load({action:'cancel-rate',revision:current.revision});
     });
     const refresh=button(controls,'단가 다시 조회',()=>load());
     const log=el(panel,'details');el(log,'summary','최근 단가 변경 10건');
@@ -159,7 +165,7 @@
   }
   function financeOverview(root,valid){
     const panel=el(root,'section',null,'finance-panel');
-    el(panel,'h3','매출과 작가 정산');
+    copyLabel(panel,'h3','매출과 작가 정산');
     const controls=el(panel,'div',null,'finance-controls');
     const now=new Date(Date.now()+9*3600000);
     const month=(label,d)=>{const input=el(el(controls,'label',label),'input');input.type='month';input.value=d.toISOString().slice(0,7);return input;};
@@ -215,7 +221,7 @@
         const alerts=rows.filter(row=>/^(부족|판단 보류)/.test(row[5]));
         const warning=el(reserves,'div',null,alerts.length?'reserve-warning':'reserve-ok');
         warning.setAttribute('role',alerts.length?'alert':'status');
-        el(warning,'strong',alerts.length?'송금 전 잔액 확인 필요':'조회된 잔액이 예정 지급액을 충당합니다.');
+        copyLabel(warning,'strong',alerts.length?'송금 전 잔액 확인 필요':'조회된 잔액이 예정 지급액을 충당합니다.');
         for(const row of alerts)el(warning,'p',row[0]+' · '+row[5]);
         notice(reserves,'조회 시점 기준입니다. 송금 전 잔액을 갱신하고 네트워크 수수료용 기본 코인도 확인하세요.');
         financeTable(reserves,'전체 기간 송금 준비금',['지급 자산','신청','승인','합계','온체인 잔액','지급 후','잔액 확인'],rows);
@@ -228,14 +234,14 @@
     const display=window.SettlementTransfer;
     const valid=()=>isCurrent()&&actor()?.admin?.role==='SUPER_ADMIN'&&actor().admin.is_active===true;
     if(!valid()||!display)return;
-    el(root,'h3',pendingOnly?'USDC · USDT 승인 대기 정산':'USDC · USDT 정산 요청');
+    copyLabel(root,'h3',pendingOnly?'USDC · USDT 승인 대기 정산':'USDC · USDT 정산 요청');
     const status=notice(root,'정산 요청을 조회하고 있습니다.');status.setAttribute('role','status');
     let busy=false,version=0;
     const refresh=button(root,'정산 요청 새로고침',()=>{window.AdminOperations?.refreshFinance?.();return load();});
     const filters=pendingOnly?null:el(root,'div',null,'finance-tools');
     let selected='ALL';
     const rows=el(root,'div');
-    const amount=n=>Number(n||0).toLocaleString('ko-KR');
+    const amount=n=>Number(n||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR');
     async function load(message=''){
       if(!valid()||busy)return;
       const seq=++version;
@@ -279,9 +285,9 @@
           if(facts){
             const destination=el(card,'section',null,'payout-destination');
             destination.className='payout-destination';
-            el(destination,'strong','송금 네트워크 · Chain');
+            copyLabel(destination,'strong','송금 네트워크 · Chain');
             el(destination,'p',route.label+' · '+s.payoutCurrency);
-            el(destination,'strong','수령 지갑 · Public Address');
+            copyLabel(destination,'strong','수령 지갑 · Public Address');
             const address=el(destination,'code',s.stablecoin.recipient);address.dir='ltr';
             const copy=el(destination,'button','수령 주소 복사');copy.type='button';copy.className='btn btn-outline';
             copy.onclick=async()=>{try{await navigator.clipboard.writeText(s.stablecoin.recipient);copy.textContent='주소 복사 완료';}catch{copy.textContent='위 주소를 직접 복사하세요';}};
@@ -316,9 +322,9 @@
             if(success)await load(action==='mark-paid'?'송금 거래를 검증하고 지급 완료로 기록했습니다.':action==='approve'?(pendingOnly?'승인했습니다. 상단 작가 송금·지급 내역에서 확정 수량을 확인하세요.':'승인했습니다. 아래 확정된 수량으로 송금하세요.'):'정산 신청을 취소했습니다.');
           }
           if(!facts){
-            el(card,'p',s.stablecoin?'명세서의 네트워크·토큰·수령 정보를 확인할 수 없습니다. 송금 전에 원장을 확인하세요.':'이전 신청에는 확정된 송금 수량이 없습니다. 신청을 취소한 뒤 작가가 다시 신청할 수 있습니다.');
+            copyLabel(card,'p',s.stablecoin?'명세서의 네트워크·토큰·수령 정보를 확인할 수 없습니다. 송금 전에 원장을 확인하세요.':'이전 신청에는 확정된 송금 수량이 없습니다. 신청을 취소한 뒤 작가가 다시 신청할 수 있습니다.');
           }else if(!allowed){
-            el(card,'p','운영 지갑 또는 토큰 계약이 승인된 경로와 일치하지 않습니다. 송금을 중단하고 명세를 확인하세요.','reserve-warning');
+            copyLabel(card,'p','운영 지갑 또는 토큰 계약이 승인된 경로와 일치하지 않습니다. 송금을 중단하고 명세를 확인하세요.','reserve-warning');
           }else if(s.status==='PAYOUT_REQUESTED'){
             const approve=button(card,'정산 승인',()=>submit(approve,'approve'),'btn btn-primary');
 
@@ -417,7 +423,7 @@
   }
   function registerOperator(root,valid,refresh){
     const panel=el(root,'section',null,'co-panel cms-role');
-    el(panel,'h3','서브관리자 등록');
+    copyLabel(panel,'h3','서브관리자 등록');
     notice(panel,'이메일 인증을 마친 회원을 등록합니다. 등록 후 아래 목록에서 필요한 업무 권한을 선택해 저장하세요.');
     const form=el(panel,'form'),input=(label,type,max)=>{
       const n=el(el(form,'label',label),'input');n.type=type;n.required=true;n.maxLength=max;n.className='form-control';return n;
@@ -514,18 +520,18 @@
       const result=await window.WebNovelsAuth.api('/api/v2/admin/console?'+params);if(!valid())return;
       loading.textContent='';
       if(page==='dashboard'){
-        const queue=el(root,'section',null,'cms-task-queue');el(queue,'h3','먼저 확인할 운영 업무');
+        const queue=el(root,'section',null,'cms-task-queue');copyLabel(queue,'h3','먼저 확인할 운영 업무');
         notice(queue,`기존 검수 대기 ${result.pendingReviews??'확인 필요'}건 · 신고 대기 ${result.pendingReports??'확인 필요'}건. 공개 후 변경 요청 수는 해당 검토 목록에서 별도로 확인합니다.`);
         if(can('CASE_READ')||can('CONTENT_REVIEW')||can('COMMENT_REPORT'))button(queue,'콘텐츠 검토·공개 후 변경 요청',()=>{if(valid())window.AdminOperations?.navigate('cases');});
         if(can('OPERATIONS_READ')||can('CASE_READ'))button(queue,'베타 운영 · 오류 및 문의 지원함',()=>{if(valid())window.AdminOperations?.navigate('beta-operations');});
         notice(queue,'새 회차의 최초 발행은 작가가 진행합니다. 공개본의 수정·삭제 요청과 신고·문의는 해당 처리함에서 확인하세요.');
-        el(root,'h3','등록 자료 현황');
+        copyLabel(root,'h3','등록 자료 현황');
         const cards=el(root,'div',null,'cms-metrics');
         for(const [key,label] of [['works','작품'],['episodes','회차'],['authors','작가'],['readers','독자'],['pendingReviews','대기 검수'],['pendingReports','대기 신고']]){
           const card=el(cards,'article',null,'cms-metric');el(card,'span',label);el(card,'strong',result[key]??'확인 필요');
         }
         notice(root,`원본 본문 확인이 필요한 회차: ${result.emptyOriginals??'확인 필요'}개. 등록 건수는 공개 가능 건수와 다릅니다.`);
-        el(root,'h3','서비스 준비 상태');settings(root);window.GrowthStudio?.admin(root);return;
+        copyLabel(root,'h3','서비스 준비 상태');settings(root);window.GrowthStudio?.admin(root);return;
       }
       const items=result.items||[];
       if(page==='works'){

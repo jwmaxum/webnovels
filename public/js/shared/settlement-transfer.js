@@ -49,7 +49,7 @@
       ['수령 주소', quote.recipient],
       ['토큰 계약 주소', quote.tokenContract],
       ['적용 시세', '1 ' + quote.currency + ' = ' + quote.rateKrw + '원'],
-      ['시세 기준 시각', new Date(quote.quotedAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST'],
+      ['시세 기준 시각', new Date(quote.quotedAt).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR',{timeZone:'Asia/Seoul'})+' KST'],
       ...(quote.rateSource ? [['시세 출처', quote.rateSource]] : [])
     ];
   }
@@ -59,7 +59,13 @@
     for (const [label, value] of rows) {
       const term = document.createElement('dt'), definition = document.createElement('dd');
       term.textContent = label;
-      definition.textContent = String(value);
+      // Isolate addresses and exact decimal amounts from surrounding RTL labels.
+      definition.dir='ltr';
+      definition.translate=false;
+      const translated=window.ReaderI18n?.locale?.() && window.ReaderI18n.locale()!=='ko';
+      const display=translated && label==='네트워크' ? String(value).replace('메인넷','Mainnet')
+        : translated && label==='적용 시세' ? String(value).replace(/원$/,' KRW') : String(value);
+      definition.textContent = display;
       list.append(term, definition);
     }
     root.append(list);

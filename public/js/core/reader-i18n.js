@@ -36,6 +36,7 @@
     const translation = locale => catalogs.map(catalog => owned(owned(catalog, locale), key))
       .find(entry => typeof entry === 'string');
     const text = (current === 'ar' ? owned(window.ReaderArabicMessages, key) : translation(current))
+      ?? (window.GlobalUI?.has(key) ? window.GlobalUI.text(key) : undefined)
       ?? translation(defaultLocale);
     return (text ?? String(key)).replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g,
       (match, name) => Object.hasOwn(values, name) ? String(values[name]) : match);

@@ -1,7 +1,7 @@
 import '../public/js/shared/manuscript-document.js';
 
-export const NOVEL_TRANSLATION_LOCALES=Object.freeze(['en','ja','zh-Hans']);
-const targetCodes=Object.freeze({en:'en',ja:'ja','zh-Hans':'zh-CN'});
+export const NOVEL_TRANSLATION_LOCALES=Object.freeze(['en','ja','zh-Hans','ar']);
+const targetCodes=Object.freeze({en:'en',ja:'ja','zh-Hans':'zh-CN',ar:'ar'});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const id=value=>typeof value==='string'&&/^[1-9]\d{0,18}$/.test(value)&&BigInt(value)<=9223372036854775807n;
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);

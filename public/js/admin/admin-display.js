@@ -1,6 +1,12 @@
 /* OP-03: one explicit, administrator-selected display document. */
 (function(){
   'use strict';
+  // Mark only fixed interface labels. Member and manuscript values use the plain renderer.
+  function copyLabel(...args) {
+    const element = el(...args);
+    element.setAttribute?.('data-global-copy','');
+    return element;
+  }
   const actor=()=>window.WebNovelsAuth?.getActor();
   const allowed=()=>!!actor()?.userId&&!!actor()?.admin&&actor().admin.is_active!==false&&
     (actor().admin.role==='SUPER_ADMIN'||actor().admin.permissions?.includes('CURATION_WRITE'));
@@ -23,7 +29,7 @@
   const kst=value=>value&&Number.isFinite(Date.parse(value))?new Date(Date.parse(value)+9*3600000).toISOString().slice(0,16):'';
   const utc=value=>{if(!value)return null;if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))throw Error('한국 시간의 날짜와 시각을 확인해주세요.');
     const stamp=new Date(value+'+09:00');if(!Number.isFinite(stamp.getTime())||kst(stamp.toISOString())!==value)throw Error('한국 시간의 날짜와 시각을 확인해주세요.');return stamp.toISOString();};
-  const date=value=>value?new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})+' KST':'제한 없음';
+  const date=value=>value?new Date(value).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR',{timeZone:'Asia/Seoul'})+' KST':'제한 없음';
   const href=value=>value===''||typeof value==='string'&&(/^(?:\/home|\/discover|\/recommendations)\/?$/.test(value)||/^\/company\/$/.test(value)||/^\/policies\/(?:terms|privacy|refund|settlement)\/$/.test(value)||/^\/works\/[1-9][0-9]*$/.test(value)&&workId(value.slice(7)));
   const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
   const text=(value,max)=>typeof value==='string'&&value.length<=max&&!/[<>\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)&&!/[\uD800-\uDFFF]/u.test(value);
@@ -77,11 +83,11 @@
     function drawPublished(){
       if(!livePanel)return;
       livePanel.replaceChildren();
-      el(livePanel,'h4','현재 독자에게 공개 중');
+      copyLabel(livePanel,'h4','현재 독자에게 공개 중');
       const notice=published===undefined?'공개 추천을 확인하는 중입니다.':published===null?'공개 추천을 확인하지 못했습니다.':
         published.publication?'추천 페이지에 공개된 작품 '+published.total+'개':'현재 발행된 추천 목록이 없습니다.';
       status(livePanel,notice);
-      const link=el(livePanel,'a','독자 추천 페이지 열기');link.href='/recommendations';
+      const link=copyLabel(livePanel,'a','독자 추천 페이지 열기');link.href='/recommendations';
       button(livePanel,'공개 상태 새로고침',refreshPublished);
       if(!published?.items.length)return;
       const list=el(livePanel,'ol');
@@ -153,7 +159,7 @@
           if(data.currentDisplay){
             const versions=[['현재 공개',data.currentDisplay],['복원 후보',data.display]];
             if(data.nextDisplay)versions.push(['다음 예약',data.nextDisplay]);
-            el(area,'h4','홈 배치 비교');
+            copyLabel(area,'h4','홈 배치 비교');
             el(area,'p','왼쪽 배치와 비교해 이동한 영역과 추천 추가·제외를 표시합니다. 예약 시점의 작품 공개 상태에 따라 달라질 수 있습니다.');
             const columns=el(area,'div',null,'release-comparison');
             const rows=d=>window.ReaderDisplay.sectionOrder(d).map((k,i)=>{
@@ -199,7 +205,7 @@
               if(data.revision!==state.revision){note.textContent='다른 변경이 있습니다. 화면을 새로고침해주세요.';return;}
               const why=reason.value.trim();
               if(why.length<3||why.length>440){note.textContent='복원 사유를 3~440자로 입력해주세요.';reason.focus();return;}
-              if(!window.confirm('#'+row.number+' 배치로 홈과 추천 목록을 지금 변경할까요?'))return;
+              if(!window.confirm(window.GlobalUI?.text('#{number} 배치로 홈과 추천 목록을 지금 변경할까요?',{number:row.number}) ?? ('#'+row.number+' 배치로 홈과 추천 목록을 지금 변경할까요?')))return;
               state.reason=why;
               return mutate('restoreHome',()=>({releaseId:row.id,revision:data.revision,token:data.token}));
             },true);
@@ -214,9 +220,9 @@
     function quickPanel(parent){
       const seq=++choicesTurn,active=()=>current()&&seq===choicesTurn;
       const box=el(parent,'section',null,'display-panel');
-      el(box,'h4','작품별 홈 전시');
-      el(box,'p','추천은 직접 선정합니다. 홈에는 최대 8개, 추천 메뉴에는 전체가 표시됩니다. 신작은 첫 공개순, 완결은 최근 연재순으로 8개를 자동 선정합니다. 직접 선택한 작품이 먼저 표시됩니다.','display-hint');
-      el(box,'p','랭킹은 최근 7일 독자 수 기준입니다. 완결 전시는 작품의 실제 연재 상태를 바꾸지 않습니다. 추천을 변경하면 해당 작품의 추천 예약 기간도 초기화됩니다.','display-hint');
+      copyLabel(box,'h4','작품별 홈 전시');
+      copyLabel(box,'p','추천은 직접 선정합니다. 홈에는 최대 8개, 추천 메뉴에는 전체가 표시됩니다. 신작은 첫 공개순, 완결은 최근 연재순으로 8개를 자동 선정합니다. 직접 선택한 작품이 먼저 표시됩니다.','display-hint');
+      copyLabel(box,'p','랭킹은 최근 7일 독자 수 기준입니다. 완결 전시는 작품의 실제 연재 상태를 바꾸지 않습니다. 추천을 변경하면 해당 작품의 추천 예약 기간도 초기화됩니다.','display-hint');
       const form=el(box,'form',null,'display-actions'),q=field(form,'작품명 또는 작가 필명','search',filters.q,100);
       const type=select(form,'유형',[['ALL','전체'],['NOVEL','웹소설'],['WEBTOON','웹툰']],filters.type,()=>{});
       const category=select(form,'전시 구분',[['all','전체'],['rank','랭킹'],['recommended','추천'],['new','신작'],['completed','완결'],['manual','직접 설정']],filters.section,()=>{});
@@ -233,7 +239,7 @@
       const workspace=el(editor,'div'),hint=status(workspace,'');
       el(workspace,'p','홈 영역이나 작품 표지를 끌어 놓거나 화살표로 옮기세요. 숨김 또는 내용이 없는 영역은 독자 홈에서 생략됩니다. 신작·완결은 현재 노출 대상 안에서 순서만 지정합니다. 새로 포함된 작품은 지정 순서 뒤에 표시됩니다.','display-hint');
       const board=el(workspace,'div'),tools=el(workspace,'div',null,'display-actions');
-      el(tools,'h4','독자 홈 미리보기');
+      copyLabel(tools,'h4','독자 홈 미리보기');
       const confirmOrder=button(tools,'확인 · 홈에 반영',submit,true);
       const frame=document.createElement('iframe');frame.className='home-preview-frame';
       frame.title='비회원 독자 홈 본문 미리보기';frame.setAttribute('sandbox','allow-same-origin');workspace.append(frame);
@@ -488,7 +494,7 @@
       if(!state.canEdit)status(section,'조회 전용입니다. 전시 내용을 변경할 수 없습니다.');
       if(state.conflict){const reload=button(section,'최신 초안 불러오기',()=>{if(!current())return;state.document=null;state.dirty=false;state.conflict=false;state.preview=null;return render(root,{isCurrent});});reload.disabled=busy||!!state.pending;}
       if(state.pending){status(section,'결과 미확인 요청이 보관되어 있습니다. 새 변경을 만들지 않고 같은 요청을 확인합니다.');const retry=button(section,'같은 요청 다시 확인',()=>mutate(state.pending.action,()=>({})),true);retry.disabled=busy||state.conflict||!state.canEdit;}
-      const actions=el(section,'section',null,'display-panel');el(actions,'h4','저장·미리보기·발행');
+      const actions=el(section,'section',null,'display-panel');copyLabel(actions,'h4','저장·미리보기·발행');
       const reason=field(actions,'변경 사유 (3~500자)','textarea',state.reason,500);reason.oninput=()=>{state.reason=reason.value;};reason.minLength=3;controls.push(reason);
       const toolbar=el(actions,'div',null,'display-actions');const save=button(toolbar,'초안 저장',()=>{state.reason=reason.value;return mutate('save',()=>({revision:state.revision,document:clone(state.document)}));},true);save.disabled=!editable();
       const preview=button(toolbar,'저장한 초안 미리보기',previewDraft);previewControl=preview;preview.disabled=!current()||busy||!!state.pending||state.conflict||state.dirty;
@@ -516,7 +522,7 @@
       if(card?.eligible===false)el(panel,'p','현재 공개 제외: '+exclusionName(card.exclusionReason),'display-hint');return panel;}
     function add(card){if(!editable()||!workId(card?.id))return;if(state.document.selections.some(row=>row.workId===card.id)){feedback.textContent='이미 선정한 작품입니다.';return;}if(state.document.selections.length>=200){feedback.textContent='선정 작품은 최대 200개입니다.';return;}
       state.cards.set(card.id,card);const id=crypto.randomUUID();change(()=>state.document.selections.push({id,workId:card.id,home:'NONE',startsAt:null,endsAt:null,enabled:true,caption:''}),id);}
-    function searchPanel(parent){const panel=el(parent,'section',null,'display-panel');el(panel,'h4','작품 검색·선정');const form=el(panel,'form',null,'display-form');form.setAttribute('aria-label','추천 작품 검색');
+    function searchPanel(parent){const panel=el(parent,'section',null,'display-panel');copyLabel(panel,'h4','작품 검색·선정');const form=el(panel,'form',null,'display-form');form.setAttribute('aria-label','추천 작품 검색');
       const q=field(form,'작품명·필명·작품 ID','search',state.query.q,100),type=select(form,'작품 유형',[['ALL','전체'],['NOVEL','웹소설'],['WEBTOON','웹툰']],state.query.type,()=>{}),actions=el(form,'div',null,'display-actions'),submit=button(actions,'작품 검색',null);submit.type='submit';
       const result=el(panel,'div');
       form.onsubmit=event=>{event.preventDefault();state.query={q:q.value.trim(),type:type.value,offset:0};return loadSearch(result);};
@@ -547,7 +553,7 @@
     function ordering(parent,rows,index,label){const actions=el(parent,'div',null,'display-actions'),up=button(actions,'위로: '+label,()=>move(rows,index,-1)),down=button(actions,'아래로: '+label,()=>move(rows,index,1));up.disabled=!editable()||index===0;down.disabled=!editable()||index===rows.length-1;}
     function documentSettings(parent){
       const blocks=el(parent,'section',null,'display-panel');el(blocks,'h4','홈 블록 순서·표시');state.document.blocks.forEach((row,index)=>{const item=el(blocks,'div',null,'display-work');el(item,'h5',blockNames[row.key]);ordering(item,state.document.blocks,index,blockNames[row.key]);toggle(item,'이 블록 표시',row.enabled,next=>row.enabled=next);bind(item,'블록 제목: '+blockNames[row.key],'text',row.title,60,next=>row.title=next);});
-      const notices=el(parent,'section',null,'display-panel');el(notices,'h4','공지·안내');state.document.notices.forEach((row,index)=>{const item=el(notices,'div',null,'display-work');ordering(item,state.document.notices,index,'공지 '+(index+1));const remove=button(item,'공지 삭제: '+(index+1),()=>change(()=>state.document.notices.splice(index,1)));remove.disabled=!editable();
+      const notices=el(parent,'section',null,'display-panel');copyLabel(notices,'h4','공지·안내');state.document.notices.forEach((row,index)=>{const item=el(notices,'div',null,'display-work');ordering(item,state.document.notices,index,'공지 '+(index+1));const remove=button(item,'공지 삭제: '+(index+1),()=>change(()=>state.document.notices.splice(index,1)));remove.disabled=!editable();
         toggle(item,'이 공지 표시',row.enabled,next=>row.enabled=next);bind(item,'공지 제목','text',row.title,80,next=>row.title=next);bind(item,'공지 본문 (일반 텍스트)','textarea',row.body,2000,next=>row.body=next);bind(item,'공지 연결 경로','text',row.href,120,next=>row.href=next);schedule(item,row);
       });const add=button(notices,'공지 추가',()=>change(()=>{if(state.document.notices.length<10)state.document.notices.push({id:crypto.randomUUID(),title:'새 안내',body:'',href:'',startsAt:null,endsAt:null,enabled:true});}));add.disabled=!editable()||state.document.notices.length>=10;
       const menus=el(parent,'section',null,'display-panel');el(menus,'h4','공개 메뉴 순서·표시명');state.document.menus.forEach((row,index)=>{const item=el(menus,'div',null,'display-work');el(item,'h5',menuNames[row.key]);ordering(item,state.document.menus,index,menuNames[row.key]);const visible=toggle(item,'이 메뉴 표시',row.visible,next=>row.visible=next);if(row.key==='home')protectedControls.add(visible);bind(item,'메뉴 표시명: '+menuNames[row.key],'text',row.label,20,next=>row.label=next);});
@@ -596,7 +602,7 @@
           const row=el(list,'li');el(row,'strong',item.title);
           const old=oldRanks.get(item.id),next=newRanks.get(item.id);
           if(!next)el(row,'small','제외 · '+(excluded.has(item.id)?exclusionName(excluded.get(item.id)):'초안 선정 목록에서 제외'));
-          else if(!old)el(row,'small','추가');
+          else if(!old)copyLabel(row,'small','추가');
           else if(old!==next)el(row,'small',`순번 변경 ${old} → ${next}`);
           if(!currentList&&item.caption)el(row,'p',item.caption);
         }
@@ -610,9 +616,9 @@
         }
       }
     }
-    function previewPanel(parent,result){const panel=el(parent,'section',null,'display-preview');panel.setAttribute('tabindex','-1');el(panel,'h4','발행 전 추천 목록 비교');
+    function previewPanel(parent,result){const panel=el(parent,'section',null,'display-preview');panel.setAttribute('tabindex','-1');copyLabel(panel,'h4','발행 전 추천 목록 비교');
       comparison(panel,result);
-      el(panel,'h4','홈·메뉴 미리보기');
+      copyLabel(panel,'h4','홈·메뉴 미리보기');
       const menu=el(panel,'nav',null,'display-required-links');menu.setAttribute('aria-label','미리보기 공개 메뉴');for(const row of result.public.menus||[])if(row.visible)el(menu,'span',row.label);
       const home=result.public.home;for(const block of result.public.blocks||[]){if(!block.enabled)continue;const item=el(panel,'section',null,'display-work');el(item,'h5',block.title||blockNames[block.key]);
         if(block.key==='hero')el(item,'p',home?.hero?.title||'이 시각의 대표 추천 없음');
@@ -773,7 +779,7 @@
     const user=actor()?.userId,current=()=>!!user&&actor()?.userId===user&&canReadPolicies(actor()?.admin)&&isCurrent();
     if(!current())return;
     const section=el(parent,'section',null,'admin-work-queues');
-    const heading=el(section,'h3','최신 정책 공개 확인');heading.id='adminPolicyVerificationHeading';
+    const heading=copyLabel(section,'h3','최신 정책 공개 확인');heading.id='adminPolicyVerificationHeading';
     section.setAttribute('aria-labelledby',heading.id);
     const feedback=status(section,'');
     const retry=button(section,'정책 확인 현황 다시 불러오기',load);retry.hidden=true;
@@ -856,7 +862,7 @@
             el(row,'p',`공개 페이지 · 버전 ${item.observedVersion||'미표기'} · 시행 ${time(item.observedEffectiveAt)}`);
             if(item.canonicalMatches===false)el(row,'p','공개 페이지의 대표 URL이 발행 주소와 다릅니다.');
           }else if(item.result==='UNAVAILABLE'&&Number.isInteger(item.httpStatus))el(row,'p','응답 코드 HTTP '+item.httpStatus);
-          if(/^\/policies\/(terms|privacy|refund|settlement|youth)\/$/.test(item.publicPath||''))el(row,'a','공개 URL 열기').href=item.publicPath;
+          if(/^\/policies\/(terms|privacy|refund|settlement|youth)\/$/.test(item.publicPath||''))copyLabel(row,'a','공개 URL 열기').href=item.publicPath;
         }
         if(offset>0)button(entries,'이전 이력',()=>load(Math.max(0,offset-20)));
         if(Number.isInteger(data.nextOffset)&&data.nextOffset>offset)button(entries,'다음 이력',()=>load(data.nextOffset));
@@ -980,7 +986,7 @@
         const turn=++reviewTurn,valid=()=>current()&&turn===reviewTurn&&actor()?.admin?.role==='SUPER_ADMIN';
         comparison.replaceChildren();
         const panel=el(comparison,'section',null,'display-preview');
-        const heading=el(panel,'h5','발행 전 정책 비교');heading.setAttribute('tabindex','-1');heading.focus?.();
+        const heading=copyLabel(panel,'h5','발행 전 정책 비교');heading.setAttribute('tabindex','-1');heading.focus?.();
         const notice=status(panel,'현재 공개본과 초안을 불러오는 중입니다…');
         try{
           const review=await window.WebNovelsAuth.api('/api/v2/admin/cms/policies',{method:'POST',body:JSON.stringify({action:'preview',id:item.id})});
@@ -1009,7 +1015,7 @@
           const grid=el(panel,'div',null,'display-editor-grid');
           function column(label,value,lines,type){
             const side=el(grid,'section',null,'display-work');el(side,'h6',label);
-            if(!value){el(side,'p','현재 공개본이 없습니다.');return;}
+            if(!value){copyLabel(side,'p','현재 공개본이 없습니다.');return;}
             el(side,'strong',value.title);el(side,'p',`버전 ${value.versionLabel}`);
             el(side,'p','시행 '+(value.effectiveAt?date(value.effectiveAt):type==='ins'?'발행 시각':'기본 문서의 시행일 미표기'));
             const body=el(side,'div',null,'display-notice display-policy-body');

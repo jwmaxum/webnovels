@@ -1548,6 +1548,7 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
       if (item.titleLanguage) element.lang = item.titleLanguage;
     }
     heading.removeAttribute?.('data-i18n');
+    heading.lang = shownEpisode.titleLanguage || workInfo.originalLanguage || 'ko';
     heading.textContent = t('{title} ({number}화)', {title: shownEpisode.title, number: i18n?.number(epNum) ?? epNum});
     const sourceLanguage = document.getElementById('readerSourceLanguage');
     if (i18n && sourceLanguage) {
@@ -1555,13 +1556,14 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
       sourceLanguage.hidden = source === i18n.locale();
       sourceLanguage.textContent = t('원문 · {language}', {language: i18n.language(source)});
     }
+    window.ReaderContent?.syncTranslation?.(document.getElementById('readerNovelTranslation'));
   }
   updateTitles(work, ep);
 
   // 4. 웹툰 vs 웹소설 분기 렌더링
   const textBodyEl = document.getElementById('readerBody');
   const webtoonViewerEl = document.getElementById('readerWebtoonViewer');
-  if (textBodyEl) textBodyEl.lang = work.originalLanguage ?? work.localization?.sourceLocale ?? 'ko';
+  if (textBodyEl) { textBodyEl.lang = work.originalLanguage ?? work.localization?.sourceLocale ?? 'ko'; textBodyEl.dir = textBodyEl.lang === 'ar' ? 'rtl' : 'ltr'; }
 
   document.querySelector('.reader-container')?.classList.toggle('is-webtoon',!!loadedWebtoon?.panels?.length||work.contentType==='WEBTOON');
   if(loadedWebtoon?.panels?.length){
