@@ -22,6 +22,61 @@ const doc={version:1,paragraphs:[{align:'center',indent:0,runs:[{text:'첫 문�
 test('additive migrations are repeatable and do not expose private original RPCs',async()=>{
  for(const name of ['021_manuscript_documents','022_publication_change_review'])await db.exec(await readFile(new URL('../database/authoring/'+name+'.sql',import.meta.url),'utf8'));
 });
+test('finale belongs to the owner, completes only on release and does not edit the manuscript',async()=>{
+ await db.exec(await readFile(new URL('../database/authoring/028_publication_history_contract.sql',import.meta.url),'utf8'));
+ const migration=await readFile(new URL('../database/launch/078_episode_finale.sql',import.meta.url),'utf8');
+ await db.exec(migration);await db.exec(migration);
+ const call=(user,action,w,id,ep,data,key=null)=>query('select public.creator_publications_v18($1,$2,$3,$4,$5,$6,$7) result',[user,action,w,id,ep,j(data),key]);
+ const state=w=>query("select jsonb_build_array(s.serial_state,w.is_completed,w.status::text) result from works w join authoring.work_state s on s.work_id=w.id where w.id=$1",[w]);
+ const immediate={revision:'1',episodeNumber:1,mode:'NOW',rightsConfirmed:true,finalEpisode:true};
+ const scheduled={...immediate,mode:'SCHEDULED',dueAt:new Date(Date.now()+3600000).toISOString(),displayTimezone:'Asia/Seoul'};
+ for(const role of ['anon','authenticated','service_role']){
+   await db.exec('set role '+role);
+   try{
+     await assert.rejects(db.query('select * from authoring.finale_versions'),/permission denied/);
+     await assert.rejects(db.query('select authoring.complete_series(1,1)'),/permission denied/);
+     if(role!=='service_role')await assert.rejects(call(admin,'list',1,null,null,{}),/permission denied/);
+     else assert.ok(await call(admin,'list',1,null,null,{}));
+   }finally{await db.exec('reset role');}
+ }
+ const w=await work(),id=uid(),key=uid();await draft(w,id);
+ assert.ok((await call(reader,'publish',w,id,null,immediate,key)).error);
+ const first=await call(admin,'publish',w,id,null,immediate,key);
+ assert.equal(first.publication?.finalEpisode,true,j(first));
+ assert.deepEqual(await state(w),['COMPLETED',true,'COMPLETED']);
+ assert.equal((await call(admin,'publish',w,id,null,immediate,key)).publication.episodeId,first.publication.episodeId);
+ assert.equal((await call(admin,'publish',w,id,null,{...immediate,finalEpisode:false},key)).status,409);
+ const next=uid();await draft(w,next);
+ assert.equal((await pub(w,next,'1',uid(),2)).error,'SERIES_ALREADY_FINAL');
+ const old=await work(),one=uid(),two=uid();await draft(old,one);
+ const ep1=(await pub(old,one)).publication.episodeId;await draft(old,two);
+ const ep2=(await pub(old,two,'1',uid(),2)).publication.episodeId;
+ assert.ok((await call(reader,'finish',old,null,ep2,{})).error);
+ assert.equal((await call(admin,'finish',old,null,ep1,{})).error,'FINAL_EPISODE_NOT_LAST');
+ assert.equal((await call(admin,'finish',old,null,ep2,{})).completed,true);
+ assert.deepEqual(await state(old),['COMPLETED',true,'COMPLETED']);
+ for(const cancel of [true,false,'fail']){
+   const sw=await work(),sid=uid();await draft(sw,sid);
+   const res=await call(admin,'publish',sw,sid,null,scheduled,uid());
+   assert.equal(res.publication?.status,'SCHEDULED',j(res));
+   assert.equal((await state(sw))[0],'ONGOING');
+   const p=res.publication;
+   assert.equal((await call(admin,'list',sw,null,null,{})).publications[0].finalEpisode,true);
+   if(cancel===true){
+     const out=await call(admin,'cancel',sw,null,p.episodeId,{generation:p.generation});
+     assert.equal(out.publication?.status,'CANCELLED',j(out));
+     assert.equal((await state(sw))[0],'ONGOING');
+   }else{
+     await db.query("update authoring.schedules set due_at=now()-interval '1 minute',next_attempt_at=null where id=$1",[p.scheduleId]);
+     if(cancel==='fail')await db.query('update authoring.work_state set rating_confirmed=false where work_id=$1',[sw]);
+     await db.query('select public.run_creator_schedules_v18(20)');
+     if(cancel==='fail'){
+       assert.equal((await state(sw))[0],'ONGOING');
+       assert.equal((await call(admin,'list',sw,null,null,{})).publications[0].status,'FAILED');
+     }else assert.deepEqual(await state(sw),['COMPLETED',true,'COMPLETED']);
+   }
+ }
+});
 test('first-work selection is atomic with creation, survives retries, and cannot be bypassed',async()=>{
  const migration=await readFile(new URL('../database/authoring/034_first_work_registration.sql',import.meta.url),'utf8');
  const role=async(name,run)=>{await db.exec('set role '+name);try{return await run();}finally{await db.exec('reset role');}};

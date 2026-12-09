@@ -218,3 +218,9 @@
   #creatorTab-new-ep #studioNumberRefresh { min-width: 44px; min-height: 44px; }
   #creatorTab-new-ep .studio-work-picker { gap: 6px; }
 }
+
+#modalCreatorPublication #publicationFinalOption[hidden] { display: none; }
+#modalCreatorPublication #publicationFinalOption:not([hidden]) {
+  padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer;
+}
+#modalCreatorPublication #publicationFinalHelp { display: block; margin-inline-start: 1.6rem; color: var(--text-secondary); }

@@ -1,7 +1,16 @@
 // Presentation only. Never translate manuscript text, work titles or account data.
 (function () {
   'use strict';
-  const rows = `Move up|위로|上へ|上移|تحريك لأعلى
+  const rows = `Mark this as the final episode|이 회차로 완결|この話を最終話にする|将本话设为最终话|تعيين هذه الحلقة كحلقة أخيرة
+The series will be marked complete when this episode goes live.|이 회차가 실제로 공개되면 작품이 완결로 표시됩니다.|この話の公開時に作品が完結になります。|本话公开时作品将标为完结。|سيُصنّف العمل كمكتمل عند نشر هذه الحلقة.
+Final episode|완결편|最終話|最终话|الحلقة الأخيرة
+Mark as complete|완결로 표시|完結にする|标为完结|تحديد كمكتمل
+Complete this series with episode {n}? The published content will stay unchanged.|{n}화를 마지막으로 작품을 완결 처리할까요? 공개된 본문은 변경되지 않습니다.|第{n}話で完結にしますか？本文は変更されません。|确认以第{n}话完结？正文不会更改。|هل تريد إنهاء العمل بالحلقة {n}؟ لن يتغير المحتوى.
+Series completed.|작품을 완결로 표시했습니다.|完結にしました。|作品已完结。|تم تحديد العمل كمكتمل.
+Final episode scheduled.|완결편을 예약했습니다.|最終話を予約しました。|已预约最终话。|تمت جدولة الحلقة الأخيرة.
+Check the last public episode and any scheduled episodes.|마지막 공개 회차와 예약 순서를 확인해주세요. 완결편보다 뒤에 공개될 예약이 없어야 합니다.|最終公開話と予約順を確認してください。|请检查最后公开的章节与排期。|تحقق من آخر حلقة منشورة ومواعيد النشر.
+Reopen the series or cancel the scheduled finale before adding episodes.|새 회차를 추가하려면 연재를 재개하거나 완결편 예약을 취소해주세요.|連載を再開するか最終話の予約を解除してください。|请恢复连载或取消最终话预约。|استأنف النشر أو ألغِ جدولة الحلقة الأخيرة.
+Move up|위로|上へ|上移|تحريك لأعلى
 Move down|아래로|下へ|下移|تحريك لأسفل
 Cover image|대표 이미지|代表画像|封面图|صورة الغلاف
 Remove from episode|회차에서 제외|この話から外す|从本话移除|إزالة من الحلقة
@@ -214,7 +223,7 @@ Read episode|독자 화면에서 보기|読者画面で見る|在阅读页查看
     '#creatorWorksContainer .studio-work-actions button','#creatorWorksContainer [data-detail-tab]',
     '#creatorWorksContainer button[id^="cw"]','#creatorWorksContainer button[type="submit"]',
     '#modalCreatorPublication button[id]','#modalCreatorPublication legend','#modalCreatorPublication label',
-    '#publicationNowLabel','#publicationScheduledLabel','#publicationControls h4','#adminGlobalSearch button','#adminGlobalSearch label','#cwFilter option','.cw-toolbar label',
+    '#publicationFinalHelp','[data-finale-action]','#publicationNowLabel','#publicationScheduledLabel','#publicationControls h4','#adminGlobalSearch button','#adminGlobalSearch label','#cwFilter option','.cw-toolbar label',
     '#adminOperationsNav a','#adminSectionTabs a','#adminBreadcrumbs span','#adminWorkspaceHeading',
     '.admin-overview-card','.cms-toolbar a','.cms-toolbar button','.cms-header h1','.cms-eyebrow',
     '[data-menu-label]','[data-reader-locale] option[value="auto"]'

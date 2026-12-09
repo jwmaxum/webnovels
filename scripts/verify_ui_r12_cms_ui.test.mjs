@@ -102,3 +102,14 @@ test('work title enters the management workspace while draft and settings stay d
   const walk=node=>{if(node.tagName==='button'&&node.attrs.some(a=>a.name==='data-open-work-id'))button=node;for(const child of node.childNodes||[])walk(child);};walk(parsed);
   assert.equal(button.attrs.find(a=>a.name==='data-open-work-id').value,wid);assert.match(card,/회차와 열람수 관리/);assert.match(card,/data-write-work-id/);assert.match(card,/data-work-id/);assert.ok(!card.includes('<작품>'));
 });
+
+test('author can confirm completion only on the highest public episode',async()=>{
+  const app=fixture([{episodes:[row({episode_number:9}),row({id:'2',episode_number:4})]},{completed:true}]);
+  await app.ui.episodes(app.root,wid,'ONGOING');
+  const button=app.root.querySelectorAll('button').filter(b=>b.textContent==='Mark as complete');
+  assert.equal(button.length,1);
+  app.context.confirm=()=>false;await button[0].onclick();assert.equal(app.calls.length,1);
+  app.context.confirm=()=>true;await button[0].onclick();
+  assert.equal(app.calls[1].path,'/api/v2/creator/publications/finish/'+eid+'?workId='+wid);
+  assert.match(app.root.querySelector('#coEpisodeRows').textContent,/Final episode/);
+});

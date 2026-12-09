@@ -47,7 +47,7 @@
   <link rel="stylesheet" href="/css/reader-shell.css?v=20261031r3">
   <link rel="stylesheet" href="/css/reader-experience.css?v=20261031r7">
   <link rel="stylesheet" href="/css/reader-locales.css?v=20261106mlar">
-  <link rel="stylesheet" href="/css/author-studio.css?v=20261209e">
+  <link rel="stylesheet" href="/css/author-studio.css?v=20261210a">
   <link rel="stylesheet" href="/css/operations-account.css?v=20261031r6">
   <link rel="stylesheet" href="/css/admin-shell.css?v=20261101op01">
   <link rel="stylesheet" href="/css/admin-members.css?v=20261101op02">
@@ -2615,10 +2615,10 @@
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
   <script src="/js/core/reader-arabic-messages.js?v=20261204g"></script>
   <script src="/js/core/reader-i18n.js?v=20261209e"></script>
-  <script src="/js/core/studio-menus.js?v=20261209e"></script>
+  <script src="/js/core/studio-menus.js?v=20261210a"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=126"></script>
-  <script src="/js/core/role-modules.js?v=20261209e"></script>
+  <script src="/js/core/role-modules.js?v=20261210a"></script>
   <script src="/js/core/router.js?v=20261128s40"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
@@ -2631,7 +2631,7 @@
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
   <script src="/js/reader/reader-collection.js?v=20261206a"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261204j"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261210a"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261204j"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
@@ -2780,6 +2780,11 @@
               <p id="publicationRecurringStatus" class="text-muted small" role="status" aria-live="polite"></p>
             </section>
           </div>
+          <label id="publicationFinalOption" class="publication-rights" hidden>
+            <input type="checkbox" id="publicationFinal" aria-describedby="publicationFinalHelp">
+            Mark this as the final episode
+            <small id="publicationFinalHelp">The series will be marked complete when this episode goes live.</small>
+          </label>
           <label class="publication-rights"><input type="checkbox" id="publicationRights"> 이 원고의 게시 권리가 있으며 작품 정보·등급·AI 표기를 확인했습니다.</label>
           <button type="button" id="publicationCommit" class="btn btn-primary">Publish this version</button>
           </div>

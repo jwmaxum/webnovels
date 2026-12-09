@@ -335,7 +335,7 @@
         for(const key of ['rating','ai_usage_type'])if(!data[key])delete data[key];
         return mutate('update',data,tab,{writeAfterSave});
       };
-      if(tab==='episodes')window.CreatorOperations?.episodes(root().querySelector('#cwEpisodeOperations'),id);
+      if(tab==='episodes')window.CreatorOperations?.episodes(root().querySelector('#cwEpisodeOperations'),id,current.serial_state);
       if(tab==='episodes')window.CreatorNovelTranslations?.mount(root().querySelector('#cwNovelTranslations'),current);
       if(tab==='reactions')window.CreatorOperations?.reactions(root().querySelector('#cwReactions'),id);
       if(tab==='settings')window.CreatorOperations?.serial(current,root().querySelector('#cwSerialOperations'));

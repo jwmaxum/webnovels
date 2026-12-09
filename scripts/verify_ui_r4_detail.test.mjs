@@ -95,3 +95,14 @@ test('leaving detail suppresses a late chapter result and does not reopen work o
   chapters.resolve(ok({episodes:[episode(4)],nextCursor:null}));await pending;
   assert.equal(app.nodes.detailEpisodeList.textContent,'다른 화면');assert.equal(app.context.document.title,'웹노블');
 });
+
+test('only the last public episode of a completed work carries the finale label, even with numbering gaps',async()=>{
+  for(const status of ['COMPLETED','ONGOING']){
+    const app=fixture(url=>ok(url.searchParams.get('action')==='work'?{work:work('10',{status})}:
+      {episodes:[episode(4),episode(9)],nextCursor:null}));
+    await app.ui.detail('10');
+    const rows=app.nodes.detailEpisodeList.children;
+    assert.doesNotMatch(rows[0].textContent,/완결/);
+    assert.equal(rows[1].textContent.includes('완결'),status==='COMPLETED');
+  }
+});

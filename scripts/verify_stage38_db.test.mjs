@@ -128,7 +128,9 @@ test('Part B: 19+ self-attestation unlocks all 19+ novels & webtoons after age v
   const draftToon = uid();
   const manifest = { schemaVersion: 1, assetIds: [assetId], thumbnailAssetId: assetId, credits: { writer: '글', artist: '그림', original: '' } };
   await query("select public.creator_drafts($1,'save',$2,$3,$4,$5) result", [admin, webtoonId, draftToon, j({ title: '19금 웹툰 1화', content: '', authorComment: '', expectedRevision: '0', webtoon: manifest }), uid()]);
-  const pubToon = (await query("select public.creator_publications_v18($1,'publish',$2,$3,null,$4,$5) result", [admin, webtoonId, draftToon, j({ revision: '1', episodeNumber: 1, mode: 'NOW', rightsConfirmed: true }), uid()])).publication;
+  await db.exec(await readFile(new URL('../database/launch/078_episode_finale.sql',import.meta.url),'utf8'));
+  const pubToon = (await query("select public.creator_publications_v18($1,'publish',$2,$3,null,$4,$5) result", [admin, webtoonId, draftToon, j({ revision: '1', episodeNumber: 1, mode: 'NOW', rightsConfirmed: true, finalEpisode:true }), uid()])).publication;
+  assert.equal(pubToon.finalEpisode,true);
   await db.query("update public.works set rating='AGE_19' where id=$1", [webtoonId]);
 
   // Anonymous & unconfirmed users cannot see 19+ works, episodes, content or panels

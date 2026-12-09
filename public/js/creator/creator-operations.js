@@ -59,7 +59,7 @@
       link.onclick=()=>window.CreatorWorks.navigate('/creator/works');
     }catch(error){if(seq===turn)root.textContent='홈을 불러오지 못했습니다. '+reportError(error);}
   }
-  async function episodes(root,workId){
+  async function episodes(root,workId,serialState){
     if(!root||!active())return;
     clearPublishedPreview();
     const seq=++turn,user=actor()?.userId,valid=()=>seq===turn&&actor()?.userId===user&&actor()?.author?.status==='APPROVED'&&root.isConnected!==false;
@@ -68,6 +68,10 @@
       const result=await window.WebNovelsAuth.api('/api/v2/creator/works/'+encodeURIComponent(workId)+'/episodes');
       if(!valid())return;
       const rows=result.episodes||[];
+      const lastPublic=rows.filter(r=>r.status==='PUBLISHED').sort((a,b)=>Number(b.episode_number)-Number(a.episode_number))[0];
+      let completed=serialState==='COMPLETED',finishing=false;
+      const tr=(key,values)=>window.StudioMenus?.text(key,values)||key;
+
       root.innerHTML='<label>회차 검색 <input id="coEpisodeSearch" class="form-control" type="search"></label>'+
         '<label>상태 <select id="coEpisodeFilter" class="form-control"><option value="all">전체</option>'+
         '<option value="PUBLISHED">공개</option><option value="DRAFT">비공개</option>'+
@@ -124,6 +128,31 @@
           text(item,'td',publicationDate(row.published_at));text(item,'td',readCount(row.member_read_count));
           text(item,'td',({PUBLISHED:'공개',DRAFT:'비공개',PENDING:'예약',FAILED:'예약 실패',RUNNING:'발행 처리 중',CANCELLED:'예약 취소'}[state]||state));
           const actions=text(text(item,'td',''),'div','');actions.className='studio-episode-actions';
+          if(row===lastPublic && serialState){
+            if(completed)text(titleCell,'strong',' · '+tr('Final episode'));
+            else {
+              const finish=text(actions,'button',tr('Mark as complete'));
+              finish.type='button';finish.className='btn btn-outline btn-sm';finish.setAttribute('data-finale-action','');
+              finish.disabled=finishing;
+              finish.onclick=async()=>{
+                if(!valid()||finishing||completed||!window.confirm(tr('Complete this series with episode {n}? The published content will stay unchanged.',{n:row.episode_number})))return;
+                finishing=true;finish.disabled=true;
+                try{
+                  const response=await window.WebNovelsAuth.api('/api/v2/creator/publications/finish/'+encodeURIComponent(row.id)+'?workId='+encodeURIComponent(workId),{
+                    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})
+                  });
+                  if(!valid())return;
+                  if(!response?.completed)throw Error('COMPLETION_NOT_CONFIRMED');
+                  completed=true;message.textContent=tr('Series completed.');
+                  Promise.resolve(window.refreshReaderCatalog?.(true)).catch(()=>{});
+                  window.CreatorWorks?.navigate?.('/creator/works/'+encodeURIComponent(workId)+'/episodes');
+                }catch(error){
+                  if(valid())message.textContent=(error.code||error.message)==='FINAL_EPISODE_NOT_LAST'
+                    ?tr('Check the last public episode and any scheduled episodes.'):reportError(error);
+                }finally{finishing=false;if(valid())render();}
+              };
+            }
+          }
           const canEdit=row.status==='PUBLISHED'&&!row.schedule_status;
           const manage=text(actions,'button',['PENDING','FAILED','RUNNING'].includes(row.schedule_status)?'예약 원고·시각 관리':canEdit?'수정 원고 작성':row.has_head?'발행·검토 관리':'원고·발행 관리');
           manage.type='button';manage.className='btn btn-outline btn-sm';

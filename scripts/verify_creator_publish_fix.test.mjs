@@ -356,7 +356,7 @@ test('Router normalizes /#creator pathname to /creator so publication modal guar
   assert.deepEqual(replaced, ['/creator']);
 });
 
-for (const scheduled of [false, true]) test('Publication receipt after closing the popup · '+(scheduled?'scheduled':'immediate'), async () => {
+for (const finalEpisode of [true,false]) for (const scheduled of [false, true]) test('Publication receipt after closing the popup · finale='+finalEpisode+' · '+(scheduled?'scheduled':'immediate'), async () => {
   const paths = ['creator-readiness.js', 'creator-publications.js'].map(p => fileURLToPath(new URL('../public/js/creator/' + p, import.meta.url)));
   const sources = await Promise.all(paths.map(p => readFile(p, 'utf8')));
 
@@ -417,7 +417,7 @@ for (const scheduled of [false, true]) test('Publication receipt after closing t
         }
         if (path.includes('/suggest')) return { episodeNumber: 1 };
         if (path.includes('/publish/')) {
-          return { publication: { status: scheduled ? 'SCHEDULED' : 'PUBLISHED', dueAt:'2035-01-01T00:00:00Z', displayTimezone:'Asia/Seoul', episodeNumber: 1, episodeId: '792', draftId: 'd-40', revision: '10' } };
+          return { publication: { finalEpisode, status: scheduled ? 'SCHEDULED' : 'PUBLISHED', dueAt:'2035-01-01T00:00:00Z', displayTimezone:'Asia/Seoul', episodeNumber: 1, episodeId: '792', draftId: 'd-40', revision: '10' } };
         }
         return { publications: [] };
       }
@@ -452,6 +452,8 @@ for (const scheduled of [false, true]) test('Publication receipt after closing t
 
   get('publicationTimezone').value = 'Asia/Seoul';
   get('publicationDueAt').value = '2035-01-01T09:00';
+  assert.equal(get('publicationFinalOption').hidden,false);
+  get('publicationFinal').checked=finalEpisode;
   get('publicationRights').checked = true;
   await get('publicationCommit').onclick();
 
@@ -490,6 +492,9 @@ for (const scheduled of [false, true]) test('Publication receipt after closing t
   assert.equal(get('creatorPublishedUrl').value, '');
   window.CreatorDraftEditor.getUiState = state;
   window.CreatorPublications.refreshAvailability();
+  assert.equal(!!apiCalls.find(c=>c.path.includes('/publish/')).body.finalEpisode,finalEpisode);
+  assert.equal(get('creatorPublishedNext').hidden,finalEpisode);
+  if(finalEpisode){window.CreatorPublications.reset();return;}
   const opened = [];
   window.CreatorDraftEditor.startNext = async () => { throw Error('OFFLINE'); };
   await get('creatorPublishedNext').onclick();

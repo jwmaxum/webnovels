@@ -63,3 +63,14 @@ test('suggest, list and edit require the same author and exact work ID',async()=
   await assert.rejects(s.run('/suggest',{who:{userId:uid,author:null}}),e=>e.status===403);
   await assert.rejects(s.run('/edit/100',{method:'POST',data:{draftId:draft,workId:'20'}}),e=>e.status===400);
 });
+
+test('finale accepts only an explicit boolean or confirmed episode action',async()=>{
+  const s=setup();
+  await s.run('/publish/'+draft,{method:'POST',data:{...payload,finalEpisode:true}});
+  assert.equal(s.calls[0].p_data.finalEpisode,true);
+  await assert.rejects(s.run('/publish/'+draft,{method:'POST',data:{...payload,finalEpisode:'true'}}),e=>e.status===400);
+  await assert.rejects(s.run('/finish/12',{method:'POST',data:{confirm:false}}),e=>e.status===400);
+  await assert.rejects(s.run('/finish/12',{method:'POST',data:{confirm:true},origin:'https://other.test'}),e=>e.status===403);
+  await s.run('/finish/12',{method:'POST',data:{confirm:true}});
+  assert.equal(s.calls[1].p_action,'finish');assert.equal(s.calls[1].p_episode_id,'12');
+});

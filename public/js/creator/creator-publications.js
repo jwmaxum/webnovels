@@ -62,7 +62,7 @@
       actions.hidden = !visible;
       if (!visible) receiptFeedback('');
       const whole = $('creatorPublishedWork'), copy = $('creatorPublishedCopy'), next = $('creatorPublishedNext');
-      if (next) next.disabled = !visible || !!receipt.opening;
+      if (next) { next.hidden = !!receipt?.finalEpisode; next.disabled = !visible || !!receipt.opening || next.hidden; }
       if (copy) copy.hidden = !receipt?.published;
       if (whole) {
         whole.hidden = !receipt?.published;
@@ -86,6 +86,8 @@
   const pendingKey = (user, id) => 'creator-publication:' + user + ':' + id;
   const errorText = e => {
     const code = e?.code || e?.message;
+    if (code === 'FINAL_EPISODE_NOT_LAST') return translated('Check the last public episode and any scheduled episodes.','마지막 공개 회차와 예약 순서를 확인해주세요.');
+    if (code === 'SERIES_ALREADY_FINAL') return translated('Reopen the series or cancel the scheduled finale before adding episodes.','연재를 재개하거나 완결편 예약을 취소해주세요.');
     if (code === 'PUBLICATION_NOT_READY') {
       const missing = Array.isArray(work?.publication_missing) && work.publication_missing.length
         ? ' (미입력 항목: ' + work.publication_missing.join(', ') + ')'
@@ -241,7 +243,7 @@
         window.closeModal('modalCreatorPublication');
       };
       const label = document.createElement('p');
-      label.textContent = `${row.episodeNumber}화 · ${row.title} · ${row.status}` +
+      label.textContent = `${row.episodeNumber}화 · ${row.title} · ${row.status}${row.finalEpisode && ['PUBLISHED','SCHEDULED'].includes(row.status) ? ' · '+translated('Final episode','완결편') : ''}` +
         (row.dueAt ? ' · ' + new Date(row.dueAt).toLocaleString('ko-KR', { timeZone: row.displayTimezone || 'Asia/Seoul' }) + ' ' + (row.displayTimezone || 'Asia/Seoul') : '') +
         (row.lastErrorCode ? ' · 오류 ' + row.lastErrorCode : '');
       box.append(label);
@@ -378,6 +380,10 @@
     $('publicationSummary').textContent =
       `${work.title}${number ? ' · ' + number + '화' : ''} · ${context.snapshot.webtoon ? '이미지 ' + context.snapshot.webtoon.assetIds.length + '개' : '본문 ' + context.snapshot.content.length + '자'} · ${{ ALL: '전체 이용가', AGE_15: '15세 이상', AGE_19: '19세 이상' }[work.rating] || '이용등급 확인 필요'} · ${{ NONE: 'AI 사용 안 함', ASSISTED: 'AI 보조 사용', GENERATED: 'AI 생성 포함' }[work.ai_usage_type] || 'AI 표기 확인 필요'} · ${previewOnly ? '비공개 저장본' : review ? '공개본 수정 · 소폭(5% 이하) 즉시 반영 / 그 외 승인 후 반영' : '회원 1·2화 무료 · 3화부터 포인트 열람'}` +
       (work.publication_missing?.length ? ' · 게시 전 미확인: ' + work.publication_missing.join(', ') : '');
+    if ($('publicationFinalOption')) {
+      $('publicationFinalOption').hidden = previewOnly || review;
+      $('publicationFinal').checked = false;
+    }
     $('publicationNowLabel').textContent = review ? '수정 반영 또는 검토 요청' : '지금 발행 (사전 검수 없음)';
     $('publicationScheduledLabel').textContent = review ? '공개본 수정은 승인 시 반영됩니다' : '예약 발행';
     const scheduled = document.querySelector('input[name="publicationMode"][value="SCHEDULED"]'); if (scheduled) scheduled.disabled = review;
@@ -507,6 +513,7 @@
           throw Error('PUBLISH_REVISION_CONFLICT');
         const mode = document.querySelector('input[name="publicationMode"]:checked')?.value || 'NOW';
         const data = { revision: context.revision, episodeNumber: context.episodeNumber, mode, rightsConfirmed: true };
+        if (!editingPublished(context) && $('publicationFinal')?.checked) data.finalEpisode = true;
         if (mode === 'SCHEDULED') {
           data.displayTimezone = $('publicationTimezone').value;
           data.dueAt = utcValue($('publicationDueAt').value, data.displayTimezone);
@@ -546,14 +553,17 @@
       const receiptKey = result.minorEditApplied ? null : publication.status === 'PUBLISHED' ? 'Published: {title} · Episode {n}' :
         publication.status === 'SCHEDULED' ? 'Scheduled: {title} · Episode {n}' : null;
       const values = {title:work.title,n:publication.episodeNumber};
-      const confirmMsg = receiptKey ? translated(receiptKey,fallbackMsg,values) : fallbackMsg;
+      const finalNote = () => !publication.finalEpisode || !['SCHEDULED','PUBLISHED'].includes(publication.status) ? '' : publication.status === 'SCHEDULED'
+        ? translated('Final episode scheduled.','완결편을 예약했습니다.') : translated('Series completed.','작품을 완결로 표시했습니다.');
+      const confirmation = () => [receiptKey ? translated(receiptKey,fallbackMsg,values) : fallbackMsg,finalNote()].filter(Boolean).join(' ');
+      const confirmMsg = confirmation();
       if (publication.status === 'PUBLISHED' || publication.status === 'SCHEDULED') {
         lastPublishedBanner = { user, draftId: context.id, workId: encodeURIComponent(work.id), number: publication.episodeNumber,
-          published: publication.status === 'PUBLISHED', message: () => [receiptKey ? translated(receiptKey,fallbackMsg,values) : fallbackMsg, ...notices].join(' ') };
+          finalEpisode: publication.finalEpisode, published: publication.status === 'PUBLISHED', message: () => [confirmation(), ...notices].join(' ') };
         refreshAvailability();
         window.showToast?.(confirmMsg);
         window.closeModal?.('modalCreatorPublication');
-        $('creatorPublishedNext')?.focus?.();
+        $(publication.finalEpisode ? 'creatorPublishedManage' : 'creatorPublishedNext')?.focus?.();
       }
       try { await loadList(turn, user); } catch { notices.push('회차 목록 갱신에 실패했습니다. 게시 결과는 확정됐습니다.'); }
       assertOpen(turn, user);

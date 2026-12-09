@@ -60,9 +60,9 @@ test('index.html exposes 19+ self-attestation modal controls with valid HTML and
   }
   assert.ok(!nodes.some(n => ['static.adultVerificationIntro', 'static.startPass'].includes(attr(n, 'data-i18n'))));
   for (const scriptName of ['role-modules.js', 'reader-catalog.js', 'reader.js']) {
-    assert.ok(html.includes(scriptName + '?v=' + (scriptName==='role-modules.js' ? '20261209e' : scriptName==='reader.js' ? '20261206a' : '20261204b')), `Expected cache-busted ${scriptName}`);
+    assert.ok(html.includes(scriptName + '?v=' + (scriptName==='role-modules.js' ? '20261210a' : scriptName==='reader.js' ? '20261206a' : '20261204b')), `Expected cache-busted ${scriptName}`);
   }
-  assert.ok(html.includes('reader-discovery.js?v=20261204j'), 'Expected cache-busted reader-discovery.js');
+  assert.ok(html.includes('reader-discovery.js?v=20261210a'), 'Expected cache-busted reader-discovery.js');
 });
 
 test('reader.js opens adult modal on ADULT_VERIFICATION_REQUIRED and handlePassAdultVerify submits self-attestation', async () => {

@@ -7,15 +7,15 @@ export async function creatorPublicationApi({ request, env, actor, db, readBody,
       env.AUTHOR_WORKS_ENABLED !== 'true' || env.AUTHOR_DRAFTS_ENABLED !== 'true')
     fail(503, 'AUTHOR_PUBLISH_NOT_ACTIVATED');
   const url = new URL(request.url);
-  const match = url.pathname.match(/^\/api\/v2\/creator\/publications(?:\/(suggest|publish|edit|schedule|cancel)(?:\/([^/]+))?)?$/);
+  const match = url.pathname.match(/^\/api\/v2\/creator\/publications(?:\/(suggest|publish|edit|schedule|cancel|finish)(?:\/([^/]+))?)?$/);
   if (!match) fail(404, 'NOT_FOUND');
   const action = match[1] || 'list', id = match[2] || null;
   const workId = url.searchParams.get('workId');
   if (!decimal(workId) || [...url.searchParams.keys()].some(k => k !== 'workId')) fail(400, 'INVALID_ID');
-  if ((['publish','edit','schedule','cancel'].includes(action) && !id) ||
+  if ((['publish','edit','schedule','cancel','finish'].includes(action) && !id) ||
       (['list','suggest'].includes(action) && id)) fail(404, 'NOT_FOUND');
   if (action === 'publish' && !UUID.test(id)) fail(400, 'INVALID_DRAFT_ID');
-  if (['edit','schedule','cancel'].includes(action) && !decimal(id)) fail(400, 'INVALID_EPISODE_ID');
+  if (['edit','schedule','cancel','finish'].includes(action) && !decimal(id)) fail(400, 'INVALID_EPISODE_ID');
   const who = await actor();
   if (who.author?.status !== 'APPROVED') fail(403, 'AUTHOR_REQUIRED');
   let data = {}, key = null, draftId = null, episodeId = null, op = action;
@@ -29,8 +29,8 @@ export async function creatorPublicationApi({ request, env, actor, db, readBody,
       draftId = id;
       key = request.headers.get('Idempotency-Key');
       if (!UUID.test(key || '')) fail(400, 'IDEMPOTENCY_KEY_REQUIRED');
-      if (Object.keys(data).some(k => !['revision','episodeNumber','mode','dueAt','displayTimezone','rightsConfirmed'].includes(k)) ||
-          !decimal(data.revision) || !/^[1-9]\d{0,8}$/.test(String(data.episodeNumber)) ||
+      if (Object.keys(data).some(k => !['revision','episodeNumber','mode','dueAt','displayTimezone','rightsConfirmed','finalEpisode'].includes(k)) ||
+          ('finalEpisode' in data && typeof data.finalEpisode !== 'boolean') || !decimal(data.revision) || !/^[1-9]\d{0,8}$/.test(String(data.episodeNumber)) ||
           !['NOW','SCHEDULED'].includes(data.mode) || data.rightsConfirmed !== true)
         fail(400, 'INVALID_PUBLICATION');
       if (data.mode === 'SCHEDULED') {
@@ -38,6 +38,9 @@ export async function creatorPublicationApi({ request, env, actor, db, readBody,
             !['Asia/Seoul','UTC'].includes(data.displayTimezone) || !Number.isFinite(Date.parse(data.dueAt)))
           fail(400, 'INVALID_SCHEDULE');
       } else if ('dueAt' in data || 'displayTimezone' in data) fail(400, 'INVALID_PUBLICATION');
+    } else if (action === 'finish') {
+      if (!data || Array.isArray(data) || data.confirm !== true || Object.keys(data).length !== 1) fail(400,'INVALID_PUBLICATION');
+      episodeId = id;
     } else if (action === 'edit') {
       episodeId = id; op = 'begin-edit';
       key = request.headers.get('Idempotency-Key');

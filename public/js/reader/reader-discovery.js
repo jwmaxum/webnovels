@@ -411,10 +411,10 @@
   function detailStatus(message) {
     localized($('detailLoadStatus'), message);
   }
-  function episodeRow(ep, id, collection) {
+  function episodeRow(ep, id, collection, finale = false) {
     const row = link('', `/read/${id}/${ep.episodeNumber}`, 'episode-row discovery-episode');
     const copy = () => window.ReaderI18n?.episode(id, ep) || ep;
-    const title = message('span', () => copy().title, 'discovery-episode-title');
+    const title = message('span', () => (finale ? '[' + (window.StudioMenus?.text('Final episode') || t('완결')) + '] ' : '') + copy().title, 'discovery-episode-title');
     title.dir = 'auto';
     localized(title, () => copy().titleLanguage || ep.originalLanguage || 'ko', 'lang');
     const published = ep.published_at || ep.publishedAt;
@@ -438,7 +438,9 @@
       ]);
       if (request !== detailRequest || id !== detailId) return;
       collection?.render($('collectionSummary'));
-      const rows = result.episodes.map(ep => episodeRow(ep, id, collection));
+      // Only the last page of the ascending public catalog contains the finale.
+      const rows = result.episodes.map((ep,i) => episodeRow(ep,id,collection,
+        activeWork?.isCompleted && !result.nextCursor && i===result.episodes.length-1));
       if (append) el?.append(...rows); else el?.replaceChildren(...rows);
       if (!rows.length && !append) status(el, '공개된 회차가 없습니다.');
       episodeCursor = result.nextCursor; pager?.replaceChildren();
