@@ -22,9 +22,9 @@
     SERIALIZING:'연재',ONGOING:'연재',COMPLETED:'완결',HIATUS:'휴재',NOVEL:'웹소설',WEBTOON:'웹툰',OPEN:'접수',ANSWERED:'답변 완료',RESOLVED:'처리 완료'};
   const local=value=>window.GlobalUI?.text(value)??value;
   const label=value=>local(labels[value]||value||'확인 필요');
-  const date=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR',{timeZone:'Asia/Seoul'}):'미집계';
-  const number=value=>Number.isSafeInteger(value)&&value>=0?String(value):'미집계';
-  const masked=value=>typeof value==='string'&&value.includes('*')?value:'비공개';
+  const date=value=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR',{timeZone:'Asia/Seoul'}):local('미집계');
+  const number=value=>Number.isSafeInteger(value)&&value>=0?String(value):local('미집계');
+  const masked=value=>typeof value==='string'&&value.includes('*')?value:local('비공개');
   const settlementText=value=>({REGISTERED:'계좌 등록',UNREGISTERED:'계좌 미등록',NOT_REGISTERED:'계좌 미등록',PENDING:'서류 확인 대기',APPROVED:'서류 확인 완료',NEEDS_CHANGES:'서류 보완 필요',WITHDRAWN:'철회',EXPIRED:'보관 기간 만료',NOT_CONNECTED:'미집계'})[typeof value==='string'?value:value?.state||value?.status]||'미집계';
   const el=(parent,tag,text,cls)=>{const node=document.createElement(tag);if(text!=null)node.textContent=String(text);if(cls)node.className=cls;parent.append(node);return node;};
   function button(parent,text,onclick,primary=false){const node=el(parent,'button',text,primary?'btn btn-primary':'btn btn-outline');node.type='button';node.onclick=onclick;return node;}
@@ -38,7 +38,7 @@
     for(const [key,name]of choices){const option=el(node,'option',name);option.value=key;if(!enabled&&key!=='ALL')option.disabled=true;}
     node.value=value;node.disabled=!enabled;return node;
   }
-  function values(parent,entries){const list=el(parent,'dl',null,'members-values');for(const [name,value]of entries){el(list,'dt',name);el(list,'dd',value);}return list;}
+  function values(parent,entries){const list=el(parent,'dl',null,'members-values');for(const [name,value]of entries){el(list,'dt',name);if(['계정 연결','이메일 인증','준비 상태'].includes(name))copyLabel(list,'dd',value);else el(list,'dd',value);}return list;}
   function leave(){generation++;dispose();dispose=()=>{};}
   function reset(){leave();states.clear();owner=null;}
   function errorText(error){return ({MEMBERS_NOT_READY:'회원 관리 연결을 준비 중입니다.',MEMBER_SERVICE_UNAVAILABLE:'회원 관리 연결을 준비 중입니다.',
@@ -48,7 +48,7 @@
   function validMember(member,kind){return !!member&&idFor(kind,member.id)&&typeof member.displayName==='string'&&typeof member.revision==='string'&&/^(0|[1-9][0-9]{0,18}):[a-f0-9]{32}$/.test(member.revision);}
   async function api(action,payload){return window.WebNovelsAuth.api('/api/v2/admin/members?action='+action,{method:'POST',body:JSON.stringify(payload)});}
   function table(parent,caption,columns,items,renderCell){
-    const wrap=el(parent,'div',null,'members-table-wrap'),table=el(wrap,'table',null,'members-table');el(table,'caption',caption);
+    const wrap=el(parent,'div',null,'members-table-wrap'),table=el(wrap,'table',null,'members-table');copyLabel(table,'caption',caption);
     const head=el(el(table,'thead'),'tr');for(const name of columns)el(head,'th',name).scope='col';
     const body=el(table,'tbody');for(const item of items){const row=el(body,'tr');renderCell(row,item);}return table;
   }
@@ -109,8 +109,13 @@
       else table(section,title+' 목록',kind==='author'?['작가','상태·연결','작품·최근 발행','미처리 요청','정산 준비']:['독자','상태·연결','가입·최근 활동','미처리 요청'],result.items,(row,member)=>{
         const identity=el(row,'td');button(identity,member.displayName||'이름 없음',()=>selectMember(member.id)).translate=false;el(identity,'p',local(title)+' ID: '+member.id);el(identity,'small',masked(member.maskedEmail));
         el(row,'td',label(member.status)+' · '+local(member.authLinked?'연결됨':'미연결'));
-        el(row,'td',kind==='author'?number(member.workCount)+'개 · '+date(member.lastPublishedAt):'가입 '+date(member.createdAt)+' · 최근 활동 '+date(member.lastActivityAt));
-        el(row,'td',number(member.pendingRequests));if(kind==='author')el(row,'td',capabilities.canReadSettlement===true?settlementText(member.settlementState):'조회 권한 없음');
+        const activity=el(row,'td');
+        if(window.GlobalUI){
+          const shown=value=>value?date(value):local('미집계');
+          if(kind==='author')window.GlobalUI.write(activity,'작품 {count}개 · {date}',{count:number(member.workCount),date:shown(member.lastPublishedAt)});
+          else window.GlobalUI.write(activity,'가입 {joined} · 최근 활동 {activity}',{joined:shown(member.createdAt),activity:shown(member.lastActivityAt)});
+        }else activity.textContent=kind==='author'?number(member.workCount)+'개 · '+date(member.lastPublishedAt):'가입 '+date(member.createdAt)+' · 최근 활동 '+date(member.lastActivityAt);
+        el(row,'td',number(member.pendingRequests));if(kind==='author')copyLabel(row,'td',capabilities.canReadSettlement===true?settlementText(member.settlementState):'조회 권한 없음');
       });
       const pager=el(section,'nav',null,'members-actions');pager.setAttribute('aria-label',title+' 목록 페이지');
       if(filters.offset>0)button(pager,'이전 페이지',()=>{if(!current())return;state.filters.offset=Math.max(0,filters.offset-50);return render(root,{kind,isCurrent,onNavigate,onUnavailable,onLegacyManage,focusList:true});});
@@ -130,11 +135,11 @@
       const result=await api('detail',{kind,accountId:id});if(!current())return;
       if(result?.kind!==kind||!validMember(result.member,kind)||result.member.id!==id)throw Error('INVALID_MEMBER_RESPONSE');
       section.replaceChildren();const member=result.member,capabilities=result.capabilities||{},author=kind==='author';
-      el(section,'h3',member.displayName+' · '+(author?'작가':'독자')+' 상세');button(section,'상세 닫기',()=>selectMember());
+      const heading=el(section,'h3');el(heading,'bdi',member.displayName);el(heading,'span',' · ');copyLabel(heading,'span',author?'작가 상세':'독자 상세');button(section,'상세 닫기',()=>selectMember());
       const account=el(section,'section');copyLabel(account,'h4',author?'기본 정보':'계정');
       values(account,[[author?'작가 ID':'독자 ID',id],[author?'필명':'닉네임',member.displayName],['계정 상태',label(member.status)],['이메일',masked(member.maskedEmail)],
-        ['계정 연결',member.authLinked?'연결됨':'미연결'],['이메일 인증',member.emailConfirmed?'확인':'미확인'],['가입일',date(member.createdAt)],['최근 활동',date(member.lastActivityAt)]]);
-      if(author)el(account,'p',member.bio||'등록된 소개가 없습니다.');
+        ['계정 연결',member.authLinked?'연결됨':'미연결'],['이메일 인증',member.emailConfirmed?'인증됨':'미확인'],['가입일',date(member.createdAt)],['최근 활동',date(member.lastActivityAt)]]);
+      if(author){if(member.bio)el(account,'p',member.bio).translate=false;else copyLabel(account,'p','등록된 소개가 없습니다.');}
       el(account,'p','비밀번호·이메일·실명·계좌·계정 연결은 이 화면에서 변경하지 않습니다. 본인은 로그인 화면의 비밀번호 재설정을 이용할 수 있습니다.','members-hint');
       if(typeof onLegacyManage==='function'){
         el(account,'p','기존 회원 목록에서 연결·복구 상태와 권한별 계정 조치를 확인합니다.','members-hint');
@@ -152,7 +157,7 @@
           el(row,'td',label(work.type)+' · '+label(work.status));el(row,'td',number(work.episodeCount));el(row,'td',date(work.lastPublishedAt));
         });
         const settlement=el(section,'section');copyLabel(settlement,'h4','정산');
-        if(capabilities.canReadSettlement===true){values(settlement,[['준비 상태',settlementText(result.settlement||member.settlementState)]]);el(settlement,'p','서류 확인 완료는 PASS 인증·은행 예금주 확인·지급 완료를 뜻하지 않습니다.');}
+        if(capabilities.canReadSettlement===true){values(settlement,[['준비 상태',settlementText(result.settlement||member.settlementState)]]);copyLabel(settlement,'p','서류 확인 완료는 PASS 인증·은행 예금주 확인·지급 완료를 뜻하지 않습니다.');}
         else status(settlement,'정산 준비 상태를 볼 권한이 없습니다.');
         status(settlement,'출금 가능액·정산 요청액은 수익 원장 연결 전 미집계입니다.');
       }else{
@@ -165,7 +170,7 @@
       if(!Array.isArray(result.requests)||!result.requests.length)status(requests,capabilities.filters?.requests===true?'표시할 요청이 없습니다.':'요청 집계 연결 준비 중입니다.');
       else result.requests.slice(0,50).forEach(request=>{const item=el(requests,'article',null,'members-request');el(item,'p',(request.label||'요청')+' · '+label(request.status));el(item,'small',date(request.createdAt));});
       const links=el(requests,'div',null,'members-actions');
-      for(const [href,text]of [['/admin/inbox?tab=support','문의 처리함'],...(author?[['/admin/inbox?tab=cases','공개본 변경 검토함']]:[])]){const link=el(links,'a',text,'btn btn-outline');link.href=href;}
+      for(const [href,text]of [['/admin/inbox?tab=support','문의 처리함'],...(author?[['/admin/inbox?tab=cases','공개본 변경 검토함']]:[])]){const link=copyLabel(links,'a',text,'btn btn-outline');link.href=href;}
       el(requests,'p','처리함에서는 대상과 요청 종류를 확인해 해당 건을 선택하세요.','members-hint');
       if(Array.isArray(result.history)&&result.history.length){copyLabel(requests,'h5','공개 정보 변경 이력');result.history.slice(0,20).forEach(event=>{
         const change=event.before?.displayName&&event.after?.displayName&&event.before.displayName!==event.after.displayName?

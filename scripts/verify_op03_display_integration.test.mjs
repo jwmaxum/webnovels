@@ -110,5 +110,5 @@ test('display integration ships unique labelled workspaces, protected legal node
   for(const path of ['/js/core/role-modules.js','/js/core/router.js','/js/reader/reader.js'])assert(versioned(path)>=0);
   for(const path of ['/css/admin-display.css','/css/reader-display.css'])assert(styles.some(h=>h?.startsWith(path+'?v=')));
   assert(loader.includes('/admin-display.js?v=')&&loader.indexOf('/admin-display.js?v=')<loader.indexOf('/admin-operations.js?v='));
-  assert(loader.includes('/admin-console.js?v='));assert(loader.includes('/admin-members.js?v=20261211a'));
+  assert(loader.includes('/admin-console.js?v='));assert(loader.includes('/admin-members.js?v=20261211b'));
 });

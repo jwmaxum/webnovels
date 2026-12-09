@@ -9,6 +9,14 @@
   }
   const actor=()=>window.WebNovelsAuth?.getActor();
   let epoch=0,summaryEpoch=0,dispose=null,statusUpdate=null;
+  function line(parent,tag,key,values) {
+    const element=node(parent,tag);
+    if(window.GlobalUI)window.GlobalUI.write(element,key,values);
+    else element.textContent=key.replace(/\{(\w+)\}/g,(_,name)=>values[name]);
+    return element;
+  }
+  const amount=value=>Number(value||0).toLocaleString(window.ReaderI18n?.locale?.()||'ko-KR');
+  const won=()=>window.ReaderI18n?.locale?.() && window.ReaderI18n.locale()!=='ko'?' KRW':'원';
   const node=(parent,tag,value,cls)=>{const element=document.createElement(tag);if(value!==undefined)element.textContent=value;if(cls)element.className=cls;parent.append(element);return element;};
   const button=(parent,title,action)=>{const element=node(parent,'button',title,'btn btn-outline');element.type='button';element.onclick=action;return element;};
   const field=(parent,title,name,type='text')=>{const label=node(parent,'label',title),input=node(label,'input',undefined,'form-input');input.name=name;input.type=type;input.autocomplete='off';return input;};
@@ -270,7 +278,7 @@
           node(incomeOutput,'h4',ym+' 작가 수익 '+points(data.authorPoints)+' · '+(data.shareBps/100)+'%');
           node(incomeOutput,'p','전체 매출 '+points(data.grossPoints)+' · 세금과 정산 보정 전 금액입니다. 확정된 지급액은 월별 명세서에서 확인하세요.');
           if(data.lifetimePoints!=null){
-            node(incomeOutput,'p','누적 작가 배분 '+points(data.lifetimePoints)+' · 선택한 월의 신청 가능 예상액 '+BigInt(data.requestableKrw).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원');
+            node(incomeOutput,'p','누적 작가 배분 '+points(data.lifetimePoints)+' · 선택한 월의 신청 가능 예상액 '+BigInt(data.requestableKrw).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+won());
             copyLabel(incomeOutput,'p','등록 지갑이 있고 마감된 월의 실지급액이 10,000원 이상이면 신청할 수 있습니다. 이미 신청한 금액은 제외하며 최종 금액은 송금 요청 전 확인하세요.');
           }
           const table=node(node(incomeOutput,'div',undefined,'author-table-scroll'),'table',undefined,'author-earnings-table');
@@ -339,18 +347,18 @@
           const r=node(tbody,'tr');
           node(r,'td',s.periodYm);
           node(r,'td',Number(s.grossPoints||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'P');
-          node(r,'td',Number(s.grossKrw||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원');
-          const taxTxt=Number(s.vatKrw||0)>0?`+VAT ${Number(s.vatKrw).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')}원`:`-${(Number(s.incomeTaxKrw||0)+Number(s.localTaxKrw||0)).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')}원`;
+          node(r,'td',Number(s.grossKrw||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+won());
+          const taxTxt=(Number(s.vatKrw||0)>0?'+VAT '+amount(s.vatKrw):'-'+amount(Number(s.incomeTaxKrw||0)+Number(s.localTaxKrw||0)))+won();
           node(r,'td',taxTxt);
-          const net=node(r,'td',Number(s.netPayableKrw||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원');
+          const net=node(r,'td',Number(s.netPayableKrw||0).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+won());
           const snapshot=window.SettlementTransfer.details(s);
           if(snapshot){
-            const details=node(net,'details');node(details,'summary',snapshot[1][1]+' · 수령 정보');
+            const details=node(net,'details');line(details,'summary','{amount} · 수령 정보',{amount:snapshot[1][1]});
             window.SettlementTransfer.renderDetails(details,snapshot);
           }else if(s.payoutMethod==='CRYPTO_WALLET'&&s.payoutWalletAddress){
             node(net,'p',(transfer.network(s.payoutNetwork??'ETH')?.label||'네트워크 확인 필요')+' · '+s.payoutCurrency+' · '+s.payoutWalletAddress);
           }
-          if(s.payoutRef)node(net,'p','송금 기록 '+s.payoutRef);
+          if(s.payoutRef)line(net,'p','송금 기록 {reference}',{reference:s.payoutRef});
           copyLabel(r,'td',window.SettlementTransfer.states[s.status]||s.status);
           const tdAct=node(r,'td');
           if((s.status==='ISSUED'||s.status==='CANCELLED')&&s.payoutMethod==='BANK'){
@@ -368,14 +376,14 @@
                 const facts=transfer.details({...s,stablecoin:quote?.stablecoin});
                 if(!facts||!quote.quoteId||quote.statementId!==s.id||!Number.isFinite(Date.parse(quote.expiresAt)))throw Error('UNCONFIRMED');
                 confirmation.hidden=false;
-                node(confirmation,'h4',s.periodYm+' 예정 송금액 · '+facts[1][1]);
-                node(confirmation,'p','실지급 기준 '+Number(quote.stablecoin.netPayableKrw).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원 · 관리자 확인 후 등록 지갑으로 송금합니다.');
+                line(confirmation,'h4','{period} 예정 송금액 · {amount}',{period:s.periodYm,amount:facts[1][1]});
+                line(confirmation,'p','실지급 기준 {amount}원 · 관리자 확인 후 등록 지갑으로 송금합니다.',{amount:amount(quote.stablecoin.netPayableKrw)});
                 if(quote.breakdown){
                   const b=quote.breakdown;
-                  node(confirmation,'p','배분액(보정 포함) '+Number(b.grossKrw).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원 · 세금 차감 '+(Number(b.income)+Number(b.local)).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원 · VAT '+Number(b.vat).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'원');
+                  line(confirmation,'p','배분액(보정 포함) {gross}원 · 세금 차감 {tax}원 · VAT {vat}원',{gross:amount(b.grossKrw),tax:amount(Number(b.income)+Number(b.local)),vat:amount(b.vat)});
                 }
                 transfer.renderDetails(confirmation,facts);
-                node(confirmation,'p','확인 기한 · '+new Date(quote.expiresAt).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR',{timeZone:'Asia/Seoul'})+' KST');
+                line(confirmation,'p','확인 기한 · {date} KST',{date:new Date(quote.expiresAt).toLocaleString(window.ReaderI18n?.locale?.()||'ko-KR',{timeZone:'Asia/Seoul'})});
                 const note=copyLabel(confirmation,'p','수량, 네트워크와 수령 주소를 확인해주세요.');
                 const confirm=button(confirmation,tr('requestTransfer','확인 후 송금 요청'),async()=>{
                   if(!current()||turn!==quoteTurn||statementBusy)return;

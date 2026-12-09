@@ -23,9 +23,12 @@ const html=read('index.html').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
    await page.addScriptTag({content:read('js/'+f+'.js')});
   }
   await page.evaluate(async()=>{
+   const member={id:'7',displayName:'Fixture author',bio:'Sample bio',status:'APPROVED',authLinked:true,emailConfirmed:true,revision:'1:'+ 'a'.repeat(32),workCount:1,pendingRequests:0};
+   const statement={id:'s1',periodYm:'2020-01',status:'ISSUED',payoutMethod:'CRYPTO_WALLET',payoutNetwork:'ETH',payoutCurrency:'USDC',grossPoints:20000,grossKrw:15000,netPayableKrw:15000};
+   const quote={quoteId:'q',statementId:'s1',expiresAt:new Date(Date.now()+60000).toISOString(),stablecoin:{network:'ETH',currency:'USDC',recipient:'0x'+'a'.repeat(40),tokenContract:'0x'+'b'.repeat(40),amountAtomic:'10000001',rateKrw:'1500',netPayableKrw:15000,quotedAt:new Date().toISOString()}};
    window.WEBNOVELS_CONFIG={settlementLedgerV2Enabled:true,webtoonServiceEnabled:true};
    window.WebNovelsAuth={getActor:()=>({userId:'fixture',author:{status:'APPROVED'},admin:{role:'SUPER_ADMIN'}}),
-    api:async url=>url.includes('first-registration')?{required:true}:{kind:'author',items:[],total:0,capabilities:{},statements:[],wallets:[]},message:e=>e.message};
+    api:async (url,opts)=>url.includes('first-registration')?{required:true}:opts?.body&&JSON.parse(opts.body).action==='quote'?quote:{kind:'author',items:[member],member,total:1,capabilities:{},works:[{id:'9',title:'Fixture work',type:'NOVEL',status:'COMPLETED',episodeCount:2}],statements:[statement],wallets:[]},message:e=>e.message};
    const doc=GlobalMessages.find(r=>r[0].startsWith('본인은 게재하는'))[0];
    window.fetch=async()=>Response.json({enabled:true,mode:'FREE_BETA',documents:[{id:'copyright-own',text:doc,version:'fixture'}]});
    document.querySelector('#authForm-signup-author').append(Object.assign(document.createElement('div'),{id:'fixtureSignup'}));
@@ -33,12 +36,15 @@ const html=read('index.html').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
    await CreatorWorks.loadFromRoute();
    const host=document.querySelector('#creatorTab-settlements');
    host.replaceChildren();await CreatorSettlement.mountLedger(host);
-   await AdminMembers.render(document.querySelector('#adminTab-users'),{kind:'author'});
+   const request=host.querySelector('tbody button');if(!request)throw Error('Missing quote button');request.click();
+   await AdminMembers.render(document.querySelector('#adminTab-users'),{kind:'author',accountId:'7'});
   });
   assert.equal(await page.getAttribute('html','dir'),locale==='ar'?'rtl':'ltr');
   assert.equal(await page.locator('#cwTitle').count(),1);
   assert.equal(await page.locator('.settlement-ledger-form').count(),1);
   assert.equal(await page.locator('.members-search').count(),1);
+  assert.equal(await page.locator('.members-detail h3 bdi').textContent(),'Fixture author');
+  assert.ok((await page.locator('.settlement-transfer-facts').first().textContent()).includes('10.000001 USDC'));
   for(const id of ['fixtureSignup','cwCreateForm','creatorTab-settlements','adminTab-users']){
    await page.evaluate(id=>{
     document.querySelectorAll('[data-fixture-style]').forEach(n=>{n.style.cssText=n.dataset.fixtureStyle;n.hidden=n.dataset.wasHidden==='true';delete n.dataset.fixtureStyle;});
@@ -60,7 +66,7 @@ const html=read('index.html').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
      for(const el of root.querySelectorAll('*')){
       const r=el.getBoundingClientRect();if(!r.width||!r.height||!el.checkVisibility({visibilityProperty:true}))continue;
       if(r.left < -1||r.right>innerWidth+1){
-       const scroll=el.parentElement?.closest('.author-table-scroll');
+       const scroll=el.parentElement?.closest('.author-table-scroll,.members-table-wrap');
        if(!scroll||!['auto','scroll'].includes(getComputedStyle(scroll).overflowX)||scroll.scrollWidth<=scroll.clientWidth)issues.push(el.tagName+'.'+el.className);
       }
       if(el.matches('button,legend')&&el.scrollHeight>el.clientHeight+2)issues.push('clipped '+el.tagName);
