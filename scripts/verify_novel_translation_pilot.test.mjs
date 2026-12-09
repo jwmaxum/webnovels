@@ -36,6 +36,7 @@ before(async()=>{
  await db.exec(await read('database/launch/079_arabic_pilot.sql'));
  for(let i=0;i<2;i++)await db.exec(await read('database/launch/080_device_translation.sql'));
  for(let i=0;i<2;i++)await db.exec(await read('database/launch/081_global_pilot.sql'));
+ for(let i=0;i<2;i++)await db.exec(await read('database/launch/082_pin_pilot_source.sql'));
  await db.exec(`
   insert into works(id,author_id,status,rating,title,description,genre,published_at)
    values(31,1,'PUBLISHED','ALL','시범 작품','공개 소개',array['판타지'],now()-interval '1 day');
@@ -155,8 +156,11 @@ test('reserves once across concurrent calls, reviews exact revision and serves o
   const grants=await db.query("select has_function_privilege($1,'public.admin_pilot(uuid,boolean,jsonb)','execute') or has_function_privilege($1,'public.device_terms(uuid,bigint,text,jsonb)','execute') or has_table_privilege($1,'authoring.translation_moderation','select') as leaked",[role]);
   assert.equal(grants.rows[0].leaked,false);
  }
+ await db.query('update authoring.novel_translation_works set pinned_episode=311,pinned_version=$1 where work_id=31',[version]);
+ assert.equal((await catalog()).length,2);
  await db.exec(`update authoring.publication_heads set version_id='${nextVersion}' where episode_id=311`);
  assert.deepEqual(await publicRows(),[]);
+ assert.deepEqual(await catalog(),[]);assert.deepEqual((await api('state',work)).episodes,[]);
  await db.exec(`update authoring.publication_heads set version_id='${version}' where episode_id=311`);
  await api('withdraw',work);assert.deepEqual(await catalog(),[]);assert.deepEqual(await publicRows(),[]);assert.deepEqual(await publicRows('311','ar'),[]);
 });
