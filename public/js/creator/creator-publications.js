@@ -7,6 +7,7 @@
   const editingPublished = value => value?.hasPublicationHistory === true || !!value?.episodeId && value.hasPublicationHistory !== false;
   const canPublish = () => window.WEBNOVELS_CONFIG?.authorPublishEnabled === true && actor()?.author?.status === 'APPROVED' && actor()?.authorWorkspaceReady !== true;
   const previewNotice = '저장본 미리보기는 사용할 수 있습니다. 공개 발행은 서비스 연결 준비 중이며 현재 원고는 비공개로 보존됩니다.';
+  const translated = (key, fallback, values) => window.StudioMenus?.text(key, values) ?? fallback;
   function currentReceipt(state = window.CreatorDraftEditor?.getUiState?.()) {
     const receipt = lastPublishedBanner;
     return receipt && canPublish() && receipt.user === actor()?.userId &&
@@ -28,22 +29,21 @@
     const url = location.origin + '/read/' + receipt.workId + '/' + receipt.number;
     try {
       await navigator.clipboard.writeText(url);
-      if (currentReceipt() === receipt) receiptFeedback('발행 링크를 복사했습니다.');
+      if (currentReceipt() === receipt) receiptFeedback(translated('Link copied.','발행 링크를 복사했습니다.'));
     } catch {
-      if (currentReceipt() === receipt) receiptFeedback('아래 주소를 선택해 직접 복사해주세요.', url);
+      if (currentReceipt() === receipt) receiptFeedback(translated('Copy the address below.','아래 주소를 선택해 직접 복사해주세요.'), url);
     }
   }
   async function writeNext() {
     const receipt = currentReceipt();
     if (!receipt || receipt.opening) return;
     receipt.opening = true;
-    receiptFeedback('다음 원고를 여는 중입니다.');
+    receiptFeedback(translated('Opening the next draft…','다음 원고를 여는 중입니다.'));
     refreshAvailability();
     try {
       await window.CreatorDraftEditor.startNext(receipt.workId);
       if (lastPublishedBanner !== receipt || actor()?.userId !== receipt.user) return;
       lastPublishedBanner = null;
-      $('newEpTitle')?.focus?.();
     } catch (error) {
       if (currentReceipt() === receipt) receiptFeedback(errorText(error));
     } finally {
@@ -75,13 +75,13 @@
         if (read.hidden) read.removeAttribute?.('href');
         else {
           read.href = '/read/' + receipt.workId + '/' + receipt.number;
-          read.textContent = receipt.number + '화 독자 화면 보기 (새 창)';
+          read.textContent = translated('Read episode {n} (new tab)',receipt.number + '화 독자 화면 보기 (새 창)',{n:receipt.number});
         }
         if (visible) manage.href = '/creator/works/' + receipt.workId + '/episodes';
         else manage.removeAttribute?.('href');
       }
     }
-    if ($('creatorPublicationNotice')) $('creatorPublicationNotice').textContent = !canPublish() ? previewNotice : visible ? receipt.message : state?.editingPublished ? '공개본 수정은 검토 요청으로 접수되며 승인 전까지 기존 공개본을 유지합니다.' : state?.pendingImages ? '이미지 처리를 마치거나 대기 파일을 취소한 뒤 미리보기·발행할 수 있습니다.' : state?.readOnly ? '보관 또는 제한된 원고입니다. 새 원고를 선택하거나 작품 상태를 확인해주세요.' : '';
+    if ($('creatorPublicationNotice')) $('creatorPublicationNotice').textContent = !canPublish() ? previewNotice : visible ? receipt.message() : state?.editingPublished ? '공개본 수정은 검토 요청으로 접수되며 승인 전까지 기존 공개본을 유지합니다.' : state?.pendingImages ? '이미지 처리를 마치거나 대기 파일을 취소한 뒤 미리보기·발행할 수 있습니다.' : state?.readOnly ? '보관 또는 제한된 원고입니다. 새 원고를 선택하거나 작품 상태를 확인해주세요.' : '';
   }
   const pendingKey = (user, id) => 'creator-publication:' + user + ':' + id;
   const errorText = e => {
@@ -320,7 +320,7 @@
     const result = await window.WebNovelsAuth.api('/api/v2/creator/works/' + workId);
     if (turn !== epoch || actor()?.userId !== user) throw Error('SESSION_CHANGED');
     work = { ...result.work, userId: user, episodes: result.episodes };
-    $('publicationHeading').textContent = work.title + (previewOnly ? ' · 저장본 미리보기' : ' · 발행');
+    $('publicationHeading').textContent = work.title + ' · ' + (previewOnly ? translated('Saved preview','저장본 미리보기') : translated('Publish draft','발행'));
     let rows = [], previewMessage = preview ? '저장한 원고의 미리보기입니다. 발행하려면 편집 화면에서 지금 발행 또는 예약 발행을 선택해주세요.' : previewNotice;
     if (!previewOnly) try { rows = await loadList(turn, user); } catch {
       assertOpen(turn, user); previewOnly = true;
@@ -536,16 +536,20 @@
         ? `${publication.episodeNumber}화 소폭 수정이 즉시 반영되었습니다.${typeof bps === 'number' ? ' (변경률 ' + (bps / 100).toFixed(2) + '%)' : ''} 수정 전후 이력이 기록되었습니다.`
         : resultText(publication);
       showResult(publication, resultMsg);
-      const confirmMsg = result.minorEditApplied
+      const fallbackMsg = result.minorEditApplied
         ? '소폭 수정이 즉시 반영되었습니다.'
         : publication.status === 'PUBLISHED'
           ? `「${work.title}」 ${publication.episodeNumber}화가 운영 사이트에 즉시 등록되었습니다.`
           : publication.status === 'SCHEDULED'
             ? `「${work.title}」 ${publication.episodeNumber}화가 예약 등록되었습니다.`
             : '게시 결과를 확인했습니다.';
+      const receiptKey = result.minorEditApplied ? null : publication.status === 'PUBLISHED' ? 'Published: {title} · Episode {n}' :
+        publication.status === 'SCHEDULED' ? 'Scheduled: {title} · Episode {n}' : null;
+      const values = {title:work.title,n:publication.episodeNumber};
+      const confirmMsg = receiptKey ? translated(receiptKey,fallbackMsg,values) : fallbackMsg;
       if (publication.status === 'PUBLISHED' || publication.status === 'SCHEDULED') {
         lastPublishedBanner = { user, draftId: context.id, workId: encodeURIComponent(work.id), number: publication.episodeNumber,
-          published: publication.status === 'PUBLISHED', message: [confirmMsg, ...notices].join(' ') };
+          published: publication.status === 'PUBLISHED', message: () => [receiptKey ? translated(receiptKey,fallbackMsg,values) : fallbackMsg, ...notices].join(' ') };
         refreshAvailability();
         window.showToast?.(confirmMsg);
         window.closeModal?.('modalCreatorPublication');
@@ -557,7 +561,6 @@
         catch { notices.push('독자 목록 갱신에 실패했습니다. 독자 화면을 다시 열어주세요.'); }
       assertOpen(turn, user);
       const summary = [confirmMsg, ...notices].join(' ');
-      if (lastPublishedBanner) lastPublishedBanner.message = summary;
       message(summary);
     } finally { if (turn === epoch) { busy = false; $('publicationCommit').disabled = false; $('publicationRetry').disabled = false; refreshAvailability(); } }
   }

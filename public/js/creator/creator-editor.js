@@ -19,7 +19,7 @@
     const c = engine.current, work = works.find(w => w.id === c?.workId), owned = !!c && c.userId === actor()?.userId && !!actor()?.author;
     const restricted = !work || work.moderation_state !== 'CLEAR' || !!work.trashed_at;
     return Object.freeze({
-      hasDraft: owned, draftId: owned ? c.id : null, workId: owned ? c.workId : null, workTitle: owned ? work?.title || '작품 정보 확인 중' : '작품을 선택해주세요',
+      hasDraft: owned, draftId: owned ? c.id : null, episodeId: owned ? c.episodeId : null, workId: owned ? c.workId : null, workTitle: owned ? work?.title || '작품 정보 확인 중' : '작품을 선택해주세요',
       contentType: owned ? work?.content_type : null, readOnly: !owned || c.lifecycle !== 'ACTIVE' || restricted || !!c.deleting,
       conflict: owned && !!c.conflict, composing, editingPublished: owned && (c.hasPublicationHistory === true || !!c.episodeId && c.hasPublicationHistory !== false), lifecycle: owned ? c.lifecycle : null,
       pendingImages: !!window.CreatorWebtoon?.hasPending?.()
@@ -33,6 +33,7 @@
     if ($('btnSubmitNewEpisode')) $('btnSubmitNewEpisode').disabled = state.readOnly || state.composing;
     const trash = $('btnDraftTrash');
     if (trash) { trash.hidden = state.readOnly || state.editingPublished; trash.disabled = state.composing || state.conflict || state.pendingImages; }
+    window.StudioMenus?.update(state);
     window.CreatorPublications?.refreshAvailability?.();
   }
   function form(value = {}, readOnly) {
@@ -185,6 +186,7 @@
     workDrafts.set(user + ':' + workId, c.id);
     form(c.snapshot, c.lifecycle !== 'ACTIVE' || work.moderation_state !== 'CLEAR' || !!work.trashed_at);
     history.replaceState(null, '', '/creator/episodes?work=' + workId + '&draft=' + c.id); status(c);
+    if (fresh && !record && !getUiState().readOnly) $('newEpTitle')?.focus?.();
     $('creatorDraftError').textContent = ''; if (record || c.seq > 0) schedule(c); await listCopies(c); if (studioV2()) await loadLorebook(workId).catch(() => { }); $('newEpTitle')?.focus();
   }
   function clearLorebookUi() {
@@ -431,6 +433,7 @@
   function onAuthLost() {
     stop(); composing = false; epoch++; const c = engine.detach(); workDrafts.clear(); works = []; selected = null; form({}, true); clearLorebookUi();
     window.CreatorFiles?.reset(); window.CreatorWebtoon?.reset();
+    window.StudioMenus?.update(null);
     window.CreatorPublications?.reset();
     for (const id of ['newEpWorkSelect', 'draftCopies', 'diffVersionList', 'diffSectionsContainer', 'diffPreviewHeader', 'draftIdentity', 'creatorDraftError', 'creatorDraftChecklist']) if ($(id)) $(id).replaceChildren();
     if ($('draftConflict')) $('draftConflict').hidden = true; if ($('creatorDraftStatus')) $('creatorDraftStatus').textContent = '로그인 후 원고를 복구할 수 있습니다.';

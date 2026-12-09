@@ -10,12 +10,12 @@
   const metadata = new Map();
   const attributes = ['placeholder', 'aria-label', 'title', 'alt'];
   const owned = (record, key) => record && Object.hasOwn(record, key) ? record[key] : undefined;
-  let override = defaultLocale;
+  let override = null;
   try {
     const stored = window.localStorage.getItem(preference);
     if (stored === 'auto') override = null;
     else if (locales.includes(stored)) override = stored;
-  } catch { /* Use English until a language is selected. */ }
+  } catch { /* Use the device language without storage. */ }
 
   function deviceLocale() {
     const browser = window.navigator;
@@ -79,16 +79,11 @@
     return true;
   }
 
-  function syncDocumentLanguage(viewId) {
-    // Operational screens keep their current language; the reader shell uses the selected locale.
-    const path = window.location?.pathname ?? '';
-    const operations = typeof viewId === 'string'
-      ? viewId === 'view-creator' || viewId === 'view-admin-cms'
-      : /^\/(?:admin|author|creator)(?:\/|$)/.test(path);
-    const modal=document.getElementById?.('modalAuth');
-    if(modal){modal.lang=current;modal.dir=current==='ar'?'rtl':'ltr';}
-    document.documentElement.lang = operations ? 'ko' : current;
-    document.documentElement.dir = !operations && current === 'ar' ? 'rtl' : 'ltr';
+  function syncDocumentLanguage() {
+    const direction = current === 'ar' ? 'rtl' : 'ltr';
+    for (const node of [document.documentElement, ...['modalAuth','view-creator','view-admin-cms','modalCreatorPublication'].map(id=>document.getElementById?.(id))]) {
+      if (node) { node.lang=current; node.dir=direction; }
+    }
   }
 
   function sync() {

@@ -60,7 +60,7 @@ test('all static reader bindings have five strings, preserve child controls and 
     const catalog = language === 'ar' ? context.ReaderArabicMessages : context.ReaderStaticMessages[language];
     assert.equal(typeof catalog[key], 'string', `${language}: ${key}`);
   }
-  assert.equal(pickers.length,3);
+  assert.equal(pickers.length,5);
   for (const picker of pickers) assert.deepEqual(picker.childNodes.filter(n=>n.tagName==='option').map(n=>n.attrs.find(a=>a.name==='value').value),['auto',...languages]);
   const index = file => loaded.findIndex(src=>src.includes('/'+file+'.js?v='));
   assert(index('reader-static-messages')>=0 && index('reader-static-messages')<index('reader-i18n'));
@@ -71,7 +71,7 @@ test('all static reader bindings have five strings, preserve child controls and 
 test('language change updates both controls and accessible text while preserving input', () => {
   const f=fixture('xx');
   assert.equal(f.api.locale(),'en');
-  assert.equal(f.selector.value,'en');
+  assert.equal(f.selector.value,'auto');
   for (const language of languages) {
     f.viewerSelector.value=language;f.viewerSelector.emit('change');
     assert.equal(f.selector.value,language);
@@ -96,7 +96,7 @@ test('device locale uses preference order, regional variants and English fallbac
     [undefined, 'en']
   ];
   for (const [navigator, locale] of cases) {
-    const f=fixture(null,navigator);assert.equal(f.api.locale(),'en');
+    const f=fixture(null,navigator);assert.equal(f.api.locale(),locale);
     f.api.setLocale('auto');
     assert.equal(f.api.locale(),locale);
     assert.equal(f.selector.value,'auto');
@@ -105,11 +105,11 @@ test('device locale uses preference order, regional variants and English fallbac
   }
 });
 
-test('returning to automatic rechecks device language and portals keep their direction', () => {
+test('returning to automatic rechecks device language and portals follow the selected language', () => {
   const navigator={languages:['ar-SA']};
   const f=fixture('ja',navigator,'/creator/episodes');
   assert.equal(f.api.locale(),'ja');
-  assert.equal(f.document.documentElement.lang,'ko');
+  assert.equal(f.document.documentElement.lang,'ja');
   f.context.location.pathname='/library';
   f.api.syncDocumentLanguage('view-mypage');
   assert.equal(f.document.documentElement.lang,'ja');
@@ -148,8 +148,9 @@ test('approved titles overlay display only, and old source values cannot reuse c
   f.api.setLocale('ja');f.api.rememberWork(original,'ja');assert.equal(f.api.work(original).title,'원제');
 });
 
-test('new visitors start in English and explicit device mode survives reload',()=>{
+test('new visitors follow the device and explicit English remains available',()=>{
  const f=fixture(null,{languages:['ko-KR']});
+ assert.equal(f.api.locale(),'ko');f.api.setLocale('en');
  assert.equal(f.api.t('static.walletEvm'),'AVAX/ETH/BNB Wallet Login');
  assert.equal(f.api.t('static.connectSave'),'Connect, sign and save');
  assert.equal(fixture('auto',{languages:['ko-KR']}).api.locale(),'ko');

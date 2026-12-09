@@ -107,7 +107,7 @@ test('OP-01 menu finder is a labelled native form outside domain forms', () => {
   assert.equal(attr(input, 'type'), 'search');
   const label = nodes.find(node => node.tagName === 'label' && attr(node, 'for') === 'adminGlobalSearchInput');
   assert(inside(label, form));
-  assert.match(text(label), /메뉴·업무 찾기/);
+  assert.match(text(label), /Find a menu or task/);
   assert(nodes.some(node => node.tagName === 'button' && attr(node, 'type') === 'submit' && inside(node, form)));
   const results = byId('adminGlobalSearchResults');
   assert(hasClass(results, 'admin-search-results'));
@@ -124,7 +124,7 @@ test('OP-01 assets are versioned and load after their existing compatibility dep
   const shellStyle = styles.indexOf('/css/admin-shell.css?v=20261101op01');
   assert(originalStyle >= 0 && shellStyle > originalStyle, 'shell overrides load after the operations stylesheet');
   const navigation = '/js/admin/admin-navigation.js?v=20261204';
-  const operations = '/js/admin/admin-operations.js?v=20261206f';
+  const operations = '/js/admin/admin-operations.js?v=20261209e';
   assert(loader.includes(navigation) && loader.includes(operations));
   assert(loader.indexOf(navigation) < loader.indexOf(operations), 'navigation model must exist before admin operations');
   for (const asset of [navigation, operations]) await read('public' + asset.split('?')[0]);

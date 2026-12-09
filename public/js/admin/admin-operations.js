@@ -125,8 +125,10 @@
       if (!query) { el(results, 'p', '찾을 메뉴나 업무명을 입력해 주세요.'); return; }
       let count = 0;
       for (const section of groups()) for (const item of section.tabs) {
-        if (!(section.label + ' ' + item.label).toLocaleLowerCase('ko-KR').includes(query)) continue;
-        link(results, section.label + ' › ' + item.label, item.href); count++;
+        const translate = window.StudioMenus?.text || (label => label);
+        const label = translate(section.label) + ' › ' + translate(item.label);
+        if (!(section.label + ' ' + item.label + ' ' + label).toLocaleLowerCase('ko-KR').includes(query)) continue;
+        link(results, label, item.href); count++;
       }
       if (window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true) {
         try {

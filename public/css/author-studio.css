@@ -190,3 +190,31 @@
 @media (max-width: 600px) {
   #creatorPublishedActions .btn { flex: 1 1 9rem; }
 }
+
+/* Keep the title and the last public episode together, even on narrow screens. */
+#view-creator .portal-language { max-inline-size: 100%; min-block-size: 40px; padding-inline: .65rem; border: 1px solid var(--border-strong); border-radius: 8px; color: var(--text-primary); background: var(--bg-elevated); }
+#creatorTab-new-ep .studio-editor-heading { margin-bottom: 8px; gap: 8px; align-items: center; }
+#creatorTab-new-ep .studio-editor-heading .studio-eyebrow,
+#creatorTab-new-ep .studio-save-state > .text-muted,
+#creatorPublicationNotice:empty, #creatorDraftError:empty { display: none; }
+#creatorTab-new-ep .studio-action-bar { margin: 8px 0 4px; padding: 6px; gap: 6px; }
+#creatorTab-new-ep .studio-save-state { margin: 4px 0; }
+#creatorTab-new-ep .studio-editor-layout,
+#creatorTab-new-ep .studio-editor-layout:has(> .studio-draft-library[open]) { grid-template-columns: minmax(0,1fr); gap: 8px; margin-top: 6px; }
+#creatorTab-new-ep .studio-title-field { min-width: 0; margin-block-end: 10px; }
+#creatorTab-new-ep #studioPrevious:not([hidden]) { display: block; width: fit-content; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .85rem; line-height: 1.6; padding-block: 2px; text-decoration: underline; text-underline-offset: .18em; color: var(--text-secondary); }
+#creatorTab-new-ep .studio-title-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
+#creatorTab-new-ep .studio-title-line label { margin: 0; font-weight: 650; }
+#creatorTab-new-ep #studioEpisodeNumber { padding: 3px 9px; border-radius: 6px; background: #feeefa; color: #4f1d45; font-weight: 700; font-variant-numeric: tabular-nums; }
+#creatorTab-new-ep #studioNumberRefresh { margin-inline-start: auto; min-width: 36px; min-height: 36px; padding: 2px; font-size: 1.15rem; }
+#creatorTab-new-ep #studioNumberRefresh[hidden], #creatorTab-new-ep #studioPrevious[hidden] { display: none; }
+#creatorTab-new-ep #newEpTitle { width: 100%; min-height: 44px; font-size: 1rem; }
+#creatorAuthorBar > div:first-child > div:last-child { flex-wrap: wrap; }
+#creatorTab-new-ep .studio-title-field :focus-visible { outline: 2px solid #8f357c; outline-offset: 2px; }
+@media (max-width: 640px) {
+  #creatorTab-new-ep .studio-action-bar { display: flex; flex-wrap: wrap; }
+  #creatorTab-new-ep .studio-action-bar > * { flex: 1 1 7rem; min-width: 0; }
+  #creatorTab-new-ep .studio-action-bar .btn { white-space: normal; min-height: 44px; }
+  #creatorTab-new-ep #studioNumberRefresh { min-width: 44px; min-height: 44px; }
+  #creatorTab-new-ep .studio-work-picker { gap: 6px; }
+}
