@@ -356,7 +356,7 @@ test('Router normalizes /#creator pathname to /creator so publication modal guar
   assert.deepEqual(replaced, ['/creator']);
 });
 
-test('One-click immediate publish saves inline metadata, publishes without admin review, shows confirmation toast, and closes popup', async () => {
+for (const scheduled of [false, true]) test('Publication receipt after closing the popup · '+(scheduled?'scheduled':'immediate'), async () => {
   const paths = ['creator-readiness.js', 'creator-publications.js'].map(p => fileURLToPath(new URL('../public/js/creator/' + p, import.meta.url)));
   const sources = await Promise.all(paths.map(p => readFile(p, 'utf8')));
 
@@ -380,7 +380,7 @@ test('One-click immediate publish saves inline metadata, publishes without admin
   const nodes = new Map();
   nodes.set('publicationQuickMeta', makeNode({ inlineMeta: '1' }));
   const get = id => { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); };
-  const radio = { value: 'NOW', checked: true };
+  const radio = { value: scheduled ? 'SCHEDULED' : 'NOW', checked: true };
   const storage = new Map(), toasts = [], closedModals = [], apiCalls = [];
   let catalogRefreshed = 0;
 
@@ -390,7 +390,7 @@ test('One-click immediate publish saves inline metadata, publishes without admin
     showToast: m => toasts.push(m),
     openModal() {},
     closeModal: id => closedModals.push(id),
-    refreshReaderCatalog: async () => { catalogRefreshed++; },
+    refreshReaderCatalog: async () => { catalogRefreshed++; assert.equal(closedModals.length, 1); },
     WebNovelsAuth: {
       getActor: () => ({ userId: 'u-1', author: { id: '31', status: 'APPROVED' } }),
       api: async (path, options = {}) => {
@@ -417,7 +417,7 @@ test('One-click immediate publish saves inline metadata, publishes without admin
         }
         if (path.includes('/suggest')) return { episodeNumber: 1 };
         if (path.includes('/publish/')) {
-          return { publication: { status: 'PUBLISHED', episodeNumber: 1, episodeId: '792', draftId: 'd-40', revision: '10' } };
+          return { publication: { status: scheduled ? 'SCHEDULED' : 'PUBLISHED', dueAt:'2035-01-01T00:00:00Z', displayTimezone:'Asia/Seoul', episodeNumber: 1, episodeId: '792', draftId: 'd-40', revision: '10' } };
         }
         return { publications: [] };
       }
@@ -450,14 +450,25 @@ test('One-click immediate publish saves inline metadata, publishes without admin
   assert.equal(get('publicationQuickRating').value, 'ALL');
   assert.equal(get('publicationQuickAi').value, 'NONE');
 
+  get('publicationTimezone').value = 'Asia/Seoul';
+  get('publicationDueAt').value = '2035-01-01T09:00';
   get('publicationRights').checked = true;
   await get('publicationCommit').onclick();
 
-  // Verified: PATCH metadata -> POST publish -> refresh catalog -> confirmation toast -> close modal
+  // The receipt remains accessible after the dialog closes.
   assert.equal(apiCalls.filter(c => c.path === '/api/v2/creator/works/40' && c.method === 'PATCH').length, 1);
   assert.equal(apiCalls.filter(c => c.path.includes('/publish/')).length, 1);
-  assert.equal(catalogRefreshed, 1);
+  assert.equal(catalogRefreshed, scheduled ? 0 : 1);
+  if (scheduled) assert.match(get('creatorPublicationNotice').textContent, /예약 등록/);
+  else {
   assert.ok(toasts.some(t => /Risk Ahead.*1화.*운영 사이트에 즉시 등록되었습니다/.test(t)));
   assert.match(get('creatorPublicationNotice').textContent, /Risk Ahead.*1화.*운영 사이트에 즉시 등록되었습니다/);
+  }
   assert.deepEqual(closedModals, ['modalCreatorPublication']);
+  assert.equal(get('creatorPublishedActions').hidden, false);
+  assert.equal(get('creatorPublishedRead').hidden, scheduled);
+  if (!scheduled) assert.equal(get('creatorPublishedRead').href, '/read/40/1');
+  assert.equal(get('creatorPublishedManage').href, '/creator/works/40/episodes');
+  window.CreatorPublications.reset();
+  assert.equal(get('creatorPublishedActions').hidden, true);
 });

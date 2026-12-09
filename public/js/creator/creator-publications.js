@@ -2,7 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const actor = () => window.WebNovelsAuth?.getActor();
-  let work = null, context = null, epoch = 0, lastResult = null, busy = false, previewOnly = false, focusedEpisodeId = null, recurringNextSlots = [], lastPublishedBanner = '';
+  let work = null, context = null, epoch = 0, lastResult = null, busy = false, previewOnly = false, focusedEpisodeId = null, recurringNextSlots = [], lastPublishedBanner = null;
   const studioV2 = () => window.WEBNOVELS_CONFIG?.creatorStudioV2Enabled === true;
   const editingPublished = value => value?.hasPublicationHistory === true || !!value?.episodeId && value.hasPublicationHistory !== false;
   const canPublish = () => window.WEBNOVELS_CONFIG?.authorPublishEnabled === true && actor()?.author?.status === 'APPROVED' && actor()?.authorWorkspaceReady !== true;
@@ -12,7 +12,25 @@
     if ($('btnOpenPublication')) { $('btnOpenPublication').textContent = canPublish() ? (state?.editingPublished ? '수정 검토 요청' : '지금 발행') : '원고 미리보기'; $('btnOpenPublication').disabled = unavailable || busy; }
     if ($('btnStudioPreview')) $('btnStudioPreview').disabled = unavailable || busy;
     if ($('btnSchedulePublication')) { $('btnSchedulePublication').disabled = !canPublish() || unavailable || !!state?.editingPublished || busy; $('btnSchedulePublication').title = state?.editingPublished ? '공개본 수정은 관리자 승인 후 반영되며 예약 발행하지 않습니다.' : canPublish() ? '저장한 원고를 확인하고 발행 시각을 선택합니다.' : previewNotice; }
-    if ($('creatorPublicationNotice')) $('creatorPublicationNotice').textContent = !canPublish() ? previewNotice : lastPublishedBanner ? lastPublishedBanner : state?.editingPublished ? '공개본 수정은 검토 요청으로 접수되며 승인 전까지 기존 공개본을 유지합니다.' : state?.pendingImages ? '이미지 처리를 마치거나 대기 파일을 취소한 뒤 미리보기·발행할 수 있습니다.' : state?.readOnly ? '보관 또는 제한된 원고입니다. 새 원고를 선택하거나 작품 상태를 확인해주세요.' : '';
+    const receipt = lastPublishedBanner;
+    const visible = !!receipt && canPublish() && receipt.user === actor()?.userId &&
+      (state?.workId == null || String(state.workId) === receipt.workId);
+    const actions = $('creatorPublishedActions');
+    if (actions) {
+      actions.hidden = !visible;
+      const read = $('creatorPublishedRead'), manage = $('creatorPublishedManage');
+      if (read && manage) {
+        read.hidden = !visible || !receipt.published;
+        if (read.hidden) read.removeAttribute?.('href');
+        else {
+          read.href = '/read/' + receipt.workId + '/' + receipt.number;
+          read.textContent = receipt.number + '화 독자 화면 보기 (새 창)';
+        }
+        if (visible) manage.href = '/creator/works/' + receipt.workId + '/episodes';
+        else manage.removeAttribute?.('href');
+      }
+    }
+    if ($('creatorPublicationNotice')) $('creatorPublicationNotice').textContent = !canPublish() ? previewNotice : visible ? receipt.message : state?.editingPublished ? '공개본 수정은 검토 요청으로 접수되며 승인 전까지 기존 공개본을 유지합니다.' : state?.pendingImages ? '이미지 처리를 마치거나 대기 파일을 취소한 뒤 미리보기·발행할 수 있습니다.' : state?.readOnly ? '보관 또는 제한된 원고입니다. 새 원고를 선택하거나 작품 상태를 확인해주세요.' : '';
   }
   const pendingKey = (user, id) => 'creator-publication:' + user + ':' + id;
   const errorText = e => {
@@ -240,7 +258,7 @@
     window.ReaderWebtoon?.destroy($('publicationPreviewBody'));
     for (const id of ['publicationPreviewTitle', 'publicationPreviewBody', 'publicationPreviewComment']) $(id)?.replaceChildren();
     $('publicationPreview').hidden = true;
-    work = null; context = null; lastResult = null; lastPublishedBanner = ''; message('작품과 원고를 확인하는 중입니다.');
+    work = null; context = null; lastResult = null; lastPublishedBanner = null; refreshAvailability(); message('작품과 원고를 확인하는 중입니다.');
     if ($('publicationQuickMeta')) $('publicationQuickMeta').hidden = true;
     if ($('publicationWorkSettings')) { $('publicationWorkSettings').hidden = true; $('publicationWorkSettings').onclick = null; $('publicationWorkSettings').disabled = false; }
     $('publicationResult').hidden = true; $('publicationDraftPanel').hidden = true; $('publicationRetryPanel').hidden = true;
@@ -467,11 +485,6 @@
         ? `${publication.episodeNumber}화 소폭 수정이 즉시 반영되었습니다.${typeof bps === 'number' ? ' (변경률 ' + (bps / 100).toFixed(2) + '%)' : ''} 수정 전후 이력이 기록되었습니다.`
         : resultText(publication);
       showResult(publication, resultMsg);
-      try { await loadList(turn, user); } catch { notices.push('회차 목록 갱신에 실패했습니다. 게시 결과는 확정됐습니다.'); }
-      assertOpen(turn, user);
-      if (publication.status === 'PUBLISHED') try { await window.refreshReaderCatalog?.(true); }
-        catch { notices.push('독자 목록 갱신에 실패했습니다. 독자 화면을 다시 열어주세요.'); }
-      assertOpen(turn, user);
       const confirmMsg = result.minorEditApplied
         ? '소폭 수정이 즉시 반영되었습니다.'
         : publication.status === 'PUBLISHED'
@@ -479,16 +492,26 @@
           : publication.status === 'SCHEDULED'
             ? `「${work.title}」 ${publication.episodeNumber}화가 예약 등록되었습니다.`
             : '게시 결과를 확인했습니다.';
-      message(confirmMsg + (notices.length ? ' ' + notices.join(' ') : ''));
       if (publication.status === 'PUBLISHED' || publication.status === 'SCHEDULED') {
-        lastPublishedBanner = confirmMsg;
+        lastPublishedBanner = { user, workId: encodeURIComponent(work.id), number: publication.episodeNumber,
+          published: publication.status === 'PUBLISHED', message: [confirmMsg, ...notices].join(' ') };
+        refreshAvailability();
         window.showToast?.(confirmMsg);
         window.closeModal?.('modalCreatorPublication');
+        $('creatorPublishedActions')?.querySelector?.('a:not([hidden])')?.focus?.();
       }
+      try { await loadList(turn, user); } catch { notices.push('회차 목록 갱신에 실패했습니다. 게시 결과는 확정됐습니다.'); }
+      assertOpen(turn, user);
+      if (publication.status === 'PUBLISHED') try { await window.refreshReaderCatalog?.(true); }
+        catch { notices.push('독자 목록 갱신에 실패했습니다. 독자 화면을 다시 열어주세요.'); }
+      assertOpen(turn, user);
+      const summary = [confirmMsg, ...notices].join(' ');
+      if (lastPublishedBanner) lastPublishedBanner.message = summary;
+      message(summary);
     } finally { if (turn === epoch) { busy = false; $('publicationCommit').disabled = false; $('publicationRetry').disabled = false; refreshAvailability(); } }
   }
   function reset() {
-    window.ReaderWebtoon?.destroy($('publicationPreviewBody')); epoch++; work = null; context = null; lastResult = null; busy = false; recurringNextSlots = []; lastPublishedBanner = '';
+    window.ReaderWebtoon?.destroy($('publicationPreviewBody')); epoch++; work = null; context = null; lastResult = null; busy = false; recurringNextSlots = []; lastPublishedBanner = null; refreshAvailability();
     if ($('publicationQuickMeta')) $('publicationQuickMeta').hidden = true;
     if ($('publicationRecurringBox')) $('publicationRecurringBox').hidden = true;
     if ($('publicationRecurringStatus')) $('publicationRecurringStatus').textContent = '';

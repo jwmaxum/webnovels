@@ -837,6 +837,10 @@
                 </div>
                 <div class="studio-save-state"><span id="creatorDraftStatus" class="creator-draft-status" role="status" aria-live="polite">원고를 선택해주세요</span><span class="text-muted small">저장한 원고는 발행 전까지 비공개입니다.</span></div>
                 <p id="creatorPublicationNotice" class="text-muted small" role="status"></p>
+                <div id="creatorPublishedActions" hidden>
+                  <a id="creatorPublishedRead" target="_blank" rel="noopener" class="btn btn-primary" hidden></a>
+                  <a id="creatorPublishedManage" class="btn btn-outline">회차·예약 관리</a>
+                </div>
                 <div class="studio-editor-layout">
                 <details id="draftCopyDetails" class="studio-fold studio-draft-library"><summary>저장한 원고</summary><p class="text-muted small">현재 작성본을 한곳에서 확인하세요. 이전 원고와 복구 사본은 펼쳐서 확인할 수 있습니다.</p><button type="button" id="btnDraftRefresh" class="btn btn-outline btn-sm">목록 새로고침</button><div id="draftCopies" class="draft-copy-list"></div></details>
                 <details id="creatorLorebookPanel" class="studio-fold studio-lorebook-panel" hidden>
@@ -2600,7 +2604,7 @@
   <script src="/js/core/reader-i18n.js?v=20261204g"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=126"></script>
-  <script src="/js/core/role-modules.js?v=20261206f"></script>
+  <script src="/js/core/role-modules.js?v=20261209c"></script>
   <script src="/js/core/router.js?v=20261128s40"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
