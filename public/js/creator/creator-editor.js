@@ -19,7 +19,7 @@
     const c = engine.current, work = works.find(w => w.id === c?.workId), owned = !!c && c.userId === actor()?.userId && !!actor()?.author;
     const restricted = !work || work.moderation_state !== 'CLEAR' || !!work.trashed_at;
     return Object.freeze({
-      hasDraft: owned, workId: owned ? c.workId : null, workTitle: owned ? work?.title || '작품 정보 확인 중' : '작품을 선택해주세요',
+      hasDraft: owned, draftId: owned ? c.id : null, workId: owned ? c.workId : null, workTitle: owned ? work?.title || '작품 정보 확인 중' : '작품을 선택해주세요',
       contentType: owned ? work?.content_type : null, readOnly: !owned || c.lifecycle !== 'ACTIVE' || restricted || !!c.deleting,
       conflict: owned && !!c.conflict, composing, editingPublished: owned && (c.hasPublicationHistory === true || !!c.episodeId && c.hasPublicationHistory !== false), lifecycle: owned ? c.lifecycle : null,
       pendingImages: !!window.CreatorWebtoon?.hasPending?.()

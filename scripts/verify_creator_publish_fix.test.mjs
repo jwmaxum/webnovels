@@ -469,6 +469,36 @@ for (const scheduled of [false, true]) test('Publication receipt after closing t
   assert.equal(get('creatorPublishedRead').hidden, scheduled);
   if (!scheduled) assert.equal(get('creatorPublishedRead').href, '/read/40/1');
   assert.equal(get('creatorPublishedManage').href, '/creator/works/40/episodes');
+  assert.equal(get('creatorPublishedWork').hidden, scheduled);
+  assert.equal(get('creatorPublishedCopy').hidden, scheduled);
+  const copied = [];
+  ctx.navigator.clipboard = { writeText: async url => copied.push(url) };
+  await get('creatorPublishedCopy').onclick();
+  assert.deepEqual(copied, scheduled ? [] : ['https://app.test/read/40/1']);
+  if (!scheduled) {
+    assert.equal(get('creatorPublishedWork').href, '/works/40');
+    assert.match(get('creatorPublishedFeedback').textContent, /복사했습니다/);
+    ctx.navigator.clipboard = undefined;
+    await get('creatorPublishedCopy').onclick();
+    assert.equal(get('creatorPublishedUrl').hidden, false);
+    assert.equal(get('creatorPublishedUrl').value, copied[0]);
+  }
+  const state = window.CreatorDraftEditor.getUiState;
+  window.CreatorDraftEditor.getUiState = () => ({workId:'40',draftId:'another'});
+  window.CreatorPublications.refreshAvailability();
+  assert.equal(get('creatorPublishedActions').hidden, true);
+  assert.equal(get('creatorPublishedUrl').value, '');
+  window.CreatorDraftEditor.getUiState = state;
+  window.CreatorPublications.refreshAvailability();
+  const opened = [];
+  window.CreatorDraftEditor.startNext = async () => { throw Error('OFFLINE'); };
+  await get('creatorPublishedNext').onclick();
+  assert.equal(get('creatorPublishedNext').disabled, false);
+  assert.ok(get('creatorPublishedFeedback').textContent);
+  window.CreatorDraftEditor.startNext = async id => { opened.push(id); };
+  await Promise.all([get('creatorPublishedNext').onclick(),get('creatorPublishedNext').onclick()]);
+  assert.deepEqual(opened, ['40']);
+  assert.equal(get('creatorPublishedActions').hidden, true);
   window.CreatorPublications.reset();
   assert.equal(get('creatorPublishedActions').hidden, true);
 });

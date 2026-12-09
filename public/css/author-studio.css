@@ -176,3 +176,17 @@
   #modalCreatorPublication .creator-publication-modal { max-height: calc(100dvh - 16px); width: calc(100vw - 16px); }
   #modalCreatorPublication :is(#publicationCommit, #publicationWorkSettings, #publicationRetry) { width: 100%; }
 }
+
+#creatorPublishedActions:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px 16px;
+}
+#creatorPublishedActions [hidden], #creatorPublishedFeedback:empty { display: none; }
+#creatorPublishedActions .btn { min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+#creatorPublishedFeedback, #creatorPublishedUrl { flex: 1 0 100%; min-width: 0; }
+@media (max-width: 600px) {
+  #creatorPublishedActions .btn { flex: 1 1 9rem; }
+}

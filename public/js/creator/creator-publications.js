@@ -7,17 +7,68 @@
   const editingPublished = value => value?.hasPublicationHistory === true || !!value?.episodeId && value.hasPublicationHistory !== false;
   const canPublish = () => window.WEBNOVELS_CONFIG?.authorPublishEnabled === true && actor()?.author?.status === 'APPROVED' && actor()?.authorWorkspaceReady !== true;
   const previewNotice = '저장본 미리보기는 사용할 수 있습니다. 공개 발행은 서비스 연결 준비 중이며 현재 원고는 비공개로 보존됩니다.';
+  function currentReceipt(state = window.CreatorDraftEditor?.getUiState?.()) {
+    const receipt = lastPublishedBanner;
+    return receipt && canPublish() && receipt.user === actor()?.userId &&
+      (!state?.workId || String(state.workId) === receipt.workId) &&
+      (!state?.draftId || state.draftId === receipt.draftId) ? receipt : null;
+  }
+  function receiptFeedback(text, url = '') {
+    const feedback = $('creatorPublishedFeedback'), field = $('creatorPublishedUrl');
+    if (feedback) feedback.textContent = text;
+    if (field) {
+      field.hidden = !url;
+      field.value = url;
+      if (url) { field.focus?.(); field.select?.(); }
+    }
+  }
+  async function copyPublished() {
+    const receipt = currentReceipt();
+    if (!receipt?.published) return;
+    const url = location.origin + '/read/' + receipt.workId + '/' + receipt.number;
+    try {
+      await navigator.clipboard.writeText(url);
+      if (currentReceipt() === receipt) receiptFeedback('발행 링크를 복사했습니다.');
+    } catch {
+      if (currentReceipt() === receipt) receiptFeedback('아래 주소를 선택해 직접 복사해주세요.', url);
+    }
+  }
+  async function writeNext() {
+    const receipt = currentReceipt();
+    if (!receipt || receipt.opening) return;
+    receipt.opening = true;
+    receiptFeedback('다음 원고를 여는 중입니다.');
+    refreshAvailability();
+    try {
+      await window.CreatorDraftEditor.startNext(receipt.workId);
+      if (lastPublishedBanner !== receipt || actor()?.userId !== receipt.user) return;
+      lastPublishedBanner = null;
+      $('newEpTitle')?.focus?.();
+    } catch (error) {
+      if (currentReceipt() === receipt) receiptFeedback(errorText(error));
+    } finally {
+      receipt.opening = false;
+      refreshAvailability();
+    }
+  }
   function refreshAvailability() {
     const state = window.CreatorDraftEditor?.getUiState?.(), unavailable = !!state && (!state.hasDraft || state.readOnly || state.conflict || state.composing || state.pendingImages);
     if ($('btnOpenPublication')) { $('btnOpenPublication').textContent = canPublish() ? (state?.editingPublished ? '수정 검토 요청' : '지금 발행') : '원고 미리보기'; $('btnOpenPublication').disabled = unavailable || busy; }
     if ($('btnStudioPreview')) $('btnStudioPreview').disabled = unavailable || busy;
     if ($('btnSchedulePublication')) { $('btnSchedulePublication').disabled = !canPublish() || unavailable || !!state?.editingPublished || busy; $('btnSchedulePublication').title = state?.editingPublished ? '공개본 수정은 관리자 승인 후 반영되며 예약 발행하지 않습니다.' : canPublish() ? '저장한 원고를 확인하고 발행 시각을 선택합니다.' : previewNotice; }
-    const receipt = lastPublishedBanner;
-    const visible = !!receipt && canPublish() && receipt.user === actor()?.userId &&
-      (state?.workId == null || String(state.workId) === receipt.workId);
+    const receipt = currentReceipt(state), visible = !!receipt;
     const actions = $('creatorPublishedActions');
     if (actions) {
       actions.hidden = !visible;
+      if (!visible) receiptFeedback('');
+      const whole = $('creatorPublishedWork'), copy = $('creatorPublishedCopy'), next = $('creatorPublishedNext');
+      if (next) next.disabled = !visible || !!receipt.opening;
+      if (copy) copy.hidden = !receipt?.published;
+      if (whole) {
+        whole.hidden = !receipt?.published;
+        if (receipt?.published) whole.href = '/works/' + receipt.workId;
+        else whole.removeAttribute?.('href');
+      }
       const read = $('creatorPublishedRead'), manage = $('creatorPublishedManage');
       if (read && manage) {
         read.hidden = !visible || !receipt.published;
@@ -493,12 +544,12 @@
             ? `「${work.title}」 ${publication.episodeNumber}화가 예약 등록되었습니다.`
             : '게시 결과를 확인했습니다.';
       if (publication.status === 'PUBLISHED' || publication.status === 'SCHEDULED') {
-        lastPublishedBanner = { user, workId: encodeURIComponent(work.id), number: publication.episodeNumber,
+        lastPublishedBanner = { user, draftId: context.id, workId: encodeURIComponent(work.id), number: publication.episodeNumber,
           published: publication.status === 'PUBLISHED', message: [confirmMsg, ...notices].join(' ') };
         refreshAvailability();
         window.showToast?.(confirmMsg);
         window.closeModal?.('modalCreatorPublication');
-        $('creatorPublishedActions')?.querySelector?.('a:not([hidden])')?.focus?.();
+        $('creatorPublishedNext')?.focus?.();
       }
       try { await loadList(turn, user); } catch { notices.push('회차 목록 갱신에 실패했습니다. 게시 결과는 확정됐습니다.'); }
       assertOpen(turn, user);
@@ -522,6 +573,8 @@
     window.closeModal?.('modalCreatorPublication');
   }
   function init() {
+    if ($('creatorPublishedNext')) $('creatorPublishedNext').onclick = writeNext;
+    if ($('creatorPublishedCopy')) $('creatorPublishedCopy').onclick = copyPublished;
     refreshAvailability();
     if ($('btnStudioPreview')) $('btnStudioPreview').onclick = () => { const c = window.CreatorDraftEditor.getFileContext(), user = actor()?.userId; if (!c) { window.showToast?.('작품을 선택하고 원고를 작성해주세요.'); return; } const pending = open(c.workId, { preview: true }), turn = epoch; return pending.catch(e => { if (turn === epoch && actor()?.userId === user && e.message !== 'SESSION_CHANGED') { message(errorText(e)); window.showToast?.(errorText(e)); } }); };
     if ($('btnSchedulePublication')) $('btnSchedulePublication').onclick = () => { const c = window.CreatorDraftEditor.getFileContext(), user = actor()?.userId; if (!c) { window.showToast?.('작품을 선택하고 원고를 작성해주세요.'); return; } return open(c.workId, { mode: 'SCHEDULED' }).catch(e => { if (actor()?.userId === user) { message(errorText(e)); window.showToast?.(errorText(e)); } }); };

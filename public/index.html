@@ -47,7 +47,7 @@
   <link rel="stylesheet" href="/css/reader-shell.css?v=20261031r3">
   <link rel="stylesheet" href="/css/reader-experience.css?v=20261031r7">
   <link rel="stylesheet" href="/css/reader-locales.css?v=20261106mlar">
-  <link rel="stylesheet" href="/css/author-studio.css?v=20261101r12">
+  <link rel="stylesheet" href="/css/author-studio.css?v=20261209d">
   <link rel="stylesheet" href="/css/operations-account.css?v=20261031r6">
   <link rel="stylesheet" href="/css/admin-shell.css?v=20261101op01">
   <link rel="stylesheet" href="/css/admin-members.css?v=20261101op02">
@@ -837,9 +837,14 @@
                 </div>
                 <div class="studio-save-state"><span id="creatorDraftStatus" class="creator-draft-status" role="status" aria-live="polite">원고를 선택해주세요</span><span class="text-muted small">저장한 원고는 발행 전까지 비공개입니다.</span></div>
                 <p id="creatorPublicationNotice" class="text-muted small" role="status"></p>
-                <div id="creatorPublishedActions" hidden>
-                  <a id="creatorPublishedRead" target="_blank" rel="noopener" class="btn btn-primary" hidden></a>
+                <div id="creatorPublishedActions" role="group" aria-label="발행 후 작업" hidden>
+                  <button type="button" id="creatorPublishedNext" class="btn btn-primary">다음 회차 작성</button>
+                  <a id="creatorPublishedRead" target="_blank" rel="noopener" class="btn btn-outline" hidden></a>
+                  <a id="creatorPublishedWork" target="_blank" rel="noopener" class="btn btn-outline" hidden>작품 전체 보기 (새 창)</a>
+                  <button type="button" id="creatorPublishedCopy" class="btn btn-outline" hidden>발행 링크 복사</button>
                   <a id="creatorPublishedManage" class="btn btn-outline">회차·예약 관리</a>
+                  <span id="creatorPublishedFeedback" role="status"></span>
+                  <input id="creatorPublishedUrl" type="text" aria-label="직접 복사할 발행 주소" readonly dir="ltr" hidden>
                 </div>
                 <div class="studio-editor-layout">
                 <details id="draftCopyDetails" class="studio-fold studio-draft-library"><summary>저장한 원고</summary><p class="text-muted small">현재 작성본을 한곳에서 확인하세요. 이전 원고와 복구 사본은 펼쳐서 확인할 수 있습니다.</p><button type="button" id="btnDraftRefresh" class="btn btn-outline btn-sm">목록 새로고침</button><div id="draftCopies" class="draft-copy-list"></div></details>
@@ -2604,7 +2609,7 @@
   <script src="/js/core/reader-i18n.js?v=20261204g"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=126"></script>
-  <script src="/js/core/role-modules.js?v=20261209c"></script>
+  <script src="/js/core/role-modules.js?v=20261209d"></script>
   <script src="/js/core/router.js?v=20261128s40"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
