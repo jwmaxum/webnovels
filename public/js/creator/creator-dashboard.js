@@ -1,5 +1,7 @@
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   let generation=0;
   const ids=['creatorHomeContent','creatorEarningsContent','creatorProfileContent'];
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -21,10 +23,10 @@
     if(!root||!active())return null;
     window.CreatorSettlement?.reset();
     window.AuthorPayoutsTest?.leave();window.LiveCommerce?.reset();window.SettlementReadiness?.reset();
-    root.innerHTML='<p role="status">불러오는 중입니다.</p>';
+    root.innerHTML='<p role="status" data-global-copy>불러오는 중입니다.</p>';
     return {root,valid:()=>seq===generation&&active()&&window.WebNovelsAuth.getActor().userId===user};
   }
-  function failed(state,e,retry){if(!state.valid())return;state.root.innerHTML='<p role="alert">'+esc(message(e))+'</p><button type="button" class="btn btn-outline">다시 조회</button>';state.root.querySelector('button').onclick=retry;}
+  function failed(state,e,retry){if(!state.valid())return;state.root.innerHTML='<p role="alert">'+esc(message(e))+'</p><button type="button" class="btn btn-outline" data-global-copy>다시 조회</button>';state.root.querySelector('button').onclick=retry;}
   function mk(tag,txt,cls){const el=document.createElement(tag);if(txt!=null)el.textContent=String(txt);if(cls)el.className=cls;return el;}
   async function renderAnalyticsOverview(state,periodDays=30){
     if(!analyticsV2()||!state?.valid()||typeof document?.createElement!=='function')return;
@@ -78,11 +80,11 @@
       const data=await api('home');if(!state.valid())return;
       if(walletSettlements())void window.CreatorSettlement?.refreshSummary();
       else window.CreatorSettlement?.updateBankSummary(data.bankRegistered===true);
-      state.root.innerHTML=`<div class="author-section-heading"><div><h2>작가 대시보드</h2><p class="text-muted">${beta()?'작품 현황과 내 정보를 관리하세요.':'작품 현황과 수익, 내 정보를 한곳에서 관리하세요.'}</p></div><button type="button" class="btn btn-outline" id="adRefresh">새로고침</button></div>
+      state.root.innerHTML=`<div class="author-section-heading"><div><h2 data-global-copy>작가 대시보드</h2><p class="text-muted">${beta()?'작품 현황과 내 정보를 관리하세요.':'작품 현황과 수익, 내 정보를 한곳에서 관리하세요.'}</p></div><button type="button" class="btn btn-outline" id="adRefresh" data-global-copy>새로고침</button></div>
         <div class="author-dashboard-stats">${[['내 작품',data.counts.works,'편'],['등록 회차',data.counts.episodes,'화'],['작성 중 원고',data.counts.drafts,'개'],...(beta()?[]:[['예상수익','집계 전','']])].map(([label,n,unit])=>`<div class="author-stat"><span>${esc(label)}</span><strong>${esc(n)}<small>${esc(unit)}</small></strong></div>`).join('')}</div>
-        <div class="author-dashboard-actions"><button type="button" class="btn btn-primary" data-go="works">작품 관리·원고 작성</button>${beta()&&!walletSettlements()?'':'<button type="button" class="btn btn-outline" data-go="earnings">수익 내역 조회</button>'}<button type="button" class="btn btn-outline" data-go="profile">내 정보</button></div>
+        <div class="author-dashboard-actions"><button type="button" class="btn btn-primary" data-go="works" data-global-copy>작품 관리·원고 작성</button>${beta()&&!walletSettlements()?'':'<button type="button" class="btn btn-outline" data-go="earnings" data-global-copy>수익 내역 조회</button>'}<button type="button" class="btn btn-outline" data-go="profile">내 정보</button></div>
         <p class="text-muted">${walletSettlements()?'수익 내역에서 정산 지갑을 등록하고 월별 명세서와 지급 상태를 확인할 수 있습니다.':'내 정보에서 필명과 작가 소개를 관리하세요.'}</p>
-        <h3>최근 작품</h3><div class="author-recent-works">${data.recentWorks.length?data.recentWorks.map(w=>`<button type="button" class="btn btn-outline" data-work="${esc(w.id)}"><span>${esc(w.title)}</span><small>${w.visibility==='PUBLIC'?'공개':'비공개'}</small></button>`).join(''):'<p>첫 작품을 등록해보세요.</p>'}</div>`;
+        <h3 data-global-copy>최근 작품</h3><div class="author-recent-works">${data.recentWorks.length?data.recentWorks.map(w=>`<button type="button" class="btn btn-outline" data-work="${esc(w.id)}"><span>${esc(w.title)}</span><small>${w.visibility==='PUBLIC'?'공개':'비공개'}</small></button>`).join(''):'<p data-global-copy>첫 작품을 등록해보세요.</p>'}</div>`;
       state.root.querySelector('#adRefresh').onclick=home;
       state.root.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>window.switchCreatorTab(b.dataset.go));
       state.root.querySelectorAll('[data-work]').forEach(b=>b.onclick=()=>window.CreatorWorks.navigate('/creator/works/'+b.dataset.work));
@@ -109,16 +111,16 @@
     }
     if(window.LiveCommerce?.active()){await window.LiveCommerce.render(state.root,{role:'author',isCurrent:state.valid});return;}
     if(!legacy&&window.WEBNOVELS_CONFIG?.settlementsTestEnabled===true&&window.AuthorPayoutsTest){await window.AuthorPayoutsTest.render(state.root,{isCurrent:state.valid,onLegacy:()=>earnings(month,page,true)});if(state.valid())await window.SettlementReadiness?.render(state.root,{isCurrent:state.valid});return;}
-    if(beta()){state.root.innerHTML='<h2>무료 베타 안내</h2><p>현재 무료 연재를 제공하며 결제·유료 후원·정산 기능은 추후 제공됩니다.</p>';await window.SettlementReadiness?.render(state.root,{isCurrent:state.valid});return;}
+    if(beta()){state.root.innerHTML='<h2>무료 베타 안내</h2><p data-global-copy>현재 무료 연재를 제공하며 결제·유료 후원·정산 기능은 추후 제공됩니다.</p>';await window.SettlementReadiness?.render(state.root,{isCurrent:state.valid});return;}
     try{
       const data=await api('earnings&month='+encodeURIComponent(month)+'&page='+page);if(!state.valid())return;
       const money=n=>n===null?'—':Number(n).toLocaleString('ko-KR',{maximumFractionDigits:2})+'원';
       const status={ESTIMATED:'예상',CONFIRMED:'확정',PAYABLE:'지급 가능',PAID:'지급',SETTLED:'정산',PENDING:'대기',VOID:'취소'};
-      state.root.innerHTML=`<h2>수익 내역</h2><div class="author-stat"><span>예상수익</span><strong>집계 전</strong></div>
-        <p>아래 이전 기록은 검증 대기 자료이며 실제 정산 가능 금액에 포함되지 않습니다.</p>
-        <div class="author-section-heading"><h3>이전 수익 기록</h3><label>조회 기간 <select id="adMonth" class="form-input"><option value="">전체 기간</option>${data.months.map(m=>`<option value="${esc(m)}" ${m===month?'selected':''}>${esc(m)}</option>`).join('')}</select></label><button type="button" class="btn btn-outline" id="adEarningsRefresh">조회</button></div>
-        <p role="status">${esc(data.total)}건 · 검증 대기</p><div class="author-table-scroll"><table class="author-earnings-table"><thead><tr><th>기준일</th><th>작품</th><th>기록 금액</th><th>기록상 구분</th><th>현재 상태</th></tr></thead><tbody>${data.records.length?data.records.map(r=>`<tr><td>${esc(r.date||'미지정')}</td><td>${esc(r.workTitle||'작가 수익')}</td><td>${esc(money(r.amount))}</td><td>${esc(status[r.recordedStatus]||'기타')}</td><td>검증 대기</td></tr>`).join(''):'<tr><td colspan="5">해당 기간에 등록된 수익 내역이 없습니다.</td></tr>'}</tbody></table></div>
-        <div class="author-dashboard-actions"><button type="button" class="btn btn-outline" id="adPrev" ${page===0?'disabled':''}>이전</button><span>${page+1} / ${Math.max(1,Math.ceil(data.total/50))}</span><button type="button" class="btn btn-outline" id="adNext" ${(page+1)*50>=data.total?'disabled':''}>다음</button></div>`;
+      state.root.innerHTML=`<h2>수익 내역</h2><div class="author-stat"><span data-global-copy>예상수익</span><strong data-global-copy>집계 전</strong></div>
+        <p data-global-copy>아래 이전 기록은 검증 대기 자료이며 실제 정산 가능 금액에 포함되지 않습니다.</p>
+        <div class="author-section-heading"><h3 data-global-copy>이전 수익 기록</h3><label data-global-copy>조회 기간 <select id="adMonth" class="form-input"><option value="">전체 기간</option>${data.months.map(m=>`<option value="${esc(m)}" ${m===month?'selected':''}>${esc(m)}</option>`).join('')}</select></label><button type="button" class="btn btn-outline" id="adEarningsRefresh" data-global-copy>조회</button></div>
+        <p role="status">${esc(data.total)}건 · 검증 대기</p><div class="author-table-scroll"><table class="author-earnings-table"><thead><tr><th data-global-copy>기준일</th><th data-global-copy>작품</th><th data-global-copy>기록 금액</th><th data-global-copy>기록상 구분</th><th data-global-copy>현재 상태</th></tr></thead><tbody>${data.records.length?data.records.map(r=>`<tr><td>${esc(r.date||'미지정')}</td><td>${esc(r.workTitle||'작가 수익')}</td><td>${esc(money(r.amount))}</td><td>${esc(status[r.recordedStatus]||'기타')}</td><td>검증 대기</td></tr>`).join(''):'<tr><td colspan="5">해당 기간에 등록된 수익 내역이 없습니다.</td></tr>'}</tbody></table></div>
+        <div class="author-dashboard-actions"><button type="button" class="btn btn-outline" id="adPrev" ${page===0?'disabled':''} data-global-copy>이전</button><span>${page+1} / ${Math.max(1,Math.ceil(data.total/50))}</span><button type="button" class="btn btn-outline" id="adNext" ${(page+1)*50>=data.total?'disabled':''}>다음</button></div>`;
       const filter=state.root.querySelector('#adMonth');filter.onchange=()=>earnings(filter.value,0,legacy);
       state.root.querySelector('#adEarningsRefresh').onclick=()=>earnings(filter.value,0,legacy);
       state.root.querySelector('#adPrev').onclick=()=>earnings(month,page-1,legacy);
@@ -126,7 +128,7 @@
       await window.SettlementReadiness?.render(state.root,{isCurrent:state.valid});
     }catch(e){failed(state,e,()=>earnings(month,page,legacy));}
   }
-  function bankSummary(bank,legacy){return bank?`${esc(bank.bankName)} · ${esc(bank.maskedNumber)} · 예금주 ${esc(bank.holder)}<br><small>이전에 등록한 계좌</small>`:legacy?'이전 계좌 자료가 있습니다.':'등록된 정산 계좌가 없습니다.';}
+  function bankSummary(bank,legacy){return bank?`${esc(bank.bankName)} · ${esc(bank.maskedNumber)} · 예금주 ${esc(bank.holder)}<br><small data-global-copy>이전에 등록한 계좌</small>`:legacy?'이전 계좌 자료가 있습니다.':'등록된 정산 계좌가 없습니다.';}
   async function profile(){
     const state=begin(ids[2]);if(!state)return;
     try{
@@ -135,13 +137,13 @@
       if(walletSettlements())void window.CreatorSettlement?.refreshSummary();
       else window.CreatorSettlement?.updateBankSummary(!!data.bank);
       let profileVersion=data.profile.version,bankRevision=data.bank?.revision||'0';
-      state.root.innerHTML=`<div class="author-section-heading"><h2>내 정보</h2><button type="button" class="btn btn-outline" id="adProfileRefresh">새로고침</button></div>
-        <div class="author-profile-grid"><form id="adProfileForm" class="author-profile-form"><h3>작가 정보</h3>
-          <label>로그인 이메일<input class="form-input" type="email" value="${esc(data.profile.email)}" readonly autocomplete="username"></label>
-          <label>필명<input class="form-input" name="penName" value="${esc(data.profile.penName)}" required minlength="2" maxlength="40"></label>
-          <label>소개<textarea class="form-input" name="bio" rows="5" maxlength="2000">${esc(data.profile.bio)}</textarea></label>
-          <p class="text-muted">필명과 소개는 독자에게 공개됩니다.</p><button type="submit" class="btn btn-primary">작가 정보 저장</button><p id="adProfileStatus" role="status" aria-live="polite"></p>
-        </form><form id="adBankForm" class="author-profile-form" autocomplete="off" hidden><h3>이전 정산 계좌</h3><p id="adBankSummary">${bankSummary(data.bank,data.legacyBankExists)}</p>
+      state.root.innerHTML=`<div class="author-section-heading"><h2>내 정보</h2><button type="button" class="btn btn-outline" id="adProfileRefresh" data-global-copy>새로고침</button></div>
+        <div class="author-profile-grid"><form id="adProfileForm" class="author-profile-form"><h3 data-global-copy>작가 정보</h3>
+          <label data-global-copy>로그인 이메일<input class="form-input" type="email" value="${esc(data.profile.email)}" readonly autocomplete="username"></label>
+          <label data-global-copy>필명<input class="form-input" name="penName" value="${esc(data.profile.penName)}" required minlength="2" maxlength="40"></label>
+          <label data-global-copy>소개<textarea class="form-input" name="bio" rows="5" maxlength="2000">${esc(data.profile.bio)}</textarea></label>
+          <p class="text-muted" data-global-copy>필명과 소개는 독자에게 공개됩니다.</p><button type="submit" class="btn btn-primary" data-global-copy>작가 정보 저장</button><p id="adProfileStatus" role="status" aria-live="polite"></p>
+        </form><form id="adBankForm" class="author-profile-form" autocomplete="off" hidden><h3 data-global-copy>이전 정산 계좌</h3><p id="adBankSummary">${bankSummary(data.bank,data.legacyBankExists)}</p>
           <p id="adBankStatus" role="status" aria-live="polite"></p>
         </form></div>`;
       state.root.querySelector('#adProfileRefresh').onclick=profile;
@@ -150,7 +152,7 @@
         const section=document.createElement('section');section.id='creatorSettlementSection';state.root.append(section);
         if(settlement?.application){
           const archive=document.createElement('details'),label=document.createElement('summary'),body=document.createElement('section');
-          label.textContent='이전에 제출한 정산 서류 확인·철회';archive.append(label,body);section.append(archive);
+          label.textContent=interfaceCopy('이전에 제출한 정산 서류 확인·철회');archive.append(label,body);section.append(archive);
           await window.CreatorSettlement.mount(body,{valid:state.valid,initial:{...settlement,collectionEnabled:false},showLedger:false});
         }
         if(!state.valid())return;
@@ -159,12 +161,12 @@
       }
       profileForm.onsubmit=async event=>{
         event.preventDefault();const button=profileForm.querySelector('button'),status=state.root.querySelector('#adProfileStatus');if(!state.valid()||button.disabled)return;
-        button.disabled=true;status.textContent='저장 중입니다.';
+        button.disabled=true;status.textContent=interfaceCopy('저장 중입니다.');
         try{
           const result=await api('save-profile',{version:profileVersion,penName:profileForm.elements.penName.value,bio:profileForm.elements.bio.value});if(!state.valid())return;
-          profileVersion=result.profile.version;status.textContent='작가 정보를 저장했습니다.';
+          profileVersion=result.profile.version;status.textContent=interfaceCopy('작가 정보를 저장했습니다.');
           const name=document.getElementById('creatorAuthorPenName');if(name)name.textContent=result.profile.penName;
-          try{await window.WebNovelsAuth.validate();}catch{if(state.valid())status.textContent='저장되었습니다. 다시 로그인하면 변경한 필명이 표시됩니다.';}
+          try{await window.WebNovelsAuth.validate();}catch{if(state.valid())status.textContent=interfaceCopy('저장되었습니다. 다시 로그인하면 변경한 필명이 표시됩니다.');}
         }catch(e){if(state.valid())status.textContent=message(e);}finally{if(state.valid())button.disabled=false;}
       };
       if(!data.bank&&!data.legacyBankExists){bankForm.replaceChildren();bankForm.hidden=true;return;}
@@ -179,8 +181,8 @@
       remove.onclick=async()=>{
         if(!state.valid()||remove.disabled||removal.hidden)return;
         const status=state.root.querySelector('#adBankStatus');
-        if(!password.value){status.textContent='계좌 삭제용 현재 로그인 비밀번호를 입력해주세요.';password.focus();return;}
-        if(!pending&&!window.confirm('등록한 정산 계좌를 삭제할까요?'))return;
+        if(!password.value){status.textContent=interfaceCopy('계좌 삭제용 현재 로그인 비밀번호를 입력해주세요.');password.focus();return;}
+        if(!pending&&!window.confirm(interfaceCopy('등록한 정산 계좌를 삭제할까요?')))return;
         pending ||= {key:crypto.randomUUID(),revision:bankRevision};
         const body={revision:pending.revision,password:password.value};password.value='';remove.disabled=true;
         try{
@@ -189,8 +191,8 @@
           pending=null;removal.hidden=true;password.disabled=true;
           state.root.querySelector('#adBankSummary').innerHTML=bankSummary(null,data.legacyBankExists);
           if(!walletSettlements())window.CreatorSettlement?.updateBankSummary(false);
-          status.textContent='등록 계좌를 삭제했습니다.';
-        }catch(e){if(state.valid()){if(e.status>=400&&e.status<500)pending=null;status.textContent=message(e)+(pending?' 비밀번호를 다시 입력하면 같은 삭제 요청으로 확인합니다.':'');}}
+          status.textContent=interfaceCopy('등록 계좌를 삭제했습니다.');
+        }catch(e){if(state.valid()){if(e.status>=400&&e.status<500)pending=null;status.textContent=message(e)+(pending?interfaceCopy(' 비밀번호를 다시 입력하면 같은 삭제 요청으로 확인합니다.'):'');}}
         finally{body.password='';password.value='';if(state.valid())remove.disabled=removal.hidden;}
       };
     }catch(e){failed(state,e,profile);}

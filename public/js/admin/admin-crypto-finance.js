@@ -1,6 +1,14 @@
 /* Stage 46: Unified Admin Crypto Deposit, Live Quotes, Unmatched Queue & OP-16 Settlement Overview (zero innerHTML). */
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
+  function copyLabel(...args) {
+    const element = el(...args);
+    element.setAttribute?.("data-global-copy","");
+    return element;
+  }
+
 
   let generation = 0;
   let activeRoot = null;
@@ -61,7 +69,7 @@
   function renderIsolationBanner(wrap, isolation) {
     const banner = el(wrap, 'aside', null, 'co-panel admin-isolation-banner');
     banner.setAttribute('aria-label', 'LIVE 및 TEST 환경 격리 안내');
-    el(banner, 'strong', 'LIVE 금융/정산 보호 · TEST 샌드박스 격리 원칙');
+    copyLabel(banner, 'strong', 'LIVE 금융/정산 보호 · TEST 샌드박스 격리 원칙');
     const flags = isolation?.activeTestFlags || {};
     const activeNames = [
       flags.pointsTestEnabled ? '포인트 TEST' : null,
@@ -76,15 +84,15 @@
 
   function renderQuotesAndTreasuries(wrap, data, valid) {
     const sec = el(wrap, 'section', null, 'co-panel');
-    el(sec, 'h4', '충전 수취 주소·네트워크별 잔액');
-    el(sec, 'p', '아래 주소는 독자 충전용입니다. 작가에게 송금할 때는 승인된 정산 명세의 네트워크와 수령 주소를 확인하세요.', 'small');
+    copyLabel(sec, 'h4', '충전 수취 주소·네트워크별 잔액');
+    copyLabel(sec, 'p', '아래 주소는 독자 충전용입니다. 작가에게 송금할 때는 승인된 정산 명세의 네트워크와 수령 주소를 확인하세요.', 'small');
     const treasuries = data.treasuryWallets || {};
     const tList = el(sec, 'dl', null, 'members-values');
     for (const [chain, addr] of [['TRON (TRX/TRC-20)', treasuries.TRON], ['SOLANA (SOL/SPL)', treasuries.SOLANA], ['EVM (AVAX/ETH/BNB)', treasuries.EVM]]) {
       el(tList, 'dt', chain);
-      el(tList, 'dd', addr || '미설정');
+      el(tList, 'dd', addr || interfaceCopy('미설정'));
     }
-    el(sec, 'p', data.quotes?.quotedAtKst ? `시세 기준 (KST) ${data.quotes.quotedAtKst}` : '실시간 시세 조회 대기 중', 'small text-muted');
+    el(sec, 'p', data.quotes?.quotedAtKst ? `시세 기준 (KST) ${data.quotes.quotedAtKst}` : interfaceCopy('실시간 시세 조회 대기 중'), 'small text-muted');
     const tableWrap = el(sec, 'div', null, 'cms-table-wrap');
     tableWrap.setAttribute('tabindex', '0');
     tableWrap.setAttribute('aria-label', '시세 및 네트워크별 관리 지갑 잔액');
@@ -96,7 +104,7 @@
     for (const [currency, chains] of Object.entries(balanceNetworks)) {
       const tr = el(tbody, 'tr');
       el(tr, 'th', currency).scope = 'row';
-      el(tr, 'td', data.quotes?.prices?.[currency] ? formatKrw(data.quotes.prices[currency]) : '시세 확인 중');
+      el(tr, 'td', data.quotes?.prices?.[currency] ? formatKrw(data.quotes.prices[currency]) : interfaceCopy('시세 확인 중'));
       el(tr, 'td', data.quotes?.sources?.[currency] || '—');
       const cell = el(tr, 'td');
       const list = el(cell, 'ul', null, 'treasury-balance-list');
@@ -104,7 +112,7 @@
         const row = el(list, 'li');
         el(row, 'span', networkLabels[chain]);
         cells.set(currency + ':' + chain, {
-          currency, amount: el(row, 'strong', '확인 중'), stamp: el(row, 'small')
+          currency, amount: copyLabel(row, 'strong', '확인 중'), stamp: el(row, 'small')
         });
       }
     }
@@ -112,7 +120,7 @@
   }
 
   function refreshTreasury(parent, cells, valid) {
-    const note = el(parent, 'p', '온체인 확정 잔액을 조회하고 있습니다.', 'small text-muted');
+    const note = copyLabel(parent, 'p', '온체인 확정 잔액을 조회하고 있습니다.', 'small text-muted');
     const refresh = btn(parent, '지갑 잔액 새로고침', load);
     const lastGood = new Map();
     let busy = false, timer;
@@ -137,7 +145,7 @@
       } catch (error) {
         if (!valid()) return;
         if (error?.status === 401 || error?.status === 403) lastGood.clear();
-        note.textContent = '온체인 잔액을 조회하지 못했습니다. 지갑 잔액 새로고침으로 다시 확인할 수 있습니다.';
+        note.textContent = interfaceCopy('온체인 잔액을 조회하지 못했습니다. 지갑 잔액 새로고침으로 다시 확인할 수 있습니다.');
       } finally {
         busy = false;
         if (valid()) {
@@ -145,9 +153,9 @@
             const verified = balances.get(key);
             if (verified) lastGood.set(key, verified);
             const row = verified || lastGood.get(key);
-            cell.amount.textContent = row ? row.balance + ' ' + cell.currency : '조회 불가';
-            cell.stamp.textContent = row ? (verified ? '확인 ' : '갱신 실패 · 마지막 확인 ') + formatTime(row.observedAt) + ' KST'
-              + (verified && row.height ? ' · ' + (row.network === 'SOLANA' ? '슬롯 ' : '블록 ') + row.height : '') : '';
+            cell.amount.textContent = row ? row.balance + ' ' + cell.currency : interfaceCopy('조회 불가');
+            cell.stamp.textContent = row ? (verified ? interfaceCopy('확인 ') : interfaceCopy('갱신 실패 · 마지막 확인 ')) + formatTime(row.observedAt) + ' KST'
+              + (verified && row.height ? ' · ' + (row.network === 'SOLANA' ? interfaceCopy('슬롯 ') : interfaceCopy('블록 ')) + row.height : '') : '';
           }
           refresh.disabled = false;
           if (visible()) timer = window.setTimeout?.(load, 30000);
@@ -159,7 +167,7 @@
 
   function renderOrders(wrap, data) {
     const sec = el(wrap, 'section', null, 'co-panel');
-    el(sec, 'h4', '2. 온체인 입금 주문 현황');
+    copyLabel(sec, 'h4', '2. 온체인 입금 주문 현황');
     const summary = Array.isArray(data.ordersByStatus) ? data.ordersByStatus : [];
     if (summary.length) {
       const list = el(sec, 'dl', null, 'members-values');
@@ -168,7 +176,7 @@
         el(list, 'dd', formatKrw(row.krwTotal));
       }
     } else {
-      el(sec, 'p', '집계된 온체인 입금 주문이 없습니다.', 'small text-muted');
+      copyLabel(sec, 'p', '집계된 온체인 입금 주문이 없습니다.', 'small text-muted');
     }
     const orders = Array.isArray(data.recentOrders) ? data.recentOrders : [];
     if (!orders.length) return;
@@ -193,7 +201,7 @@
     const rows = pendingOnly ? items.filter(item => item.status === 'PENDING_REVIEW') : items;
     el(sec, 'h4', pendingOnly ? `미매칭 입금 ${rows.length}건 표시 · 최대 100건` : `3. 미매칭 입금 예외 관제함 (대기 ${Number(data.unmatchedPendingCount || 0)}건)`);
     if (!rows.length) {
-      el(sec, 'p', '검토가 필요한 미매칭 입금이 없습니다.', 'small text-muted');
+      copyLabel(sec, 'p', '검토가 필요한 미매칭 입금이 없습니다.', 'small text-muted');
       return;
     }
     for (const item of rows) {
@@ -206,7 +214,7 @@
           if (!isActive()) return;
           const noteInput = window.prompt?.(`미매칭 입금 ${decision === 'APPROVE' ? '승인(포인트 지급)' : '반려'} 사유 (3~500자):`);
           if (!noteInput || noteInput.trim().length < 3) return;
-          statusEl.textContent = '미매칭 입금 결정을 처리하는 중입니다…';
+          statusEl.textContent = interfaceCopy('미매칭 입금 결정을 처리하는 중입니다…');
           try {
             await window.WebNovelsAuth.api('/api/v2/admin/crypto/unmatched', {
               method: 'POST',
@@ -215,7 +223,7 @@
             if (!isActive()) return;
             await reload();
           } catch (err) {
-            if (isActive()) statusEl.textContent = window.WebNovelsAuth?.message?.(err) || err?.message || '처리 실패';
+            if (isActive()) statusEl.textContent = window.WebNovelsAuth?.message?.(err) || err?.message || interfaceCopy('처리 실패');
           }
         };
         btn(actions, '수동 승인(지급)', () => resolve('APPROVE'), true);
@@ -226,42 +234,42 @@
 
   function renderFirstTopup(wrap, audit) {
     const section = el(wrap, 'section', null, 'co-panel');
-    el(section, 'h4', '첫 충전 대조');
+    copyLabel(section, 'h4', '첫 충전 대조');
     const labels = {
       WAITING: '첫 확정 입금을 기다리고 있습니다.',
       OBSERVED: '입금이 관측되었습니다. 승인된 충전 주문을 기다리고 있습니다.',
       MATCHED: '확정 입금·회원 주문·포인트 장부가 일치합니다.',
       MISMATCH: '충전 기록이 일치하지 않습니다. 입금과 포인트 장부를 확인하세요.'
     };
-    el(section, 'p', labels[audit?.status] || '대조 결과를 불러올 수 없습니다.');
+    el(section, 'p', labels[audit?.status] || interfaceCopy('대조 결과를 불러올 수 없습니다.'));
     if (!audit?.orderId) return;
-    el(section, 'p', '주문 ' + audit.orderId + (audit.reviewed ? ' · 관리자 승인 입금' : ''));
-    el(section, 'p', '주문 수량 ' + audit.expectedAmount + ' / 실입금 ' + (audit.receivedAmount ?? '미확인') + ' ' + audit.currency);
-    el(section, 'p', '예정 ' + Number(audit.expectedPoints).toLocaleString('ko-KR') + 'P / 지급 ' + Number(audit.creditedPoints || 0).toLocaleString('ko-KR') + 'P');
+    el(section, 'p', interfaceCopy('주문 ') + audit.orderId + (audit.reviewed ? interfaceCopy(' · 관리자 승인 입금') : ''));
+    el(section, 'p', interfaceCopy('주문 수량 ') + audit.expectedAmount + interfaceCopy(' / 실입금 ') + (audit.receivedAmount ?? interfaceCopy('미확인')) + ' ' + audit.currency);
+    el(section, 'p', interfaceCopy('예정 ') + Number(audit.expectedPoints).toLocaleString('ko-KR') + interfaceCopy('P / 지급 ') + Number(audit.creditedPoints || 0).toLocaleString('ko-KR') + 'P');
   }
 
   async function renderDetected(wrap, valid, reload) {
     const section = el(wrap, 'section', null, 'co-panel');
-    el(section, 'h4', '자동 감지 입금 검토');
-    const status = el(section, 'p', '확정 입금을 조회하고 있습니다.', 'small');
+    copyLabel(section, 'h4', '자동 감지 입금 검토');
+    const status = copyLabel(section, 'p', '확정 입금을 조회하고 있습니다.', 'small');
     status.setAttribute('role', 'status');
     try {
       const { observations } = await window.WebNovelsAuth.api('/api/v2/crypto/observations');
       if (!valid()) return;
-      status.textContent = observations.length ? `검토 대기 ${observations.length}건 표시 · 최대 100건` : '검토할 확정 입금이 없습니다.';
+      status.textContent = observations.length ? `검토 대기 ${observations.length}건 표시 · 최대 100건` : interfaceCopy('검토할 확정 입금이 없습니다.');
       for (const item of observations) {
         const row = el(section, 'article', null, 'co-panel');
         el(row, 'strong', `${item.asset} · ${formatTime(item.confirmedAt)}`);
         el(row, 'p', `거래 ${item.txHash} · 보낸 주소 ${item.fromAddress || '확인 필요'}`);
         el(row, 'p', `최소 단위 입금량 ${item.receivedUnits} · 검토 사유 ${item.reason}`);
-        const order = el(el(row, 'label', '대조한 충전 주문 ID'), 'input');
-        const note = el(el(row, 'label', '검토 근거 (3~500자)'), 'input');
+        const order = el(copyLabel(row, 'label', '대조한 충전 주문 ID'), 'input');
+        const note = el(copyLabel(row, 'label', '검토 근거 (3~500자)'), 'input');
         note.maxLength = 500;
         let saving = false;
         async function decide(decision) {
           if (!valid() || saving) return;
           if (note.value.trim().length < 3 || (decision === 'APPROVE' && !order.value.trim())) {
-            status.textContent = '검토 근거를 입력하세요. 지급 시 대조한 주문 ID도 필요합니다.';
+            status.textContent = interfaceCopy('검토 근거를 입력하세요. 지급 시 대조한 주문 ID도 필요합니다.');
             return;
           }
           saving = true;
@@ -270,18 +278,18 @@
               observationId:item.id, decision, note:note.value.trim(), ...(decision === 'APPROVE' ? {orderId:order.value.trim()} : {})
             }) });
             if (valid()) await reload();
-          } catch (err) { if (valid()) status.textContent = window.WebNovelsAuth?.message?.(err) || '처리하지 못했습니다.'; }
+          } catch (err) { if (valid()) status.textContent = window.WebNovelsAuth?.message?.(err) || interfaceCopy('처리하지 못했습니다.'); }
           finally { saving = false; }
         }
         btn(row, '주문에 포인트 지급', () => decide('APPROVE'), true);
         btn(row, '반려', () => decide('REJECT'));
       }
-    } catch { if (valid()) status.textContent = '자동 감지 입금 목록을 불러오지 못했습니다.'; }
+    } catch { if (valid()) status.textContent = interfaceCopy('자동 감지 입금 목록을 불러오지 못했습니다.'); }
   }
 
   function renderSettlements(wrap, data, onNavigate) {
     const sec = el(wrap, 'section', null, 'co-panel');
-    el(sec, 'h4', '작가 정산 명세·조정 내역');
+    copyLabel(sec, 'h4', '작가 정산 명세·조정 내역');
     const summary = Array.isArray(data.settlementsByStatus) ? data.settlementsByStatus : [];
     if (summary.length) {
       const list = el(sec, 'dl', null, 'members-values');
@@ -290,7 +298,7 @@
         el(list, 'dd', formatKrw(row.netPayableKrw));
       }
     } else {
-      el(sec, 'p', '집계된 정산 명세서가 없습니다.', 'small text-muted');
+      copyLabel(sec, 'p', '집계된 정산 명세서가 없습니다.', 'small text-muted');
     }
     const stmts = Array.isArray(data.recentStatements) ? data.recentStatements : [];
     if (stmts.length) {
@@ -324,31 +332,31 @@
   async function renderLifecycleStatus(wrap, isActive) {
     if (window.WEBNOVELS_CONFIG?.opsLifecycleV2Enabled !== true) return;
     const sec = el(wrap, 'section', null, 'co-panel');
-    el(sec, 'h4', '5. 키 회전(v1→v2) · SMTP 아웃박스 · 탈퇴 법정 보존 현황');
-    const info = el(sec, 'p', '운영 라이프사이클 상태를 불러오는 중입니다…', 'small text-muted');
+    copyLabel(sec, 'h4', '5. 키 회전(v1→v2) · SMTP 아웃박스 · 탈퇴 법정 보존 현황');
+    const info = copyLabel(sec, 'p', '운영 라이프사이클 상태를 불러오는 중입니다…', 'small text-muted');
     try {
       const [rot, outbox] = await Promise.all([
         window.WebNovelsAuth.api('/api/v2/admin/ops/key-rotation'),
         window.WebNovelsAuth.api('/api/v2/admin/ops/outbox')
       ]);
       if (!isActive()) return;
-      info.textContent = '운영 보안 키, 트랜잭션 알림 큐 및 탈퇴 비식별화 보존 원장 현황입니다.';
+      info.textContent = interfaceCopy('운영 보안 키, 트랜잭션 알림 큐 및 탈퇴 비식별화 보존 원장 현황입니다.');
       const list = el(sec, 'dl', null, 'members-values');
       const ps = rot?.readiness?.providerSettings || {};
       const st = rot?.readiness?.authorSettlement || {};
-      el(list, 'dt', '결제/인증 키 버전 (활성 / 복호화 허용)');
+      copyLabel(list, 'dt', '결제/인증 키 버전 (활성 / 복호화 허용)');
       el(list, 'dd', `${ps.activeVersion || '미설정'} (${(ps.readVersions || []).join(', ') || '없음'})`);
-      el(list, 'dt', '정산 개인정보 키 버전 (활성 / 복호화 허용)');
+      copyLabel(list, 'dt', '정산 개인정보 키 버전 (활성 / 복호화 허용)');
       el(list, 'dd', `${st.activeVersion || '미설정'} (${(st.readVersions || []).join(', ') || '없음'})`);
       const ret = outbox?.retention || {};
-      el(list, 'dt', '탈퇴 유예 / 비식별 완료 / 법정 보존 금고');
+      copyLabel(list, 'dt', '탈퇴 유예 / 비식별 완료 / 법정 보존 금고');
       el(list, 'dd', `유예 ${Number(ret.pendingWithdrawals || 0)}건 · 비식별 ${Number(ret.deidentifiedWithdrawals || 0)}건 · 보존 금고 ${Number(ret.legalVaultCount || 0)}건`);
       const countsText = (outbox?.counts || []).map(c => `${c.status}: ${c.count}건`).join(' · ') || '대기 0건';
-      el(list, 'dt', 'SMTP 아웃박스 큐');
+      copyLabel(list, 'dt', 'SMTP 아웃박스 큐');
       el(list, 'dd', countsText);
     } catch (err) {
       if (isActive()) {
-        info.textContent = window.WebNovelsAuth?.message?.(err) || err?.message || '운영 라이프사이클 현황을 불러오지 못했습니다.';
+        info.textContent = window.WebNovelsAuth?.message?.(err) || err?.message || interfaceCopy('운영 라이프사이클 현황을 불러오지 못했습니다.');
       }
     }
   }
@@ -363,17 +371,17 @@
 
     root.replaceChildren();
     if (!enabled()) {
-      el(root, 'p', '통합 금융/크립토 관제가 아직 활성화되지 않았습니다.');
+      copyLabel(root, 'p', '통합 금융/크립토 관제가 아직 활성화되지 않았습니다.');
       return;
     }
     if (!isSuperAdmin()) {
-      el(root, 'p', '최고 관리자(SUPER_ADMIN)만 온체인 입금 및 정산 원장을 조회할 수 있습니다.');
+      copyLabel(root, 'p', '최고 관리자(SUPER_ADMIN)만 온체인 입금 및 정산 원장을 조회할 수 있습니다.');
       return;
     }
 
     const wrap = el(root, 'section', null, 'admin-crypto-finance');
-    el(wrap, 'h3', pendingOnly ? '입금 대조 대기' : tab === 'reconciliation' ? '온체인 미매칭 입금·원장 대사 관제' : tab === 'refunds' ? '크립토/포인트 환불·예외 관제' : '온체인 입금·실시간 시세 관제');
-    const statusEl = el(wrap, 'p', pendingOnly ? '대조할 입금을 불러오는 중입니다…' : '온체인 입금·시세·정산 원장 현황을 불러오는 중입니다…', 'text-muted small');
+    el(wrap, 'h3', pendingOnly ? interfaceCopy('입금 대조 대기') : tab === 'reconciliation' ? interfaceCopy('온체인 미매칭 입금·원장 대사 관제') : tab === 'refunds' ? interfaceCopy('크립토/포인트 환불·예외 관제') : interfaceCopy('온체인 입금·실시간 시세 관제'));
+    const statusEl = el(wrap, 'p', pendingOnly ? interfaceCopy('대조할 입금을 불러오는 중입니다…') : interfaceCopy('온체인 입금·시세·정산 원장 현황을 불러오는 중입니다…'), 'text-muted small');
     statusEl.setAttribute('role', 'status');
 
     const reload = () => {
@@ -394,7 +402,7 @@
       }
       const data = await window.WebNovelsAuth.api('/api/v2/admin/cms/crypto-finance');
       if (!valid()) return;
-      statusEl.textContent = '입금 및 정산 내역을 조회했습니다. 지갑 잔액은 네트워크별 확인 시각을 참고하세요.';
+      statusEl.textContent = interfaceCopy('입금 및 정산 내역을 조회했습니다. 지갑 잔액은 네트워크별 확인 시각을 참고하세요.');
       renderIsolationBanner(wrap, data.testIsolation);
       renderFirstTopup(wrap, data.firstTopup);
       if (tab === 'reconciliation') {
@@ -414,7 +422,7 @@
       btn(wrap, '관제 현황 새로고침', reload, false);
     } catch (err) {
       if (valid()) {
-        statusEl.textContent = window.WebNovelsAuth?.message?.(err) || err?.message || '금융 관제 정보를 불러오지 못했습니다.';
+        statusEl.textContent = window.WebNovelsAuth?.message?.(err) || err?.message || interfaceCopy('금융 관제 정보를 불러오지 못했습니다.');
         btn(wrap, '다시 불러오기', reload, false);
       }
     }

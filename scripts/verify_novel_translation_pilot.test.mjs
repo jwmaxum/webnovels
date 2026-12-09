@@ -14,6 +14,9 @@ const work={workId:'31'},episode={...work,episodeId:'311',locale:'en'},text='  �
 const fail=(status,code)=>{throw Object.assign(Error(code),{status,code});};
 let db;
 const rpc=async (name,_query,{body})=>{
+ if(name==='rpc/store_device_translation')return (await db.query(
+  'select public.store_device_translation($1,$2,$3,$4,$5,$6) result',
+  [body.p_user,body.p_work,body.p_episode,body.p_locale,JSON.stringify(body.p_data),body.p_v2])).rows[0].result;
  if(name==='rpc/novel_translation_author')return (await db.query(
   'select public.novel_translation_author($1,$2,$3,$4,$5,$6) result',
   [body.p_user,body.p_action,body.p_work,body.p_episode,body.p_locale,JSON.stringify(body.p_data)])).rows[0].result;
@@ -30,6 +33,7 @@ before(async()=>{
  await db.exec(sql);await db.exec(sql);
  await db.exec(await read('database/launch/079_arabic_pilot.sql'));
  await db.exec(await read('database/launch/079_arabic_pilot.sql'));
+ for(let i=0;i<2;i++)await db.exec(await read('database/launch/080_device_translation.sql'));
  await db.exec(`
   insert into works(id,author_id,status,rating,title,description,genre,published_at)
    values(31,1,'PUBLISHED','ALL','시범 작품','공개 소개',array['판타지'],now()-interval '1 day');
@@ -64,49 +68,39 @@ test('explicit ACLs deny direct table access and RPCs from browser roles',async(
  }
 });
 
-test('requires exact owner, consent, current free source, provider configuration and budget',async()=>{
+async function submit(api,selection=episode,segments=['part 0','part 1','part 2','part 3'],override={}){
+ const {versionId,consentRevision,glossaryVersion}=await api('detail',selection);
+ return api('create-draft',{...selection,versionId,consentRevision,glossaryVersion,segments,...override});
+}
+test('requires exact owner, device consent, current free source and budget',async()=>{
  const api=caller();
  await assert.rejects(caller({actor:reader})('state',work),{code:'WORK_NOT_FOUND'});
  await assert.rejects(caller({originHeader:'https://other.test'})('consent',work),{code:'ORIGIN_REQUIRED'});
  await assert.rejects(api('detail',episode),{code:'TRANSLATION_CONSENT_REQUIRED'});
  const state=await api('state',work);
+ assert.equal(state.canWithdraw,false);assert.ok(Number.isSafeInteger(state.remainingCharacters));
  assert.equal(state.consented,false);assert.equal(state.generationEnabled,false);assert.deepEqual(state.episodes.map(x=>x.id),['311']);
  await assert.rejects(api('consent',{...work,accepted:true,version:'wrong'}),{code:'TRANSLATION_CONSENT_REQUIRED'});
  await api('consent',{...work,accepted:true,version:state.consentVersion});
  await assert.rejects(api('detail',{...episode,episodeId:'312'}),{code:'TRANSLATION_EPISODE_UNAVAILABLE'});
- await assert.rejects(api('generate',episode),{code:'TRANSLATION_BUDGET_OR_PROVIDER_DISABLED'});
+ assert.equal((await api('state',work)).canWithdraw,true);
+ await assert.rejects(submit(api),{code:'TRANSLATION_BUDGET_OR_PROVIDER_DISABLED'});
  await db.exec('delete from authoring.novel_translation_settings');
- try{await assert.rejects(api('generate',episode),{code:'TRANSLATION_BUDGET_OR_PROVIDER_DISABLED'});}
+ try{await assert.rejects(submit(api),{code:'TRANSLATION_BUDGET_OR_PROVIDER_DISABLED'});}
  finally{await db.exec('insert into authoring.novel_translation_settings(singleton) values(true)');}
- const noToken={...env,NOVEL_TRANSLATION_GOOGLE_ACCESS_TOKEN:''};
- await assert.rejects(caller({bindings:noToken})('generate',episode),{code:'TRANSLATION_PROVIDER_NOT_CONFIGURED'});
+ assert.equal(state.consentVersion,'device-translation-v1');
+ await assert.rejects(api('generate',episode),{code:'TRANSLATION_INVALID_REQUEST'});
  assert.deepEqual(await publicRows(),[]);
 });
 
 test('reserves once across concurrent calls, reviews exact revision and serves only approved current head',async()=>{
  await db.exec('update authoring.novel_translation_settings set enabled=true,character_limit=500');
- let started,release,calls=0;
- const sent=new Promise(resolve=>{started=resolve;});
- const gate=new Promise(resolve=>{release=resolve;});
- const api=caller({fetchImpl:async (url,options)=>{
-  calls++;
-  assert.equal(url,'https://translation.googleapis.com/v3/projects/pilot-fixture/locations/us-central1:translateText');
-  const request=JSON.parse(options.body);
-  assert.deepEqual(request.contents,['원문 제목','첫 문단','대사','둘째 문단']);
-  assert.deepEqual(Object.keys(request).sort(),['contents','glossaryConfig','mimeType','sourceLanguageCode','targetLanguageCode']);
-  assert.equal(request.glossaryConfig.glossary,'projects/pilot-fixture/locations/us-central1/glossaries/work-31-v1');
-  assert.equal(options.redirect,'error');
-  started();await gate;
-  return Response.json({glossaryTranslations:request.contents.map((_,i)=>({translatedText:'part '+i}))});
- }});
- const first=api('generate',episode);
- await sent;
- try{
-  await assert.rejects(api('generate',episode),{code:'TRANSLATION_ALREADY_REQUESTED'});
-  assert.deepEqual(await publicRows(),[]);
- }finally{release();}
- assert.equal((await first).state,'DRAFT');
- assert.equal(calls,1);
+ const api=caller();
+ await assert.rejects(submit(api,episode,undefined,{versionId:nextVersion}),{code:'TRANSLATION_SOURCE_CHANGED'});
+ await assert.rejects(submit(api,episode,undefined,{consentRevision:0}),{code:'TRANSLATION_SOURCE_CHANGED'});
+ const pair=await Promise.allSettled([submit(api),submit(api)]);
+ assert.equal(pair.filter(x=>x.value?.state==='DRAFT').length,1);
+ assert.equal(pair.find(x=>x.status==='rejected').reason.code,'TRANSLATION_ALREADY_REQUESTED');
  const draft=await api('detail',episode);
  assert.equal('glossaryResource' in draft,false);
  assert.deepEqual(draft.job.segments,['part 0','part 1','part 2','part 3']);
@@ -124,11 +118,7 @@ test('reserves once across concurrent calls, reviews exact revision and serves o
  assert.equal(localized.episode.translation.content,'  Opening\nDialogue  \n\nSecond');
  assert.equal(localized.episode.translation.title,'Title');
  const ar={...episode,locale:'ar'},segments=['العنوان','البداية','حوار','النهاية'];
- const arabic=caller({fetchImpl:async(_,options)=>{
-   assert.equal(JSON.parse(options.body).targetLanguageCode,'ar');
-   return Response.json({glossaryTranslations:segments.map(translatedText=>({translatedText}))});
- }});
- await arabic('generate',ar);
+ const arabic=caller();await submit(arabic,ar,segments);
  assert.deepEqual(await publicRows('311','ar'),[{locale:'en',segments:null}]);
  const review=await arabic('detail',ar);
  await arabic('approve',{...ar,versionId:version,revision:review.job.revision,segments,reviewed:true});
@@ -154,18 +144,28 @@ test('translated formatted text keeps marks and plain line structure without HTM
  assert.equal(await withNovelTranslation({result,url:new URL(origin),env:{},fail,db:async()=>{throw Error();}}),result);
 });
 
-test('a lost provider response remains charged to the budget and is never sent twice',async()=>{
+test('invalid submissions roll back quota, valid local submissions never call a provider',async()=>{
  let calls=0;
- const api=caller({fetchImpl:async()=>{calls++;throw Error('connection lost');}});
+ const api=caller({fetchImpl:async()=>{calls++;throw Error('External calls forbidden');}});
  const state=await api('state',work);
  await api('consent',{...work,accepted:true,version:state.consentVersion});
- const before=(await db.query('select reserved_characters::int n from authoring.novel_translation_settings')).rows[0].n;
- const selection={...episode,locale:'ja'};
- await assert.rejects(api('generate',selection),{code:'TRANSLATION_PROVIDER_FAILED'});
- assert.equal((await api('detail',selection)).job.state,'FAILED');
- await assert.rejects(api('generate',selection),{code:'TRANSLATION_ALREADY_REQUESTED'});
- const after=(await db.query('select reserved_characters::int n from authoring.novel_translation_settings')).rows[0].n;
- assert(after>before);assert.equal(calls,1);assert.deepEqual(await publicRows(),[]);
+ const used=async()=>(await db.query('select reserved_characters::int n from authoring.novel_translation_settings')).rows[0].n;
+ const before=await used(),selection={...episode,locale:'ja'};
+ const d=await api('detail',selection);
+ const body={p_user:admin,p_work:'31',p_episode:'311',p_locale:'ja',p_v2:false,p_data:{
+   versionId:d.versionId,consentRevision:d.consentRevision,glossaryVersion:d.glossaryVersion,
+   characterCount:12,segmentCount:4,segments:['invalid']}};
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   const run=()=>rpc('rpc/store_device_translation',{}, {body});
+   if(role==='service_role')assert.equal((await run()).error,'TRANSLATION_INVALID_SEGMENTS');
+   else await assert.rejects(run(),/permission denied/);
+  }finally{await db.exec('reset role');}
+ }
+ assert.equal(await used(),before);
+ await submit(api,selection);
+ assert.ok(await used()>before);assert.equal(calls,0);assert.deepEqual(await publicRows(),[]);
 });
 
 test('reader switches body language at the same paragraph and keeps original comment anchors',async()=>{

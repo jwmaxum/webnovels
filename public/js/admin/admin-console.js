@@ -1,6 +1,8 @@
 // CMS inventory during migration. Every read/write is authorized again on the server.
 (function(){
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   // Mark only fixed interface labels. Member and manuscript values use the plain renderer.
   function copyLabel(...args) {
     const element = el(...args);
@@ -43,29 +45,29 @@
     notice(panel,'웹소설·웹툰 공통 · 회원 1~2화 무료 · 3화부터 소장할 때 한 번 차감합니다. 1P = 1원이며 충전 보너스와 기존 구매 내역은 유지됩니다.');
     const status=notice(panel,'단가 조회 중');status.setAttribute('role','status');
     const controls=el(panel,'div',null,'finance-controls');
-    const label=el(controls,'label','새 단가 (1~10,000P)');
+    const label=copyLabel(controls,'label','새 단가 (1~10,000P)');
     const input=el(label,'input');Object.assign(input,{type:'number',min:'1',max:'10000',step:'1',required:true});
     let current;
     const save=button(controls,'전체 작품에 적용',async()=>{
       if(!current||!input.reportValidity())return;
       const points=Number(input.value);
-      if(points===current.points){status.textContent='현재 단가와 같습니다.';return;}
-      if(window.confirm(window.GlobalUI?.text('모든 작품의 새 구매에 {old}P → {next}P를 즉시 적용할까요?',{old:current.points,next:points}) ?? ('모든 작품의 새 구매에 '+current.points+'P → '+points+'P를 즉시 적용할까요?')))
+      if(points===current.points){status.textContent=interfaceCopy('현재 단가와 같습니다.');return;}
+      if(window.confirm(window.GlobalUI?.text('모든 작품의 새 구매에 {old}P → {next}P를 즉시 적용할까요?',{old:current.points,next:points}) ?? (interfaceCopy('모든 작품의 새 구매에 ')+current.points+'P → '+points+interfaceCopy('P를 즉시 적용할까요?'))))
         await load({action:'set-rate',points,revision:current.revision});
     },'btn btn-primary');
-    const at=el(el(controls,'label','예약 시각 (기기 시간)'),'input');at.type='datetime-local';
+    const at=el(copyLabel(controls,'label','예약 시각 (기기 시간)'),'input');at.type='datetime-local';
     const schedule=button(controls,'변경 예약',async()=>{
       if(!current||!input.reportValidity())return;
       const time=new Date(at.value),points=Number(input.value);
-      if(!(time.getTime()>Date.now())||points===current.points){status.textContent='현재와 다른 단가와 미래 시각을 입력하세요.';return;}
-      if(window.confirm(window.GlobalUI?.text('{date}부터 {points}P를 적용하고 독자에게 미리 안내할까요?',{date:date(time),points}) ?? (date(time)+'부터 '+points+'P를 적용하고 독자에게 미리 안내할까요?')))
+      if(!(time.getTime()>Date.now())||points===current.points){status.textContent=interfaceCopy('현재와 다른 단가와 미래 시각을 입력하세요.');return;}
+      if(window.confirm(window.GlobalUI?.text('{date}부터 {points}P를 적용하고 독자에게 미리 안내할까요?',{date:date(time),points}) ?? (date(time)+interfaceCopy('부터 ')+points+interfaceCopy('P를 적용하고 독자에게 미리 안내할까요?'))))
         await load({action:'schedule-rate',points,revision:current.revision,at:time.toISOString()});
     });
     const cancel=button(controls,'예약 취소',async()=>{
-      if(current?.upcoming&&window.confirm(window.GlobalUI?.text('단가 변경 예약을 취소할까요?') ?? ('단가 변경 예약을 취소할까요?')))await load({action:'cancel-rate',revision:current.revision});
+      if(current?.upcoming&&window.confirm(window.GlobalUI?.text('단가 변경 예약을 취소할까요?') ?? (interfaceCopy('단가 변경 예약을 취소할까요?'))))await load({action:'cancel-rate',revision:current.revision});
     });
     const refresh=button(controls,'단가 다시 조회',()=>load());
-    const log=el(panel,'details');el(log,'summary','최근 단가 변경 10건');
+    const log=el(panel,'details');copyLabel(log,'summary','최근 단가 변경 10건');
     const history=el(log,'div');
     async function load(data){
       schedule.disabled=cancel.disabled=save.disabled=refresh.disabled=input.disabled=true;
@@ -73,14 +75,14 @@
         const result=await api(data?'':'?report=rate',data?{method:'POST',body:JSON.stringify(data)}:undefined);
         if(!valid())return;
         current=result;input.value=String(result.points);
-        status.textContent=(data?'저장 완료 · ':'')+'현재 회차당 '+digits(result.points)+'P ('+digits(result.points)+'원) · '+date(result.changedAt);
+        status.textContent=(data?interfaceCopy('저장 완료 · '):'')+interfaceCopy('현재 회차당 ')+digits(result.points)+'P ('+digits(result.points)+interfaceCopy('원) · ')+date(result.changedAt);
         if(result.upcoming)status.textContent+=' · 예약 '+date(result.upcoming.at)+' → '+digits(result.upcoming.points)+'P';
         cancel.hidden=!result.upcoming;cancel.disabled=!result.upcoming;
         at.value='';at.disabled=schedule.disabled=!!result.upcoming;
         history.replaceChildren();
-        for(const h of result.history)el(history,'p',date(h.at)+' · '+digits(h.points)+'P'+(h.cancelled?' · 예약 취소':''));
+        for(const h of result.history)el(history,'p',date(h.at)+' · '+digits(h.points)+'P'+(h.cancelled?interfaceCopy(' · 예약 취소'):''));
         save.disabled=input.disabled=!!result.upcoming;
-      }catch(e){if(valid())status.textContent=e.code==='PRICE_CHANGED'?'다른 관리자가 변경했습니다. 단가를 다시 조회하세요.':'단가를 확인하지 못했습니다. 다시 조회하세요.';}
+      }catch(e){if(valid())status.textContent=e.code==='PRICE_CHANGED'?interfaceCopy('다른 관리자가 변경했습니다. 단가를 다시 조회하세요.'):interfaceCopy('단가를 확인하지 못했습니다. 다시 조회하세요.');}
       finally{refresh.disabled=false;}
     }
     load();
@@ -127,15 +129,15 @@
     const issues=(spend?.authors||[]).filter(a=>a.status==='MISMATCH');
     const warning=!spend||!first.status||!third.status||first.status==='MISMATCH'||third.status==='MISMATCH'||issues.length||spend.orphanDebits;
     const section=el(host,'section');
-    el(section,'h4','첫 충전과 3화 소장 · 전체 기간');
-    const summary=el(section,'p',warning?'거래 확인 필요':'거래 대조 현황',warning?'reserve-warning':'');
+    copyLabel(section,'h4','첫 충전과 3화 소장 · 전체 기간');
+    const summary=el(section,'p',warning?interfaceCopy('거래 확인 필요'):interfaceCopy('거래 대조 현황'),warning?'reserve-warning':'');
     summary.setAttribute('role',warning?'alert':'status');
-    el(section,'p','첫 충전 · '+(states[first.status]||'조회 불가')+(first.orderId?
-      ' · '+first.currency+' 주문 '+first.expectedAmount+' / 입금 '+(first.receivedAmount??'미확인')+' · 예정 '+first.expectedPoints+'P / 지급 '+(first.creditedPoints??'미확인')+'P':''));
-    el(section,'p','첫 충전 회원의 이후 3화 소장 · '+(states[third.status]||'조회 불가')+
-      (third.entries==null?'':' · 소장권 '+third.grants+'건 / 차감 '+third.entries+'건 / 구매 '+third.points+'P'));
+    el(section,'p',interfaceCopy('첫 충전 · ')+(states[first.status]||interfaceCopy('조회 불가'))+(first.orderId?
+      ' · '+first.currency+interfaceCopy(' 주문 ')+first.expectedAmount+interfaceCopy(' / 입금 ')+(first.receivedAmount??interfaceCopy('미확인'))+interfaceCopy(' · 예정 ')+first.expectedPoints+interfaceCopy('P / 지급 ')+(first.creditedPoints??interfaceCopy('미확인'))+'P':''));
+    el(section,'p',interfaceCopy('첫 충전 회원의 이후 3화 소장 · ')+(states[third.status]||interfaceCopy('조회 불가'))+
+      (third.entries==null?'':interfaceCopy(' · 소장권 ')+third.grants+interfaceCopy('건 / 차감 ')+third.entries+interfaceCopy('건 / 구매 ')+third.points+'P'));
     notice(section,'장부는 소장권과 최초 구매 차감을 대조합니다. 다른 기기의 실제 화면 확인은 별도입니다.');
-    el(section,'p','선택 기간 · 구매와 연결되지 않은 차감 '+(spend?.orphanDebits??'미확인')+'건 · 작가별 불일치 '+(spend?issues.length:'미확인')+'건');
+    el(section,'p',interfaceCopy('선택 기간 · 구매와 연결되지 않은 차감 ')+(spend?.orphanDebits??interfaceCopy('미확인'))+interfaceCopy('건 · 작가별 불일치 ')+(spend?issues.length:interfaceCopy('미확인'))+'건');
     financeTable(section,'독자 차감과 작가 배분 · 정산월 기준',
       ['월','작가','구매','차감(P)','매출(P)','배분율','작가(원)','플랫폼(원)','대조'],
       (spend?.authors||[]).map(a=>[a.month,(a.author||'미확인')+' #'+a.authorId,a.orders,digits(a.debit),digits(a.sales),
@@ -158,7 +160,7 @@
       const amount=n=>n==null?'—':units(BigInt(n));
       return [network+' · '+currency,amount(opening?.opening),amount(opening?.received),amount(opening?.paid),amount(expected),amount(actual),amount(diff),state,date(live?.observedAt)];
     }));
-    const message=el(host,'p',warnings?'자산 대조 확인 필요 '+warnings+'건 · 재송금 전 입금 지연, 외부 이동과 지급 기록을 확인하세요.':'정산 지갑 잔액 대조 완료',warnings?'reserve-warning':'reserve-ok');
+    const message=el(host,'p',warnings?interfaceCopy('자산 대조 확인 필요 ')+warnings+interfaceCopy('건 · 재송금 전 입금 지연, 외부 이동과 지급 기록을 확인하세요.'):interfaceCopy('정산 지갑 잔액 대조 완료'),warnings?'reserve-warning':'reserve-ok');
     message.setAttribute('role',warnings?'alert':'status');
     notice(host,'최초 잔액에 감지된 입금(검토 대기 포함)을 더하고 지급 완료액을 뺀 값입니다. 외부 자금 이동 또는 확인 시차로 차이가 생길 수 있습니다. 잔액 갱신으로 다시 대조하세요.');
     financeTable(host,'정산 후 운영 자산 · 기준 설정 이후',['자산','최초','입금','지급','예상','온체인','실제 − 예상','결과','조회 시각'],rows);
@@ -177,8 +179,8 @@
     let generation=0;
     async function load(afterPayment=false){
       const seq=++generation;output.replaceChildren();
-      if(!from.value||!to.value||from.value>to.value){status.textContent='조회 기간을 확인하세요.';return;}
-      status.textContent='매출 집계 중';
+      if(!from.value||!to.value||from.value>to.value){status.textContent=interfaceCopy('조회 기간을 확인하세요.');return;}
+      status.textContent=interfaceCopy('매출 집계 중');
       try{
         const report=await api('?report=dashboard&from='+encodeURIComponent(from.value)+'&to='+encodeURIComponent(to.value));
         if(!valid()||seq!==generation)return;
@@ -205,11 +207,11 @@
         const states={PAYOUT_REQUESTED:'신청',APPROVED:'승인',PAID:'지급 완료'};
         const issues=statements.filter(r=>['LEDGER','QUOTE','PROOF'].includes(r.check));
         const exceptions=el(output,'details');exceptions.open=issues.length>0;
-        el(exceptions,'summary','불일치·증빙 확인 필요 '+issues.length+'건');
+        el(exceptions,'summary',interfaceCopy('불일치·증빙 확인 필요 ')+issues.length+'건');
         financeTable(exceptions,'확인할 정산',['정산월 · 작가','확인 항목','실지급(원)','네트워크','거래 해시'],
           issues.map(r=>[r.month+' · '+r.author,labels[r.check],digits(r.net),r.network,r.tx]));
         financeTable(output,'저장된 송금 증빙과 장부 대조',['월 · 작가','상태','실지급(원)','결과','거래 해시'],statements.map(r=>[r.month+' · '+r.author,states[r.status],digits(r.net),labels[r.check],r.tx]));
-        status.textContent=months.at(-1).month+' ~ '+months[0].month+' · 정산 '+statements.length+'건';
+        status.textContent=months.at(-1).month+' ~ '+months[0].month+interfaceCopy(' · 정산 ')+statements.length+'건';
         let balances=[];
         try{balances=(await window.WebNovelsAuth.api('/api/v2/admin/cms/treasury-balances')).balances||[];}catch{}
         if(!valid()||seq!==generation)return;
@@ -225,7 +227,7 @@
         for(const row of alerts)el(warning,'p',row[0]+' · '+row[5]);
         notice(reserves,'조회 시점 기준입니다. 송금 전 잔액을 갱신하고 네트워크 수수료용 기본 코인도 확인하세요.');
         financeTable(reserves,'전체 기간 송금 준비금',['지급 자산','신청','승인','합계','온체인 잔액','지급 후','잔액 확인'],rows);
-      }catch{if(valid()&&seq===generation)status.textContent='조회하지 못했습니다. 최대 12개월을 선택하고 다시 시도하세요.';}
+      }catch{if(valid()&&seq===generation)status.textContent=interfaceCopy('조회하지 못했습니다. 최대 12개월을 선택하고 다시 시도하세요.');}
     }
     load();return load;
   }
@@ -253,7 +255,7 @@
         const states=pendingOnly?['PAYOUT_REQUESTED']:['PAYOUT_REQUESTED','APPROVED','PAID','CANCELLED'];
         const statements=result.statements.filter(s=>s.payoutMethod==='CRYPTO_WALLET'&&states.includes(s.status));
         const treasuries=Array.isArray(result.payoutTreasuries)?result.payoutTreasuries:[result.payoutTreasury];
-        status.textContent=message||(statements.length?`정산 신청 내역 ${statements.length}건`:pendingOnly?'승인 대기 중인 정산 요청이 없습니다.':'접수된 지갑 정산 요청이 없습니다.');
+        status.textContent=message||(statements.length?`정산 신청 내역 ${statements.length}건`:pendingOnly?interfaceCopy('승인 대기 중인 정산 요청이 없습니다.'):interfaceCopy('접수된 지갑 정산 요청이 없습니다.'));
         const cards=[],buttons=[];
         const empty=filters?el(filters,'span','', 'small'):null;
         function filter(key){
@@ -261,7 +263,7 @@
           let shown=0;
           for(const [state,card] of cards){card.hidden=key!=='ALL'&&key!==state;if(!card.hidden)shown++;}
           for(const [state,b] of buttons)b.setAttribute('aria-pressed',String(key===state));
-          empty.textContent=shown?'':'해당 상태의 정산이 없습니다.';
+          empty.textContent=shown?'':interfaceCopy('해당 상태의 정산이 없습니다.');
         }
         if(filters){
           empty.setAttribute('role','status');
@@ -289,18 +291,18 @@
             el(destination,'p',route.label+' · '+s.payoutCurrency);
             copyLabel(destination,'strong','수령 지갑 · Public Address');
             const address=el(destination,'code',s.stablecoin.recipient);address.dir='ltr';
-            const copy=el(destination,'button','수령 주소 복사');copy.type='button';copy.className='btn btn-outline';
-            copy.onclick=async()=>{try{await navigator.clipboard.writeText(s.stablecoin.recipient);copy.textContent='주소 복사 완료';}catch{copy.textContent='위 주소를 직접 복사하세요';}};
+            const copy=copyLabel(destination,'button','수령 주소 복사');copy.type='button';copy.className='btn btn-outline';
+            copy.onclick=async()=>{try{await navigator.clipboard.writeText(s.stablecoin.recipient);copy.textContent=interfaceCopy('주소 복사 완료');}catch{copy.textContent=interfaceCopy('위 주소를 직접 복사하세요');}};
             display.renderDetails(card,facts);
           }
-          if(s.payoutRef)el(card,'p','송금 기록 '+s.payoutRef);
+          if(s.payoutRef)el(card,'p',interfaceCopy('송금 기록 ')+s.payoutRef);
           if(!['PAYOUT_REQUESTED','APPROVED'].includes(s.status))continue;
           const draftKey=['pending-payout',actor()?.userId,s.id,network,s.approvedAt].join('/');
           const feedback=el(card,'p');feedback.setAttribute('role','status');
           async function submit(control,action,extra={}){
             if(!valid()||seq!==version||busy||control.disabled)return;
             busy=true;control.disabled=true;refresh.disabled=true;
-            feedback.textContent=action==='mark-paid'?'네트워크에서 송금 거래를 확인하는 중입니다.':'정산 요청을 처리하고 있습니다.';
+            feedback.textContent=action==='mark-paid'?interfaceCopy('네트워크에서 송금 거래를 확인하는 중입니다.'):interfaceCopy('정산 요청을 처리하고 있습니다.');
             let success=false;
             try{
               const updated=await window.WebNovelsAuth.api(endpoint,{method:'POST',body:JSON.stringify({action,statementId:s.id,...extra})});
@@ -309,7 +311,7 @@
               if(updated?.statement?.id!==s.id||updated.statement.status!==state)throw Error('UNCONFIRMED');
               success=true;
             }catch(e){
-              if(valid()&&seq===version)feedback.textContent=display.errors[e?.code]||'처리 결과를 새로고침해 확인하세요. 이미 보낸 거래는 동일한 해시로 다시 확인할 수 있습니다.';
+              if(valid()&&seq===version)feedback.textContent=display.errors[e?.code]||interfaceCopy('처리 결과를 새로고침해 확인하세요. 이미 보낸 거래는 동일한 해시로 다시 확인할 수 있습니다.');
             }finally{
               busy=false;
               if(valid()&&seq===version){control.disabled=false;refresh.disabled=false;}
@@ -330,15 +332,15 @@
 
           }else{
             display.renderDetails(card,[['운영 송금 지갑',treasury]]);
-            el(card,'p',route.label+'에서 위 토큰과 수량을 한 거래로 송금하세요. 이미 송금했다면 해당 거래 해시를 입력하세요.');
+            el(card,'p',route.label+interfaceCopy('에서 위 토큰과 수량을 한 거래로 송금하세요. 이미 송금했다면 해당 거래 해시를 입력하세요.'));
             const q=s.stablecoin,quantity=units(BigInt(q.amountAtomic)).replaceAll(',','');
             const send=el(card,'details',null,'transfer-qr');
-            el(send,'summary','송금용 주소 QR · 수량 복사');
+            copyLabel(send,'summary','송금용 주소 QR · 수량 복사');
             el(send,'strong',route.label+' · '+quantity+' '+s.payoutCurrency);
             notice(send,'주소만 담긴 QR입니다. 지갑에서 네트워크·토큰 계약·수량을 별도로 확인하세요. 이미 보냈다면 다시 송금하지 말고 아래에 거래 해시를 입력하세요.');
             const copyAmount=button(send,'정확한 수량 복사',async()=>{
-              try{await navigator.clipboard.writeText(quantity);copyAmount.textContent='수량 복사 완료';}
-              catch{copyAmount.textContent='위 수량을 직접 복사하세요';}
+              try{await navigator.clipboard.writeText(quantity);copyAmount.textContent=interfaceCopy('수량 복사 완료');}
+              catch{copyAmount.textContent=interfaceCopy('위 수량을 직접 복사하세요');}
             });
             let rendered=false;
             send.ontoggle=()=>{
@@ -351,22 +353,22 @@
               }catch{notice(send,'QR을 표시할 수 없습니다. 위의 수령 주소를 복사하세요.');}
             };
             const form=el(card,'form',null,'settlement-transfer-form');
-            const input=el(el(form,'label',route.label+' 송금 거래 해시'),'input',null,'form-input');
-            input.type='text';input.required=true;input.maxLength=66;input.autocomplete='off';input.placeholder=network==='TRON'?'64자리 16진수':'0x로 시작하는 66자';
+            const input=el(el(form,'label',route.label+interfaceCopy(' 송금 거래 해시')),'input',null,'form-input');
+            input.type='text';input.required=true;input.maxLength=66;input.autocomplete='off';input.placeholder=network==='TRON'?interfaceCopy('64자리 16진수'):interfaceCopy('0x로 시작하는 66자');
             input.oninput=()=>{send.hidden=!!input.value.trim();if(send.hidden)send.open=false;};
             try{
               const saved=display.transactionHash(window.sessionStorage?.getItem(draftKey)||'',network);
-              if(saved){input.value=saved;input.oninput();feedback.textContent='이 탭에서 확인 중이던 거래입니다. 다시 송금하지 말고 해시로 확인하세요.';}
+              if(saved){input.value=saved;input.oninput();feedback.textContent=interfaceCopy('이 탭에서 확인 중이던 거래입니다. 다시 송금하지 말고 해시로 확인하세요.');}
             }catch{}
-            const record=el(form,'button','송금 확인·지급 완료 기록','btn btn-primary');record.type='submit';
+            const record=copyLabel(form,'button','송금 확인·지급 완료 기록','btn btn-primary');record.type='submit';
             form.onsubmit=event=>{
               event.preventDefault();
               if(!valid()||seq!==version||busy)return;
               const hash=display.transactionHash(input.value,network);
-              if(!hash){feedback.textContent='거래 해시 형식을 확인하세요. '+input.placeholder;return;}
+              if(!hash){feedback.textContent=interfaceCopy('거래 해시 형식을 확인하세요. ')+input.placeholder;return;}
               send.hidden=true;send.open=false;
               if(result.statements.some(other=>other.id!==s.id&&other.payoutNetwork===network&&other.payoutRef&&display.transactionHash(other.payoutRef,network)===hash)){
-                feedback.textContent='다른 정산에 이미 기록된 거래입니다. 다시 송금하지 말고 기존 지급 내역을 확인하세요.';return;
+                feedback.textContent=interfaceCopy('다른 정산에 이미 기록된 거래입니다. 다시 송금하지 말고 기존 지급 내역을 확인하세요.');return;
               }
               try{window.sessionStorage?.setItem(draftKey,hash);}catch{}
               return submit(record,'mark-paid',{txHash:hash});
@@ -377,7 +379,7 @@
           }
         }
         if(filters)filter(selected);
-      }catch{if(valid()&&seq===version)status.textContent='정산 요청을 불러오지 못했습니다. 새로고침해주세요.';}
+      }catch{if(valid()&&seq===version)status.textContent=interfaceCopy('정산 요청을 불러오지 못했습니다. 새로고침해주세요.');}
       finally{if(valid()&&seq===version)refresh.disabled=false;}
     }
     await load();
@@ -391,21 +393,21 @@
   }
   function curationEditor(cell,work,valid){
     if(window.AdminDisplay){const open=button(cell,'추천·전시 CMS 열기',()=>{if(valid())window.AdminOperations?.navigate('curation');});open.setAttribute('aria-label',work.title+' 추천·전시 관리');return;}
-    if(!can('CURATION_WRITE')){el(cell,'span',[work.is_top_recommended?'추천':'',work.is_popular_work?'인기':'',work.is_new_work?'신작':''].filter(Boolean).join(' · ')||'없음');el(cell,'small','조회 전용 · 홈 큐레이션 권한 필요');return;}
+    if(!can('CURATION_WRITE')){el(cell,'span',[work.is_top_recommended?'추천':'',work.is_popular_work?'인기':'',work.is_new_work?'신작':''].filter(Boolean).join(' · ')||interfaceCopy('없음'));copyLabel(cell,'small','조회 전용 · 홈 큐레이션 권한 필요');return;}
     const fields=[['is_top_recommended','추천'],['is_popular_work','인기'],['is_new_work','신작']];
     const form=el(cell,'form',null,'cms-curation'),choices=el(form,'div',null,'cms-curation-options');
     form.setAttribute('aria-label',`${work.title} 홈 노출 설정`);
     const checks=fields.map(([key,label])=>{const field=el(choices,'label'),input=el(field,'input');input.type='checkbox';input.checked=!!work[key];input.name=key;el(field,'span',label);return input;});
-    const reasonLabel=el(form,'label','변경 사유'),reason=el(reasonLabel,'input');reason.type='text';reason.maxLength=500;reason.placeholder='선택 입력';
+    const reasonLabel=copyLabel(form,'label','변경 사유'),reason=el(reasonLabel,'input');reason.type='text';reason.maxLength=500;reason.placeholder=interfaceCopy('선택 입력');
     const actions=el(form,'div',null,'cms-toolbar'),save=button(actions,'저장',null,'btn btn-primary btn-sm');save.type='submit';
-    const reset=button(actions,'되돌리기',()=>{checks.forEach((input,i)=>{input.checked=!!work[fields[i][0]];});reason.value='';feedback.textContent='마지막 저장 상태로 되돌렸습니다.';changed();});
+    const reset=button(actions,'되돌리기',()=>{checks.forEach((input,i)=>{input.checked=!!work[fields[i][0]];});reason.value='';feedback.textContent=interfaceCopy('마지막 저장 상태로 되돌렸습니다.');changed();});
     const feedback=el(form,'p');feedback.setAttribute('role','status');
     let busy=false,conflict=false;
     function changed(){const dirty=checks.some((input,i)=>input.checked!==!!work[fields[i][0]]);save.disabled=busy||conflict||!dirty;reset.disabled=busy||conflict||!dirty;}
-    checks.forEach(input=>{input.onchange=()=>{feedback.textContent='변경한 설정을 저장해주세요.';changed();};});changed();
+    checks.forEach(input=>{input.onchange=()=>{feedback.textContent=interfaceCopy('변경한 설정을 저장해주세요.');changed();};});changed();
     form.onsubmit=async event=>{event.preventDefault();if(!valid()||busy||conflict||save.disabled)return;
-      if(reason.value.trim()&&reason.value.trim().length<3){feedback.textContent='변경 사유는 3자 이상 입력하거나 비워주세요.';return;}
-      busy=true;checks.forEach(input=>{input.disabled=true;});reason.disabled=true;changed();feedback.textContent='저장 중입니다…';
+      if(reason.value.trim()&&reason.value.trim().length<3){feedback.textContent=interfaceCopy('변경 사유는 3자 이상 입력하거나 비워주세요.');return;}
+      busy=true;checks.forEach(input=>{input.disabled=true;});reason.disabled=true;changed();feedback.textContent=interfaceCopy('저장 중입니다…');
       const flags=Object.fromEntries(checks.map((input,i)=>[fields[i][0],input.checked]));
       try{
         const result=await window.WebNovelsAuth.api('/api/v2/admin/console?action=curation-update',{method:'POST',body:JSON.stringify({
@@ -413,11 +415,11 @@
         if(!valid())return;
         if(result.saved!==true||String(result.work?.id)!==String(work.id)||typeof result.work?.curation_revision!=='string'||fields.some(([key])=>typeof result.work?.[key]!=='boolean'))throw Error('INVALID_SAVE_RESPONSE');
         Object.assign(work,result.work);checks.forEach((input,i)=>{input.checked=work[fields[i][0]];});reason.value='';
-        feedback.textContent='저장되었습니다.';
+        feedback.textContent=interfaceCopy('저장되었습니다.');
         try{window.applyHomeCuration?.(result.work);}catch{ /* The committed save stays successful if local catalog refresh fails. */ }
       }catch(e){if(valid()){
-        conflict=e?.code==='CONFLICT';feedback.textContent=conflict?'다른 관리자가 먼저 수정했습니다. 새로고침 후 최신 설정을 확인해주세요.':
-          e?.code==='ADMIN_FORBIDDEN'?'홈 노출 설정을 변경할 권한이 없습니다.':'저장을 확인하지 못했습니다. 새로고침하여 실제 저장 상태를 확인해주세요.';
+        conflict=e?.code==='CONFLICT';feedback.textContent=conflict?interfaceCopy('다른 관리자가 먼저 수정했습니다. 새로고침 후 최신 설정을 확인해주세요.'):
+          e?.code==='ADMIN_FORBIDDEN'?interfaceCopy('홈 노출 설정을 변경할 권한이 없습니다.'):interfaceCopy('저장을 확인하지 못했습니다. 새로고침하여 실제 저장 상태를 확인해주세요.');
       }}finally{busy=false;if(valid()){checks.forEach(input=>{input.disabled=conflict;});reason.disabled=conflict;changed();}}
     };
   }
@@ -441,14 +443,14 @@
       if(!valid()||!email.reportValidity())return;
       const value=email.value.trim();email.oninput();lookup.disabled=true;
       try{const found=await post('lookup',{email:value});if(!valid()||value!==email.value.trim())return;
-        target=found.userId;match.textContent=value+' · 인증 회원 확인 완료 · 회원 번호 끝 '+target.slice(-8);submit.disabled=false;
+        target=found.userId;match.textContent=value+interfaceCopy(' · 인증 회원 확인 완료 · 회원 번호 끝 ')+target.slice(-8);submit.disabled=false;
       }catch(e){if(valid())match.textContent=message(e);}finally{lookup.disabled=false;}
     };
     form.onsubmit=async event=>{
       event.preventDefault();if(!valid()||!target||submit.disabled)return;
       submit.disabled=lookup.disabled=email.disabled=true;
       try{const task=post('register',{email:email.value.trim(),userId:target,nickname:nickname.value.trim(),reason:reason.value.trim(),password:password.value});
-        password.value='';await task;if(valid()){offset=0;await refresh();window.showToast?.('등록했습니다. 필요한 업무 권한을 저장하세요.');}
+        password.value='';await task;if(valid()){offset=0;await refresh();window.showToast?.(interfaceCopy('등록했습니다. 필요한 업무 권한을 저장하세요.'));}
       }catch(e){if(valid()){match.textContent=message(e);email.disabled=lookup.disabled=false;target=null;}}
       finally{password.value='';}
     };
@@ -468,7 +470,7 @@
     if(current!==page){current=page;offset=0;query='';}
     if(accountKind&&kind!==accountKind){kind=accountKind;offset=0;query='';}
     if(caseSource&&source!==caseSource){source=caseSource;offset=0;}
-    root.replaceChildren();el(root,'h2',titles[page]||'운영 관리');root.setAttribute?.('aria-busy','false');
+    root.replaceChildren();el(root,'h2',titles[page]||interfaceCopy('운영 관리'));root.setAttribute?.('aria-busy','false');
     if(!actor()?.admin){notice(root,'관리자 로그인이 필요합니다.');return;}
     if(page==='settlements'&&pendingPayouts){
       if(actor().admin.role==='SUPER_ADMIN'&&window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true){
@@ -506,7 +508,7 @@
     }
     if(['works','episodes','accounts'].includes(page)){
       const form=el(toolbar,'form',null,'cms-search'),input=el(form,'input');input.type='search';input.value=query;input.maxLength=100;
-      input.placeholder=page==='accounts'?'표시 이름 검색':'작품·회차 검색';input.setAttribute('aria-label',input.placeholder);
+      input.placeholder=page==='accounts'?interfaceCopy('표시 이름 검색'):interfaceCopy('작품·회차 검색');input.setAttribute('aria-label',input.placeholder);
       const submit=button(form,'검색');submit.type='submit';form.onsubmit=e=>{e.preventDefault();query=input.value.trim();offset=0;refresh();};
     }
     button(toolbar,'새로고침',refresh);
@@ -528,7 +530,7 @@
         copyLabel(root,'h3','등록 자료 현황');
         const cards=el(root,'div',null,'cms-metrics');
         for(const [key,label] of [['works','작품'],['episodes','회차'],['authors','작가'],['readers','독자'],['pendingReviews','대기 검수'],['pendingReports','대기 신고']]){
-          const card=el(cards,'article',null,'cms-metric');el(card,'span',label);el(card,'strong',result[key]??'확인 필요');
+          const card=el(cards,'article',null,'cms-metric');el(card,'span',label);el(card,'strong',result[key]??interfaceCopy('확인 필요'));
         }
         notice(root,`원본 본문 확인이 필요한 회차: ${result.emptyOriginals??'확인 필요'}개. 등록 건수는 공개 가능 건수와 다릅니다.`);
         copyLabel(root,'h3','서비스 준비 상태');settings(root);window.GrowthStudio?.admin(root);return;
@@ -546,7 +548,7 @@
         notice(root,'기존 정산 신청 기록입니다. 시험 데이터 포함 여부와 거래 원장의 대조가 끝나지 않아 실제 지급 의무·지급 완료·지급 가능액을 확정하는 자료로 사용할 수 없습니다.');
         table(root,[['작가',x=>x.author_id?`${x.author||'이름 미등록'} (#${x.author_id})`:'소유자 확인 필요'],['기록 금액',x=>x.recorded_amount],['기록 상태',x=>x.recorded_status],['신청일',x=>date(x.requested_at)],['처리 기록일',x=>date(x.processed_at)]],items);
         if(!window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled){
-          const panel=el(root,'section',null,'co-panel');el(panel,'h3','정산 처리 준비');
+          const panel=el(root,'section',null,'co-panel');copyLabel(panel,'h3','정산 처리 준비');
           notice(panel,'원장 대조 → 정산 확정 → 지급 승인 → 송금 결과 확인 순서로 연결할 예정입니다. 현재 승인·지급 상태 변경은 제공하지 않습니다. 계좌번호와 지급 비밀정보는 표시하지 않습니다.');
         }
       }else if(page==='roles'){
@@ -562,16 +564,16 @@
           for(const [value,label] of rolePermissions){const field=el(grid,'label'),input=el(field,'input');input.type='checkbox';input.value=value;input.checked=(item.permissions||[]).includes(value);checks.push(input);el(field,'span',label);}
           const legacy=(item.permissions||[]).filter(p=>!rolePermissions.some(([value])=>value===p));
           if(legacy.length)notice(form,'보존되는 기존 권한: '+legacy.join(', ')+'. 아래 선택을 해제해도 이 기존 권한은 유지됩니다.');
-          const reasonLabel=el(form,'label','변경 사유'),reason=el(reasonLabel,'input');reason.required=true;reason.minLength=3;reason.maxLength=500;reason.type='text';
-          const passLabel=el(form,'label','현재 최고 관리자 비밀번호'),password=el(passLabel,'input');password.type='password';password.autocomplete='current-password';password.required=true;password.maxLength=1024;
+          const reasonLabel=copyLabel(form,'label','변경 사유'),reason=el(reasonLabel,'input');reason.required=true;reason.minLength=3;reason.maxLength=500;reason.type='text';
+          const passLabel=copyLabel(form,'label','현재 최고 관리자 비밀번호'),password=el(passLabel,'input');password.type='password';password.autocomplete='current-password';password.required=true;password.maxLength=1024;
           const save=button(form,'권한 저장',null,'btn btn-primary btn-sm');save.type='submit';
           const feedback=el(form,'p');feedback.setAttribute('role','status');
           form.onsubmit=async event=>{event.preventDefault();if(!valid())return;
-            if(reason.value.trim().length<3||!password.value){feedback.textContent='변경 사유와 현재 관리자 비밀번호를 입력해주세요.';return;}
-            save.disabled=true;feedback.textContent='관리자 확인 후 권한을 저장하고 있습니다…';
+            if(reason.value.trim().length<3||!password.value){feedback.textContent=interfaceCopy('변경 사유와 현재 관리자 비밀번호를 입력해주세요.');return;}
+            save.disabled=true;feedback.textContent=interfaceCopy('관리자 확인 후 권한을 저장하고 있습니다…');
             const payload={adminId:item.id,revision:item.revision,permissions:checks.filter(x=>x.checked).map(x=>x.value),reason:reason.value.trim(),password:password.value};password.value='';
             try{await window.WebNovelsAuth.api('/api/v2/admin/console?action=role-update',{method:'POST',body:JSON.stringify(payload)});
-              if(valid()){await refresh();window.showToast?.('서브관리자 권한을 저장했습니다.');}
+              if(valid()){await refresh();window.showToast?.(interfaceCopy('서브관리자 권한을 저장했습니다.'));}
             }catch(e){if(valid()){feedback.textContent=errorText(e);save.disabled=false;}}
             finally{payload.password='';password.value='';}
           };

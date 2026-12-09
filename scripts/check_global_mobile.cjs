@@ -92,6 +92,48 @@ const html=read('index.html').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
    if(document.querySelector('.settlement-ledger-form').dir!=='ltr')throw Error('Stale form direction');
    if(input.value!=='승인')throw Error('Title changed');
   });
+  await page.addScriptTag({content:read('js/creator/creator-novel-translations.js')});
+  await page.evaluate(async locale=>{
+   ReaderI18n.setLocale(locale);
+   const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+   const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+   const writes=[];
+   let destroyed=0,actor='fixture';
+   window.WebNovelsAuth={getActor:()=>({userId:actor}),api:async(url,init)=>{
+    if(init?.body){writes.push(JSON.parse(init.body));return {}}
+    return url.includes('episodeId=')?{source:['승인','작품 선택'],versionId:'v',consentRevision:1}:
+     {selected:true,consented:true,generationEnabled:true,episodes:[{id:7,number:1,title:'승인'}]};
+   }};
+   for(const mode of ['ok','unsupported','denied','signed-out']){
+    actor='fixture';writes.length=0;
+    Object.defineProperty(window,'Translator',{configurable:true,value:mode==='unsupported'?undefined:{create:async options=>{
+     check(options.sourceLanguage==='ko'&&options.targetLanguage==='ar','Wrong language pair');
+     if(mode==='denied')throw Error('Unavailable');
+     return {translate:async value=>{if(mode==='signed-out')actor=null;return 'ع '+value},destroy:()=>destroyed++};
+    }}});
+    const panel=document.createElement('details');panel.id='cwNovelTranslations';
+    document.querySelector('#view-creator').append(panel);
+    CreatorNovelTranslations.mount(panel,{id:2,content_type:'NOVEL'});
+    panel.open=true;panel.dispatchEvent(new Event('toggle'));await tick();
+    const lang=panel.querySelectorAll('select')[1];lang.value='ar';lang.dispatchEvent(new Event('change'));await tick();
+    const fields=[...panel.querySelectorAll('textarea')];
+    check(fields.length===2&&fields.every(f=>f.dir==='rtl'),'Missing RTL fields');
+    check(panel.querySelector('fieldset p').textContent==='승인','Original was altered');
+    const buttons=[...panel.querySelector('section').querySelectorAll('button')];
+    check(buttons.length===(mode==='unsupported'?1:2),'Wrong device controls '+mode+' '+buttons.length);
+    if(mode!=='unsupported'){buttons[0].click();await tick()}
+    check(!writes.length,'Unexpected remote save');
+    check(fields[0].value===(mode==='ok'?'ع 승인':''),'Incorrect automatic fill');
+    if(mode!=='signed-out'){
+     if(mode!=='ok')fields.forEach(f=>f.value='يدوي');
+     if(mode==='ok'){buttons[0].click();await tick();check(fields[0].value==='ع 승인','Overwritten translation')}
+     buttons.at(-1).click();await tick();
+     check(writes.length===1&&writes[0].action==='create-draft'&&writes[0].locale==='ar','Expected explicit draft only');
+    }
+    panel.remove();
+   }
+   check(destroyed===2,'Device translator not released');
+  },locale);
   await page.close();
  }
  console.log('125 synthetic layouts. Residual Korean:',[...remaining]);

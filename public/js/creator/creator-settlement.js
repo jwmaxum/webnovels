@@ -1,6 +1,8 @@
 // Settlement preparation only: document review never enables payments or PASS.
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   // Mark only fixed interface labels. Member and manuscript values use the plain renderer.
   function copyLabel(...args) {
     const element = node(...args);
@@ -23,18 +25,18 @@
   const error=e=>({SETTLEMENT_CONFLICT:'다른 변경이 먼저 저장됐습니다. 상태를 새로고침한 뒤 다시 신청해주세요.',SETTLEMENT_REAUTH_REQUIRED:'현재 로그인 비밀번호를 확인해주세요. 추가 인증이 설정된 계정은 운영자에게 문의해주세요.',INVALID_SETTLEMENT_DETAILS:'입력 항목을 확인해주세요.',INVALID_SETTLEMENT_IMAGE:'JPEG/PNG 이미지를 가린 뒤 다시 확정해주세요.',SETTLEMENT_NOT_ACTIVATED:'정산 정보 등록 연결을 준비 중입니다.',PRIVACY_TRANSFER_NOT_READY:'개인정보 보관·국외이전 조건 확인 전에는 자료를 제출할 수 없습니다.',POLICY_CONFIRMATION_REQUIRED:'현재 안내문과 개인정보 처리에 동의해주세요.',RATE_LIMITED:'확인 요청이 많습니다. 잠시 후 다시 시도해주세요.',IDEMPOTENCY_CONFLICT:'이전 신청과 내용이 다릅니다. 상태를 새로고침해주세요.',IMAGE_PIXEL_LIMIT:'이미지는 변당 10,000px·1,200만 화소 이하여야 합니다.',IMAGE_INVALID:'JPEG/PNG 이미지를 읽을 수 없습니다. 다시 저장한 파일을 선택해주세요.',IMAGE_TOO_LARGE:'원본 파일은 10 MiB 이하로 선택해주세요.',IMAGE_REDACTION_REQUIRED:'불필요한 번호를 가리고 이미지를 확정해주세요.'})[e?.code||e?.message]||'응답을 확인하지 못했습니다. 같은 신청의 결과를 다시 확인해주세요.';
   const api=(path='',body,key)=>window.WebNovelsAuth.api('/api/v2/creator/settlement'+path,body?{method:'POST',headers:{'Idempotency-Key':key},body:JSON.stringify(body)}:undefined);
   function reset(){epoch++;dispose?.();dispose=null;statusUpdate=null;}
-  function updateBankSummary(value){summaryEpoch++;const el=document.getElementById('creatorBankInfo');if(el)el.textContent=value?'등록 · 계좌 확인 대기':'미등록';}
+  function updateBankSummary(value){summaryEpoch++;const el=document.getElementById('creatorBankInfo');if(el)el.textContent=value?interfaceCopy('등록 · 계좌 확인 대기'):interfaceCopy('미등록');}
   async function refreshSummary(){
     const turn=++summaryEpoch,user=actor()?.userId;if(!user||actor()?.author?.status!=='APPROVED')return;
-    const target=document.getElementById('creatorBankInfo');if(target)target.textContent='확인 중';
+    const target=document.getElementById('creatorBankInfo');if(target)target.textContent=interfaceCopy('확인 중');
     try{
       const web3=window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true;
       const result=await window.WebNovelsAuth.api(web3?'/api/v2/creator/settlement/tax-profile':'/api/v2/creator/dashboard?action=home');
       if(turn!==summaryEpoch||actor()?.userId!==user||actor()?.author?.status!=='APPROVED')return;
-      if(web3){if(target)target.textContent=result.profile?.payoutWalletAddress?'수령 지갑 등록':'수령 지갑 미등록';}
+      if(web3){if(target)target.textContent=result.profile?.payoutWalletAddress?interfaceCopy('수령 지갑 등록'):interfaceCopy('수령 지갑 미등록');}
       else updateBankSummary(result.bankRegistered===true);
     }
-    catch{if(turn===summaryEpoch&&actor()?.userId===user&&target)target.textContent='상태 확인 필요';}
+    catch{if(turn===summaryEpoch&&actor()?.userId===user&&target)target.textContent=interfaceCopy('상태 확인 필요');}
   }
   async function capability(){try{return await api();}catch{return {enabled:false};}}
   async function refreshStatus(){const apply=statusUpdate;if(!apply)return;const result=await capability();if(statusUpdate===apply&&result.enabled===true)apply(result.application||null);}
@@ -49,14 +51,14 @@
     let bitmap=null,prepared=null,previewUrl=null,selection=0,rectangles=[],drag=null,encoding=false;
     const clearPrepared=()=>{prepared=null;if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;preview.removeAttribute('src');preview.hidden=true;};
     function paint(){if(!bitmap)return;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);ctx.fillStyle='#000';for(const r of rectangles)ctx.fillRect(r.x,r.y,r.width,r.height);}
-    function mask(r){if(!valid()||!bitmap||encoding)return;clearPrepared();rectangles.push(r);paint();help.textContent='가림 영역 '+rectangles.length+'개. 가린 이미지를 확정해주세요.';}
+    function mask(r){if(!valid()||!bitmap||encoding)return;clearPrepared();rectangles.push(r);paint();help.textContent=interfaceCopy('가림 영역 ')+rectangles.length+interfaceCopy('개. 가린 이미지를 확정해주세요.');}
     const coordinate=node(tools,'details'),summary=node(coordinate,'summary','키보드로 가릴 영역 입력');
     const coords={};for(const [key,title,value]of [['left','왼쪽 위치 (%)',0],['top','위쪽 위치 (%)',50],['width','너비 (%)',100],['height','높이 (%)',50]]){const input=field(coordinate,title,'','number');input.min=0;input.max=100;input.step=1;input.value=String(value);coords[key]=input;}
-    button(coordinate,'입력한 영역 가리기',()=>{const values=Object.fromEntries(Object.entries(coords).map(([k,v])=>[k,Number(v.value)]));if(Object.values(values).some(v=>!Number.isFinite(v)||v<0||v>100)||values.width<1||values.height<1||values.left+values.width>100||values.top+values.height>100){help.textContent='이미지 안의 영역을 0~100%로 입력해주세요.';return;}mask({x:canvas.width*values.left/100,y:canvas.height*values.top/100,width:canvas.width*values.width/100,height:canvas.height*values.height/100});});
+    button(coordinate,'입력한 영역 가리기',()=>{const values=Object.fromEntries(Object.entries(coords).map(([k,v])=>[k,Number(v.value)]));if(Object.values(values).some(v=>!Number.isFinite(v)||v<0||v>100)||values.width<1||values.height<1||values.left+values.width>100||values.top+values.height>100){help.textContent=interfaceCopy('이미지 안의 영역을 0~100%로 입력해주세요.');return;}mask({x:canvas.width*values.left/100,y:canvas.height*values.top/100,width:canvas.width*values.width/100,height:canvas.height*values.height/100});});
     button(tools,'전체 가리기',()=>mask({x:0,y:0,width:canvas.width,height:canvas.height}));
-    button(tools,'가림 영역 초기화',()=>{if(!valid()||encoding)return;clearPrepared();rectangles=[];paint();help.textContent='가림 처리를 다시 진행해주세요. 원본은 이 기기에만 있습니다.';});
+    button(tools,'가림 영역 초기화',()=>{if(!valid()||encoding)return;clearPrepared();rectangles=[];paint();help.textContent=interfaceCopy('가림 처리를 다시 진행해주세요. 원본은 이 기기에만 있습니다.');});
     const confirm=button(tools,'가린 이미지 확정',async()=>{
-      if(!valid()||!bitmap||encoding)return;if(!rectangles.length){help.textContent='불필요한 번호 영역을 먼저 가려주세요.';return;}
+      if(!valid()||!bitmap||encoding)return;if(!rectangles.length){help.textContent=interfaceCopy('불필요한 번호 영역을 먼저 가려주세요.');return;}
       encoding=true;confirm.disabled=true;const version=selection;
       try{
         paint();let blob=null,working=canvas;
@@ -68,7 +70,7 @@
         if(!blob||blob.size>150*1024)throw Error('IMAGE_TOO_LARGE');
         const bytes=new Uint8Array(await blob.arrayBuffer());if(!valid()||version!==selection)return;
         let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-        clearPrepared();prepared={mime:'image/jpeg',data:btoa(binary)};previewUrl=URL.createObjectURL(blob);preview.src=previewUrl;preview.hidden=false;help.textContent='가린 제출 이미지를 확정했습니다. 아래 개인정보 동의를 확인하고 신청하세요.';
+        clearPrepared();prepared={mime:'image/jpeg',data:btoa(binary)};previewUrl=URL.createObjectURL(blob);preview.src=previewUrl;preview.hidden=false;help.textContent=interfaceCopy('가린 제출 이미지를 확정했습니다. 아래 개인정보 동의를 확인하고 신청하세요.');
       }catch(e){if(valid()&&version===selection)help.textContent=error(e);}
       finally{encoding=false;if(valid()&&version===selection)confirm.disabled=false;}
     });
@@ -83,7 +85,7 @@
         const loaded=await createImageBitmap(file,{imageOrientation:'from-image'});
         if(!valid()||version!==selection){loaded.close?.();return;}
         if(loaded.width>10000||loaded.height>10000||loaded.width*loaded.height>12000000){loaded.close?.();throw Error('IMAGE_PIXEL_LIMIT');}
-        bitmap=loaded;const ratio=Math.min(1,1600/Math.max(loaded.width,loaded.height));canvas.width=Math.max(1,Math.round(loaded.width*ratio));canvas.height=Math.max(1,Math.round(loaded.height*ratio));canvas.hidden=false;tools.hidden=false;paint();help.textContent='원본은 이 기기에만 있습니다. 번호를 드래그하거나 키보드 입력으로 가려주세요.';
+        bitmap=loaded;const ratio=Math.min(1,1600/Math.max(loaded.width,loaded.height));canvas.width=Math.max(1,Math.round(loaded.width*ratio));canvas.height=Math.max(1,Math.round(loaded.height*ratio));canvas.hidden=false;tools.hidden=false;paint();help.textContent=interfaceCopy('원본은 이 기기에만 있습니다. 번호를 드래그하거나 키보드 입력으로 가려주세요.');
       }catch(e){if(valid()&&version===selection)help.textContent=error(e);}
     };
     const point=event=>{const bounds=canvas.getBoundingClientRect();return {x:Math.max(0,Math.min(canvas.width,(event.clientX-bounds.left)*canvas.width/bounds.width)),y:Math.max(0,Math.min(canvas.height,(event.clientY-bounds.top)*canvas.height/bounds.height))};};
@@ -369,7 +371,7 @@
               statementBusy=true;requestButton.disabled=true;
               let needsReload=false;
               clearQuote();const turn=quoteTurn;
-              status.textContent='예상 송금액을 확인하고 있습니다.';
+              status.textContent=interfaceCopy('예상 송금액을 확인하고 있습니다.');
               try{
                 const quote=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements',{method:'POST',body:JSON.stringify({action:'quote',statementId:s.id})});
                 if(!current()||turn!==quoteTurn)return;
@@ -394,12 +396,12 @@
                     if(!current())return;
                     if(res?.statement?.id!==s.id||!['PAYOUT_REQUESTED','APPROVED','PAID'].includes(res.statement.status))throw Error('UNCONFIRMED');
                     statements=statements.map(x=>x.id===s.id?res.statement:x);
-                    clearQuote();renderStatements();void loadIncome();status.textContent=s.periodYm+' 송금 요청 상태 · '+transfer.states[res.statement.status];
+                    clearQuote();renderStatements();void loadIncome();status.textContent=s.periodYm+interfaceCopy(' 송금 요청 상태 · ')+transfer.states[res.statement.status];
                   }catch(e){if(current()){note.textContent=ledgerMsg(e);status.textContent=note.textContent;}}
                   finally{statementBusy=false;confirm.disabled=false;cancel.disabled=false;}
                 });
                 const cancel=button(confirmation,'돌아가기',()=>{clearQuote();requestButton.focus?.();});
-                status.textContent='예상 송금액을 확인한 뒤 송금 요청을 눌러주세요.';
+                status.textContent=interfaceCopy('예상 송금액을 확인한 뒤 송금 요청을 눌러주세요.');
                 confirm.focus?.();confirmation.scrollIntoView?.({block:'nearest'});
               }catch(e){
                 if(!current())return;
@@ -410,7 +412,7 @@
                     if(!Array.isArray(updated?.statements))throw Error('INVALID_STATEMENTS');
                     statements=updated.statements;
                     renderStatements();void loadIncome();
-                  }catch{needsReload=true;if(current())status.textContent='명세서를 다시 불러오지 못했습니다. 수익 내역을 다시 열어 최신 금액을 확인하세요.';return;}
+                  }catch{needsReload=true;if(current())status.textContent=interfaceCopy('명세서를 다시 불러오지 못했습니다. 수익 내역을 다시 열어 최신 금액을 확인하세요.');return;}
                 }
                 if(valid())status.textContent=ledgerMsg(e);
               }finally{statementBusy=false;if(current())requestButton.disabled=needsReload;}
@@ -441,9 +443,9 @@
       genBtn.onclick=()=>generateMonth(false);
       async function generateMonth(preview){
         if(!valid()||statementBusy||genBtn.disabled)return;
-        if(profile.payoutMethod!=='CRYPTO_WALLET'||!profile.payoutWalletId){status.textContent='수령 지갑을 저장한 뒤 명세서를 산출하세요.';return;}
+        if(profile.payoutMethod!=='CRYPTO_WALLET'||!profile.payoutWalletId){status.textContent=interfaceCopy('수령 지갑을 저장한 뒤 명세서를 산출하세요.');return;}
         const ym=String(periodInput.value||'').trim();
-        clearQuote();statementBusy=true;previewMonth.disabled=genBtn.disabled=true;status.textContent='정산 명세서를 산출하는 중입니다.';
+        clearQuote();statementBusy=true;previewMonth.disabled=genBtn.disabled=true;status.textContent=interfaceCopy('정산 명세서를 산출하는 중입니다.');
         try{
           const res=await window.WebNovelsAuth.api('/api/v2/creator/settlement/statements',{method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({action:'generate',periodYm:ym})});
           if(!valid())return;
@@ -453,7 +455,7 @@
           renderStatements();void loadIncome();
           const request=requestButtons.get(st.id);
           if(preview&&request&&!request.disabled){statementBusy=false;return await request.onclick();}
-          if(preview&&ym>=nowYm){status.textContent='이번 달 예상 수익을 산출했습니다. 월 마감 후 송금을 요청할 수 있습니다.';return;}
+          if(preview&&ym>=nowYm){status.textContent=interfaceCopy('이번 달 예상 수익을 산출했습니다. 월 마감 후 송금을 요청할 수 있습니다.');return;}
           status.textContent=res?.frozen?`${ym} 명세서는 이미 정산 처리 중이므로 기존 산출 내역을 유지합니다.`:`${ym} 정산 명세서를 산출했습니다.`;
         }catch(e){if(valid())status.textContent=ledgerMsg(e);}
         finally{statementBusy=false;if(valid())previewMonth.disabled=genBtn.disabled=false;}
@@ -483,7 +485,7 @@
     const status=node(root,'p','등록 상태를 확인하는 중입니다.','settlement-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     let data=initial||await capability();if(!valid())return;
     if(data.enabled!==true){
-      status.textContent='정산 본인 정보·서류 등록을 준비 중입니다.';
+      status.textContent=interfaceCopy('정산 본인 정보·서류 등록을 준비 중입니다.');
       if(showLedger&&window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true){
         const ledgerRoot=node(root,'section');ledgerRoot.id='creatorSettlementLedgerSection';
         await mountLedger(ledgerRoot,{valid});
@@ -492,7 +494,7 @@
     }
     const policy=data.policy||{},collectionEnabled=data.collectionEnabled===true;let application=data.application||null,revision=application?.revision||'0',pending=null,pendingWithdraw=null,busy=false;
     const labels={PENDING:'서류 확인 대기',APPROVED:'서류 확인 완료',NEEDS_CHANGES:'보완 필요',WITHDRAWN:'철회',EXPIRED:'서류 보관 만료'};
-    const renderStatus=()=>{status.textContent=(application?labels[application.status]||'등록 상태 확인 필요':'아직 신청하지 않았습니다.')+(application?.reviewNote?' · '+application.reviewNote:'');};renderStatus();
+    const renderStatus=()=>{status.textContent=(application?labels[application.status]||interfaceCopy('등록 상태 확인 필요'):interfaceCopy('아직 신청하지 않았습니다.'))+(application?.reviewNote?' · '+application.reviewNote:'');};renderStatus();
     statusUpdate=value=>{if(!valid()||busy||pending||pendingWithdraw)return;application=value;revision=value?.revision||'0';renderStatus();};
     node(root,'p','계좌 등록과 서류 검토는 정산 준비 절차입니다. 서류 확인만으로 지급이 완료되지는 않습니다. 페이지를 나가면 작성 중인 개인정보와 첨부는 이 기기에서도 비웁니다.');
     if(!collectionEnabled)node(root,'p',policy.collectionInfoText||'개인정보 보관·국외이전 조건을 확인 중입니다. 확인 전에는 개인정보 입력·첨부·제출을 받지 않습니다.','settlement-collection-notice');
@@ -522,34 +524,34 @@
     const submit=node(form,'button','서류 확인 신청','btn btn-primary');submit.type='submit';
     const feedback=node(form,'p');feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
     const withdraw=button(root,'정산 본인 정보 철회·삭제',async()=>{
-      if(!valid()||busy||pending||!application)return;if(!password.value){feedback.textContent='현재 로그인 비밀번호를 입력한 뒤 철회해주세요.';password.focus();return;}
-      if(!window.confirm(window.GlobalUI?.text('정산 본인 정보와 첨부를 삭제하고 신청을 철회할까요? 작품·계정·등록 계좌는 유지됩니다.') ?? ('정산 본인 정보와 첨부를 삭제하고 신청을 철회할까요? 작품·계정·등록 계좌는 유지됩니다.')))return;
+      if(!valid()||busy||pending||!application)return;if(!password.value){feedback.textContent=interfaceCopy('현재 로그인 비밀번호를 입력한 뒤 철회해주세요.');password.focus();return;}
+      if(!window.confirm(window.GlobalUI?.text('정산 본인 정보와 첨부를 삭제하고 신청을 철회할까요? 작품·계정·등록 계좌는 유지됩니다.') ?? (interfaceCopy('정산 본인 정보와 첨부를 삭제하고 신청을 철회할까요? 작품·계정·등록 계좌는 유지됩니다.'))))return;
       pendingWithdraw ||= {key:crypto.randomUUID(),revision};
       const body={revision:pendingWithdraw.revision,password:password.value};password.value='';busy=true;withdraw.disabled=true;submit.disabled=true;fields.disabled=true;
-      try{const result=await api('/withdraw',body,pendingWithdraw.key);if(!valid())return;application=result.application||null;revision=application?.revision||revision;pendingWithdraw=null;renderStatus();clearFields();withdraw.hidden=true;feedback.textContent='정산 본인 정보를 철회했습니다. 등록 계좌는 별도로 관리할 수 있습니다.';}
-      catch(e){if(valid()){if(e.status>=400&&e.status<500)pendingWithdraw=null;feedback.textContent=error(e)+(pendingWithdraw?' 현재 비밀번호를 다시 입력하면 같은 철회 요청으로 확인합니다.':' 철회 상태를 새로고침해 확인해주세요.');}}
+      try{const result=await api('/withdraw',body,pendingWithdraw.key);if(!valid())return;application=result.application||null;revision=application?.revision||revision;pendingWithdraw=null;renderStatus();clearFields();withdraw.hidden=true;feedback.textContent=interfaceCopy('정산 본인 정보를 철회했습니다. 등록 계좌는 별도로 관리할 수 있습니다.');}
+      catch(e){if(valid()){if(e.status>=400&&e.status<500)pendingWithdraw=null;feedback.textContent=error(e)+(pendingWithdraw?interfaceCopy(' 현재 비밀번호를 다시 입력하면 같은 철회 요청으로 확인합니다.'):interfaceCopy(' 철회 상태를 새로고침해 확인해주세요.'));}}
       finally{body.password='';password.value='';if(valid()){busy=false;withdraw.disabled=false;submit.disabled=!collectionEnabled||!!pendingWithdraw;fields.disabled=!collectionEnabled||!!pendingWithdraw;}}
     });
     withdraw.hidden=!application||application.status==='WITHDRAWN';
     const clearFields=()=>{for(const input of Object.values(controls))input.value='';password.value='';consent.checked=false;redacted.checked=false;transferConsent.checked=false;identity.clear();businessImage.clear();};
     form.onsubmit=async event=>{
       event.preventDefault();if(!valid()||!collectionEnabled||busy||pendingWithdraw)return;
-      if(!password.value){feedback.textContent='현재 로그인 비밀번호를 입력해주세요.';return;}
+      if(!password.value){feedback.textContent=interfaceCopy('현재 로그인 비밀번호를 입력해주세요.');return;}
       if(!pending){
         const selected=identity.value(),proof=type.value==='INDIVIDUAL'?null:businessImage.value();
-        if(!selected||(type.value!=='INDIVIDUAL'&&!proof)){feedback.textContent='각 첨부의 불필요한 번호를 가리고 이미지를 확정해주세요.';return;}
-        if(!consent.checked||!redacted.checked||!transferConsent.checked){feedback.textContent='개인정보 처리 안내·가림 확인·국외이전 안내에 각각 동의해주세요.';return;}
+        if(!selected||(type.value!=='INDIVIDUAL'&&!proof)){feedback.textContent=interfaceCopy('각 첨부의 불필요한 번호를 가리고 이미지를 확정해주세요.');return;}
+        if(!consent.checked||!redacted.checked||!transferConsent.checked){feedback.textContent=interfaceCopy('개인정보 처리 안내·가림 확인·국외이전 안내에 각각 동의해주세요.');return;}
         if(!form.checkValidity()){form.reportValidity?.();return;}
         pending={key:crypto.randomUUID(),body:{revision,applicantType:type.value,...Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.value.trim()])),documentType:documentType.value,identityImage:selected,businessImage:proof,privacyConsent:true,redactionConfirmed:true,policyVersion:policy.version,policyHash:policy.hash,transferConsent:true,transferNoticeVersion:policy.transferNoticeVersion,transferNoticeHash:policy.transferNoticeHash}};
       }
-      busy=true;fields.disabled=true;submit.disabled=true;withdraw.disabled=true;feedback.textContent='본인 계정 확인 후 암호화해 신청하고 있습니다.';
+      busy=true;fields.disabled=true;submit.disabled=true;withdraw.disabled=true;feedback.textContent=interfaceCopy('본인 계정 확인 후 암호화해 신청하고 있습니다.');
       const attempt=pending,body={...attempt.body,password:password.value};password.value='';
       try{
         const result=await api('',body,attempt.key);if(!valid())return;
-        application=result.application||null;revision=application?.revision||revision;pending=null;clearFields();renderStatus();withdraw.hidden=!application||application.status==='WITHDRAWN';submit.textContent='서류 확인 다시 신청';feedback.textContent='신청을 접수했습니다. 관리자 검토 결과는 이 화면에서 확인할 수 있습니다.';
+        application=result.application||null;revision=application?.revision||revision;pending=null;clearFields();renderStatus();withdraw.hidden=!application||application.status==='WITHDRAWN';submit.textContent=interfaceCopy('서류 확인 다시 신청');feedback.textContent=interfaceCopy('신청을 접수했습니다. 관리자 검토 결과는 이 화면에서 확인할 수 있습니다.');
       }catch(e){if(valid()){
-        if(e.status>=400&&e.status<500){pending=null;fields.disabled=false;submit.textContent='서류 확인 신청';feedback.textContent=error(e);}
-        else{submit.textContent='동일 신청 결과 다시 확인';feedback.textContent=error(e)+' 현재 비밀번호를 다시 입력하면 같은 신청으로 확인합니다. 내용은 변경하지 않습니다.';}
+        if(e.status>=400&&e.status<500){pending=null;fields.disabled=false;submit.textContent=interfaceCopy('서류 확인 신청');feedback.textContent=error(e);}
+        else{submit.textContent=interfaceCopy('동일 신청 결과 다시 확인');feedback.textContent=error(e)+interfaceCopy(' 현재 비밀번호를 다시 입력하면 같은 신청으로 확인합니다. 내용은 변경하지 않습니다.');}
       }}
       finally{body.password='';password.value='';if(valid()){busy=false;submit.disabled=false;withdraw.disabled=!!pending;fields.disabled=!!pending;}}
     };

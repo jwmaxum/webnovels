@@ -347,6 +347,11 @@ window.openRankingFromNav = function(event) {
 };
 
 window.openMobileMoreModal = function(event) {
+  const label = (element, key) => {
+    if (!element) return;
+    if (window.GlobalUI?.write) window.GlobalUI.write(element, key);
+    else element.textContent = key;
+  };
   if (event) event.preventDefault();
 
   const verified = window.WebNovelsAuth?.getActor();
@@ -360,16 +365,16 @@ window.openMobileMoreModal = function(event) {
 
   if (member) {
     if (emailEl) emailEl.textContent = member.nickname || member.pen_name || member.username || '회원';
-    if (adultEl) adultEl.textContent = '🔞 성인 콘텐츠는 열람 시 인증 확인';
+    label(adultEl, '🔞 성인 콘텐츠는 열람 시 인증 확인');
     const pts = Number(verified.reader?.points) || 0;
     if (pointEl) pointEl.textContent = `🪙 ${pts.toLocaleString()} P`;
-    if (authLabel) authLabel.textContent = '로그아웃';
+    label(authLabel, '로그아웃');
     if (authIcon) authIcon.setAttribute('data-lucide', 'log-out');
   } else {
-    if (emailEl) emailEl.textContent = '로그인이 필요합니다';
-    if (adultEl) adultEl.textContent = '🔞 성인 미인증';
+    label(emailEl, '로그인이 필요합니다');
+    label(adultEl, '🔞 성인 미인증');
     if (pointEl) pointEl.textContent = '🪙 0 P';
-    if (authLabel) authLabel.textContent = '로그인 / 회원가입';
+    label(authLabel, '로그인 / 회원가입');
     if (authIcon) authIcon.setAttribute('data-lucide', 'log-in');
   }
 

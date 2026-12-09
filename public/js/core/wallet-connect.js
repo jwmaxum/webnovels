@@ -1,6 +1,8 @@
 // Stage 39: EVM (0x...), Tron (T...), Solana (Base58) wallet linking and Web3 Auth UI.
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
 
   const CHAINS = { EVM: 'EVM (AVAX/ETH/BNB)', TRON: 'Tron (TRC-20)', SOLANA: 'Solana' };
   let busy = false, mobileFocused=false;
@@ -157,7 +159,7 @@
     if (!Array.isArray(wallets) || !wallets.length) {
       const empty = document.createElement('p');
       empty.className = 'text-muted small';
-      empty.textContent = '아직 연결·매칭된 지갑이 없습니다. 지갑 연결 후 서명 로그인 및 코인 충전 검증에 사용할 수 있습니다.';
+      empty.textContent = interfaceCopy('아직 연결·매칭된 지갑이 없습니다. 지갑 연결 후 서명 로그인 및 코인 충전 검증에 사용할 수 있습니다.');
       list.append(empty);
       return;
     }
@@ -177,7 +179,7 @@
       const unlinkBtn = document.createElement('button');
       unlinkBtn.type = 'button';
       unlinkBtn.className = 'btn btn-outline btn-sm';
-      unlinkBtn.textContent = '해제';
+      unlinkBtn.textContent = interfaceCopy('해제');
       unlinkBtn.onclick = () => unlinkWallet(wallet.id);
       row.append(info, unlinkBtn);
       list.append(row);
@@ -268,7 +270,7 @@
       });
       await refreshWallets();
       setStatus('myWalletStatus', '지갑 연결을 해제했습니다.');
-      window.showToast?.('지갑 연결을 해제했습니다.');
+      window.showToast?.(interfaceCopy('지갑 연결을 해제했습니다.'));
       return true;
     } catch (error) {
       const msg = window.WebNovelsAuth?.message?.(error) || error?.message || '지갑 연결 해제에 실패했습니다.';

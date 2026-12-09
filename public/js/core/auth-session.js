@@ -1,6 +1,8 @@
 // Supabase owns credentials; only /api/v2/me establishes application roles.
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   let actor = null, refreshFlight = null, initFlight = null, generation = 0;
   let recovery = false, authMutation = false;
   const keys = ['webnovels_token', 'webnovels_admin_token', 'webnovels_user', 'webnovels_author', 'webnovels_creator', 'token', 'authToken',
@@ -408,7 +410,7 @@
         if (e.code === 'ACCOUNT_NOT_LINKED') window.showAuthOnboarding?.();
         else if (e.status !== 401) window.showToast?.(e.message);
       }
-    })().catch(e => { clear(); window.showToast?.(messages.AUTH_UNAVAILABLE || '인증 서비스를 사용할 수 없습니다.'); });
+    })().catch(e => { clear(); window.showToast?.(messages.AUTH_UNAVAILABLE || interfaceCopy('인증 서비스를 사용할 수 없습니다.')); });
     return initFlight;
   }
   window.WebNovelsAuth = {

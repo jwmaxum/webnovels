@@ -1,6 +1,14 @@
 // Sensitive settlement documents stay in this view's memory and authenticated API only.
 (function(){
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
+  function copyLabel(...args) {
+    const element = el(...args);
+    element.setAttribute?.("data-global-copy","");
+    return element;
+  }
+
   let generation=0,disposeCurrent=()=>{};
   const actor=()=>window.WebNovelsAuth?.getActor();
   const allowed=()=>actor()?.admin?.role==='SUPER_ADMIN'&&actor().admin.is_active!==false;
@@ -30,11 +38,11 @@
     let detailsTurn=0,closeSensitive=()=>{},privateInputs=[];
     const clear=()=>{detailsTurn++;closeSensitive();closeSensitive=()=>{};privateInputs.forEach(input=>{input.value='';});privateInputs=[];root.replaceChildren();};
     disposeCurrent=clear;root.replaceChildren();
-    if(!allowed()){el(root,'p','정산 서류 확인은 최고 관리자 권한이 필요합니다.');return;}
-    el(root,'h3','정산 정보·서류 확인');
-    el(root,'p','가림 처리된 신분증과 사업자 증빙을 검토합니다. 서류 확인 완료는 PASS 인증·은행 예금주 확인·정산 지급 완료를 뜻하지 않습니다.');
+    if(!allowed()){copyLabel(root,'p','정산 서류 확인은 최고 관리자 권한이 필요합니다.');return;}
+    copyLabel(root,'h3','정산 정보·서류 확인');
+    copyLabel(root,'p','가림 처리된 신분증과 사업자 증빙을 검토합니다. 서류 확인 완료는 PASS 인증·은행 예금주 확인·정산 지급 완료를 뜻하지 않습니다.');
     const reload=button(root,'정산 신청 새로고침',()=>{if(valid())return render(root,{isCurrent,offset});});
-    const status=el(root,'p','신청 목록을 불러오는 중입니다.');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+    const status=copyLabel(root,'p','신청 목록을 불러오는 중입니다.');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
     const list=el(root,'div',null,'settlement-review-list'),detail=el(root,'section',null,'settlement-review-detail');detail.hidden=true;
     const close=()=>{detailsTurn++;closeSensitive();closeSensitive=()=>{};detail.replaceChildren();detail.hidden=true;};
     const message=value=>{if(valid())status.textContent=value;};
@@ -44,8 +52,8 @@
       closeSensitive=()=>{urls.splice(0).forEach(url=>URL.revokeObjectURL(url));inputs.forEach(input=>{input.value='';});privateNodes.forEach(node=>{node.textContent='';if(node.tagName==='IMG')node.removeAttribute('src');});pending=null;detail.replaceChildren();detail.hidden=true;};
       detail.hidden=false;
       el(detail,'h4',`${application.penName||'작가'} · ${types[application.applicantType]}`);
-      button(detail,'서류 확인 닫기',()=>{if(current()){close();status.textContent='열람한 개인정보와 이미지를 화면에서 지웠습니다.';}});
-      el(detail,'p','열람·검토 사유에는 주민등록번호나 계좌번호를 입력하지 마세요. 서류 열람은 감사 기록에 남고, 검토가 끝나면 첨부 이미지를 파기합니다.');
+      button(detail,'서류 확인 닫기',()=>{if(current()){close();status.textContent=interfaceCopy('열람한 개인정보와 이미지를 화면에서 지웠습니다.');}});
+      copyLabel(detail,'p','열람·검토 사유에는 주민등록번호나 계좌번호를 입력하지 마세요. 서류 열람은 감사 기록에 남고, 검토가 끝나면 첨부 이미지를 파기합니다.');
       const reveal=el(detail,'form',null,'settlement-review-form');reveal.autocomplete='off';
       const reason=field(reveal,'열람 사유 (3~200자)');reason.required=true;reason.minLength=3;reason.maxLength=200;inputs.push(reason);
       const password=field(reveal,'현재 최고 관리자 비밀번호');password.type='password';password.autocomplete='current-password';password.maxLength=256;password.required=true;inputs.push(password);privateInputs.push(password);
@@ -54,8 +62,8 @@
       const content=el(detail,'div',null,'settlement-review-private');
       reveal.onsubmit=async event=>{
         event.preventDefault();if(!current()){closeSensitive();return;}if(busy)return;
-        const text=reason.value.trim();if(text.length<3||text.length>200||!password.value){feedback.textContent='열람 사유와 현재 최고 관리자 비밀번호를 입력해주세요.';return;}
-        busy=true;view.disabled=true;feedback.textContent='관리자 확인 후 서류를 불러오는 중입니다.';
+        const text=reason.value.trim();if(text.length<3||text.length>200||!password.value){feedback.textContent=interfaceCopy('열람 사유와 현재 최고 관리자 비밀번호를 입력해주세요.');return;}
+        busy=true;view.disabled=true;feedback.textContent=interfaceCopy('관리자 확인 후 서류를 불러오는 중입니다.');
         const payload={revision:application.revision,reason:text,password:password.value};password.value='';
         try{
           const result=await window.WebNovelsAuth.api('/api/v2/admin/settlements/identity/'+encodeURIComponent(application.authorId)+'/reveal',{method:'POST',body:JSON.stringify(payload)});
@@ -71,19 +79,19 @@
           }
           next.forEach((url,index)=>{const figure=el(content,'figure'),image=el(figure,'img');image.src=url;image.alt=index?'사업자등록 증빙':'가림 처리된 '+documents[application.documentType];image.className='settlement-review-image';privateNodes.push(image);el(figure,'figcaption',image.alt);});
           for(const key of Object.keys(data))data[key]=null;
-          reveal.hidden=true;feedback.textContent='서류와 입력 정보를 확인한 뒤 검토 결과를 저장하세요.';
+          reveal.hidden=true;feedback.textContent=interfaceCopy('서류와 입력 정보를 확인한 뒤 검토 결과를 저장하세요.');
           const form=el(content,'form',null,'settlement-review-form');form.autocomplete='off';
-          const confirmedLabel=el(form,'label'),confirmed=el(confirmedLabel,'input');confirmed.type='checkbox';confirmed.required=true;el(confirmedLabel,'span','이 신청의 증빙과 입력 정보를 직접 확인했습니다.');
+          const confirmedLabel=el(form,'label'),confirmed=el(confirmedLabel,'input');confirmed.type='checkbox';confirmed.required=true;copyLabel(confirmedLabel,'span','이 신청의 증빙과 입력 정보를 직접 확인했습니다.');
           const note=field(form,'검토 사유 / 보완 안내 (3~200자)','textarea');note.required=true;note.minLength=3;note.maxLength=200;inputs.push(note);
           const reviewPassword=field(form,'현재 최고 관리자 비밀번호 (결과 저장 시 재확인)');reviewPassword.type='password';reviewPassword.autocomplete='current-password';reviewPassword.maxLength=256;reviewPassword.required=true;inputs.push(reviewPassword);privateInputs.push(reviewPassword);
           const actions=el(form,'div',null,'settlement-review-actions'),buttons=[];
           const commit=async decision=>{
             if(!current()){closeSensitive();return;}if(busy)return;
-            if(!pending){if(!confirmed.checked||note.value.trim().length<3||note.value.trim().length>200||!reviewPassword.value){feedback.textContent='직접 확인 표시와 검토 사유, 현재 관리자 비밀번호를 입력해주세요.';return;}
+            if(!pending){if(!confirmed.checked||note.value.trim().length<3||note.value.trim().length>200||!reviewPassword.value){feedback.textContent=interfaceCopy('직접 확인 표시와 검토 사유, 현재 관리자 비밀번호를 입력해주세요.');return;}
               pending={key:crypto.randomUUID(),data:{revision:application.revision,decision,note:note.value.trim()}};}
-            if(!reviewPassword.value){feedback.textContent='같은 검토 결과를 다시 확인하려면 현재 관리자 비밀번호를 입력해주세요.';return;}
+            if(!reviewPassword.value){feedback.textContent=interfaceCopy('같은 검토 결과를 다시 확인하려면 현재 관리자 비밀번호를 입력해주세요.');return;}
             busy=true;buttons.forEach(item=>{item.disabled=true;});confirmed.disabled=true;note.disabled=true;
-            const request={...pending.data,password:reviewPassword.value};reviewPassword.value='';feedback.textContent='검토 결과를 저장하는 중입니다.';
+            const request={...pending.data,password:reviewPassword.value};reviewPassword.value='';feedback.textContent=interfaceCopy('검토 결과를 저장하는 중입니다.');
             try{
               const saved=await window.WebNovelsAuth.api('/api/v2/admin/settlements/identity/'+encodeURIComponent(application.authorId)+'/review',{method:'POST',headers:{'Idempotency-Key':pending.key},body:JSON.stringify(request)});
               if(!current())return;
@@ -94,7 +102,7 @@
             }catch(error){if(current()){
               const known=[400,401,403,404,409,429].includes(error?.status);
               if(known)pending=null;
-              feedback.textContent=pending?'결과를 확인하지 못했습니다. 비밀번호를 다시 입력하고 같은 결정으로 재시도해주세요.':errorText(error);
+              feedback.textContent=pending?interfaceCopy('결과를 확인하지 못했습니다. 비밀번호를 다시 입력하고 같은 결정으로 재시도해주세요.'):errorText(error);
               if([401,403,404,409].includes(error?.status)){openButton.disabled=true;close();message(errorText(error));return;}
               confirmed.disabled=!!pending;note.disabled=!!pending;
               buttons.forEach(item=>{item.disabled=!!pending&&item.dataset.decision!==pending.data.decision;});
@@ -115,10 +123,10 @@
       const table=el(list,'table',null,'settlement-review-table');el(table,'caption','작가별 정산 정보 확인 신청');const head=el(table,'thead'),heading=el(head,'tr');
       for(const label of ['작가','정산 대상','증빙 종류','접수일','상태','관리']){const cell=el(heading,'th',label);cell.setAttribute('scope','col');}
       const body=el(table,'tbody');
-      for(const item of result.applications){const row=el(body,'tr');el(row,'td',item.penName||'필명 미등록');el(row,'td',types[item.applicantType]);el(row,'td',documents[item.documentType]);el(row,'td',date(item.submittedAt));const rowState=el(row,'td',statuses[item.status]),actions=el(row,'td'),openButton=button(actions,'서류 열람',()=>open(application));
+      for(const item of result.applications){const row=el(body,'tr');el(row,'td',item.penName||interfaceCopy('필명 미등록'));el(row,'td',types[item.applicantType]);el(row,'td',documents[item.documentType]);el(row,'td',date(item.submittedAt));const rowState=el(row,'td',statuses[item.status]),actions=el(row,'td'),openButton=button(actions,'서류 열람',()=>open(application));
         const application={...item,rowState,openButton};openButton.disabled=item.status!=='PENDING'||item.documentAvailable!==true;
       }
-      status.textContent=result.total?`총 ${result.total}건 · ${Math.floor(offset/30)+1}페이지`:'접수된 정산 정보 확인 신청이 없습니다.';
+      status.textContent=result.total?`총 ${result.total}건 · ${Math.floor(offset/30)+1}페이지`:interfaceCopy('접수된 정산 정보 확인 신청이 없습니다.');
       const pager=el(root,'div',null,'settlement-review-actions');const prev=button(pager,'이전 신청',()=>{if(valid())return render(root,{isCurrent,offset:Math.max(0,offset-30)});}),next=button(pager,'다음 신청',()=>{if(valid())return render(root,{isCurrent,offset:offset+30});});prev.disabled=offset===0;next.disabled=offset+result.applications.length>=result.total;
     }catch(error){if(valid()){status.textContent=errorText(error);list.replaceChildren();}}
     finally{if(valid()){reload.disabled=false;root.setAttribute?.('aria-busy','false');}}

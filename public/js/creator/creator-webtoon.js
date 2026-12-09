@@ -1,6 +1,14 @@
 /* Uses CreatorDraftEditor snapshots. Upload bytes never enter localStorage or manuscript JSON. */
 (function(){
  'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
+  function copyNode(...args) {
+    const element = node(...args);
+    element.setAttribute?.("data-global-copy","");
+    return element;
+  }
+
  const $=id=>document.getElementById(id),actor=()=>window.WebNovelsAuth?.getActor()?.userId;
  const empty=()=>({schemaVersion:1,assetIds:[],thumbnailAssetId:null,credits:{writer:'',artist:'',original:''}});
  const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};
@@ -63,7 +71,7 @@
   c.summary.textContent=`회차에 포함 ${m.assetIds.length}개 · 업로드·처리 대기 ${ordered.filter(asset=>!['READY','UNKNOWN'].includes(asset.state)).length}개${busy(c)?' · 순서대로 처리 중':''}`;
   for(const [position,asset] of ordered.entries()){
    const row=node('div'),index=m.assetIds.indexOf(asset.id),number=node('span',String(position+1));row.className='webtoon-asset studio-webtoon-row';number.className='studio-webtoon-number';number.setAttribute('aria-label',(position+1)+'번째 이미지');row.append(node('strong',asset.name),number);
-   const thumb=thumbnails.has(asset.id)?node('img'):node('span','미리보기 없음');thumb.className='studio-webtoon-thumb';if(thumbnails.has(asset.id)){thumb.loading='lazy';thumb.decoding='async';thumb.src=thumbnails.get(asset.id);thumb.alt='';thumb.title=asset.name;thumb.onerror=()=>{if(!same(c)||thumbnails.get(asset.id)!==thumb.src)return;revokeThumbnail(asset.id);message('이미지를 표시하지 못했습니다. 이미지 확인 또는 세로 미리보기로 다시 확인해주세요.');draw();};}row.append(thumb);
+   const thumb=thumbnails.has(asset.id)?node('img'):copyNode('span','미리보기 없음');thumb.className='studio-webtoon-thumb';if(thumbnails.has(asset.id)){thumb.loading='lazy';thumb.decoding='async';thumb.src=thumbnails.get(asset.id);thumb.alt='';thumb.title=asset.name;thumb.onerror=()=>{if(!same(c)||thumbnails.get(asset.id)!==thumb.src)return;revokeThumbnail(asset.id);message('이미지를 표시하지 못했습니다. 이미지 확인 또는 세로 미리보기로 다시 확인해주세요.');draw();};}row.append(thumb);
    const state=node('span',`${asset.uiFailed&&asset.uiErrorMessage?asset.uiErrorMessage:asset.uiFailed&&['LOCAL','PREPARED'].includes(asset.state)?'업로드 실패 · 재시도 가능':{LOCAL:'업로드 대기',PREPARED:'원본 저장 대기',UPLOADED:'이미지 처리 대기',PROCESSING:'이미지 처리 중',FAILED:'처리 실패 · 재시도 가능',READY:'완료',UNKNOWN:'정보 확인 중'}[asset.state]||'상태 확인'} · 분할 ${asset.cursor||0}/${asset.partCount||'?'}${m.thumbnailAssetId===asset.id?' · 대표 이미지':''}`);state.className='studio-webtoon-state';row.append(state);
    const locked=c.readOnly||busy(c);
    if(index>=0){
@@ -141,19 +149,19 @@
   reset();const text=$('newEpContent')?.closest('.creator-editor-group');if(text)text.hidden=work?.content_type==='WEBTOON';
   if(work?.content_type!=='WEBTOON')return;
   let root=$('creatorWebtoon');if(!root){root=node('section');root.id='creatorWebtoon';$('newEpContent').closest('.creator-editor-group').after(root);}root.hidden=false;
-  if(!enabled()){root.textContent='웹툰 제작 기능이 준비 중입니다. 기존 원고와 이미지는 보존됩니다.';return;}
+  if(!enabled()){root.textContent=interfaceCopy('웹툰 제작 기능이 준비 중입니다. 기존 원고와 이미지는 보존됩니다.');return;}
   context={userId:c.userId,workId:c.workId,id:c.id,readOnly};const current=context,turn=epoch;
-  const heading=node('h3','웹툰 이미지 원고'),help=node('p','JPEG/PNG · 파일당 8 MiB · 변당 12,000px / 1,200만 화소 · 회차 100개 / 128 MiB. 원본을 보존하며 긴 이미지를 자동 분할합니다.');
+  const heading=node('h3','웹툰 이미지 원고'),help=copyNode('p','JPEG/PNG · 파일당 8 MiB · 변당 12,000px / 1,200만 화소 · 회차 100개 / 128 MiB. 원본을 보존하며 긴 이미지를 자동 분할합니다.');
   const input=node('input');input.type='file';input.multiple=true;input.accept='image/jpeg,image/png';input.disabled=true;input.setAttribute('aria-label','웹툰 이미지 여러 개 선택');input.onchange=()=>{const selected=[...input.files];input.value='';return select(selected);};
   const order=node('label','추가 순서 '),sort=node('select');for(const [value,label]of [['selection','선택 순서'],['filename','파일명 순서 (1, 2, 10)']]){const option=node('option',label);option.value=value;sort.append(option);}order.className='webtoon-upload-order';order.append(sort);
   const ordered=files=>sort.value==='filename'?[...files].sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true})):files;
   input.onchange=()=>{const selected=ordered([...input.files]);input.value='';return select(selected);};
-  root.append(heading,help,order,input,node('p','선택한 파일을 차례대로 처리합니다. 완료 후 위·아래 버튼이나 드래그로 읽는 순서를 정하고 세로 미리보기에서 확인하세요. 독자 화면 너비에 맞춰 표시됩니다.'));root.ondragover=e=>e.preventDefault();root.ondrop=e=>{if(e.dataTransfer.files.length){e.preventDefault();select(ordered([...e.dataTransfer.files]));}};
+  root.append(heading,help,order,input,copyNode('p','선택한 파일을 차례대로 처리합니다. 완료 후 위·아래 버튼이나 드래그로 읽는 순서를 정하고 세로 미리보기에서 확인하세요. 독자 화면 너비에 맞춰 표시됩니다.'));root.ondragover=e=>e.preventDefault();root.ondrop=e=>{if(e.dataTransfer.files.length){e.preventDefault();select(ordered([...e.dataTransfer.files]));}};
   const participants=node('details');participants.className='studio-webtoon-participants';participants.open=Object.values(manifest().credits).some(value=>typeof value==='string'&&value.trim());participants.append(node('summary','참여 작가 (선택)'));
-  const participantHelp=node('p','한 사람이 여러 역할을 맡았다면 같은 필명을 적어주세요. 별도 원작이 없는 창작 웹툰은 원작 작가를 비워두세요. 입력한 항목만 독자에게 표시합니다.');participants.append(participantHelp);
+  const participantHelp=copyNode('p','한 사람이 여러 역할을 맡았다면 같은 필명을 적어주세요. 별도 원작이 없는 창작 웹툰은 원작 작가를 비워두세요. 입력한 항목만 독자에게 표시합니다.');participants.append(participantHelp);
   for(const [key,label,description]of [['writer','글 작가','웹툰의 스토리·각색·대본을 쓴 작가'],['artist','그림 작가','웹툰의 그림을 그린 작가'],['original','원작 작가','바탕이 된 웹소설 등 원작을 쓴 작가']]){
    const l=node('label',label),field=node('input'),help=node('p',description);field.id='creatorWebtoonCredit-'+key;help.id=field.id+'-help';
-   field.value=manifest().credits[key]||'';field.maxLength=100;field.disabled=readOnly;field.setAttribute('aria-describedby',help.id);field.placeholder='필명 입력 (선택)';
+   field.value=manifest().credits[key]||'';field.maxLength=100;field.disabled=readOnly;field.setAttribute('aria-describedby',help.id);field.placeholder=interfaceCopy('필명 입력 (선택)');
    field.oninput=()=>{const m=manifest();set({...m,credits:{...m.credits,[key]:field.value}});};l.append(field);participants.append(l,help);
   }
   root.append(participants);

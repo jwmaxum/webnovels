@@ -1,6 +1,8 @@
 // Email-confirmed enrollment with explicit, versioned copyright consent.
 (function(){
  'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
  let root=null,documents=[],epoch=0,enabled=false,completed=false,busy=false;
  const el=id=>root?.querySelector('[data-enrollment="'+id+'"]');
  const api=(action,data)=>window.WebNovelsAuth.api('/api/v2/onboarding/author/'+action,
@@ -10,7 +12,7 @@
  function renderDocument(){
   const d=rights(),panel=el('rightsText'),ui=window.GlobalUI;
   if(!panel)return;
-  panel.textContent=d?d.text+' (버전 '+d.version+')':'';
+  panel.textContent=d?d.text+interfaceCopy(' (버전 ')+d.version+')':'';
   if(d&&ui?.has(d.text)&&window.ReaderI18n?.locale()!=='ko'){
    const original=document.createElement('details'),summary=document.createElement('summary');
    const body=document.createElement('span');
@@ -27,10 +29,10 @@
   reset();root=container;const turn=epoch;
   root.dataset.verified='false';
   root.innerHTML=`<fieldset class="author-enrollment-panel">
-   <legend>작가 가입 · 저작권 확약</legend>
-   <p data-enrollment="intro">이메일 확인과 저작권 동의 후 필명으로 가입합니다. 수익을 정산할 때 수령 지갑을 등록하세요.</p>
-   <label>게재할 작품의 권리 관계 <select data-enrollment="basis" class="form-control"><option value="OWN">본인이 창작하고 저작권을 보유한 작품</option><option value="LICENSED">공동 창작·각색·정당한 이용허락 작품</option></select></label>
-   <details open><summary>저작권·비도용·법적 책임 확약</summary><p data-enrollment="rightsText"></p></details>
+   <legend data-global-copy>작가 가입 · 저작권 확약</legend>
+   <p data-enrollment="intro" data-global-copy>이메일 확인과 저작권 동의 후 필명으로 가입합니다. 수익을 정산할 때 수령 지갑을 등록하세요.</p>
+   <label data-global-copy>게재할 작품의 권리 관계 <select data-enrollment="basis" class="form-control"><option value="OWN">본인이 창작하고 저작권을 보유한 작품</option><option value="LICENSED">공동 창작·각색·정당한 이용허락 작품</option></select></label>
+   <details open><summary data-global-copy>저작권·비도용·법적 책임 확약</summary><p data-enrollment="rightsText"></p></details>
    <label class="author-consent"><input type="checkbox" data-enrollment="rights"> [필수] 선택한 권리 확약을 읽고 동의합니다.</label>
    <p data-enrollment="message" role="status"></p></fieldset>`;
   el('basis').onchange=()=>{if(turn===epoch)renderDocument();};

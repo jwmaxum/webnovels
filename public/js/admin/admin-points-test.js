@@ -1,6 +1,14 @@
 /* Isolated point-policy tools. No provider, live balance or publication writes. */
 (function(){
  'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
+  function copyLabel(...args) {
+    const element = el(...args);
+    element.setAttribute?.("data-global-copy","");
+    return element;
+  }
+
  const actor=()=>window.WebNovelsAuth?.getActor(),active=()=>window.WEBNOVELS_CONFIG?.pointsTestEnabled===true;
  const allowed=()=>!!actor()?.userId&&actor()?.admin?.is_active===true&&actor().admin.role==='SUPER_ADMIN';
  const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -49,29 +57,29 @@
    finally{busy=false;if(current())draw();}
   }
   function controls(parent){for(const node of parent.querySelectorAll?.('input,select,textarea,button')||[])node.disabled=!editable();}
-  function draw(){if(!current())return;root.replaceChildren();const section=el(root,'section',null,'points-test admin-points-test');el(section,'h3','포인트·열람권 TEST 정책');el(section,'p','TEST · LOCAL_SIMULATED · 시험용 포인트와 열람권입니다. 실제 결제·충전 수납·작가 정산은 발생하지 않습니다.','points-test-banner');
+  function draw(){if(!current())return;root.replaceChildren();const section=el(root,'section',null,'points-test admin-points-test');copyLabel(section,'h3','포인트·열람권 TEST 정책');copyLabel(section,'p','TEST · LOCAL_SIMULATED · 시험용 포인트와 열람권입니다. 실제 결제·충전 수납·작가 정산은 발생하지 않습니다.','points-test-banner');
    const reload=button(section,'최신 TEST 상태 불러오기',refresh);reload.disabled=busy;status(section,state.message||'TEST 정책을 확인합니다.');
-   if(state.pending){const panel=el(section,'section',null,'points-test-panel');el(panel,'h4','처리 결과 미확인');el(panel,'p','동작: '+state.pending.action+' · 기존 내용과 요청 ID를 유지합니다.');const retry=button(panel,'같은 요청으로 결과 확인',dispatch);retry.disabled=busy;}
+   if(state.pending){const panel=el(section,'section',null,'points-test-panel');copyLabel(panel,'h4','처리 결과 미확인');el(panel,'p',interfaceCopy('동작: ')+state.pending.action+interfaceCopy(' · 기존 내용과 요청 ID를 유지합니다.'));const retry=button(panel,'같은 요청으로 결과 확인',dispatch);retry.disabled=busy;}
    if(!state.server){status(section,busy?'불러오는 중입니다…':'TEST 정책을 아직 조회하지 못했습니다.');return;}
    el(section,'p',`회원 무료 범위: 1~2화 고정 · 현재 기본 ${state.server.defaults.pricePoints.toLocaleString()}P · 정책 revision ${state.server.revision}`);
-   const searchPanel=el(section,'section',null,'points-test-panel');el(searchPanel,'h4','TEST 작품 검색·등록');const form=el(searchPanel,'form',null,'points-test-form');form.setAttribute('aria-label','TEST 작품 검색');
+   const searchPanel=el(section,'section',null,'points-test-panel');copyLabel(searchPanel,'h4','TEST 작품 검색·등록');const form=el(searchPanel,'form',null,'points-test-form');form.setAttribute('aria-label','TEST 작품 검색');
    const q=field(form,'작품명·필명·작품 ID','search',state.query.q,value=>state.query.q=value,100),type=select(form,'작품 유형',[['ALL','전체'],['NOVEL','웹소설'],['WEBTOON','웹툰']],state.query.type,value=>state.query.type=value);
    const submit=button(form,'TEST 작품 검색',null);submit.type='submit';submit.disabled=busy||!!state.pending;form.onsubmit=event=>{event.preventDefault();if(!current()||busy||state.pending)return;state.query={q:q.value.trim(),type:type.value,offset:0};return search();};
    field(searchPanel,'작품 등록·노출 변경 사유 (3~500자)','text',state.enrollReason,value=>state.enrollReason=value,500);
    if(state.search){const list=el(searchPanel,'ul',null,'points-test-list');for(const item of state.search.items){const li=el(list,'li');el(li,'strong',item.title);el(li,'p',`${item.author} · ${item.contentType==='WEBTOON'?'웹툰':'웹소설'} · 작품 ID ${item.id}`);const enrolled=state.server.works.find(row=>row.id===item.id);const add=button(li,enrolled?.enabled?'TEST 등록됨':'TEST 작품 등록',()=>mutate('enroll',()=>({workId:item.id,enabled:true,revision:state.server.revision,reason:reason(state.enrollReason)})));add.disabled=!editable()||enrolled?.enabled===true;}pager(searchPanel,state.search,offset=>{state.query.offset=offset;return search();});}
-   const enrolled=el(section,'section',null,'points-test-panel');el(enrolled,'h4','등록한 TEST 작품');if(!state.server.works.length)el(enrolled,'p','등록한 TEST 작품이 없습니다. 검색 후 직접 등록하세요.');for(const item of state.server.works){const row=el(enrolled,'div',null,'points-test-item');el(row,'strong',item.title);el(row,'p',`작품 ID ${item.id} · ${item.enabled?'TEST 노출 중':'TEST 노출 중단'}`);const toggle=button(row,item.enabled?'TEST 노출 중단':'TEST 다시 노출',()=>mutate('enroll',()=>({workId:item.id,enabled:!item.enabled,revision:state.server.revision,reason:reason(state.enrollReason)})));toggle.disabled=!editable();}
+   const enrolled=el(section,'section',null,'points-test-panel');copyLabel(enrolled,'h4','등록한 TEST 작품');if(!state.server.works.length)copyLabel(enrolled,'p','등록한 TEST 작품이 없습니다. 검색 후 직접 등록하세요.');for(const item of state.server.works){const row=el(enrolled,'div',null,'points-test-item');el(row,'strong',item.title);el(row,'p',`작품 ID ${item.id} · ${item.enabled?'TEST 노출 중':'TEST 노출 중단'}`);const toggle=button(row,item.enabled?'TEST 노출 중단':'TEST 다시 노출',()=>mutate('enroll',()=>({workId:item.id,enabled:!item.enabled,revision:state.server.revision,reason:reason(state.enrollReason)})));toggle.disabled=!editable();}
    policyPanel(section);creditPanel(section);
-   const history=el(section,'details',null,'points-test-panel');el(history,'summary','TEST 가격 정책 이력');for(const row of state.server.policies){const entry=el(history,'p');entry.textContent=`${row.scope} · 대상 ${row.targetId??'플랫폼'} · ${row.points}P · ${date(row.startsAt)} · ${row.reason||''}`;}
+   const history=el(section,'details',null,'points-test-panel');copyLabel(history,'summary','TEST 가격 정책 이력');for(const row of state.server.policies){const entry=el(history,'p');entry.textContent=`${row.scope} · 대상 ${row.targetId??'플랫폼'} · ${row.points}P · ${date(row.startsAt)} · ${row.reason||''}`;}
    for(const node of [q,type])node.disabled=busy||!!state.pending;
   }
   async function search(){if(!current()||busy||state.pending)return;const seq=++searchTurn,query=clone(state.query);busy=true;draw();try{const result=await api('search',query);if(!current()||seq!==searchTurn)return;if(!page(result)||result.offset!==query.offset)throw Error('INVALID_TEST_RESPONSE');state.search=result;state.message=`TEST 후보 ${result.total}개 · 자동 등록하지 않습니다.`;}catch(error){if(current())state.message=errorText(error);}finally{busy=false;if(current())draw();}}
   function pager(parent,result,load){const nav=el(parent,'nav',null,'points-test-actions');nav.setAttribute('aria-label','TEST 작품 검색 페이지');if(result.offset){const previous=button(nav,'이전 검색 결과',()=>load(Math.max(0,result.offset-50)));previous.disabled=busy||!!state.pending;}if(result.hasMore){const next=button(nav,'다음 검색 결과',()=>load(result.nextOffset));next.disabled=busy||!!state.pending;}}
-  function policyPanel(parent){const panel=el(parent,'section',null,'points-test-panel');el(panel,'h4','TEST 가격 버전 설정');el(panel,'p','1~2화 회원 무료는 고정입니다. 이후 회차: 회차 예외 → 작품 예외 → 플랫폼 기본 순서로 적용합니다.');const form=el(panel,'form',null,'points-test-form');form.setAttribute('aria-label','TEST 가격 설정');
+  function policyPanel(parent){const panel=el(parent,'section',null,'points-test-panel');copyLabel(panel,'h4','TEST 가격 버전 설정');copyLabel(panel,'p','1~2화 회원 무료는 고정입니다. 이후 회차: 회차 예외 → 작품 예외 → 플랫폼 기본 순서로 적용합니다.');const form=el(panel,'form',null,'points-test-form');form.setAttribute('aria-label','TEST 가격 설정');
    const values=state.policy;let target;const scope=select(form,'가격 적용 범위',[['DEFAULT','플랫폼 기본'],['WORK','작품'],['EPISODE','회차']],values.scope,value=>{state.policyEdited=true;values.scope=value;target.disabled=value==='DEFAULT'||!editable();});target=field(form,'가격 대상 ID','text',values.targetId,value=>{state.policyEdited=true;values.targetId=value;},19);
    const amount=field(form,'회차 가격 (P)','number',values.points,value=>{state.policyEdited=true;values.points=value;});amount.min='1';amount.max='1000000';amount.step='1';field(form,'시행 일시 (한국 시간 KST)','datetime-local',values.startsAt,value=>{state.policyEdited=true;values.startsAt=value;});field(form,'가격 변경 사유 (3~500자)','text',values.reason,value=>{state.policyEdited=true;values.reason=value;},500);
    const save=button(form,'TEST 가격 버전 저장',null);save.type='submit';form.onsubmit=event=>{event.preventDefault();return mutate('policy',()=>{if(!/^[1-9]\d*$/.test(values.points)||!points(Number(values.points))||values.scope!=='DEFAULT'&&!id(values.targetId))throw Error('대상 ID와 1~1,000,000 사이 정수 포인트를 확인해주세요.');return {scope:values.scope,targetId:values.scope==='DEFAULT'?null:values.targetId,points:Number(values.points),startsAt:utc(values.startsAt),revision:state.server.revision,reason:reason(values.reason)};});};controls(form);target.disabled=values.scope==='DEFAULT'||!editable();scope.disabled=!editable();
   }
-  function creditPanel(parent){const panel=el(parent,'section',null,'points-test-panel');el(panel,'h4','시험용 포인트 지급');el(panel,'p','등록된 TEST 독자의 Auth UUID를 입력하세요. 작가 프로필 ID·작품 ID·이메일은 지급 대상 ID가 아닙니다.');const form=el(panel,'form',null,'points-test-form');form.setAttribute('aria-label','TEST 포인트 지급');const values=state.credit;
+  function creditPanel(parent){const panel=el(parent,'section',null,'points-test-panel');copyLabel(panel,'h4','시험용 포인트 지급');copyLabel(panel,'p','등록된 TEST 독자의 Auth UUID를 입력하세요. 작가 프로필 ID·작품 ID·이메일은 지급 대상 ID가 아닙니다.');const form=el(panel,'form',null,'points-test-form');form.setAttribute('aria-label','TEST 포인트 지급');const values=state.credit;
    field(form,'지급 대상 Auth UUID','text',values.targetUserId,value=>values.targetUserId=value,36);const amount=field(form,'시험 지급 포인트 (P)','number',values.points,value=>values.points=value);amount.min='1';amount.max='1000000';amount.step='1';field(form,'시험 지급 사유 (3~500자)','text',values.reason,value=>values.reason=value,500);const save=button(form,'시험 포인트 지급',null);save.type='submit';form.onsubmit=event=>{event.preventDefault();return mutate('credit',()=>{if(!uuid(values.targetUserId)||!/^\d+$/.test(values.points)||!points(Number(values.points))||Number(values.points)<1)throw Error('Auth UUID와 1~1,000,000 사이 정수 포인트를 확인해주세요.');return {targetUserId:values.targetUserId,points:Number(values.points),reason:reason(values.reason)};});};controls(form);
   }
  }

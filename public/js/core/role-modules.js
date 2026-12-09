@@ -1,6 +1,8 @@
 /* Classic script order is a compatibility contract. This loader is not authorization. */
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   const groups = {
     creator: [
       '/vendor/fflate/fflate-0.8.3.js', '/js/creator/file-codec.js?v=120',
@@ -52,7 +54,7 @@
       const user = actor().userId;
       const flight = (async () => {
         const sources = group === 'creator' && window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled === true
-          ? [...groups[group], '/js/creator/creator-novel-translations.js?v=20261211a'] : groups[group];
+          ? [...groups[group], '/js/creator/creator-novel-translations.js?v=20261212a'] : groups[group];
         for (const src of sources) {
           if (actor()?.userId !== user || !allowed(group)) throw new Error('MODULE_SESSION_CHANGED');
           await load(src);
@@ -78,7 +80,7 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'btn btn-outline btn-sm';
-      button.textContent = '다시 불러오기';
+      button.textContent = interfaceCopy('다시 불러오기');
       button.onclick = retry;
       root.append(button);
     }

@@ -27,13 +27,31 @@
     return values ? template.replace(/\{(\w+)\}/g,(match,key)=>Object.hasOwn(values,key)
       ? (locale()==='ar'?'\u2068'+values[key]+'\u2069':String(values[key])) : match) : template;
   };
+  // Call only with fixed source fragments at display sites. Preserve separators.
+  function literal(source) {
+    const key=source.trim();
+    return rows.has(key) ? source.replace(key,()=>text(key)) : source;
+  }
+  // Numeric counters in status controls may be assembled by older renderers.
+  // Accept only numbers and known labels. Never partially translate arbitrary prose.
+  function counter(source) {
+    if (!/\d/.test(source) || source.length>180) return null;
+    const parts=source.split(/([0-9][0-9,.]*|[·/():%])/);
+    if(!parts.some(part=>/[가-힣]/.test(part)) ||
+       parts.some(part=>/[가-힣]/.test(part)&&(!rows.has(part.trim())||/^[월화수목금토일]$/.test(part.trim())))) return null;
+    return parts.map(literal).join('');
+  }
+  function sentences(source) {
+    const parts=source.split(/(?<=\.)\s+(?=[가-힣])/);
+    return parts.length>1 && parts.every(part=>rows.has(part)) ? parts.map(literal).join(' ') : null;
+  }
   const bindings = new WeakMap(), formatted = new WeakMap();
   function write(el,key,values) {
     const output=text(key,values);
     formatted.set(el,{key,values,output});
     if(el.textContent!==output) el.textContent=output;
   }
-  const exclude = 'script,style,template,textarea,pre,code,bdi,[translate=no],[contenteditable],[data-i18n],[data-reader-locale],#readerHeading,.reader-paragraph,#publicationPreview,#creatorRichBody,#draftCopies,#lorebookEntryList';
+  const exclude = 'script,style,template,pre,code,bdi,[translate=no],[contenteditable],[data-i18n],[data-reader-locale],#readerHeading,.reader-paragraph,#publicationPreview,#creatorRichBody,#draftCopies,#lorebookEntryList';
   // Dynamic labels only. Never sweep cells, headings with work names, messages
   // from members, or options containing work titles for a matching string.
   const scope = '#view-creator,#view-admin-cms,#modalCreatorPublication,.author-enrollment-panel';
@@ -47,8 +65,13 @@
     const raw=source.trim();
     const key=!attr && node.parentElement?.closest('.settlement-ledger-form,.wallet-income,#creatorTab-settlements h3')
       ? payoutKeys.get(raw) || raw : raw;
-    if (!rows.has(key) || (!initial && !old && !attr && !node.parentElement?.matches(chrome))) return;
-    const output = source.replace(raw,()=>text(key));
+    if (!initial && !old && !attr && !node.parentElement?.matches(chrome)) return;
+    if (/^[월화수목금토일]$/.test(key) && !node.parentElement?.matches('[data-weekday]')) return;
+    const translated=rows.has(key) ? text(key) : !attr && node.parentElement?.matches(
+      '[role=status],[role=alert],.toast-msg,[data-global-copy],#cwSettings p,#cwCreateForm p'
+    ) ? sentences(key) ?? counter(key) : null;
+    if (translated===null) return;
+    const output = source.replace(raw,()=>translated);
     if (!bindings.has(node)) bindings.set(node,new Map());
     bindings.get(node).set(attr,{source:source.replace(raw,()=>key),output});
     if (output === value) return;
@@ -69,13 +92,14 @@
     for (const attr of attrs) {
       if ((initial || bindings.has(el) || attr==='placeholder' || el.matches(chrome)) && el.hasAttribute(attr) && !el.hasAttribute('data-i18n-'+attr)) bind(el,attr,initial);
     }
+    if (el.matches('textarea')) return;
     for (const child of el.childNodes) if (child.nodeType===3) bind(child,null,initial);
   }
   function scan(root,initial=false) {
     apply(root,initial);
     for (const el of root.querySelectorAll('*')) apply(el,initial);
   }
-  window.GlobalUI=Object.freeze({text,write,has:key=>rows.has(key),bound:node=>bindings.has(node)});
+  window.GlobalUI=Object.freeze({text,literal,write,has:key=>rows.has(key),bound:node=>bindings.has(node)});
   // The script runs after the static shell and before any account or catalog data.
   scan(document.body,true);
   const observer=new MutationObserver(records=>{

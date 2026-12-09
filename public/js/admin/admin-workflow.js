@@ -1,6 +1,8 @@
 /* Stage 17 operational forms. All decisions are enforced by the authenticated service RPC. */
 (function(){
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   // Mark only fixed interface labels. Member and manuscript values use the plain renderer.
   function copyLabel(...args) {
     const element = el(...args);
@@ -51,24 +53,24 @@
     toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label',item.title+' 발행작 삭제');
     const f=el(menu,'form',null,'workflow-form');
     f.hidden=true;
-    el(f,'h4','전체 회차 포함 삭제 · '+item.title);
-    el(f,'p','작품을 휴지통으로 옮기면 목록·추천·독자 열람에서 내려가고 대기 중인 예약 발행이 취소됩니다. 원고와 거래 기록은 보관됩니다.');
+    el(f,'h4',interfaceCopy('전체 회차 포함 삭제 · ')+item.title);
+    copyLabel(f,'p','작품을 휴지통으로 옮기면 목록·추천·독자 열람에서 내려가고 대기 중인 예약 발행이 취소됩니다. 원고와 거래 기록은 보관됩니다.');
     const reason=field(f,'삭제 사유 (3~500자)','','textarea');
     reason.required=true;reason.minLength=3;reason.maxLength=500;
     const first=field(f,'관리자 비밀번호 (1차)','','password');
     const second=field(f,'관리자 비밀번호 다시 입력 (2차)','','password');
     for(const input of [first,second]){input.required=true;input.maxLength=256;input.autocomplete='current-password';}
     const note=status(f,'');
-    const save=el(f,'button','휴지통으로 옮기기','btn btn-outline btn-sm');save.type='submit';
+    const save=copyLabel(f,'button','휴지통으로 옮기기','btn btn-outline btn-sm');save.type='submit';
     let pending=null,busy=false;
     f.onsubmit=async event=>{
       event.preventDefault();
       if(busy||f.hidden||!current(c)||!canDeleteWorks())return;
       const why=reason.value.trim();
-      if(why.length<3||!first.value||!second.value){note.textContent='삭제 사유와 두 비밀번호를 입력해 주세요.';return;}
-      if(first.value!==second.value){second.value='';note.textContent='두 비밀번호가 일치하지 않습니다.';second.focus();return;}
+      if(why.length<3||!first.value||!second.value){note.textContent=interfaceCopy('삭제 사유와 두 비밀번호를 입력해 주세요.');return;}
+      if(first.value!==second.value){second.value='';note.textContent=interfaceCopy('두 비밀번호가 일치하지 않습니다.');second.focus();return;}
       if(!pending||pending.reason!==why)pending={workId:item.id,version:item.version,reason:why,requestId:crypto.randomUUID()};
-      busy=true;save.disabled=true;toggle.disabled=true;note.textContent='비밀번호 확인 및 삭제 처리 중입니다.';
+      busy=true;save.disabled=true;toggle.disabled=true;note.textContent=interfaceCopy('비밀번호 확인 및 삭제 처리 중입니다.');
       let request;
       try{
         request=api('work-trash',{...pending,password:first.value,passwordConfirmation:second.value},true);
@@ -92,7 +94,7 @@
           WORK_CONFLICT:'작품 정보가 변경되었습니다. 최신 상태를 다시 불러와 주세요.',
           WORK_NOT_PUBLIC:'이미 휴지통에 있거나 삭제할 발행 이력이 없습니다. 작품 상태를 다시 불러와 주세요.',
           ADMIN_FORBIDDEN:'작품 삭제 권한이 변경되었습니다. 다시 로그인해 확인해주세요.'
-        })[code]||'삭제 결과를 확인하지 못했습니다. 비밀번호를 다시 입력해 같은 요청을 확인할 수 있습니다.';
+        })[code]||interfaceCopy('삭제 결과를 확인하지 못했습니다. 비밀번호를 다시 입력해 같은 요청을 확인할 수 있습니다.');
         first.focus();
       }finally{busy=false;save.disabled=false;toggle.disabled=false;}
     };
@@ -108,21 +110,21 @@
     toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label',item.title+' '+title);
     const panel=el(parent,'form',null,'workflow-form work-visibility');panel.hidden=true;
     el(panel,'h4',title+' · '+item.title);
-    el(panel,'p',hidden?'운영 제한을 해제합니다. 비공개 작품은 비공개로 유지되며 미처리 저작권 신고가 있으면 해제할 수 없습니다.':
-      '작품과 전체 회차의 독자 노출을 제한합니다. 원고와 거래 기록은 유지되며 나중에 숨김을 해제할 수 있습니다.');
+    el(panel,'p',hidden?interfaceCopy('운영 제한을 해제합니다. 비공개 작품은 비공개로 유지되며 미처리 저작권 신고가 있으면 해제할 수 없습니다.'):
+      interfaceCopy('작품과 전체 회차의 독자 노출을 제한합니다. 원고와 거래 기록은 유지되며 나중에 숨김을 해제할 수 있습니다.'));
     const reason=field(panel,'숨김 또는 해제 사유 (3~500자)','','textarea');
     reason.required=true;reason.minLength=3;reason.maxLength=500;
     const password=field(panel,'현재 관리자 비밀번호','','password');
     password.required=true;password.autocomplete='current-password';password.maxLength=256;
-    const note=status(panel,''),save=el(panel,'button',title+' 확인','btn btn-primary btn-sm');save.type='submit';
+    const note=status(panel,''),save=el(panel,'button',title+interfaceCopy(' 확인'),'btn btn-primary btn-sm');save.type='submit';
     let pending;
     panel.onsubmit=async event=>{
       event.preventDefault();
       if(panel.hidden||save.disabled||!current(c)||!can('CONTENT_MODERATE'))return;
       const why=reason.value.trim();
-      if(why.length<3||why.length>500||!password.value){note.textContent='사유와 비밀번호를 입력해주세요.';return;}
+      if(why.length<3||why.length>500||!password.value){note.textContent=interfaceCopy('사유와 비밀번호를 입력해주세요.');return;}
       if(pending?.reason!==why)pending={workId:item.id,version:item.version,reason:why,decision:hidden?'UNRESTRICT':'RESTRICT',requestId:crypto.randomUUID()};
-      save.disabled=toggle.disabled=true;note.textContent='비밀번호를 확인하고 있습니다.';
+      save.disabled=toggle.disabled=true;note.textContent=interfaceCopy('비밀번호를 확인하고 있습니다.');
       try{
         const request=api('moderate',{...pending,password:password.value},true);password.value='';
         await request;
@@ -134,7 +136,7 @@
         const code=error.code||error.message;
         note.textContent=({ADMIN_REAUTH_FAILED:'관리자 비밀번호를 확인해주세요.',RATE_LIMITED:'잠시 후 다시 시도해주세요.',
           COPYRIGHT_REPORT_PENDING:'저작권 신고 검토를 먼저 완료해주세요.',ADMIN_FORBIDDEN:'작품 노출 관리 권한이 필요합니다.',
-          WORK_CONFLICT:'작품 상태가 바뀌었습니다. 목록을 다시 열어주세요.'})[code]||'처리 상태를 확인하지 못했습니다. 목록을 다시 확인해주세요.';
+          WORK_CONFLICT:'작품 상태가 바뀌었습니다. 목록을 다시 열어주세요.'})[code]||interfaceCopy('처리 상태를 확인하지 못했습니다. 목록을 다시 확인해주세요.');
         if(code==='COPYRIGHT_REPORT_PENDING')copyLabel(panel,'a','저작권 신고 검토 열기').href='/admin/inbox?tab=copyright&workId='+encodeURIComponent(item.id);
         password.focus();
       }finally{password.value='';save.disabled=toggle.disabled=false;}
@@ -143,7 +145,7 @@
   function form(parent,title,action,makeFields,c,success){
     const f=el(parent,'form',null,'workflow-form');el(f,'h4',title);const values=makeFields(f);
     const reason=field(f,'조치 사유 (3~500자)','','textarea');reason.required=true;reason.minLength=3;reason.maxLength=500;
-    const note=status(f,''),save=el(f,'button','기록하고 실행','btn btn-primary btn-sm');save.type='submit';
+    const note=status(f,''),save=copyLabel(f,'button','기록하고 실행','btn btn-primary btn-sm');save.type='submit';
     let pending=null,busy=false;
     f.onsubmit=async event=>{
       event.preventDefault();if(busy||!current(c))return;
@@ -151,26 +153,26 @@
         try{if(reason.value.trim().length<3)throw Error('사유를 3자 이상 입력해 주세요.');pending={...values(),reason:reason.value.trim(),requestId:crypto.randomUUID()};}
         catch(error){note.textContent=error.message;return;}
       }
-      busy=true;for(const n of f.querySelectorAll('input,select,textarea,button'))n.disabled=true;note.textContent='처리 중입니다…';
+      busy=true;for(const n of f.querySelectorAll('input,select,textarea,button'))n.disabled=true;note.textContent=interfaceCopy('처리 중입니다…');
       try{
         const result=await api(action,pending,true);if(!current(c))return;
-        pending=null;note.textContent='처리와 기록을 완료했습니다.';
+        pending=null;note.textContent=interfaceCopy('처리와 기록을 완료했습니다.');
         if(success)success(result,f);else await render(host,c.page,c.options);
       }catch(error){
         if(!current(c))return;
         const code=error.code||error.message||'요청 실패';
-        if([401,403].includes(error.status)){note.textContent='세션 또는 권한이 변경되었습니다. 다시 로그인해 주세요.';return;}
+        if([401,403].includes(error.status)){note.textContent=interfaceCopy('세션 또는 권한이 변경되었습니다. 다시 로그인해 주세요.');return;}
         if(error.status===409){
           if(code==='COPYRIGHT_REPORT_PENDING'){
-            note.textContent='저작권 신고를 검토한 뒤 공개 상태를 결정할 수 있습니다.';
+            note.textContent=interfaceCopy('저작권 신고를 검토한 뒤 공개 상태를 결정할 수 있습니다.');
             const link=copyLabel(f,'a','저작권 신고 검토 열기','btn btn-outline btn-sm');
             link.href='/admin/inbox?tab=copyright'+(pending?.workId?'&workId='+encodeURIComponent(pending.workId):'');
-          }else{note.textContent='다른 처리와 충돌했습니다. 최신 상태를 다시 확인해 주세요. ('+code+')';button(f,'최신 상태 불러오기',()=>render(host,c.page,c.options));}
+          }else{note.textContent=interfaceCopy('다른 처리와 충돌했습니다. 최신 상태를 다시 확인해 주세요. (')+code+')';button(f,'최신 상태 불러오기',()=>render(host,c.page,c.options));}
           return;
         }
-        if(error.status>=400&&error.status<500){pending=null;for(const n of f.querySelectorAll('input,select,textarea,button'))n.disabled=false;save.textContent='수정 후 실행';}
-        else {save.disabled=false;save.textContent='같은 요청 다시 확인';}
-        note.textContent=(pending?'결과를 확인하지 못했습니다. 입력을 유지한 동일 요청으로 확인합니다. ':'입력을 확인해 주세요. ')+code;
+        if(error.status>=400&&error.status<500){pending=null;for(const n of f.querySelectorAll('input,select,textarea,button'))n.disabled=false;save.textContent=interfaceCopy('수정 후 실행');}
+        else {save.disabled=false;save.textContent=interfaceCopy('같은 요청 다시 확인');}
+        note.textContent=(pending?interfaceCopy('결과를 확인하지 못했습니다. 입력을 유지한 동일 요청으로 확인합니다. '):interfaceCopy('입력을 확인해 주세요. '))+code;
       }finally{busy=false;}
     };
     return f;
@@ -186,8 +188,8 @@
     if(item.subject){el(card,'p',`신고 대상 댓글 · ${item.subject.nickname} · ${item.subject.blocked?'차단됨':'차단 전'}${item.subject.deleted?' · 삭제 상태':''}`);el(card,'blockquote',item.subject.content);}
     const overdue=m.dueAt&&Date.parse(m.dueAt)<Date.now()&&item.status==='PENDING';
     el(card,'p',`${m.priority} · 담당 ${assignees.find(a=>a.id===m.assigneeId)?.name||m.assigneeId||'미배정'} · 기한 ${date(m.dueAt)}${overdue?' · 기한 초과':''}`);
-    el(card,'p','검토 근거: '+(m.evidence||'미기록'));
-    if(m.duplicateId)el(card,'p','같은 대상의 원본 사건 참조: '+m.duplicateId+' (각 사건은 별도 처리됩니다.)');
+    el(card,'p',interfaceCopy('검토 근거: ')+(m.evidence||interfaceCopy('미기록')));
+    if(m.duplicateId)el(card,'p',interfaceCopy('같은 대상의 원본 사건 참조: ')+m.duplicateId+interfaceCopy(' (각 사건은 별도 처리됩니다.)'));
     auditLink(card,item.source+':'+item.id,c);
     const writable=can('CASE_RESOLVE')||can(item.source==='CONTENT_REVIEW'?'CONTENT_REVIEW':'COMMENT_REPORT');
     if(writable&&item.status==='PENDING'){
@@ -206,13 +208,13 @@
       },c);
     }
     if(actor()?.admin?.role==='SUPER_ADMIN'&&item.source==='CONTENT_REVIEW'&&item.status==='PENDING'){
-      const details=el(card,'details');el(details,'summary','예외 초안 열람 · 사유와 열람 기록 필요');
+      const details=el(card,'details');copyLabel(details,'summary','예외 초안 열람 · 사유와 열람 기록 필요');
       form(details,'검수 사건과 같은 작품의 초안만 열람','draft-read',f=>{
         const draft=field(f,'작가가 전달한 초안 UUID');draft.required=true;
         return()=>({source:item.source,caseId:item.id,draftId:draft.value.trim()});
       },c,(result,f)=>{
         const section=el(f,'section',null,'workflow-draft');el(section,'h4',result.draft.title);
-        el(section,'p','열람 revision '+result.draft.revision);el(section,'pre',result.draft.content);
+        el(section,'p',interfaceCopy('열람 revision ')+result.draft.revision);el(section,'pre',result.draft.content);
         button(section,'본문 닫기',()=>section.replaceChildren());
       });
     }
@@ -220,12 +222,12 @@
   function appealCard(item,c){
     const card=el(host,'article',null,'co-panel workflow-card');el(card,'h4',`${sourceNames[item.source]||'작품 제한'} · ${labels[item.status]||item.status}`);
     el(card,'p',item.reason);el(card,'p',`원본 ${item.sourceId} · ${date(item.createdAt)}`);
-    if(item.resolutionReason)el(card,'p','심사 사유: '+item.resolutionReason);
+    if(item.resolutionReason)el(card,'p',interfaceCopy('심사 사유: ')+item.resolutionReason);
     auditLink(card,'APPEAL:'+item.id,c);
     if(item.status==='PENDING'&&can('CASE_RESOLVE'))form(card,'이의제기 심사 (해제는 별도 조치)','appeal-resolve',f=>{
       const decision=select(f,'판정',[['ACCEPT','이의 인정'],['REJECT','기각']],'REJECT');return()=>({appealId:item.id,decision:decision.value});
     },c);
-    if(item.followup)el(card,'p','후속 조치: '+(labels[item.followup.decision]||item.followup.decision)+' · '+item.followup.reason);
+    if(item.followup)el(card,'p',interfaceCopy('후속 조치: ')+(labels[item.followup.decision]||item.followup.decision)+' · '+item.followup.reason);
     else if(item.status!=='PENDING'&&can('CONTENT_MODERATE'))form(card,'별도 후속 조치','appeal-followup',f=>{
       const choices=[['MAINTAIN','원조치 유지']];
       if(item.status==='ACCEPTED'&&item.source==='WORK_MODERATION')choices.push(['UNRESTRICT','해당 작품 제한 해제']);
@@ -305,12 +307,12 @@
     const states={PUBLISHED:'공개 발행',DRAFT:'초안',SCHEDULED:'예약',WITHDRAWN:'공개 중단',HIDDEN:'숨김',CANCELLED:'취소',
       ISSUED:'명세 발행',PAYOUT_REQUESTED:'송금 요청',APPROVED:'지급 승인',PAID:'지급 완료',REJECTED:'반려'};
     const when=v=>v?date(v):'—';
-    el(card,'p','누적 조회 '+total(item.episodes,'views').toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'회'+(finance?
-      ' · 유료 매출 '+points(total(item.months,'points'))+' · 작가 배분 '+points(total(item.months,'earned')):''),'work-totals');
+    el(card,'p',interfaceCopy('누적 조회 ')+total(item.episodes,'views').toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR')+'회'+(finance?
+      interfaceCopy(' · 유료 매출 ')+points(total(item.months,'points'))+interfaceCopy(' · 작가 배분 ')+points(total(item.months,'earned')):''),'work-totals');
     table('회차별 실적',['회차','제목','발행 상태','공개 시각','조회',...(finance?['개별 구매']:[])],
       item.episodes.map(e=>[e.number+'화',e.title,states[e.status]||e.status,when(e.publishedAt),BigInt(e.views).toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR'),...(finance?[points(e.points)]:[])]));
     if(finance){
-      el(card,'p','묶음 구매는 월 매출에 한 번만 포함합니다. 작가 배분은 세금·보정 전이며, 지급 상태는 해당 작가의 월 전체 명세서 기준입니다.');
+      copyLabel(card,'p','묶음 구매는 월 매출에 한 번만 포함합니다. 작가 배분은 세금·보정 전이며, 지급 상태는 해당 작가의 월 전체 명세서 기준입니다.');
       table('월별 매출과 정산',['기준월 (한국)','매출','포함된 묶음','작가 배분','정산 상태','요청','승인','지급'],
         item.months.map(m=>[m.month,points(m.points),points(m.bundles),points(m.earned)+' ('+m.rate/100+'%)',
           (states[m.status]||m.status||'명세 없음')+(m.currency?' · '+m.currency:''),when(m.requestedAt),when(m.approvedAt),when(m.paidAt)]));
@@ -329,10 +331,10 @@
   function emptyTrash(root,rows,c){
     if(actor()?.admin?.role!=='SUPER_ADMIN')return;
     const panel=el(root,'details',null,'co-panel trash-empty');
-    el(panel,'summary','휴지통 비우기 · 영구 삭제');
-    el(panel,'p','선택한 작품의 원고·회차·이미지를 영구 삭제합니다. 복원할 수 없습니다. 거래·신고·미처리 요청 등이 연결된 작품은 보호하고 감사 기록은 보존합니다.');
+    copyLabel(panel,'summary','휴지통 비우기 · 영구 삭제');
+    copyLabel(panel,'p','선택한 작품의 원고·회차·이미지를 영구 삭제합니다. 복원할 수 없습니다. 거래·신고·미처리 요청 등이 연결된 작품은 보호하고 감사 기록은 보존합니다.');
     const form=el(panel,'form',null,'workflow-form');
-    const choices=el(form,'fieldset');el(choices,'legend','이 페이지에서 비울 작품 선택');
+    const choices=el(form,'fieldset');copyLabel(choices,'legend','이 페이지에서 비울 작품 선택');
     const selected=new Map();
     function add(item,title){
       const label=el(choices,'label'),box=el(label,'input');box.type='checkbox';
@@ -343,7 +345,7 @@
     button(choices,'전체 선택',()=>selected.forEach((_,box)=>box.checked=true));
     const reason=field(form,'영구 삭제 사유'),pw=field(form,'관리자 비밀번호','','password'),again=field(form,'비밀번호 재입력','','password');
     for(const input of [pw,again])input.autocomplete='current-password';
-    const submit=el(form,'button','선택 항목 영구 삭제','btn btn-outline');submit.type='submit';
+    const submit=copyLabel(form,'button','선택 항목 영구 삭제','btn btn-outline');submit.type='submit';
     const note=status(panel,'');
     let loaded=false;
     panel.ontoggle=async()=>{
@@ -351,18 +353,18 @@
       try{
         const data=await api('trash-cleanups');
         if(current(c))for(const item of data.items)add(item,'남은 파일 삭제 재시도');
-      }catch{loaded=false;if(current(c))note.textContent='파일 정리 대기 목록을 불러오지 못했습니다. 다시 열어주세요.';}
+      }catch{loaded=false;if(current(c))note.textContent=interfaceCopy('파일 정리 대기 목록을 불러오지 못했습니다. 다시 열어주세요.');}
     };
     form.onsubmit=async event=>{
       event.preventDefault();if(!current(c)||submit.disabled)return;
       const items=[...selected].filter(([box])=>box.checked).map(([,item])=>item);
       if(!items.length||items.length>30||reason.value.trim().length<3||!pw.value||pw.value!==again.value){
-        note.textContent='1~30개를 선택하고 사유 3자 이상과 같은 비밀번호를 두 번 입력해주세요.';return;
+        note.textContent=interfaceCopy('1~30개를 선택하고 사유 3자 이상과 같은 비밀번호를 두 번 입력해주세요.');return;
       }
-      if(!window.confirm(window.GlobalUI?.text('{ids} 원고와 이미지를 영구 삭제합니다. 복원할 수 없습니다. 계속할까요?',{ids:items.map(x=>'#'+x.id).join(', ')}) ?? (items.map(x=>'#'+x.id).join(', ')+' 원고와 이미지를 영구 삭제합니다. 복원할 수 없습니다. 계속할까요?')))return;
+      if(!window.confirm(window.GlobalUI?.text('{ids} 원고와 이미지를 영구 삭제합니다. 복원할 수 없습니다. 계속할까요?',{ids:items.map(x=>'#'+x.id).join(', ')}) ?? (items.map(x=>'#'+x.id).join(', ')+interfaceCopy(' 원고와 이미지를 영구 삭제합니다. 복원할 수 없습니다. 계속할까요?'))))return;
       submit.disabled=true;
       const data={items,confirmed:true,password:pw.value,passwordConfirmation:again.value,reason:reason.value.trim(),requestId:crypto.randomUUID()};
-      pw.value=again.value='';note.textContent='삭제 가능 여부와 파일을 확인 중입니다.';
+      pw.value=again.value='';note.textContent=interfaceCopy('삭제 가능 여부와 파일을 확인 중입니다.');
       try{
         const result=await api('empty-trash',data,true);
         if(!current(c))return;
@@ -370,7 +372,7 @@
         const message=result.items.map(x=>'#'+x.id+' '+names[x.status]).join(' / ');
         await render(root,'works',c.options);
         if(context?.options===c.options){const report=status(root,message);root.prepend?.(report);report.tabIndex=-1;report.focus?.();}
-      }catch(e){if(current(c))note.textContent=e.code==='ADMIN_REAUTH_FAILED'?'관리자 비밀번호를 확인하세요.':'처리 결과를 확인하지 못했습니다. 목록과 파일 정리 대기를 새로 확인하세요.';}
+      }catch(e){if(current(c))note.textContent=e.code==='ADMIN_REAUTH_FAILED'?interfaceCopy('관리자 비밀번호를 확인하세요.'):interfaceCopy('처리 결과를 확인하지 못했습니다. 목록과 파일 정리 대기를 새로 확인하세요.');}
       finally{submit.disabled=false;}
     };
   }
@@ -382,7 +384,7 @@
     const q=field(search,'작품명·작가·작품 ID',options.workSearch||'','search');
     q.maxLength=100;
     const filter=select(search,'작품 상태',workFilters,options.workStatus||'ALL');
-    const apply=el(search,'button','검색·필터 적용','btn btn-outline btn-sm');
+    const apply=copyLabel(search,'button','검색·필터 적용','btn btn-outline btn-sm');
     apply.type='submit';
     const loadWorks=(nextOffset,workSearch=options.workSearch,workStatus=options.workStatus)=>
       navigate('works',{...options,workId:undefined,workSearch,workStatus,offset:nextOffset},c);
@@ -394,7 +396,7 @@
       status(root,'신규 회차의 최초 발행은 작가가 직접 진행합니다. 공개본 변경 요청은 검토함에서 확인하세요.');
       button(root,'공개본 변경 검토 열기',()=>{if(current(c)&&can('CONTENT_REVIEW'))return window.AdminOperations?.navigate('cases');});
     }
-    el(root,'p','숨김은 전체 회차의 노출을 제한합니다. 삭제는 작품을 휴지통으로 옮기고 예약을 취소합니다. 조치하려면 사유와 관리자 비밀번호가 필요합니다.','display-hint');
+    copyLabel(root,'p','숨김은 전체 회차의 노출을 제한합니다. 삭제는 작품을 휴지통으로 옮기고 예약을 취소합니다. 조치하려면 사유와 관리자 비밀번호가 필요합니다.','display-hint');
     status(root,result.works.length?`${Math.floor(offset/30)+1}페이지 · 작품 ${result.works.length}개`:'검색 조건에 맞는 작품이 없습니다.');
     for(const item of result.works){
       const card=el(root,'article',null,'co-panel workflow-card work-row');
@@ -416,7 +418,7 @@
   async function trashContext(parent,item,c){
     const panel=el(parent,'section',null,'workflow-trash-records');
     copyLabel(panel,'h4','휴지통 기록');
-    el(panel,'p','휴지통 이동 '+date(item.trashedAt));
+    el(panel,'p',interfaceCopy('휴지통 이동 ')+date(item.trashedAt));
     const body=el(panel,'div');
     const sections=[
       ['audit','삭제 이력',row=>[row.source==='ADMIN'?'관리자 삭제':'작가 삭제 요청 승인',row.operator||'처리자 정보 없음',date(row.at),row.reason]],
@@ -456,13 +458,13 @@
       let busy=false;
       async function loadPage(offset){
         if(!current(c)||busy)return;busy=true;host.setAttribute('aria-busy','true');
-        feedback.textContent='기록을 확인하고 있습니다…';
+        feedback.textContent=interfaceCopy('기록을 확인하고 있습니다…');
         try{
           const result=await api('work-trash-context',{workId:item.id,section:key.toUpperCase(),offset});
           if(!current(c))return;
           if(result?.workId!==item.id||!validPage(result[key]))throw Error('INVALID_TRASH_CONTEXT');
           drawSection(host,key,title,describe,result[key]);
-        }catch{if(current(c))feedback.textContent='기록을 불러오지 못했습니다. 다시 눌러 확인해 주세요.';}
+        }catch{if(current(c))feedback.textContent=interfaceCopy('기록을 불러오지 못했습니다. 다시 눌러 확인해 주세요.');}
         finally{busy=false;if(current(c))host.setAttribute('aria-busy','false');}
       }
       if(page.offset>0)button(navigation,'이전 기록',()=>loadPage(Math.max(0,page.offset-20)));
@@ -505,27 +507,27 @@
       const {purchaseCount,purchasePoints,schedules}=review;
       el(body,'p',`구매 ${purchaseCount}건 · 장부 차감 ${purchasePoints}P`);
       el(body,'p',Object.entries(scheduleLabels).map(([key,label])=>`${label} ${schedules[key]}건`).join(' · '));
-      el(body,'p','비공개로 복원하면 독자에게 공개되지 않습니다. 기존 구매와 열람권을 보존하고, 남은 대기 예약은 취소합니다.');
-      if(schedules.running){note.textContent='처리 중인 예약이 끝나면 상태를 다시 확인해 주세요.';return;}
+      copyLabel(body,'p','비공개로 복원하면 독자에게 공개되지 않습니다. 기존 구매와 열람권을 보존하고, 남은 대기 예약은 취소합니다.');
+      if(schedules.running){note.textContent=interfaceCopy('처리 중인 예약이 끝나면 상태를 다시 확인해 주세요.');return;}
       const f=el(body,'form',null,'workflow-form');
       const reason=field(f,'복원 사유 (3~500자)',savedReason,'textarea');
       reason.minLength=3;reason.maxLength=500;reason.required=true;
       const label=el(f,'label');
       const confirmation=el(label,'input');confirmation.type='checkbox';confirmation.required=true;
-      el(label,'span',' 구매와 예약 상태를 확인했습니다.');
-      const save=el(f,'button','비공개로 복원','btn btn-outline btn-sm');save.type='submit';
+      copyLabel(label,'span',' 구매와 예약 상태를 확인했습니다.');
+      const save=copyLabel(f,'button','비공개로 복원','btn btn-outline btn-sm');save.type='submit';
       let pending=null;
       f.onsubmit=async event=>{
         event.preventDefault();
         if(!mayRestore()||busy)return;
         savedReason=reason.value.trim();
         if(savedReason.length<3||savedReason.length>500||!confirmation.checked){
-          note.textContent='복원 사유를 입력하고 구매와 예약 상태를 확인해 주세요.';
+          note.textContent=interfaceCopy('복원 사유를 입력하고 구매와 예약 상태를 확인해 주세요.');
           (savedReason.length<3||savedReason.length>500?reason:confirmation).focus();return;
         }
         if(!pending||pending.reason!==savedReason)pending={workId:item.id,version:review.version,
           reviewToken:review.reviewToken,confirmed:true,reason:savedReason,requestId:crypto.randomUUID()};
-        busy=true;save.disabled=true;check.disabled=true;note.textContent='비공개 복원 중입니다…';
+        busy=true;save.disabled=true;check.disabled=true;note.textContent=interfaceCopy('비공개 복원 중입니다…');
         try{
           const result=await api('work-restore',pending,true);
           if(!mayRestore())return;
@@ -540,12 +542,12 @@
           const code=error?.code||error?.message;
           if(['RESTORE_REVIEW_CHANGED','SCHEDULE_RUNNING','WORK_CONFLICT','WORK_NOT_FOUND'].includes(code)){
             body.replaceChildren();
-            note.textContent='작품 또는 구매·예약 상태가 변경되었습니다. 상태를 다시 확인해 주세요.';
+            note.textContent=interfaceCopy('작품 또는 구매·예약 상태가 변경되었습니다. 상태를 다시 확인해 주세요.');
             check.disabled=false;check.focus();
           }else if(code==='ADMIN_FORBIDDEN'){
-            body.replaceChildren();note.textContent='최고 관리자 권한이 필요합니다.';
+            body.replaceChildren();note.textContent=interfaceCopy('최고 관리자 권한이 필요합니다.');
           }else{
-            note.textContent='복원 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인할 수 있습니다.';
+            note.textContent=interfaceCopy('복원 결과를 확인하지 못했습니다. 같은 요청으로 다시 확인할 수 있습니다.');
             save.disabled=false;save.focus();
           }
         }finally{busy=false;save.disabled=false;check.disabled=false;}
@@ -554,7 +556,7 @@
     }
     async function load(){
       if(!mayRestore()||busy)return;
-      busy=true;check.disabled=true;body.replaceChildren();note.textContent='구매와 예약 상태를 확인하고 있습니다…';
+      busy=true;check.disabled=true;body.replaceChildren();note.textContent=interfaceCopy('구매와 예약 상태를 확인하고 있습니다…');
       try{
         const review=await api('work-restore-check',{workId:item.id});
         if(!mayRestore())return;
@@ -565,7 +567,7 @@
       }catch(error){
         if(!mayRestore())return;
         note.textContent=({WORK_NOT_FOUND:'휴지통에 없는 작품입니다. 목록을 갱신해 주세요.',
-          ADMIN_FORBIDDEN:'최고 관리자 권한이 필요합니다.'})[error?.code||error?.message]||'구매와 예약 상태를 불러오지 못했습니다.';
+          ADMIN_FORBIDDEN:'최고 관리자 권한이 필요합니다.'})[error?.code||error?.message]||interfaceCopy('구매와 예약 상태를 불러오지 못했습니다.');
       }finally{busy=false;check.disabled=false;}
     }
   }
@@ -591,9 +593,9 @@
       if(actor()?.admin?.role==='SUPER_ADMIN')privateWorkRestore(card,item,c);
       return trashContext(card,item,c);
     }
-    if(!can('CONTENT_MODERATE'))el(card,'p','숨김·해제에는 작품 노출 관리 권한이 필요합니다.','display-hint');
-    if(!canDeleteWorks())el(card,'p','삭제 권한이 없습니다. 최고 관리자에게 권한 부여를 요청해주세요.','display-hint');
-    else if(!item.canTrash)el(card,'p','발행 이력이 있는 작품만 관리자가 휴지통으로 옮길 수 있습니다.','display-hint');
+    if(!can('CONTENT_MODERATE'))copyLabel(card,'p','숨김·해제에는 작품 노출 관리 권한이 필요합니다.','display-hint');
+    if(!canDeleteWorks())copyLabel(card,'p','삭제 권한이 없습니다. 최고 관리자에게 권한 부여를 요청해주세요.','display-hint');
+    else if(!item.canTrash)copyLabel(card,'p','발행 이력이 있는 작품만 관리자가 휴지통으로 옮길 수 있습니다.','display-hint');
     if(item.description)el(card,'p',item.description);
   }
   async function render(root,page,options={}){
@@ -635,7 +637,7 @@
           const support=status(card,'');const inspect=button(card,'연결·복구 상태 확인',async()=>{
             inspect.disabled=true;
             try{const data=await api('account-support',{kind,accountId:item.id});if(current(c))support.textContent=`계정 연결 ${data.linked?'확인':'없음'} · 이메일 인증 ${data.emailConfirmed?'확인':'미완료'} · 인증 제한 ${data.authBlocked?'있음':'없음'} · ${data.status}`;}
-            catch(error){if(current(c))support.textContent='조회 실패: '+(error.code||error.message);}
+            catch(error){if(current(c))support.textContent=interfaceCopy('조회 실패: ')+(error.code||error.message);}
             finally{if(current(c))inspect.disabled=false;}
           });
           auditLink(card,kind+':'+item.id,c);
@@ -653,9 +655,9 @@
             for(const row of data.placements){const p=el(preview,'p',`${row.slot==='HOME_RECOMMENDED'?'홈 편집 추천':'홈 기획 추천'} ${row.position}. `);const link=el(p,'a',row.work.title);link.href='/works/'+encodeURIComponent(row.work.id);}
           }catch(error){if(current(c)&&stamp===at.value){preview.replaceChildren();status(preview,'미리보기 실패: '+(error.code||error.message));}}
         });
-        const create=el(root,'details');el(create,'summary','추천 예약 추가');placementForm(create,null,works,c);
+        const create=el(root,'details');copyLabel(create,'summary','추천 예약 추가');placementForm(create,null,works,c);
         for(const item of result.placements){const card=el(root,'article',null,'co-panel workflow-card');el(card,'h4',item.title+' · '+item.slot+' · '+item.position);el(card,'p',`${date(item.starts_at)} ~ ${date(item.ends_at)} · ${item.enabled?'예약 활성':'비활성'} · ${item.eligible?'공개 가능':'현재 공개 불가'}`);auditLink(card,'WORK:'+item.workId,c);
-          const details=el(card,'details');el(details,'summary','예약 수정');placementForm(details,item,works,c);}
+          const details=el(card,'details');copyLabel(details,'summary','예약 수정');placementForm(details,item,works,c);}
       }else if(page==='audit'){
         const target=field(root,'대상 필터 (예: WORK:10 / APPEAL:UUID)',options.target||'');button(root,'필터 적용',()=>navigate(page,{...options,target:target.value.trim(),offset:0},c));
         if(result.missingSources?.length)status(root,'이 환경에서 미설치된 감사 원천: '+result.missingSources.join(', '));

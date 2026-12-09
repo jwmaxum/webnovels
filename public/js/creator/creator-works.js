@@ -1,6 +1,8 @@
 // Author-only work management. No public catalog or administrator form dependency.
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   let epoch=0, current=null, rows=[], cursor=null, filter='all', busy=false;
   const e = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const root = () => document.getElementById('creatorWorksContainer');
@@ -37,7 +39,7 @@
     const marker = `data-work-cover="${e(work.id)}"`;
     return typeof url === 'string' && /^(https:\/\/|\/(?!\/))/.test(url)
       ? `<img ${marker} class="cw-cover" src="${e(url)}" alt="${e(work.title)} 표지" loading="lazy">`
-      : `<div ${marker} ${privateId ? `data-private-cover="${privateId}"` : ''} class="cw-cover cw-default-cover" role="img" aria-label="${e(work.title)} 기본 표지">${e(work.title)}</div>`;
+      : `<div ${marker} ${privateId ? `data-private-cover="${privateId}"` : ''} class="cw-cover cw-default-cover" role="img" aria-label="${e(work.title)} ${e(globalThis.window?.GlobalUI?.text('기본 표지') ?? '기본 표지')}">${e(work.title)}</div>`;
   }
   async function loadPrivateCover(node, seq, user) {
     const {workCover, privateCover} = node.dataset;
@@ -61,12 +63,12 @@
     if (node) { node.outerHTML = cover(work); loadPrivateCovers(epoch, user); }
   }
   function confirmRemoval(work) {
-    return window.confirm('「' + work.title + '」을 영구 삭제할까요?\n서버의 원고, 회차, 이미지와 예약이 모두 삭제됩니다. 관리자 검토 없이 즉시 처리되며 복구할 수 없습니다.');
+    return window.confirm('「' + work.title + interfaceCopy('」을 영구 삭제할까요?\n서버의 원고, 회차, 이미지와 예약이 모두 삭제됩니다. 관리자 검토 없이 즉시 처리되며 복구할 수 없습니다.'));
   }
   async function removePrivate(work) {
     const result = await api('/' + work.id + '/purge', {method:'POST', body:JSON.stringify({version:work.version, confirmPermanent:true})});
     if (!result?.deleted) throw Error('삭제 결과를 확인하지 못했습니다.');
-    if (result.cleanupPending) window.alert('작품은 삭제됐습니다. 첨부 파일 정리가 남아 있습니다.');
+    if (result.cleanupPending) window.alert(interfaceCopy('작품은 삭제됐습니다. 첨부 파일 정리가 남아 있습니다.'));
   }
   function status(work) { return work.trashed_at?'휴지통':work.visibility==='PUBLIC'?'공개':'비공개 / 초안'; }
   const reviewed = work => work.hasPublicationHistory===true || work.visibility==='PUBLIC';
@@ -76,13 +78,13 @@
   }
   function card(work) {
     const disabled=!!work.trashed_at||work.moderation_state!=='CLEAR';
-    return `<article class="cw-card studio-work-card">${cover(work)}<div class="studio-work-heading"><h4><button type="button" class="studio-work-title" data-open-work-id="${e(work.id)}" aria-label="${e(work.title)} 회차와 열람수 관리">${e(work.title)}</button></h4>
+    return `<article class="cw-card studio-work-card">${cover(work)}<div class="studio-work-heading"><h4><button type="button" class="studio-work-title" data-open-work-id="${e(work.id)}" aria-label="${e(work.title)} ${e(globalThis.window?.GlobalUI?.text('회차와 열람수 관리') ?? '회차와 열람수 관리')}">${e(work.title)}</button></h4>
       <p>${e(workMeta(work))}</p>
-      ${work.moderation_state==='RESTRICTED'?'<p class="cw-notice">운영 제한</p>':''}
+      ${work.moderation_state==='RESTRICTED'?'<p class="cw-notice" data-global-copy>운영 제한</p>':''}
       <div class="studio-work-actions"><button type="button" class="btn btn-primary" data-write-work-id="${e(work.id)}" ${disabled?'disabled':''}>원고 작성</button>
-      <button type="button" class="btn btn-outline" data-work-id="${e(work.id)}">작품 설정</button>
+      <button type="button" class="btn btn-outline" data-work-id="${e(work.id)}" data-global-copy>작품 설정</button>
       ${!work.trashed_at && work.visibility === 'PRIVATE' && work.hasPublicationHistory === false
-      ? `<button type="button" class="btn btn-outline" data-trash-draft-id="${e(work.id)}" aria-label="${e(work.title)} 미발행 작품 영구 삭제">영구 삭제</button>` : ''}</div></div></article>`;
+      ? `<button type="button" class="btn btn-outline" data-trash-draft-id="${e(work.id)}" aria-label="${e(work.title)} ${e(globalThis.window?.GlobalUI?.text('미발행 작품 영구 삭제') ?? '미발행 작품 영구 삭제')}">영구 삭제</button>` : ''}</div></div></article>`;
   }
   function listHTML() {
     return `<div class="cw-toolbar"><label>목록 <select id="cwFilter" class="form-control">
@@ -109,7 +111,7 @@
         await loadList();
         if (!current && root() && actor()?.userId === user && epoch === seq + 1) {
           const note = root().querySelector('#cwMessage');
-          if (note) note.textContent = '미발행 작품을 영구 삭제했습니다.';
+          if (note) note.textContent = interfaceCopy('미발행 작품을 영구 삭제했습니다.');
           root().querySelector('#cwFilter')?.focus();
         }
       } catch (error) {
@@ -128,8 +130,8 @@
     const seq=++epoch,user=actor()?.userId;current=null;
     if(!root())return;
     root().setAttribute?.('aria-busy','true');
-    const countLabel=document.getElementById('creatorWorksCount');if(countLabel&&!append)countLabel.textContent='불러오는 중';
-    if(!append){rows=[];cursor=null;root().innerHTML='<p role="status">내 작품을 불러오는 중입니다…</p>';}
+    const countLabel=document.getElementById('creatorWorksCount');if(countLabel&&!append)countLabel.textContent=interfaceCopy('불러오는 중');
+    if(!append){rows=[];cursor=null;root().innerHTML='<p role="status" data-global-copy>내 작품을 불러오는 중입니다…</p>';}
     else {const button=root().querySelector('#cwMore');if(button)button.disabled=true;}
     try {
       const result=await api('?filter='+filter+'&after='+(append?cursor:'0'));
@@ -139,8 +141,8 @@
       const count=document.getElementById('creatorWorksCount');if(count)count.textContent=`불러온 작품: ${rows.length}개${cursor?' 이상':''}`;
     }catch(error){
       if(!validRequest(seq,user))return;
-      if(countLabel)countLabel.textContent='목록 확인 실패';
-      if(!append)root().innerHTML=`<p role="alert">${e(message(error))}</p><button type="button" class="btn btn-outline" id="cwRetry">다시 불러오기</button>`;
+      if(countLabel)countLabel.textContent=interfaceCopy('목록 확인 실패');
+      if(!append)root().innerHTML=`<p role="alert">${e(message(error))}</p><button type="button" class="btn btn-outline" id="cwRetry" data-global-copy>다시 불러오기</button>`;
       else {document.getElementById('cwMessage').textContent=message(error);root().querySelector('#cwMore').disabled=false;}
       const retry=root().querySelector('#cwRetry');if(retry)retry.onclick=()=>loadList();
     }finally{if(validRequest(seq,user))root()?.setAttribute?.('aria-busy','false');}
@@ -156,28 +158,28 @@
     window.CreatorOperations?.reset();
     const seq=++epoch,user=actor()?.userId,route=location.pathname;current=null;
     const isCurrent=()=>location.pathname===route&&validRequest(seq,user);
-    root().innerHTML='<p role="status">작품 등록 조건을 확인하고 있습니다.</p>';
+    root().innerHTML='<p role="status" data-global-copy>작품 등록 조건을 확인하고 있습니다.</p>';
     let state;
     try {state=await api('/first-registration');}
     catch(error){
       if(!isCurrent())return;
-      root().innerHTML=`<p role="alert">${e(message(error))}</p><button type="button" class="btn btn-outline" id="cwRetry">다시 불러오기</button>`;
+      root().innerHTML=`<p role="alert">${e(message(error))}</p><button type="button" class="btn btn-outline" id="cwRetry" data-global-copy>다시 불러오기</button>`;
       root().querySelector('#cwRetry').onclick=createForm;
       return;
     }
     if(!isCurrent())return;
     const saved=pending();
-    const pathControl=state.required?`<label for="cwFirstWorkPath">첫 작품 등록 유형</label>
+    const pathControl=state.required?`<label for="cwFirstWorkPath" data-global-copy>첫 작품 등록 유형</label>
       <select id="cwFirstWorkPath" class="form-control" aria-describedby="cwFirstWorkHelp" required ${saved?.firstWorkPath?'disabled':''}>
         <option value="">등록 유형을 선택해주세요</option>${options(Object.entries(firstWorkPaths),saved?.firstWorkPath)}
       </select>
-      <p id="cwFirstWorkHelp">국내·외국인 작가 모두 첫 작품을 바로 등록할 수 있습니다. 수익 정산을 원하면 이후 수익 내역에서 본인 지갑을 연결하세요.</p>
+      <p id="cwFirstWorkHelp" data-global-copy>국내·외국인 작가 모두 첫 작품을 바로 등록할 수 있습니다. 수익 정산을 원하면 이후 수익 내역에서 본인 지갑을 연결하세요.</p>
 `:'';
-    root().innerHTML=`<button type="button" class="btn btn-ghost" id="cwBack">← 내 작품</button><h3>새 작품 시작하기</h3>${registrationSteps(1)}
-      <p>작품마다 웹소설 또는 웹툰을 선택할 수 있습니다. 같은 작가 계정으로 두 종류를 모두 등록할 수 있으며, 기존 작품의 발행 이력과 관계없이 새 작품을 시작할 수 있습니다.</p>
-      <form id="cwCreateForm">${pathControl}<label for="cwTitle">작품명</label><input id="cwTitle" class="form-control" maxlength="200" required value="${e(saved?.title||'')}" ${saved?'readonly':''}>
-        <label for="cwType">작품 유형</label><select id="cwType" class="form-control" ${saved?'disabled':''}><option value="NOVEL">웹소설</option>${actor()?.multiFormatWorksEnabled===true||window.WEBNOVELS_CONFIG?.webtoonServiceEnabled===true||saved?.contentType==='WEBTOON'?'<option value="WEBTOON" '+(saved?.contentType==='WEBTOON'?'selected':'')+'>웹툰</option>':''}</select><p>제목과 유형으로 비공개 작품을 만듭니다. 생성한 작품의 유형은 변경할 수 없습니다.</p>
-        ${actor()?.multiFormatWorksEnabled===true&&window.WEBNOVELS_CONFIG?.webtoonServiceEnabled!==true?'<p class="cw-notice">웹툰 작품 등록과 소개 설정이 가능합니다. 이미지 업로드와 발행은 연결이 완료되면 이용할 수 있습니다.</p>':''}
+    root().innerHTML=`<button type="button" class="btn btn-ghost" id="cwBack" data-global-copy>← 내 작품</button><h3 data-global-copy>새 작품 시작하기</h3>${registrationSteps(1)}
+      <p data-global-copy>작품마다 웹소설 또는 웹툰을 선택할 수 있습니다. 같은 작가 계정으로 두 종류를 모두 등록할 수 있으며, 기존 작품의 발행 이력과 관계없이 새 작품을 시작할 수 있습니다.</p>
+      <form id="cwCreateForm">${pathControl}<label for="cwTitle" data-global-copy>작품명</label><input id="cwTitle" class="form-control" maxlength="200" required value="${e(saved?.title||'')}" ${saved?'readonly':''}>
+        <label for="cwType" data-global-copy>작품 유형</label><select id="cwType" class="form-control" ${saved?'disabled':''}><option value="NOVEL">웹소설</option>${actor()?.multiFormatWorksEnabled===true||window.WEBNOVELS_CONFIG?.webtoonServiceEnabled===true||saved?.contentType==='WEBTOON'?'<option value="WEBTOON" '+(saved?.contentType==='WEBTOON'?'selected':'')+'>웹툰</option>':''}</select><p data-global-copy>제목과 유형으로 비공개 작품을 만듭니다. 생성한 작품의 유형은 변경할 수 없습니다.</p>
+        ${actor()?.multiFormatWorksEnabled===true&&window.WEBNOVELS_CONFIG?.webtoonServiceEnabled!==true?'<p class="cw-notice" data-global-copy>웹툰 작품 등록과 소개 설정이 가능합니다. 이미지 업로드와 발행은 연결이 완료되면 이용할 수 있습니다.</p>':''}
         <p id="cwMessage" role="status">${saved?'이전 요청의 등록 결과를 확인하지 못했습니다. 같은 요청을 다시 확인합니다.':''}</p>
         <button type="submit" class="btn btn-primary">${saved?'등록 결과 확인 / 재시도':'비공개 작품 만들기'}</button></form>`;
     root().querySelector('#cwBack').onclick=()=>navigate('/creator/works');
@@ -220,44 +222,44 @@
     const secondary=(!workspace?[['reactions','독자 반응']]:[]).map(([v,t])=>`<button type="button" class="btn btn-outline" data-detail-tab="${v}" ${v===tab?'aria-current="page"':''}>${t}</button>`).join('');
     let body;
     if(tab==='settings')body=`${!review?registrationSteps(2):''}<form id="cwSettings"><fieldset ${disabled?'disabled':''}>
-      <p id="cwRequiredHelp" class="studio-field-help">소개·장르·이용등급·AI 사용 표기는 발행 전 필수입니다. 작성 중에는 일부만 저장할 수 있으며, 태그와 표지는 나중에 추가해도 됩니다.</p>
+      <p id="cwRequiredHelp" class="studio-field-help" data-global-copy>소개·장르·이용등급·AI 사용 표기는 발행 전 필수입니다. 작성 중에는 일부만 저장할 수 있으며, 태그와 표지는 나중에 추가해도 됩니다.</p>
       <div class="studio-settings-required">
-      <label for="cwEditTitle">작품명</label><input id="cwEditTitle" class="form-control" name="title" required maxlength="200" value="${e(work.title)}">
-      <label for="cwDescription">소개</label><textarea id="cwDescription" class="form-control" name="description" maxlength="5000" rows="5" aria-describedby="cwRequiredHelp">${e(work.description)}</textarea>
-      <label for="cwGenre">장르 (쉼표로 구분, 최대 10개)</label><input id="cwGenre" class="form-control" name="genre" value="${e((work.genre||[]).join(', '))}" aria-describedby="cwRequiredHelp">
+      <label for="cwEditTitle" data-global-copy>작품명</label><input id="cwEditTitle" class="form-control" name="title" required maxlength="200" value="${e(work.title)}">
+      <label for="cwDescription" data-global-copy>소개</label><textarea id="cwDescription" class="form-control" name="description" maxlength="5000" rows="5" aria-describedby="cwRequiredHelp">${e(work.description)}</textarea>
+      <label for="cwGenre" data-global-copy>장르 (쉼표로 구분, 최대 10개)</label><input id="cwGenre" class="form-control" name="genre" value="${e((work.genre||[]).join(', '))}" aria-describedby="cwRequiredHelp">
       ${window.CreatorReadiness?.choices('genre',work.genre||[])||''}
-      <label for="cwRating">이용등급</label><select id="cwRating" class="form-control" name="rating" aria-describedby="cwRequiredHelp">${options([['ALL','전체 이용가'],['AGE_15','15세 이상'],['AGE_19','19세 이상']],work.rating_confirmed?work.rating:'',!work.rating_confirmed)}</select>
-      <label for="cwAI">AI 사용 표기</label><select id="cwAI" class="form-control" name="ai_usage_type" aria-describedby="cwRequiredHelp">${options([['NONE','사용 안 함'],['ASSISTED','보조 사용'],['GENERATED','AI 생성 포함']],work.ai_confirmed?work.ai_usage_type:'',!work.ai_confirmed)}</select>
-      </div><details class="studio-optional"><summary>태그 추가 (선택)</summary>
-      <label for="cwTags">태그 (쉼표로 구분, 최대 10개)</label><input id="cwTags" class="form-control" name="tags" value="${e((work.tags||[]).join(', '))}">
-      ${window.CreatorReadiness?.choices('tags',work.tags||[])||''}<p>선택한 태그는 표준 코드로 저장합니다. 기존 값과 직접 입력한 항목도 유지할 수 있습니다.</p>
+      <label for="cwRating" data-global-copy>이용등급</label><select id="cwRating" class="form-control" name="rating" aria-describedby="cwRequiredHelp">${options([['ALL','전체 이용가'],['AGE_15','15세 이상'],['AGE_19','19세 이상']],work.rating_confirmed?work.rating:'',!work.rating_confirmed)}</select>
+      <label for="cwAI" data-global-copy>AI 사용 표기</label><select id="cwAI" class="form-control" name="ai_usage_type" aria-describedby="cwRequiredHelp">${options([['NONE','사용 안 함'],['ASSISTED','보조 사용'],['GENERATED','AI 생성 포함']],work.ai_confirmed?work.ai_usage_type:'',!work.ai_confirmed)}</select>
+      </div><details class="studio-optional"><summary data-global-copy>태그 추가 (선택)</summary>
+      <label for="cwTags" data-global-copy>태그 (쉼표로 구분, 최대 10개)</label><input id="cwTags" class="form-control" name="tags" value="${e((work.tags||[]).join(', '))}">
+      ${window.CreatorReadiness?.choices('tags',work.tags||[])||''}<p data-global-copy>선택한 태그는 표준 코드로 저장합니다. 기존 값과 직접 입력한 항목도 유지할 수 있습니다.</p>
       </details>
-      ${window.CreatorOperations?.active()?'':`<label for="cwSerial">연재 상태 (공개 여부와 별개)</label><select id="cwSerial" class="form-control" name="serial_state">${options([['ONGOING','연재 중'],['HIATUS','휴재'],['COMPLETED','완결']],work.serial_state)}</select>`}
+      ${window.CreatorOperations?.active()?'':`<label for="cwSerial" data-global-copy>연재 상태 (공개 여부와 별개)</label><select id="cwSerial" class="form-control" name="serial_state">${options([['ONGOING','연재 중'],['HIATUS','휴재'],['COMPLETED','완결']],work.serial_state)}</select>`}
       <p>${window.WEBNOVELS_CONFIG?.authorFilesEnabled===true?'위의 썸네일 변경에서 표지를 올릴 수 있습니다.':'표지 업로드는 준비 중입니다.'} 표지가 없으면 제목으로 기본 표지를 표시합니다.${review?' 공개된 표지의 변경은 관리자 검토 후 반영됩니다.':''}</p>
-      <div class="studio-settings-actions"><button type="submit" class="btn ${canSaveAndWrite(work)?'btn-outline':'btn-primary'}">${review?'수정 검토 요청':'설정 저장'}</button>${canSaveAndWrite(work)?'<button type="submit" class="btn btn-primary" id="cwSaveAndWrite">저장하고 원고 작성</button>':''}</div></fieldset></form>
+      <div class="studio-settings-actions"><button type="submit" class="btn ${canSaveAndWrite(work)?'btn-outline':'btn-primary'}">${review?'수정 검토 요청':'설정 저장'}</button>${canSaveAndWrite(work)?'<button type="submit" class="btn btn-primary" id="cwSaveAndWrite" data-global-copy>저장하고 원고 작성</button>':''}</div></fieldset></form>
       ${distributionEnabled?'<div id="cwDistributionPanel"></div>':''}
       ${window.CreatorOperations?.active()?'<div id="cwSerialOperations"></div>':''}
       ${work.visibility==='PUBLIC'&&!disabled?'<button type="button" class="btn btn-outline" id="cwPrivate">공개 중단 검토 요청</button>':''}
       <p>${review?'작품 정보 수정은 검토 승인 후 공개본에 반영됩니다. 비공개 원고는 계속 작성할 수 있습니다.':'설정 저장은 공개 여부를 바꾸지 않습니다. 저장된 초안은 원고 작성·불러오기에서 확인할 수 있습니다.'}</p>`;
-    else if(tab==='reactions')body=window.CreatorOperations?.active()?'<div id="cwReactions"></div>':'<p>댓글·독자 반응 관리 기능은 준비 중입니다.</p>';
-    else body=`<h4>회차·예약 목록 · ${episodes.length}개</h4>${window.CreatorOperations?.active()?'<div id="cwEpisodeOperations"></div>':episodes.length?`<ol class="cw-episodes">${episodes.map(ep=>`<li>${e(ep.episode_number)}화 · ${e(ep.title)} <span>${e({DRAFT:'비공개',PUBLISHED:'공개',SCHEDULED:'예약'}[ep.status]||ep.status)}</span>${ep.scheduled_at?' · 예약 '+e(ep.scheduled_at):''}</li>`).join('')}</ol>`:'<p>아직 작성한 회차가 없습니다. 원고 작성에서 글을 쓰거나 저장한 원고를 불러올 수 있습니다.</p>'}`;
-    return `<button type="button" class="btn btn-ghost" id="cwBack">← 내 작품</button><header class="cw-card studio-work-summary">${cover(work)}<div class="studio-work-heading"><h3>${e(work.title)}</h3><p>${e(workMeta(work))}</p>
+    else if(tab==='reactions')body=window.CreatorOperations?.active()?'<div id="cwReactions"></div>':'<p data-global-copy>댓글·독자 반응 관리 기능은 준비 중입니다.</p>';
+    else body=`<h4>회차·예약 목록 · ${episodes.length}개</h4>${window.CreatorOperations?.active()?'<div id="cwEpisodeOperations"></div>':episodes.length?`<ol class="cw-episodes">${episodes.map(ep=>`<li>${e(ep.episode_number)}화 · ${e(ep.title)} <span>${e({DRAFT:'비공개',PUBLISHED:'공개',SCHEDULED:'예약'}[ep.status]||ep.status)}</span>${ep.scheduled_at?' · 예약 '+e(ep.scheduled_at):''}</li>`).join('')}</ol>`:'<p data-global-copy>아직 작성한 회차가 없습니다. 원고 작성에서 글을 쓰거나 저장한 원고를 불러올 수 있습니다.</p>'}`;
+    return `<button type="button" class="btn btn-ghost" id="cwBack" data-global-copy>← 내 작품</button><header class="cw-card studio-work-summary">${cover(work)}<div class="studio-work-heading"><h3>${e(work.title)}</h3><p>${e(workMeta(work))}</p>
       ${work.moderation_state==='RESTRICTED'?`<p role="alert">운영 제한: ${e(work.moderation_reason)}</p>`:''}
       <p>${review?'신규 회차는 작가가 발행합니다. 공개본의 수정·삭제는 검토 승인 후 반영됩니다.':'최초 공개 전 확인: '+(work.publication_missing?.length?e(work.publication_missing.join(', ')):'기본 정보 입력 완료 (게시 검증은 별도)')}</p></div></header>
       <nav class="studio-work-actions" aria-label="작품 관리"><button type="button" id="cwDrafts" class="btn btn-primary" ${disabled?'disabled':''}>원고 작성</button><button type="button" class="btn btn-outline" data-detail-tab="episodes" ${tab==='episodes'?'aria-current="page"':''}>회차·열람 관리</button><button type="button" class="btn btn-outline" data-detail-tab="settings" ${tab==='settings'?'aria-current="page"':''}>작품 설정</button><button type="button" class="btn btn-outline" id="cwCover" ${disabled?'disabled':''}>썸네일 변경</button></nav>
-      ${workspace?'':`<details class="studio-work-more"><summary>추가 관리</summary><div class="cw-toolbar">${secondary}<button type="button" class="btn btn-outline" id="cwFiles">원고 가져오기</button><button type="button" class="btn btn-outline" id="cwPublications">발행·예약 관리</button></div></details>`}
-      <details class="studio-work-checklist"><summary>발행 준비 확인</summary><section aria-label="첫 연재 준비"><h4>첫 연재 준비</h4>${window.CreatorReadiness?.render(window.CreatorReadiness.workItems(work),true)||''}</section></details>
-      ${body}${tab==='episodes'&&work.content_type==='NOVEL'&&window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled===true?'<details id="cwNovelTranslations" class="studio-fold"><summary>웹소설 번역 시범</summary></details>':''}<p id="cwMessage" role="status"></p>
-      <details class="cw-danger"><summary>삭제·비공개 관리</summary><p>${review ? "발행 이력이 있어 관리자 승인 후 반영됩니다. 원고는 보존됩니다." : "미발행 작품은 관리자 검토 없이 영구 삭제되며 복구할 수 없습니다."}</p>
+      ${workspace?'':`<details class="studio-work-more"><summary data-global-copy>추가 관리</summary><div class="cw-toolbar">${secondary}<button type="button" class="btn btn-outline" id="cwFiles" data-global-copy>원고 가져오기</button><button type="button" class="btn btn-outline" id="cwPublications" data-global-copy>발행·예약 관리</button></div></details>`}
+      <details class="studio-work-checklist"><summary data-global-copy>발행 준비 확인</summary><section aria-label="첫 연재 준비"><h4 data-global-copy>첫 연재 준비</h4>${window.CreatorReadiness?.render(window.CreatorReadiness.workItems(work),true)||''}</section></details>
+      ${body}${tab==='episodes'&&work.content_type==='NOVEL'&&window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled===true?'<details id="cwNovelTranslations" class="studio-fold"><summary data-global-copy>웹소설 번역 시범</summary></details>':''}<p id="cwMessage" role="status"></p>
+      <details class="cw-danger"><summary data-global-copy>삭제·비공개 관리</summary><p>${review ? "발행 이력이 있어 관리자 승인 후 반영됩니다. 원고는 보존됩니다." : "미발행 작품은 관리자 검토 없이 영구 삭제되며 복구할 수 없습니다."}</p>
       <button type="button" class="btn btn-outline" id="cwTrash">${work.trashed_at?(review?'복구 검토 요청':'비공개로 복구'):(review?'삭제 검토 요청':'영구 삭제')}</button>${work.trashed_at && !review ? '<button type="button" class="btn btn-outline" id="cwPurge">영구 삭제</button>' : ""}</details>
-      <button type="button" class="btn btn-ghost" id="cwReload">최신 내용 불러오기 (입력 초기화)</button>`;
+      <button type="button" class="btn btn-ghost" id="cwReload" data-global-copy>최신 내용 불러오기 (입력 초기화)</button>`;
   }
   async function loadDetail(id,tab='episodes') {
     window.CreatorDistribution?.reset();
     window.CreatorOperations?.reset();
     if(!/^\d+$/.test(id))return loadList();
     const seq=++epoch,user=actor()?.userId;current=null;
-    root().innerHTML='<p role="status">작품을 불러오는 중입니다…</p>';
+    root().innerHTML='<p role="status" data-global-copy>작품을 불러오는 중입니다…</p>';
     root().setAttribute?.('aria-busy','true');
     try {
       const result=await api('/'+id);if(!validRequest(seq,user))return;
@@ -267,23 +269,23 @@
       const leave=()=>{
         if(!validRequest(seq,user)||busy)return false;
         if((!form||formSnapshot(form)===initial)&&!window.CreatorDistribution?.hasUnsavedChanges?.())return true;
-        if(!window.confirm('저장하지 않은 작품 설정이 있습니다. 이동하면 변경 내용은 저장되지 않습니다. 그대로 이동할까요?')){
-          const message=document.getElementById('cwMessage');if(message)message.textContent='입력한 작품 정보를 유지했습니다. 설정을 저장하거나 변경 검토를 요청한 뒤 이동해주세요.';
+        if(!window.confirm(interfaceCopy('저장하지 않은 작품 설정이 있습니다. 이동하면 변경 내용은 저장되지 않습니다. 그대로 이동할까요?'))){
+          const message=document.getElementById('cwMessage');if(message)message.textContent=interfaceCopy('입력한 작품 정보를 유지했습니다. 설정을 저장하거나 변경 검토를 요청한 뒤 이동해주세요.');
           return false;
         }
         return validRequest(seq,user)&&!busy;
       };
       if(result.changeRequests?.length){
         const section=document.createElement('section');section.className='co-panel';
-        const heading=document.createElement('h4');heading.textContent='발행 후 변경 검토 현황';section.append(heading);
+        const heading=document.createElement('h4');heading.textContent=interfaceCopy('발행 후 변경 검토 현황');section.append(heading);
         const names={work:'작품 정보·삭제',publication:'회차 수정',operation:'공개·연재 상태',distribution:'연재 방식',file:'표지'};
-        for(const change of result.changeRequests){const row=document.createElement('p');row.textContent=(names[change.kind]||'변경')+' · '+({APPROVE:'승인·반영 완료',REJECT:'반려'}[change.decision]||'검토 대기')+(change.reason?' · '+change.reason:'');section.append(row);}root().append(section);
+        for(const change of result.changeRequests){const row=document.createElement('p');row.textContent=(names[change.kind]||interfaceCopy('변경'))+' · '+({APPROVE:'승인·반영 완료',REJECT:'반려'}[change.decision]||interfaceCopy('검토 대기'))+(change.reason?' · '+change.reason:'');section.append(row);}root().append(section);
       }
       if(tab==='settings'&&result.distributionEnabled===true)window.CreatorDistribution?.mount(root().querySelector('#cwDistributionPanel'),current);
       const drafts=root().querySelector('#cwDrafts');if(drafts)drafts.onclick=()=>{if(!drafts.disabled&&leave())return window.CreatorDraftEditor.openWork(id);};
       if(current.content_type==='WEBTOON'&&window.WEBNOVELS_CONFIG?.webtoonServiceEnabled!==true){
         const note=document.createElement('p');note.className='cw-help';
-        note.textContent='웹툰 작품이 등록되었습니다. 지금은 작품 정보와 비공개 글 원고를 준비할 수 있습니다. 이미지 업로드·발행은 서비스 준비 완료 후 사용할 수 있습니다.';
+        note.textContent=interfaceCopy('웹툰 작품이 등록되었습니다. 지금은 작품 정보와 비공개 글 원고를 준비할 수 있습니다. 이미지 업로드·발행은 서비스 준비 완료 후 사용할 수 있습니다.');
         root().append(note);
       }
       const files=root().querySelector('#cwFiles');if(files)files.onclick=()=>{if(leave())return window.CreatorFiles.open(id);};
@@ -330,7 +332,7 @@
         catch(error){document.getElementById('cwMessage').textContent=message(error);const input=root().querySelector(parsing==='genre'?'#cwGenre':'#cwTags');const details=input?.closest?.('details');if(details)details.open=true;input?.focus();return;}
         if(writeAfterSave){
           const missing=[['cwEditTitle',typeof data.title==='string'&&!!data.title.trim(),'작품명을 입력해주세요.'],['cwDescription',typeof data.description==='string'&&!!data.description.trim(),'소개를 입력해주세요.'],['cwGenre',data.genre.length>0,'장르를 한 개 이상 선택해주세요.'],['cwRating',['ALL','AGE_15','AGE_19'].includes(data.rating),'이용등급을 선택해주세요.'],['cwAI',['NONE','ASSISTED','GENERATED'].includes(data.ai_usage_type),'AI 사용 표기를 직접 선택해주세요.']].find(([,valid])=>!valid);
-          if(missing){const input=root().querySelector('#'+missing[0]);input?.setAttribute?.('aria-invalid','true');input?.focus();document.getElementById('cwMessage').textContent=missing[2]+' 작성 중인 정보만 보관하려면 설정 저장을 선택하세요.';return;}
+          if(missing){const input=root().querySelector('#'+missing[0]);input?.setAttribute?.('aria-invalid','true');input?.focus();document.getElementById('cwMessage').textContent=missing[2]+interfaceCopy(' 작성 중인 정보만 보관하려면 설정 저장을 선택하세요.');return;}
         }
         for(const key of ['rating','ai_usage_type'])if(!data[key])delete data[key];
         return mutate('update',data,tab,{writeAfterSave});
@@ -340,16 +342,16 @@
       if(tab==='reactions')window.CreatorOperations?.reactions(root().querySelector('#cwReactions'),id);
       if(tab==='settings')window.CreatorOperations?.serial(current,root().querySelector('#cwSerialOperations'));
       return {work:current,epoch:seq};
-    }catch(error){if(validRequest(seq,user))root().innerHTML=`<p role="alert">${e(message(error))}</p><button type="button" class="btn btn-outline" onclick="CreatorWorks.loadFromRoute()">다시 불러오기</button>`;}
+    }catch(error){if(validRequest(seq,user))root().innerHTML=`<p role="alert">${e(message(error))}</p><button type="button" class="btn btn-outline" onclick="CreatorWorks.loadFromRoute()" data-global-copy>다시 불러오기</button>`;}
     finally{if(validRequest(seq,user))root()?.setAttribute?.('aria-busy','false');}
   }
   async function mutate(action,data,tab,{writeAfterSave=false}={}) {
     if(busy||!current)return;
     if(window.CreatorDistribution?.hasUnsavedChanges?.()){
-      document.getElementById('cwMessage').textContent='연재 방식에 저장하지 않은 변경이 있습니다. 연재 방식을 저장하거나 최신 설정을 불러온 뒤 작품 정보·상태를 변경해주세요.';return;
+      document.getElementById('cwMessage').textContent=interfaceCopy('연재 방식에 저장하지 않은 변경이 있습니다. 연재 방식을 저장하거나 최신 설정을 불러온 뒤 작품 정보·상태를 변경해주세요.');return;
     }
-    if(action==='trash'&&!window.confirm(reviewed(current)?'삭제 검토를 요청할까요? 승인 전까지 기존 공개본은 유지되며 회차·원고·파일은 보존됩니다.':'공개가 중단되고 대기 예약이 취소됩니다. 원고는 보존됩니다. 휴지통으로 옮길까요?'))return;
-    if(data.visibility==='PRIVATE'&&!window.confirm('공개 중단을 요청할까요? 발행 이력이 있는 작품은 관리자 승인 후 반영됩니다.'))return;
+    if(action==='trash'&&!window.confirm(reviewed(current)?interfaceCopy('삭제 검토를 요청할까요? 승인 전까지 기존 공개본은 유지되며 회차·원고·파일은 보존됩니다.'):interfaceCopy('공개가 중단되고 대기 예약이 취소됩니다. 원고는 보존됩니다. 휴지통으로 옮길까요?')))return;
+    if(data.visibility==='PRIVATE'&&!window.confirm(interfaceCopy('공개 중단을 요청할까요? 발행 이력이 있는 작품은 관리자 승인 후 반영됩니다.')))return;
     busy=true;const id=current.id,version=current.version,seq=epoch,user=actor()?.userId;
     const locks=[];
     const lockSettings=()=>{const form=root()?.querySelector('#cwSettings'),fieldset=form?.querySelector?.('fieldset');if(fieldset){locks.push({form,fieldset,disabled:fieldset.disabled,epoch});fieldset.disabled=true;}};
@@ -362,11 +364,11 @@
       if(validRequest(seq,user)){
         detail=await loadDetail(id,tab);
         if(!detail||!validRequest(detail.epoch,user)||current!==detail.work)return;
-        const msg=document.getElementById('cwMessage');if(msg)msg.textContent=saved.reviewRequired?'변경 검토 요청을 접수했습니다. 승인 전까지 기존 공개본은 유지됩니다.':'저장되었습니다.';
+        const msg=document.getElementById('cwMessage');if(msg)msg.textContent=saved.reviewRequired?interfaceCopy('변경 검토 요청을 접수했습니다. 승인 전까지 기존 공개본은 유지됩니다.'):interfaceCopy('저장되었습니다.');
         if(writeAfterSave&&!saved.reviewRequired&&canSaveAndWrite(detail.work)&&String(detail.work.id)===String(id)){lockSettings();await window.CreatorDraftEditor.openWork(id);}
       }
     }catch(error){
-      if(detail&&validRequest(detail.epoch,user)&&current===detail.work){const msg=document.getElementById('cwMessage');if(msg)msg.textContent='설정은 저장되었습니다. 원고를 열지 못했습니다. 원고 작성 버튼으로 다시 시도해주세요.';}
+      if(detail&&validRequest(detail.epoch,user)&&current===detail.work){const msg=document.getElementById('cwMessage');if(msg)msg.textContent=interfaceCopy('설정은 저장되었습니다. 원고를 열지 못했습니다. 원고 작성 버튼으로 다시 시도해주세요.');}
       else if(validRequest(seq,user))document.getElementById('cwMessage').textContent=message(error);
     }
     finally{
@@ -383,6 +385,6 @@
     if(parts[1]==='works'&&/^\d+$/.test(parts[2]||''))return loadDetail(parts[2],['settings','reactions'].includes(parts[3])?parts[3]:'episodes');
     return loadList();
   }
-  function reset(){window.CreatorDistribution?.reset();window.CreatorOperations?.reset();++epoch;current=null;rows=[];cursor=null;if(root()){root().innerHTML='<p>작가 로그인이 필요합니다.</p>';root().setAttribute?.('aria-busy','false');}}
+  function reset(){window.CreatorDistribution?.reset();window.CreatorOperations?.reset();++epoch;current=null;rows=[];cursor=null;if(root()){root().innerHTML='<p data-global-copy>작가 로그인이 필요합니다.</p>';root().setAttribute?.('aria-busy','false');}}
   window.CreatorWorks={loadFromRoute,create,reset,navigate,coverSaved,renderCard:card,renderDetail:detailHTML};
 })();

@@ -1,5 +1,7 @@
 (function(){
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   const node=(parent,tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;parent.append(e);return e;};
   const previews=new Set();
   let generation=0;
@@ -66,9 +68,9 @@
       if(offset)action('이전 25건',()=>move(queue,Math.max(0,offset-25)));
       if(offset+25<(done?finished:waiting))action('다음 25건',()=>move(queue,offset+25));
       const summary=()=>{
-        pendingTab.textContent='검토 요청 '+waiting+'건';doneTab.textContent='검토 완료 '+finished+'건';
-        status.textContent=pendingOnly&&!done&&!waiting?'검토 대기 중인 변경 요청이 없습니다.':
-          '검토 대기 '+waiting+'건 · '+(done?'최근 처리 순':'오래된 요청 순')+' · '+(1+offset/25)+'페이지';
+        pendingTab.textContent=interfaceCopy('검토 요청 ')+waiting+'건';doneTab.textContent=interfaceCopy('검토 완료 ')+finished+'건';
+        status.textContent=pendingOnly&&!done&&!waiting?interfaceCopy('검토 대기 중인 변경 요청이 없습니다.'):
+          interfaceCopy('검토 대기 ')+waiting+interfaceCopy('건 · ')+(done?interfaceCopy('최근 처리 순'):interfaceCopy('오래된 요청 순'))+' · '+(1+offset/25)+interfaceCopy('페이지');
       };summary();
       if(!changes.length)node(section,'p',done?'완료된 검토가 없습니다.':waiting?'이 페이지에 대기 중인 요청이 없습니다.':'검토할 요청이 없습니다.');
       for(const item of changes) {
@@ -100,23 +102,23 @@
               const commit=node(body,'button',text);commit.type='button';commit.className='btn btn-outline';commit.dataset.reviewDecision=decision;
               commit.onclick=async()=>{
                 if(busy||!current())return;
-                if(!pending){if(reason.value.trim().length<3||reason.value.trim().length>500){feedback.textContent='검토 사유를 3~500자로 입력해주세요.';return;}pending={changeId:item.id,decision,reason:reason.value.trim()};}
+                if(!pending){if(reason.value.trim().length<3||reason.value.trim().length>500){feedback.textContent=interfaceCopy('검토 사유를 3~500자로 입력해주세요.');return;}pending={changeId:item.id,decision,reason:reason.value.trim()};}
                 busy=true;body.querySelectorAll('button,textarea').forEach(e=>e.disabled=true);
-                try{const saved=await api('publication-decision',pending,true);if(!current())return;item.decision=saved.decision;waiting--;finished++;summary();decisionStatus.textContent=saved.decision==='APPROVE'?'승인 완료':'반려 완료';feedback.textContent=saved.decision==='APPROVE'?'승인한 변경을 반영했습니다.':'반려했습니다. 기존 공개본은 유지됩니다.';pending=null;
+                try{const saved=await api('publication-decision',pending,true);if(!current())return;item.decision=saved.decision;waiting--;finished++;summary();decisionStatus.textContent=saved.decision==='APPROVE'?interfaceCopy('승인 완료'):interfaceCopy('반려 완료');feedback.textContent=saved.decision==='APPROVE'?interfaceCopy('승인한 변경을 반영했습니다.'):interfaceCopy('반려했습니다. 기존 공개본은 유지됩니다.');pending=null;
                   status.textContent+=' · '+item.title+' '+decisionStatus.textContent+' · '+feedback.textContent;
                   card.hidden=true;
                   if(onDecision)await onDecision(status.textContent);
                   else {status.tabIndex=-1;status.focus?.();}}
                 catch(e){if(current()){
                   if([400,403,404,409].includes(e.status))pending=null;
-                  feedback.textContent=e.code==='REVIEW_BASELINE_CHANGED'||e.code==='DRAFT_REVISION_CONFLICT'?'검토 기준이 변경되었습니다. 이 요청을 반려하고 작가에게 최신 버전으로 다시 요청하도록 안내해주세요.':e.status===403?'검토 권한이 변경되었습니다. 다시 로그인해 확인해주세요.':'처리 결과를 확인하지 못했습니다. 같은 결정으로 재시도해주세요.';
+                  feedback.textContent=e.code==='REVIEW_BASELINE_CHANGED'||e.code==='DRAFT_REVISION_CONFLICT'?interfaceCopy('검토 기준이 변경되었습니다. 이 요청을 반려하고 작가에게 최신 버전으로 다시 요청하도록 안내해주세요.'):e.status===403?interfaceCopy('검토 권한이 변경되었습니다. 다시 로그인해 확인해주세요.'):interfaceCopy('처리 결과를 확인하지 못했습니다. 같은 결정으로 재시도해주세요.');
                   reason.disabled=!!pending||e.status===403;
                   body.querySelectorAll('button').forEach(button=>button.disabled=e.status===403||!!pending&&button.dataset.reviewDecision!==pending.decision);
                 }}
                 finally{busy=false;}
               };
             }
-          }catch{if(current()){body.textContent='변경 내용을 불러오지 못했습니다. 다시 시도해주세요.';button.disabled=false;}}
+          }catch{if(current()){body.textContent=interfaceCopy('변경 내용을 불러오지 못했습니다. 다시 시도해주세요.');button.disabled=false;}}
           finally{if(current())body.setAttribute('aria-busy','false');}
         };
         if(expand&&item===changes[0])await button.onclick();
@@ -156,7 +158,7 @@
           }
         }catch{minorLoaded=false;if(current()){minorBody.replaceChildren();node(minorBody,'p','소폭 수정 이력을 불러오지 못했습니다.');}}
       };
-    }catch{if(current()){status.textContent='검토 목록을 불러오지 못했습니다. 연결 상태와 권한을 확인한 뒤 다시 시도해주세요.';const retry=node(section,'button','검토 목록 다시 불러오기');retry.type='button';retry.className='btn btn-outline';retry.onclick=()=>{if(current()){return render(root,valid,{pendingOnly,queue,offset,workId,onDecision,expand,mount:section});}};}}
+    }catch{if(current()){status.textContent=interfaceCopy('검토 목록을 불러오지 못했습니다. 연결 상태와 권한을 확인한 뒤 다시 시도해주세요.');const retry=node(section,'button','검토 목록 다시 불러오기');retry.type='button';retry.className='btn btn-outline';retry.onclick=()=>{if(current()){return render(root,valid,{pendingOnly,queue,offset,workId,onDecision,expand,mount:section});}};}}
     finally{if(current())section.setAttribute('aria-busy','false');}
   }
   window.AdminPublicationChanges={render,reset};

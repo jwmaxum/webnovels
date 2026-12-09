@@ -1,6 +1,8 @@
 // Case appeals shared by reader and author account surfaces.
 (function(){
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   const versions=new WeakMap();
   const roots=new Set();
   const active=()=>window.WEBNOVELS_CONFIG?.adminOperationsEnabled===true;
@@ -25,7 +27,7 @@
         const row=add(root,'p',`${item.label} · ${item.source} · ${item.created_at}`);
         const button=add(row,'button','이의제기 신청');button.type='button';button.className='btn btn-outline btn-sm';
         button.onclick=async()=>{
-          const reason=prompt('이의제기 사유 (3~500자)');if(!reason||reason.trim().length<3)return;
+          const reason=prompt(interfaceCopy('이의제기 사유 (3~500자)'));if(!reason||reason.trim().length<3)return;
           button.disabled=true;
           try{await api('submit',{source:item.source,sourceId:item.sourceId,reason:reason.trim()});await mount(root);}
           catch(error){button.disabled=false;add(root,'p','신청 실패: '+(error?.code||error?.message||'요청 실패'));}

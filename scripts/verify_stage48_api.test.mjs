@@ -150,6 +150,7 @@ test('creatorNovelTranslation V2 supports lorebook sync-glossary and lorebook-ba
         job: null
       };
     }
+    if (rpc==='rpc/store_device_translation' && init.body.p_v2) return {state:'DRAFT',revision:2};
     if (init.body.p_action === 'claim') return { jobId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' };
     if (init.body.p_action === 'finish') return { state: 'DRAFT', revision: 2 };
     return {};
@@ -175,7 +176,7 @@ test('creatorNovelTranslation V2 supports lorebook sync-glossary and lorebook-ba
   const genReq = new Request('https://app.test/api/v2/creator/novel-translations', {
     method: 'POST',
     headers: { Origin: 'https://app.test', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'generate', workId: '4801', episodeId: '4812', locale: 'en' })
+    body: JSON.stringify({ action:'create-draft',workId:'4801',episodeId:'4812',locale:'en',versionId:paidVer,consentRevision:1,glossaryVersion:1,segments:['Ep 2 Paid EN','Arcana Tower body EN'] })
   });
   const genRes = await creatorNovelTranslation({
     request: genReq,
@@ -191,7 +192,7 @@ test('creatorNovelTranslation V2 supports lorebook sync-glossary and lorebook-ba
   });
   assert.equal(genRes.state, 'DRAFT');
   assert.equal(genRes.glossaryHintsCount, 1);
-  assert.ok(rpcCalls.every(c => c.rpc === 'rpc/stage48_novel_translation_author'));
+  assert.ok(rpcCalls.every(c => ['rpc/stage48_novel_translation_author','rpc/store_device_translation'].includes(c.rpc)));
 });
 
 test('grandOpenApi enforces SUPER_ADMIN, masks env secrets, and computes overallDecision', async () => {

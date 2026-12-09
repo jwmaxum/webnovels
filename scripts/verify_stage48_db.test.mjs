@@ -27,6 +27,7 @@ before(async () => {
 
   await db.exec(await read('database/launch/079_arabic_pilot.sql'));
   await db.exec(await read('database/launch/079_arabic_pilot.sql'));
+  await db.exec(await read('database/launch/080_device_translation.sql'));
   await db.exec(`
     update auth.users set email='admin@example.test' where id='${admin}';
     update authoring.novel_translation_settings set enabled=true, character_limit=50000;
@@ -113,7 +114,7 @@ test('lorebook glossary sync exports only is_glossary_term=true rows and drives 
   // Consent
   const consentRes = await query(
     "select public.stage48_novel_translation_author($1,'consent',$2,null,null,$3::jsonb) result",
-    [admin, 4801, j({ accepted: true, version: 'google-cloud-translation-v1' })]
+    [admin, 4801, j({ accepted: true, version: 'device-translation-v1' })]
   );
   assert.equal(consentRes.consented, true);
 

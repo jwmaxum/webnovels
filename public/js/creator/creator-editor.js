@@ -1,6 +1,8 @@
 /* UI adapter. Identity and snapshots live in DraftEngine, never in the work selector. */
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   const $ = id => document.getElementById(id), fields = { title: 'newEpTitle', content: 'newEpContent', authorComment: 'newEpAuthorComment' };
   const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let timer, remoteTimer, maxTimer, deadlineContext = null, dirtySince = null, composing = false, epoch = 0, copiesRevision = 0, selected = null, works = [], lorebookEntries = [], editingLorebookId = null, lorebookRevision = 0;
@@ -28,7 +30,7 @@
   function updateUi() {
     const state = getUiState();
     if ($('studioCurrentWork')) $('studioCurrentWork').textContent = state.workTitle;
-    if ($('studioWorkKind')) $('studioWorkKind').textContent = state.hasDraft ? (state.contentType === 'WEBTOON' ? '웹툰' : '웹소설') : '';
+    if ($('studioWorkKind')) $('studioWorkKind').textContent = state.hasDraft ? (state.contentType === 'WEBTOON' ? interfaceCopy('웹툰') : interfaceCopy('웹소설')) : '';
     if ($('studioDraftState')) $('studioDraftState').textContent = !state.hasDraft ? '원고 선택 전' : state.lifecycle === 'PUBLISHED' ? (state.editingPublished ? '발행한 보관 원고' : '예약·보관 원고') : state.readOnly ? '읽기 전용 원고' : state.editingPublished ? '공개본 수정 원고' : '비공개 원고';
     if ($('btnSubmitNewEpisode')) $('btnSubmitNewEpisode').disabled = state.readOnly || state.composing;
     const trash = $('btnDraftTrash');
@@ -55,7 +57,7 @@
     $('creatorDraftStatus').textContent = c.conflict ? '충돌 · 양쪽 사본 보존' : c.error ? '저장 실패 · 다운로드 가능' : c.localSeq < c.seq ? '기기에 저장 중…' : c.serverSeq < c.seq ? '기기 저장 완료 · 서버 미동기화' : '기기·서버 저장 완료';
     $('draftConflict').hidden = !c.conflict;
     $('draftIdentity').textContent = `원고 ${c.id} · 서버 버전 ${c.revision}${c.lifecycle !== 'ACTIVE' ? ' · 보관 원고 (읽기 전용)' : ''}`;
-    if ($('draftLatestTitle')) $('draftLatestTitle').textContent = c.snapshot.title || '제목 없는 원고';
+    if ($('draftLatestTitle')) $('draftLatestTitle').textContent = c.snapshot.title || interfaceCopy('제목 없는 원고');
     const checklist = $('creatorDraftChecklist');
     if (checklist) checklist.innerHTML = window.CreatorReadiness?.render(window.CreatorReadiness.draftItems(c)) || '';
   }
@@ -77,7 +79,7 @@
     const c = engine.current, state = getUiState();
     if (!c || state.readOnly || state.editingPublished || state.conflict || state.composing || state.pendingImages) return;
     const title = c.snapshot.title || '제목 없는 원고';
-    if (!window.confirm('“' + title + '” 원고를 휴지통으로 옮길까요?')) return;
+    if (!window.confirm('“' + title + interfaceCopy('” 원고를 휴지통으로 옮길까요?'))) return;
     stop(); c.deleting = true; form(c.snapshot);
     const same = () => engine.current === c && actor()?.userId === c.userId;
     try {
@@ -203,14 +205,14 @@
   function renderLorebook() {
     const list = $('lorebookEntryList'); if (!list) return;
     list.replaceChildren();
-    if (!lorebookEntries.length) { const empty = document.createElement('p'); empty.textContent = '등록된 설정집 항목이 없습니다.'; list.append(empty); return; }
+    if (!lorebookEntries.length) { const empty = document.createElement('p'); empty.textContent = interfaceCopy('등록된 설정집 항목이 없습니다.'); list.append(empty); return; }
     for (const entry of lorebookEntries) {
       const card = document.createElement('article'); card.className = 'lorebook-entry-card';
       const title = document.createElement('strong'); title.textContent = `[${lorebookCategories[entry.category] || entry.category}] ${entry.title}`;
       card.append(title);
-      if (entry.aliases?.length) { const al = document.createElement('p'); al.textContent = '별칭: ' + entry.aliases.join(', '); card.append(al); }
+      if (entry.aliases?.length) { const al = document.createElement('p'); al.textContent = interfaceCopy('별칭: ') + entry.aliases.join(', '); card.append(al); }
       if (entry.summary) { const sum = document.createElement('p'); sum.textContent = entry.summary; card.append(sum); }
-      if (entry.isGlossaryTerm) { const gl = document.createElement('span'); gl.textContent = '번역 용어집 포함'; card.append(gl); }
+      if (entry.isGlossaryTerm) { const gl = document.createElement('span'); gl.textContent = interfaceCopy('번역 용어집 포함'); card.append(gl); }
       const editBtn = document.createElement('button'); editBtn.type = 'button'; editBtn.className = 'btn btn-outline btn-sm'; editBtn.textContent = '수정';
       editBtn.onclick = () => {
         editingLorebookId = entry.id;
@@ -235,7 +237,7 @@
     const params = new URLSearchParams({ workId: String(workId) });
     const cat = $('lorebookCategoryFilter')?.value; if (cat) params.set('category', cat);
     const q = $('lorebookSearchInput')?.value?.trim(); if (q) params.set('q', q);
-    if ($('lorebookStatus')) $('lorebookStatus').textContent = '설정집을 불러오는 중입니다...';
+    if ($('lorebookStatus')) $('lorebookStatus').textContent = interfaceCopy('설정집을 불러오는 중입니다...');
     const res = await window.WebNovelsAuth.api('/api/v2/creator/studio/lorebook?' + params.toString());
     if (req !== lorebookRevision || actor()?.userId !== user) return [];
     lorebookEntries = Array.isArray(res.entries) ? res.entries : [];
@@ -248,7 +250,7 @@
     const workId = engine.current?.workId, user = actor()?.userId;
     if (!workId || !user) throw Error('작품을 먼저 선택해주세요.');
     const title = $('lorebookTitleInput')?.value?.trim() || '';
-    if (!title) { if ($('lorebookStatus')) $('lorebookStatus').textContent = '설정 제목을 입력해주세요.'; return null; }
+    if (!title) { if ($('lorebookStatus')) $('lorebookStatus').textContent = interfaceCopy('설정 제목을 입력해주세요.'); return null; }
     const aliases = ($('lorebookAliasesInput')?.value || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 10);
     const payload = {
       action: 'upsert', workId: String(workId),
@@ -267,7 +269,7 @@
     if ($('lorebookGlossaryCheck')) $('lorebookGlossaryCheck').checked = false;
     if ($('btnLorebookClearEdit')) $('btnLorebookClearEdit').hidden = true;
     await loadLorebook(workId);
-    if ($('lorebookStatus')) $('lorebookStatus').textContent = '설정을 저장했습니다.';
+    if ($('lorebookStatus')) $('lorebookStatus').textContent = interfaceCopy('설정을 저장했습니다.');
     return res.entry;
   }
   async function deleteLorebookEntry(id) {
@@ -283,22 +285,22 @@
   async function listCopies(c = engine.current) {
     const request = ++copiesRevision;
     const box = $('draftCopies'); box.replaceChildren();
-    if (!c) { box.textContent = '작품을 선택하면 서버 원고와 이 계정의 기기 사본을 확인할 수 있습니다.'; return; }
+    if (!c) { box.textContent = interfaceCopy('작품을 선택하면 서버 원고와 이 계정의 기기 사본을 확인할 수 있습니다.'); return; }
     const turn = epoch, authorId = actor()?.author?.id;
     const valid = () => request === copiesRevision && turn === epoch && engine.current === c && actor()?.userId === c.userId;
-    function section(label, parent = box) { const node = document.createElement('section'), title = document.createElement('strong'), state = document.createElement('p'); title.textContent = label; state.textContent = '불러오는 중…'; state.setAttribute('role', 'status'); node.append(title, state); parent.append(node); return { node, state }; }
+    function section(label, parent = box) { const node = document.createElement('section'), title = document.createElement('strong'), state = document.createElement('p'); title.textContent = label; state.textContent = interfaceCopy('불러오는 중…'); state.setAttribute('role', 'status'); node.append(title, state); parent.append(node); return { node, state }; }
     const latest = document.createElement('section'); latest.className = 'draft-latest-card';
     const heading = document.createElement('strong'), title = document.createElement('p'), state = document.createElement('p');
-    heading.textContent = '현재 원고 · 최종 작성 내용'; title.id = 'draftLatestTitle'; title.textContent = c.snapshot.title || '제목 없는 원고';
-    state.textContent = c.lifecycle === 'ACTIVE' ? '선택한 원고의 마지막 내용을 표시합니다. 편집 중인 내용은 다른 저장 사본으로 자동 교체하지 않습니다.' : '발행·보관된 최종 원고입니다. 새 회차는 새 원고에서 작성해주세요.';
+    heading.textContent = interfaceCopy('현재 원고 · 최종 작성 내용'); title.id = 'draftLatestTitle'; title.textContent = c.snapshot.title || interfaceCopy('제목 없는 원고');
+    state.textContent = c.lifecycle === 'ACTIVE' ? interfaceCopy('선택한 원고의 마지막 내용을 표시합니다. 편집 중인 내용은 다른 저장 사본으로 자동 교체하지 않습니다.') : interfaceCopy('발행·보관된 최종 원고입니다. 새 회차는 새 원고에서 작성해주세요.');
     latest.append(heading, title, state); box.append(latest);
     const recovery = document.createElement('details'), summary = document.createElement('summary'); recovery.className = 'draft-recovery-history';
-    summary.textContent = '이전 원고·복구 사본 보기'; recovery.append(summary); box.append(recovery);
+    summary.textContent = interfaceCopy('이전 원고·복구 사본 보기'); recovery.append(summary); box.append(recovery);
     function recoverySection(label) { return section(label, recovery); }
     const device = recoverySection('기기 복구 사본'), server = recoverySection('서버 원고 보관함'), old = recoverySection('이전 편집기 원고');
     const serverRows = api('list', { workId: c.workId, userId: c.userId }).then(result => result.drafts);
     function button(node, label, fn) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-outline btn-sm'; b.textContent = label; b.onclick = safe(async () => { if (valid()) await fn(); }); node.append(b); }
-    async function load(part, read, render, empty) { try { const rows = await read(); if (!valid()) return; part.state.textContent = rows.length ? `${rows.length}개` : empty; render(rows); } catch { if (valid()) part.state.textContent = '목록을 불러오지 못했습니다. 원본은 보존됩니다. 원고 목록 새로고침으로 다시 시도해주세요.'; } }
+    async function load(part, read, render, empty) { try { const rows = await read(); if (!valid()) return; part.state.textContent = rows.length ? `${rows.length}개` : empty; render(rows); } catch { if (valid()) part.state.textContent = interfaceCopy('목록을 불러오지 못했습니다. 원본은 보존됩니다. 원고 목록 새로고침으로 다시 시도해주세요.'); } }
     await Promise.all([
         load(device, async () => {
         const rows = await DraftStore.heads(c.userId, c.workId);
@@ -309,12 +311,12 @@
         for (const row of local) {
           if (row.lifecycle !== 'ACTIVE' || (row.id === c.id && c.lifecycle !== 'ACTIVE')) {
             button(device.node, '보관 사본을 새 원고로 복사: ' + (row.snapshot.title || '무제'), async () => {
-              if (!window.confirm('보관 원고를 유지하고 새 원고에 내용을 복사합니다. 계속할까요?')) return;
+              if (!window.confirm(interfaceCopy('보관 원고를 유지하고 새 원고에 내용을 복사합니다. 계속할까요?'))) return;
               await openWork(row.workId, null, { fresh: true, record: { ...row, lifecycle: 'ACTIVE', pending: null } });
             }); continue;
           }
           button(device.node, '기기 사본 복구: ' + (row.snapshot.title || '무제') + ' · ' + row.id.slice(0, 8), async () => {
-            if (!window.confirm('현재 원고를 먼저 백업한 뒤 이 사본을 복구합니다. 계속할까요?')) return;
+            if (!window.confirm(interfaceCopy('현재 원고를 먼저 백업한 뒤 이 사본을 복구합니다. 계속할까요?'))) return;
             if (row.id === engine.current?.id) { await engine.recover(row); form(engine.current.snapshot); status(engine.current); schedule(); }
             else {
               await openWork(row.workId, row.id, { record: row, localOnly: true });
@@ -324,7 +326,7 @@
       }, '다른 기기 사본이 없습니다. 현재 편집 중인 원고는 위 저장 상태에서 확인하세요.'),
         load(server, async () => (await serverRows).filter(row => row.lifecycle !== 'TRASHED'), rows => {
         for (const row of rows) button(server.node, '서버 원고: ' + (row.title || '무제') + ' · ' + row.lifecycle, async () => {
-          if (!window.confirm('현재 원고를 기기 사본으로 보존한 뒤 서버에 저장된 원고를 다시 불러옵니다. 계속할까요?')) return;
+          if (!window.confirm(interfaceCopy('현재 원고를 기기 사본으로 보존한 뒤 서버에 저장된 원고를 다시 불러옵니다. 계속할까요?'))) return;
           await openWork(c.workId, row.id, { refresh: true });
         });
       }, '이 작품에 저장된 서버 원고가 없습니다.'),
@@ -415,7 +417,7 @@
   }
   function compare(value) {
     selected = value; const current = engine.current?.snapshot || {};
-    $('diffPreviewHeader').textContent = '선택한 사본 → 현재 원고 (복구 직전 원고도 보존됩니다)';
+    $('diffPreviewHeader').textContent = interfaceCopy('선택한 사본 → 현재 원고 (복구 직전 원고도 보존됩니다)');
     $('diffSectionsContainer').innerHTML = ['title', 'content', 'authorComment', ...(value.webtoon || current.webtoon ? ['webtoon'] : []), ...(value.contentDocument || current.contentDocument ? ['contentDocument'] : [])].map(k => `<h4>${esc({ title: '제목', content: '본문', authorComment: '작가의 말', webtoon: '이미지 순서·크레딧', contentDocument: '문단·본문 서식' }[k])}</h4>` + draftLineDiff(['webtoon', 'contentDocument'].includes(k) ? JSON.stringify(value[k] || null, null, 2) : value[k] || '', ['webtoon', 'contentDocument'].includes(k) ? JSON.stringify(current[k] || null, null, 2) : current[k] || '').map(d => `<div class="diff-line-row diff-type-${d.type}"><span>${d.type === 'ins' ? '+' : d.type === 'del' ? '−' : ' '} ${esc(d.text)}</span></div>`).join('')).join('');
     $('btnConfirmRestoreRevision').disabled = engine.current?.lifecycle !== 'ACTIVE';
   }
@@ -426,7 +428,7 @@
     try { if (c.revision !== '0') { let before = '0'; do { const r = await api('history', { workId: c.workId, id: c.id, userId: c.userId, before }); rows.push(...r.revisions.map(v => ({ label: '서버 버전 ' + v.revision, value: v }))); before = r.revisions.length === 20 ? r.revisions.at(-1).revision : null; } while (before); } } catch (e) { error(e); }
     if (engine.current !== c || actor()?.userId !== c.userId) return; selected = null;
     $('diffVersionList').replaceChildren(); rows.forEach(r => { const b = document.createElement('button'); b.type = 'button'; b.textContent = r.label; b.className = 'diff-version-card'; b.onclick = () => compare(r.value); $('diffVersionList').append(b); });
-    $('btnConfirmRestoreRevision').disabled = true; $('diffSectionsContainer').textContent = rows.length ? '비교할 버전을 선택해주세요.' : '저장한 버전이 없습니다.';
+    $('btnConfirmRestoreRevision').disabled = true; $('diffSectionsContainer').textContent = rows.length ? interfaceCopy('비교할 버전을 선택해주세요.') : interfaceCopy('저장한 버전이 없습니다.');
     window.openModal?.('modalDraftDiff');
   }
   async function beforeAccountChange() { stop(); await engine.checkpoint(); if (engine.current && engine.current.seq > engine.current.serverSeq) toast('서버 미동기 원고는 이 기기에 보존됩니다. 같은 계정으로 로그인해 기기 사본을 복구해주세요.'); }
@@ -436,7 +438,7 @@
     window.StudioMenus?.update(null);
     window.CreatorPublications?.reset();
     for (const id of ['newEpWorkSelect', 'draftCopies', 'diffVersionList', 'diffSectionsContainer', 'diffPreviewHeader', 'draftIdentity', 'creatorDraftError', 'creatorDraftChecklist']) if ($(id)) $(id).replaceChildren();
-    if ($('draftConflict')) $('draftConflict').hidden = true; if ($('creatorDraftStatus')) $('creatorDraftStatus').textContent = '로그인 후 원고를 복구할 수 있습니다.';
+    if ($('draftConflict')) $('draftConflict').hidden = true; if ($('creatorDraftStatus')) $('creatorDraftStatus').textContent = interfaceCopy('로그인 후 원고를 복구할 수 있습니다.');
     window.closeModal?.('modalDraftDiff');
     if (c) { toast('세션이 종료되어 원고 화면을 닫았습니다. 원고는 같은 계정의 기기 사본으로 보존합니다.'); engine.flush(c).catch(() => { download(c); toast('기기 저장 실패로 원고 백업 다운로드를 요청했습니다. 다운로드를 확인해주세요.'); }); }
   }

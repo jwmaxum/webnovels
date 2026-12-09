@@ -36,7 +36,7 @@ function renderCdgWorkCardHtml(w, options = {}) {
 
   let rankBadgeHtml = '';
   if (options.badge === 'GOLDEN' && rank) {
-    rankBadgeHtml = `<div class="cdg-rank-badge cdg-badge-golden" title="골든 베스트 ${rank}위">GOLDEN ${rank}위</div>`;
+    rankBadgeHtml = `<div class="cdg-rank-badge cdg-badge-golden" title="${escapeHtml(globalThis.window?.GlobalUI?.text('골든 베스트') ?? '골든 베스트')} #${rank}">GOLDEN #${rank}</div>`;
   } else if (rank) {
     rankBadgeHtml = `<div class="cdg-rank-badge rank-${rank}">${rank}</div>`;
   }
@@ -104,7 +104,7 @@ function renderCdgHeroSlider(heroWorks) {
           <div class="cdg-hero-badges">
             <span class="cdg-badge-pink">🔥 실시간 추천 TOP ${index + 1}</span>
             <span class="cdg-badge-dark">${escapeHtml(w.genre)}</span>
-            ${isAdult ? '<span class="cdg-badge-dark" style="color:var(--cdg-pink);">19+ 성인</span>' : '<span class="cdg-badge-dark">1·2화 회원 무료</span>'}
+            ${isAdult ? '<span class="cdg-badge-dark" style="color:var(--cdg-pink);">19+ 성인</span>' : '<span class="cdg-badge-dark" data-global-copy>1·2화 회원 무료</span>'}
           </div>
           <h2 class="cdg-hero-title">${escapeHtml(w.title)}</h2>
           <p class="cdg-hero-desc">${escapeHtml(w.description || '')}</p>
@@ -112,7 +112,7 @@ function renderCdgHeroSlider(heroWorks) {
             <button class="btn btn-primary" onclick="openWorkDetailDirect('${workId}')">
               <i data-lucide="play"></i> 지금 감상하기
             </button>
-            <button class="btn btn-outline" onclick="openWorkDetailDirect('${workId}')">
+            <button class="btn btn-outline" onclick="openWorkDetailDirect('${workId}')" data-global-copy>
               작품 정보
             </button>
           </div>
@@ -245,7 +245,7 @@ async function renderHomeWorks() {
     if (!getPublishedWorks() || getPublishedWorks().length === 0) {
       ['trendingWorksGrid', 'newWorksGrid', 'webtoonsGrid', 'completedWorksGrid', 'todayFreeGrid', 'genreWorksGrid', 'goldenBestWorksGrid'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.innerHTML = '<p class="text-muted">표시할 작품이 없습니다.</p>';
+        if (el) el.innerHTML = '<p class="text-muted" data-global-copy>표시할 작품이 없습니다.</p>';
       });
       if (!window.ReaderDisplay) renderCdgHeroSlider([]);
       window.ReaderDisplay?.syncHome();
@@ -268,7 +268,7 @@ async function renderHomeWorks() {
       const populars = getPublishedWorks().filter(isPopular);
       trendingContainer.innerHTML = populars.slice(0, 4).map((w, idx) => {
         return renderCdgWorkCardHtml(w, { rank: idx + 1 });
-      }).join('') || '<p class="text-muted">등록된 인기 작품이 없습니다.</p>';
+      }).join('') || '<p class="text-muted" data-global-copy>등록된 인기 작품이 없습니다.</p>';
     }
 
     // 3. ✨ 새로운 작품 (가장 최근 작가가 등록한 최신 신작 우선 정렬)
@@ -283,7 +283,7 @@ async function renderHomeWorks() {
       const news = sortedByNewest.filter(isNew);
       newWorksContainer.innerHTML = news.slice(0, 4).map(w => {
         return renderCdgWorkCardHtml(w, { badge: 'NEW' });
-      }).join('') || '<p class="text-muted">등록된 신작이 없습니다.</p>';
+      }).join('') || '<p class="text-muted" data-global-copy>등록된 신작이 없습니다.</p>';
     }
 
     // 4. 장르별 추천 (기본: 전체)
@@ -381,7 +381,7 @@ let discoverRenderDebounceTimer = null;
 window.updateDiscoverTypeControls = function(type) {
   const webtoon = type === 'WEBTOON';
   const heading = document.getElementById('discoverHeading');
-  if (heading) heading.textContent = webtoon ? '웹툰 작품 탐색' : '웹소설 작품 탐색';
+  if (heading) heading.textContent = webtoon ? (globalThis.window?.GlobalUI?.literal ?? String)('웹툰 작품 탐색') : '웹소설 작품 탐색';
   document.querySelectorAll('[data-discover-type]').forEach(button => {
     const selected = button.dataset.discoverType === (webtoon ? 'WEBTOON' : 'NOVEL');
     button.classList.toggle('active', selected);
@@ -520,7 +520,7 @@ async function renderGoldenBest() {
     const work = publicWorks.find(item => String(item.id) === String(row.id));
     return work ? [{ ...work, goldenBest: row.goldenBest }] : [];
   });
-  container.innerHTML = works.slice(0, 6).map((work) => renderCdgWorkCardHtml(work, { rank: work.goldenBest?.rank, badge: 'GOLDEN' })).join('') || '<p class="text-muted">집계된 추천 데이터가 없습니다.</p>';
+  container.innerHTML = works.slice(0, 6).map((work) => renderCdgWorkCardHtml(work, { rank: work.goldenBest?.rank, badge: 'GOLDEN' })).join('') || '<p class="text-muted" data-global-copy>집계된 추천 데이터가 없습니다.</p>';
   if (window.lucide?.createIcons) window.lucide.createIcons({ root: container });
 }
 
@@ -613,8 +613,8 @@ function renderDiscoverWorks(explicitGenre = null) {
     container.innerHTML = `
       <div class="discover-empty-state" style="grid-column: 1 / -1; text-align: center; padding: 60px 20px;">
         <i data-lucide="filter-x" style="width: 48px; height: 48px; color: var(--text-secondary); margin-bottom: 12px; display: inline-block;"></i>
-        <h4 style="color: var(--text-primary); margin-bottom: 6px;">선택한 조건에 일치하는 작품이 없습니다</h4>
-        <p class="text-muted small mb-4">태그나 필터 조건을 변경하거나 초기화해 보세요.</p>
+        <h4 style="color: var(--text-primary); margin-bottom: 6px;" data-global-copy>선택한 조건에 일치하는 작품이 없습니다</h4>
+        <p class="text-muted small mb-4" data-global-copy>태그나 필터 조건을 변경하거나 초기화해 보세요.</p>
         <button type="button" class="btn btn-outline btn-sm" onclick="resetDiscoverFilters()">
           <i data-lucide="rotate-ccw"></i> 필터 전체 초기화
         </button>
@@ -630,7 +630,7 @@ function renderDiscoverWorks(explicitGenre = null) {
       const viewFormatted = rawViews >= 1000 ? `${(rawViews / 1000).toFixed(1)}K` : `${rawViews}회`;
       const epCount = (w.episodes && w.episodes.length) ? w.episodes.length : (Number(w.episodeCount ?? w.episode_count ?? 1));
       const isCompleted = !!(w.isCompleted || w.is_completed || w.status === 'COMPLETED');
-      const statusBadge = isCompleted ? `<span class="badge-status completed">완결</span>` : `<span class="badge-status ongoing">${epCount}화</span>`;
+      const statusBadge = isCompleted ? `<span class="badge-status completed" data-global-copy>완결</span>` : `<span class="badge-status ongoing">${epCount}화</span>`;
 
       return `
         <article class="feature-card cdg-discover-card" onclick="openWorkDetailDirect('${w.id}')" style="cursor:pointer;">
@@ -782,13 +782,13 @@ async function toggleFavoriteWork(workId) {
       const adding=!activity.favorites.some(id=>String(id)===String(workId));
       await window.ReaderHub.change('favorite',{workId},{enabled:adding});
       updateFavoriteButtons(workId);
-      showToast(adding?'관심 작품에 등록했습니다.':'관심 작품에서 해제했습니다.');
-    } catch {showToast('관심 작품 변경에 실패했습니다. 다시 로그인하거나 재시도해주세요.');}
+      showToast(adding?(globalThis.window?.GlobalUI?.literal ?? String)('관심 작품에 등록했습니다.'):(globalThis.window?.GlobalUI?.literal ?? String)('관심 작품에서 해제했습니다.'));
+    } catch {showToast((globalThis.window?.GlobalUI?.literal ?? String)('관심 작품 변경에 실패했습니다. 다시 로그인하거나 재시도해주세요.'));}
     return;
   }
   try {
     const user = JSON.parse(localStorage.getItem('webnovels_user') || 'null');
-    if (!user) return showToast('로그인이 필요합니다.');
+    if (!user) return showToast((globalThis.window?.GlobalUI?.literal ?? String)('로그인이 필요합니다.'));
     const key = user.username || user.email || user.id;
     const activity = await window.WebNovelsAdmin.fetchReaderActivity(key);
     const adding = !activity.favorites.includes(Number(workId));
@@ -796,8 +796,8 @@ async function toggleFavoriteWork(workId) {
     if (!result?.success) throw new Error(result?.error || '저장 실패');
     syncUserActivityToStorage(await window.WebNovelsAdmin.fetchReaderActivity(key));
     updateFavoriteButtons(workId);
-    showToast(adding ? '관심 작품에 등록했습니다.' : '관심 작품에서 해제했습니다.');
-  } catch (error) { showToast('관심 작품 변경 실패: ' + error.message); }
+    showToast(adding ? (globalThis.window?.GlobalUI?.literal ?? String)('관심 작품에 등록했습니다.') : (globalThis.window?.GlobalUI?.literal ?? String)('관심 작품에서 해제했습니다.'));
+  } catch (error) { showToast((globalThis.window?.GlobalUI?.literal ?? String)('관심 작품 변경 실패: ') + error.message); }
 }
 window.toggleFavoriteWork = toggleFavoriteWork;
 
@@ -825,19 +825,19 @@ function updateFavoriteButtons(workId) {
 async function toggleSubscribeAuthor(authorData) {
   if (window.ReaderHub?.active()) {
     const work=typeof authorData==='object'&&authorData?.authorId?authorData:activeWork;
-    if(!work?.authorId)return showToast('작가 ID를 확인할 수 없습니다.');
+    if(!work?.authorId)return showToast((globalThis.window?.GlobalUI?.literal ?? String)('작가 ID를 확인할 수 없습니다.'));
     try {
       const activity=await window.ReaderHub.activity();
       const adding=!activity.subscriptions.some(s=>String(s.authorId)===String(work.authorId));
       await window.ReaderHub.change('subscribe',{workId:work.id},{enabled:adding});
       updateSubscribeButtons(work);
-      showToast(adding?'작가를 구독했습니다.':'구독을 취소했습니다.');
-    } catch {showToast('구독 변경에 실패했습니다. 다시 시도해주세요.');}
+      showToast(adding?(globalThis.window?.GlobalUI?.literal ?? String)('작가를 구독했습니다.'):(globalThis.window?.GlobalUI?.literal ?? String)('구독을 취소했습니다.'));
+    } catch {showToast((globalThis.window?.GlobalUI?.literal ?? String)('구독 변경에 실패했습니다. 다시 시도해주세요.'));}
     return;
   }
   try {
     const user = JSON.parse(localStorage.getItem('webnovels_user') || 'null');
-    if (!user) return showToast('로그인이 필요합니다.');
+    if (!user) return showToast((globalThis.window?.GlobalUI?.literal ?? String)('로그인이 필요합니다.'));
     const name = typeof authorData === 'object' ? authorData.penName || authorData.pen_name || authorData.author : authorData;
     const key = user.username || user.email || user.id;
     const activity = await window.WebNovelsAdmin.fetchReaderActivity(key);
@@ -846,8 +846,8 @@ async function toggleSubscribeAuthor(authorData) {
     if (!result?.success) throw new Error(result?.error || '저장 실패');
     syncUserActivityToStorage(await window.WebNovelsAdmin.fetchReaderActivity(key));
     updateSubscribeButtons(name);
-    showToast(adding ? '작가를 구독했습니다.' : '구독을 취소했습니다.');
-  } catch (error) { showToast('작가 구독 변경 실패: ' + error.message); }
+    showToast(adding ? (globalThis.window?.GlobalUI?.literal ?? String)('작가를 구독했습니다.') : (globalThis.window?.GlobalUI?.literal ?? String)('구독을 취소했습니다.'));
+  } catch (error) { showToast((globalThis.window?.GlobalUI?.literal ?? String)('작가 구독 변경 실패: ') + error.message); }
 }
 window.toggleSubscribeAuthor = toggleSubscribeAuthor;
 
@@ -905,7 +905,7 @@ window.openAuthorWorksDirect = function(authorName) {
               </p>
             </div>
           </div>
-          <button class="btn btn-primary btn-sm" onclick="closeAllModals(); openWorkDetailDirect(${work.id});" style="white-space: nowrap; margin-left: 12px; padding: 8px 14px;">
+          <button class="btn btn-primary btn-sm" onclick="closeAllModals(); openWorkDetailDirect(${work.id});" style="white-space: nowrap; margin-left: 12px; padding: 8px 14px;" data-global-copy>
             작품 읽기 <i data-lucide="chevron-right"></i>
           </button>
         </div>
@@ -961,7 +961,7 @@ async function renderLibraryContent(skipRemote = false) {
       history=remote.readingHistory||[];
       favs=(remote.favorites||[]).map(String);
       subAuthors=(remote.subscriptions||[]).map(s=>s.name);
-    } catch {showToast('서재 데이터를 불러오지 못했습니다. 다시 시도해주세요.');}
+    } catch {showToast((globalThis.window?.GlobalUI?.literal ?? String)('서재 데이터를 불러오지 못했습니다. 다시 시도해주세요.'));}
   }
   // Legacy path remains until the stage 10 direct-DB cutover.
   else if (!skipRemote && savedUser && window.WebNovelsAdmin?.fetchReaderActivity && !window._isFetchingLibrary) {
@@ -980,7 +980,7 @@ async function renderLibraryContent(skipRemote = false) {
     } catch (err) {
       console.warn('[renderLibraryContent Remote Fetch Error]', err);
       history = []; favs = []; subAuthors = [];
-      showToast('서재 데이터를 불러오지 못했습니다. 다시 시도해 주세요.');
+      showToast((globalThis.window?.GlobalUI?.literal ?? String)('서재 데이터를 불러오지 못했습니다. 다시 시도해 주세요.'));
     } finally {
       window._isFetchingLibrary = false;
     }
@@ -1027,7 +1027,7 @@ async function renderLibraryContent(skipRemote = false) {
                 <div class="progress-bar-fill" style="width: ${topItem.pct}%; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #6D5EF5 0%, #8B5CF6 50%, #25D1FF 100%); box-shadow: 0 0 12px rgba(109, 94, 245, 0.7);"></div>
               </div>
             </div>
-            <button class="btn btn-primary" onclick="openReaderDirect('${topItem.work.id}', ${topItem.readEpNum})" style="white-space: nowrap;">
+            <button class="btn btn-primary" onclick="openReaderDirect('${topItem.work.id}', ${topItem.readEpNum})" style="white-space: nowrap;" data-global-copy>
               계속 읽기 <i data-lucide="chevron-right"></i>
             </button>
           </div>
@@ -1055,7 +1055,7 @@ async function renderLibraryContent(skipRemote = false) {
                     </div>
                   </div>
                   <div style="display: flex; align-items: center; gap: 6px; color: var(--primary-color); font-weight: 500; font-size: 0.9rem; margin-left: 12px;">
-                    <span>이어보기</span>
+                    <span data-global-copy>이어보기</span>
                     <i data-lucide="play-circle"></i>
                   </div>
                 </button>
@@ -1069,8 +1069,8 @@ async function renderLibraryContent(skipRemote = false) {
         continueContainer.innerHTML = `
           <div class="p-6 text-center text-muted" style="background: var(--bg-subtle); border: 1px dashed var(--border-color); border-radius: 12px; padding: 28px;">
             <i data-lucide="book-open" style="width: 36px; height: 36px; margin-bottom: 8px; opacity: 0.6;"></i>
-            <p style="margin: 0; font-size: 1rem; color: var(--text-primary);">아직 읽은 작품이 없습니다.</p>
-            <small class="text-muted">웹소설 회차를 감상하면 이곳에 실시간으로 기록됩니다.</small>
+            <p style="margin: 0; font-size: 1rem; color: var(--text-primary);" data-global-copy>아직 읽은 작품이 없습니다.</p>
+            <small class="text-muted" data-global-copy>웹소설 회차를 감상하면 이곳에 실시간으로 기록됩니다.</small>
           </div>
         `;
       }
@@ -1078,8 +1078,8 @@ async function renderLibraryContent(skipRemote = false) {
       continueContainer.innerHTML = `
         <div class="p-6 text-center text-muted" style="background: var(--bg-subtle); border: 1px dashed var(--border-color); border-radius: 12px; padding: 28px;">
           <i data-lucide="book-open" style="width: 36px; height: 36px; margin-bottom: 8px; opacity: 0.6;"></i>
-          <p style="margin: 0; font-size: 1rem; color: var(--text-primary);">아직 읽은 작품이 없습니다.</p>
-          <small class="text-muted">웹소설 회차를 감상하면 이곳에 실시간으로 기록됩니다.</small>
+          <p style="margin: 0; font-size: 1rem; color: var(--text-primary);" data-global-copy>아직 읽은 작품이 없습니다.</p>
+          <small class="text-muted" data-global-copy>웹소설 회차를 감상하면 이곳에 실시간으로 기록됩니다.</small>
         </div>
       `;
     }
@@ -1108,8 +1108,8 @@ async function renderLibraryContent(skipRemote = false) {
       favoriteContainer.innerHTML = `
         <div class="p-6 text-center text-muted" style="background: var(--bg-subtle); border: 1px dashed var(--border-color); border-radius: 12px; padding: 28px;">
           <i data-lucide="heart" style="width: 36px; height: 36px; margin-bottom: 8px; opacity: 0.6;"></i>
-          <p style="margin: 0; font-size: 1rem; color: var(--text-primary);">등록된 관심 작품이 없습니다.</p>
-          <small class="text-muted">작품 상세페이지에서 '관심등록'을 눌러보세요.</small>
+          <p style="margin: 0; font-size: 1rem; color: var(--text-primary);" data-global-copy>등록된 관심 작품이 없습니다.</p>
+          <small class="text-muted" data-global-copy>작품 상세페이지에서 '관심등록'을 눌러보세요.</small>
         </div>
       `;
     }
@@ -1148,7 +1148,7 @@ async function renderLibraryContent(skipRemote = false) {
           </div>
           <button type="button" class="btn btn-outline btn-sm w-full" onclick="openAuthorWorksDirect('${author.pen_name}')" style="display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 8px 14px; border-radius: 8px; background: rgba(109, 94, 245, 0.12); border: 1px solid rgba(109, 94, 245, 0.35); color: var(--accent-indigo); font-weight: 600; font-size: 0.85rem; cursor: pointer; transition: all 0.2s;">
             <i data-lucide="book-open" style="width: 15px; height: 15px;"></i>
-            <span>작품보기</span>
+            <span data-global-copy>작품보기</span>
           </button>
         </div>
       `).join('');
@@ -1157,7 +1157,7 @@ async function renderLibraryContent(skipRemote = false) {
         <div class="p-6 text-center text-muted" style="grid-column: 1 / -1; background: var(--bg-subtle); border: 1px dashed var(--border-color); border-radius: 12px; padding: 28px;">
           <i data-lucide="users" style="width: 36px; height: 36px; margin-bottom: 8px; opacity: 0.6;"></i>
           <p style="margin: 0; font-size: 1rem; color: var(--text-primary);">구독 중인 작가가 없습니다.</p>
-          <small class="text-muted">작품 상세페이지에서 '작가 구독'을 눌러보세요.</small>
+          <small class="text-muted" data-global-copy>작품 상세페이지에서 '작가 구독'을 눌러보세요.</small>
         </div>
       `;
     }
@@ -1278,7 +1278,7 @@ window.renderWorkTopSupporters = async function() {
 };
 
 window.supportActiveWork = function() {
-  return showToast('후원 기능은 현재 사용할 수 없습니다.');
+  return showToast((globalThis.window?.GlobalUI?.literal ?? String)('후원 기능은 현재 사용할 수 없습니다.'));
 };
 
 window.selectSupportAmount = function(amount) {
@@ -1317,7 +1317,7 @@ window.handleSupportCustomInput = function(val) {
 };
 
 window.handleConfirmSupportSubmit = async function() {
-  return showToast('후원 기능은 현재 사용할 수 없습니다.');
+  return showToast((globalThis.window?.GlobalUI?.literal ?? String)('후원 기능은 현재 사용할 수 없습니다.'));
 };
 
 // 연재예정 회차 클릭 시 알림 핸들러
@@ -1740,7 +1740,7 @@ window.submitReaderComment = function() {
   const reading=window.ReaderSession?.current;
   const workId=window._currentReadingWorkId,epNum=window._currentReadingEpNum;
   if(!workId||!epNum||!reading||String(reading.workId)!==String(workId)||reading.episodeNumber!==Number(epNum))
-    return showToast('댓글을 남길 공개 회차를 먼저 열어주세요.');
+    return showToast((globalThis.window?.GlobalUI?.literal ?? String)('댓글을 남길 공개 회차를 먼저 열어주세요.'));
   const episode = activeWork?.episodes?.find(item => Number(item.episodeNumber) === Number(epNum));
   if(!episode)return;
   handleReaderCommentSubmit(workId, window.ReaderHub?.active() ? episode.id : epNum);
@@ -1756,7 +1756,7 @@ window.toggleCommentLike = function(commentKey, commentId) {
   target.likes += target.liked ? 1 : -1;
   const countEl = document.getElementById(`likeCount_${commentId}`);
   if (countEl) countEl.textContent = target.likes;
-  showToast(target.liked ? '💖 댓글에 공감했습니다.' : '공감을 취소했습니다.');
+  showToast(target.liked ? (globalThis.window?.GlobalUI?.literal ?? String)('💖 댓글에 공감했습니다.') : (globalThis.window?.GlobalUI?.literal ?? String)('공감을 취소했습니다.'));
 };
 
 // 뷰어 하단 추천 작품 렌더링
@@ -1787,12 +1787,12 @@ async function renderReaderRecommendations(currentWorkId) {
     const valid=()=>session&&window.ReaderSession.valid(session)&&String(session.workId)===String(currentWorkId);
     if(!valid())return;
     if(box)box.hidden=false;if(heading)heading.textContent='편집 추천';container.setAttribute('aria-busy','true');
-    container.textContent='편집 추천을 불러오는 중입니다.';
+    container.textContent=(globalThis.window?.GlobalUI?.literal ?? String)('편집 추천을 불러오는 중입니다.');
     try{
       const result=await window.ReaderCatalog.home();if(!valid())return;
       const works=result.sections.recommended.filter(work=>String(work.id)!==String(currentWorkId)).slice(0,4);
       render(works,valid);
-      if(!works.length)container.textContent='다른 편집 추천 작품을 준비 중입니다.';
+      if(!works.length)container.textContent=(globalThis.window?.GlobalUI?.literal ?? String)('다른 편집 추천 작품을 준비 중입니다.');
       window.lucide?.createIcons?.({root:container});
     }catch{
       if(!valid())return;
@@ -1803,7 +1803,7 @@ async function renderReaderRecommendations(currentWorkId) {
     return;
   }
 
-  if(heading)heading.textContent='다른 공개 작품';
+  if(heading)heading.textContent=(globalThis.window?.GlobalUI?.literal ?? String)('다른 공개 작품');
   const others = getPublishedWorks().filter(w => String(w.id) !== String(currentWorkId)).slice(0, 4);
   render(others);
   if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons({ root: container });
@@ -2063,7 +2063,7 @@ window.checkNicknameDuplicate = function() {
   const nickname = document.getElementById('signupNickname')?.value.trim();
   const msgEl = document.getElementById('nicknameCheckMsg');
   if (!nickname) {
-    showToast('검사할 Nickname(별명)을 입력해주세요.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('검사할 Nickname(별명)을 입력해주세요.'));
     return;
   }
   
@@ -2082,14 +2082,14 @@ window.checkNicknameDuplicate = function() {
       msgEl.textContent = `✓ ${nickname} 은(는) 사용 가능한 멋진 별명입니다!`;
     }
   }
-  showToast(isDuplicated ? '❌ 이미 사용 중인 Nickname입니다.' : '✓ 사용 가능한 Nickname(별명)입니다!');
+  showToast(isDuplicated ? (globalThis.window?.GlobalUI?.literal ?? String)('❌ 이미 사용 중인 Nickname입니다.') : (globalThis.window?.GlobalUI?.literal ?? String)('✓ 사용 가능한 Nickname(별명)입니다!'));
 };
 
 window.checkAuthorPenNameDuplicate = function() {
   const penName = document.getElementById('authorPenName')?.value.trim();
   const msgEl = document.getElementById('authorPenNameCheckMsg');
   if (!penName) {
-    showToast('검사할 Nickname/필명을 입력해주세요.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('검사할 Nickname/필명을 입력해주세요.'));
     return;
   }
   
@@ -2107,7 +2107,7 @@ window.checkAuthorPenNameDuplicate = function() {
       msgEl.textContent = `✓ ${penName} 은(는) 등록 가능한 작가 필명입니다!`;
     }
   }
-  showToast(isDuplicated ? '❌ 이미 등록된 필명입니다.' : '✓ 등록 가능한 작가 필명입니다!');
+  showToast(isDuplicated ? (globalThis.window?.GlobalUI?.literal ?? String)('❌ 이미 등록된 필명입니다.') : (globalThis.window?.GlobalUI?.literal ?? String)('✓ 등록 가능한 작가 필명입니다!'));
 };
 
 function setupPasswordMatchCheckers() {
@@ -2292,7 +2292,7 @@ function updateMemberHeader(user) {
     const myAdultBadge = document.getElementById('myAdultBadge');
 
     if (isAdmin) {
-      if (myNickname) myNickname.textContent = user.nickname || (user.role === 'SUPER_ADMIN' ? '최고관리자' : (user.username || '운영관리자'));
+      if (myNickname) myNickname.textContent = user.nickname || (user.role === 'SUPER_ADMIN' ? (globalThis.window?.GlobalUI?.literal ?? String)('최고관리자') : (user.username || (globalThis.window?.GlobalUI?.literal ?? String)('운영관리자')));
       if (myEmail) myEmail.textContent = user.email || '이메일 정보 없음';
       if (myAvatar) myAvatar.textContent = (user.nickname || user.username || '관').slice(0, 1).toUpperCase();
       if (myAdultBadge) {
@@ -2306,7 +2306,7 @@ function updateMemberHeader(user) {
       if (myEmail) myEmail.textContent = user.email || '이메일 정보 없음';
       if (myAvatar) myAvatar.textContent = penName.slice(0, 1).toUpperCase();
       if (myAdultBadge) {
-        myAdultBadge.textContent = '✍️ 공식 인증 작가';
+        myAdultBadge.textContent = (globalThis.window?.GlobalUI?.literal ?? String)('✍️ 공식 인증 작가');
         myAdultBadge.className = 'badge badge-primary mt-2';
       }
     } else {
@@ -2373,7 +2373,7 @@ function updateMemberHeader(user) {
 // ----------------------------------------------------
 async function handlePassAdultVerify() {
   if (window.WEBNOVELS_CONFIG?.adultSelfAttestationEnabled !== true) {
-    showToast('본인인증 서비스 연동 준비 중입니다. 인증이 완료되기 전에는 성인 콘텐츠를 열람할 수 없습니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('본인인증 서비스 연동 준비 중입니다. 인증이 완료되기 전에는 성인 콘텐츠를 열람할 수 없습니다.'));
     return;
   }
   const statusEl = document.getElementById('adultSelfStatus');
@@ -2424,7 +2424,7 @@ async function handlePassAdultVerify() {
 window.openEditProfileModal = function() {
   const reader = window.WebNovelsAuth?.getActor()?.reader;
   if (!reader) {
-    showToast('로그인이 필요한 서비스입니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('로그인이 필요한 서비스입니다.'));
     openModal('modalAuth');
     return;
   }
@@ -2438,20 +2438,20 @@ window.handleSaveProfile = async function(event) {
 
   const nick = document.getElementById('editProfileNickname')?.value.trim();
   if (!nick || nick.length < 2 || nick.length > 40) {
-    showToast('닉네임은 2~40자로 입력해주세요.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('닉네임은 2~40자로 입력해주세요.'));
     return;
   }
   if (!window.ReaderHub?.active()) {
-    showToast('프로필 변경 기능은 보안 전환 후 제공됩니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('프로필 변경 기능은 보안 전환 후 제공됩니다.'));
     return;
   }
   try {
     await window.ReaderHub.change('profile', {}, { nickname: nick });
     await window.WebNovelsAuth.validate();
     closeAllModals();
-    showToast('회원 정보가 수정되었습니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('회원 정보가 수정되었습니다.'));
   } catch (err) {
-    showToast('회원 정보가 저장되지 않았습니다. 다시 시도해주세요.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('회원 정보가 저장되지 않았습니다. 다시 시도해주세요.'));
   }
 };
 
@@ -2663,7 +2663,7 @@ window.loadEpisodeComments = async function(workId, episodeId) {
               <button class="btn-reply-toggle" onclick="toggleReplyInput('${c.id}')">
                 ${escapeReaderHtml(i18n?.t('💬 답글 ({count})',{count:replies.length}) ?? `💬 답글 (${replies.length})`)}
               </button>
-              ${canModerate ? `<button class="btn-reply-toggle" onclick="authorHideComment('${c.id}')">숨김</button>${safeId(c.user_id) ? `<button class="btn-reply-toggle" onclick="authorBlockCommenter('${workId}', '${c.user_id}')">독자 차단</button>` : ''}` : ''}
+              ${canModerate ? `<button class="btn-reply-toggle" onclick="authorHideComment('${c.id}')" data-global-copy>숨김</button>${safeId(c.user_id) ? `<button class="btn-reply-toggle" onclick="authorBlockCommenter('${workId}', '${c.user_id}')" data-global-copy>독자 차단</button>` : ''}` : ''}
             </div>
 
             <!-- 대댓글 입력창 -->
@@ -2737,7 +2737,7 @@ window.handleReaderCommentSubmit = async function(workId, episodeId) {
     const data={content:input.value.trim(),isSpoiler:!!document.getElementById('readerCommentSpoiler')?.checked};
     const paragraph=window._paragraphComment;
     if(paragraph) {
-      if(!window._currentContentVersionId)return showToast('본문 버전을 확인한 뒤 다시 시도해주세요.');
+      if(!window._currentContentVersionId)return showToast((globalThis.window?.GlobalUI?.literal ?? String)('본문 버전을 확인한 뒤 다시 시도해주세요.'));
       const raw=new TextEncoder().encode(paragraph.paragraphText);
       const hash=await crypto.subtle.digest('SHA-256',raw);
       if(!valid())return;
@@ -2752,13 +2752,13 @@ window.handleReaderCommentSubmit = async function(workId, episodeId) {
       if(window._paragraphComment===paragraph)window._paragraphComment=null;
       await loadEpisodeComments(workId,episodeId);
       if(valid())showToast('댓글을 등록했습니다.');
-    } catch {if(valid())showToast('댓글을 저장하지 못했습니다. 정책과 본문 버전을 확인해주세요.');}
+    } catch {if(valid())showToast((globalThis.window?.GlobalUI?.literal ?? String)('댓글을 저장하지 못했습니다. 정책과 본문 버전을 확인해주세요.'));}
     return;
   }
 
   const savedUser = JSON.parse(localStorage.getItem('webnovels_user') || 'null');
   if (!savedUser) {
-    showToast('🔒 댓글 작성은 로그인 회원만 가능합니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('🔒 댓글 작성은 로그인 회원만 가능합니다.'));
     switchWebNovelsView('view-auth');
     return;
   }
@@ -2782,7 +2782,7 @@ window.handleReaderCommentSubmit = async function(workId, episodeId) {
   if (policy) {
     // 1-1. 댓글 허용 여부
     if (policy.comments_enabled === false || policy.commentsEnabled === false) {
-      showToast('🚫 작가님의 설정에 의해 이 작품의 신규 댓글 작성이 일시 제한되었습니다.');
+      showToast((globalThis.window?.GlobalUI?.literal ?? String)('🚫 작가님의 설정에 의해 이 작품의 신규 댓글 작성이 일시 제한되었습니다.'));
       return;
     }
 
@@ -2820,9 +2820,9 @@ window.handleReaderCommentSubmit = async function(workId, episodeId) {
   const paragraph = window._paragraphComment;
   const spoiler = document.getElementById('readerCommentSpoiler')?.checked || false;
   const result = await window.WebNovelsAdmin?.addCommentToEpisode(workId, episodeId, userId, nickname, contentText, null, { anchorParagraph: paragraph?.paragraphIndex, quoteText: paragraph?.quoteText, contentVersion: paragraph?.contentVersion, isSpoiler: spoiler });
-  if (!result?.success) return showToast(result?.error || '댓글을 저장하지 못했습니다.');
+  if (!result?.success) return showToast(result?.error || (globalThis.window?.GlobalUI?.literal ?? String)('댓글을 저장하지 못했습니다.'));
 
-  showToast('🎉 감상평이 성공적으로 등록되었습니다.');
+  showToast((globalThis.window?.GlobalUI?.literal ?? String)('🎉 감상평이 성공적으로 등록되었습니다.'));
   input.value = '';
   window._paragraphComment = null;
   loadEpisodeComments(workId, episodeId);
@@ -2841,12 +2841,12 @@ window.handleReaderReplySubmit = async function(workId, episodeId, parentId) {
       if(!valid())return;
       if(input.value===original)input.value='';await loadEpisodeComments(workId,episodeId);
       if(valid())showToast('답글을 등록했습니다.');
-    } catch {if(valid())showToast('답글을 저장하지 못했습니다.');}
+    } catch {if(valid())showToast((globalThis.window?.GlobalUI?.literal ?? String)('답글을 저장하지 못했습니다.'));}
     return;
   }
   const savedUser = JSON.parse(localStorage.getItem('webnovels_user') || 'null');
   if (!savedUser) {
-    showToast('🔒 답글 작성은 로그인 회원만 가능합니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('🔒 답글 작성은 로그인 회원만 가능합니다.'));
     switchWebNovelsView('view-auth');
     return;
   }
@@ -2861,15 +2861,15 @@ window.handleReaderReplySubmit = async function(workId, episodeId, parentId) {
   const nickname = savedUser.nickname || savedUser.username || '독자';
 
   const result = await window.WebNovelsAdmin?.addCommentToEpisode(workId, episodeId, userId, nickname, input.value.trim(), parentId);
-  if (!result?.success) return showToast(result?.error || '답글을 저장하지 못했습니다.');
+  if (!result?.success) return showToast(result?.error || (globalThis.window?.GlobalUI?.literal ?? String)('답글을 저장하지 못했습니다.'));
 
-  showToast('💬 답글이 등록되었습니다.');
+  showToast((globalThis.window?.GlobalUI?.literal ?? String)('💬 답글이 등록되었습니다.'));
   input.value = '';
   loadEpisodeComments(workId, episodeId);
 };
 
 window.handleLikeComment = async function(commentId) {
-  if(!window.ReaderHub?.active())return showToast('댓글 공감 기능을 다시 확인해주세요.');
+  if(!window.ReaderHub?.active())return showToast((globalThis.window?.GlobalUI?.literal ?? String)('댓글 공감 기능을 다시 확인해주세요.'));
   if(!window.WebNovelsAuth?.getActor()?.reader)return showToast('독자 로그인이 필요합니다.');
   const workId=window._currentReadingWorkId;
   const episode=activeWork?.episodes?.find(e=>Number(e.episodeNumber)===Number(window._currentReadingEpNum));
@@ -2881,8 +2881,8 @@ window.handleLikeComment = async function(commentId) {
     if(!window.ReaderSession.valid(reading))return;
     const count=document.getElementById('likeCount-'+commentId);
     if(count)count.textContent=String(result.likes);
-    showToast(result.liked?'댓글에 공감했습니다.':'공감을 취소했습니다.');
-  } catch {if(window.ReaderSession.valid(reading))showToast('댓글 공감에 실패했습니다.');}
+    showToast(result.liked?(globalThis.window?.GlobalUI?.literal ?? String)('댓글에 공감했습니다.'):(globalThis.window?.GlobalUI?.literal ?? String)('공감을 취소했습니다.'));
+  } catch {if(window.ReaderSession.valid(reading))showToast((globalThis.window?.GlobalUI?.literal ?? String)('댓글 공감에 실패했습니다.'));}
 };
 
 

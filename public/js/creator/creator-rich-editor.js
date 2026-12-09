@@ -1,6 +1,8 @@
 /* Contenteditable adapter: canonical textarea/engine IDs and IME autosave stay intact. */
 (function() {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   const $=id=>document.getElementById(id);
   let currentDocument=null, enabled=false, invalid=false, composing=false, initialized=false, listening=false, savedRange=null;
   const commands=['bold','italic','underline','justifyLeft','justifyCenter','justifyRight'];
@@ -50,9 +52,9 @@
   }
   function sync() {
     if(!enabled||$('creatorRichBody')?.contentEditable!=='true')return;
-    try{currentDocument=read();invalid=false;$('newEpContent').value=model().text(currentDocument);$('creatorRichNotice').textContent='문단·줄바꿈·강조·정렬을 저장합니다. 글꼴과 글자 크기는 독자 설정을 따릅니다.';
+    try{currentDocument=read();invalid=false;$('newEpContent').value=model().text(currentDocument);$('creatorRichNotice').textContent=interfaceCopy('문단·줄바꿈·강조·정렬을 저장합니다. 글꼴과 글자 크기는 독자 설정을 따릅니다.');
       $('newEpContent').dispatchEvent(new Event('input',{bubbles:true}));
-    }catch{invalid=true;if(currentDocument)$('creatorRichBody').replaceChildren(...currentDocument.paragraphs.map(p=>model().paragraph(p)));$('creatorRichNotice').textContent='서식 또는 분량 한도를 넘어 방금 입력은 반영하지 못했습니다. 직전 원고는 유지됩니다. 원고를 나누어 작성해주세요.';}
+    }catch{invalid=true;if(currentDocument)$('creatorRichBody').replaceChildren(...currentDocument.paragraphs.map(p=>model().paragraph(p)));$('creatorRichNotice').textContent=interfaceCopy('서식 또는 분량 한도를 넘어 방금 입력은 반영하지 못했습니다. 직전 원고는 유지됩니다. 원고를 나누어 작성해주세요.');}
     updateToolbar();
   }
   function mount(snapshot,readOnly,contentType) {
@@ -69,14 +71,14 @@
     const body=$('creatorRichBody');if(!body||initialized)return;initialized=true;
     body.addEventListener('input',sync);
     for(const name of ['keyup','mouseup'])body.addEventListener(name,updateToolbar);
-    body.addEventListener('drop',event=>{event.preventDefault();$('creatorRichNotice').textContent='문서는 Word에서 복사한 뒤 붙여넣어주세요. 이미지는 웹툰 이미지 업로더를 이용해주세요.';});
+    body.addEventListener('drop',event=>{event.preventDefault();$('creatorRichNotice').textContent=interfaceCopy('문서는 Word에서 복사한 뒤 붙여넣어주세요. 이미지는 웹툰 이미지 업로더를 이용해주세요.');});
     body.addEventListener('compositionstart',()=>{if(!editable())return;composing=true;$('newEpContent').dispatchEvent(new Event('compositionstart'));updateToolbar();});
     body.addEventListener('compositionend',()=>{if(!composing)return;composing=false;$('newEpContent').dispatchEvent(new Event('compositionend'));updateToolbar();});
     body.addEventListener('blur',()=>{if(!composing)return;composing=false;sync();$('newEpContent').dispatchEvent(new Event('compositionend'));updateToolbar();});
     body.addEventListener('paste',event=>{
       if(!enabled||body.contentEditable!=='true')return;
       event.preventDefault();
-      if(composing){$('creatorRichNotice').textContent='한글 입력을 마친 뒤 붙여넣어주세요.';return;}
+      if(composing){$('creatorRichNotice').textContent=interfaceCopy('한글 입력을 마친 뒤 붙여넣어주세요.');return;}
       if(!editable())return;
       try {
         const html=event.clipboardData?.getData('text/html'),plain=event.clipboardData?.getData('text/plain')||'';
@@ -87,15 +89,15 @@
         const range=selection.getRangeAt(0),fragment=document.createDocumentFragment();
         for(const p of result.document.paragraphs)fragment.append(model().paragraph(p));
         const last=fragment.lastChild;range.deleteContents();range.insertNode(fragment);range.setStartAfter(last);range.collapse(true);selection.removeAllRanges();selection.addRange(range);sync();
-        if(result.warnings.length)$('creatorRichNotice').textContent='본문 서식을 붙여넣었습니다. '+result.warnings.join(', ')+'는 보존되지 않습니다. 발행 전 미리보기를 확인해주세요.';
-      }catch{$('creatorRichNotice').textContent='붙여넣지 못했습니다. 원본은 유지됩니다. 내용을 나누어 붙여넣어주세요.';}
+        if(result.warnings.length)$('creatorRichNotice').textContent=interfaceCopy('본문 서식을 붙여넣었습니다. ')+result.warnings.join(', ')+interfaceCopy('는 보존되지 않습니다. 발행 전 미리보기를 확인해주세요.');
+      }catch{$('creatorRichNotice').textContent=interfaceCopy('붙여넣지 못했습니다. 원본은 유지됩니다. 내용을 나누어 붙여넣어주세요.');}
     });
     $('creatorRichEditor')?.querySelectorAll('[data-rich-command]').forEach(button=>{
       button.onmousedown=e=>e.preventDefault();
       button.onclick=()=>{
         if(!editable()||!commands.includes(button.dataset.richCommand)||typeof document.execCommand!=='function')return;
         const range=ownedRange()||toolbarRange();
-        if(!range){$('creatorRichNotice').textContent='서식을 적용할 본문 위치를 먼저 선택해주세요.';updateToolbar();return;}
+        if(!range){$('creatorRichNotice').textContent=interfaceCopy('서식을 적용할 본문 위치를 먼저 선택해주세요.');updateToolbar();return;}
         // Keyboard focus may move into the toolbar without losing the selected body range.
         const restored=range.cloneRange(),selection=window.getSelection();body.focus({preventScroll:true});
         selection.removeAllRanges();selection.addRange(restored);

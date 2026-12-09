@@ -1,5 +1,13 @@
 (function(){
  'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
+  function copyLabel(...args) {
+    const element = el(...args);
+    element.setAttribute?.("data-global-copy","");
+    return element;
+  }
+
  const actor=()=>window.WebNovelsAuth?.getActor(),active=()=>window.WEBNOVELS_CONFIG?.adminRecoveryReviewEnabled===true;
  const can=p=>actor()?.admin?.role==='SUPER_ADMIN'||actor()?.admin?.permissions?.includes(p);
  const labels={PENDING:'검토 대기',HOLD:'자료 보완·보류',REJECTED:'반려',READY_FOR_RESTORE_REVIEW:'후속 복원 검증 준비'};
@@ -28,7 +36,7 @@
  }
  function show(c){
   host.replaceChildren();const d=c.detail,r=d.request;
-  el(host,'h3','원고 복구 검토');status(host,'이 결정은 검토 의견입니다. 회차 복원·권리 승인·공개는 별도 절차로 진행합니다.');
+  copyLabel(host,'h3','원고 복구 검토');status(host,'이 결정은 검토 의견입니다. 회차 복원·권리 승인·공개는 별도 절차로 진행합니다.');
   el(host,'p',`요청 ${r.id} · 작품 ${r.workId} · ${r.episodeNumber}화 · 제출 버전 ${r.revision} · 원본 연결 버전 ${r.sourceRevision}`);
   el(host,'p',`원본 SHA-256 ${r.fileSha256}`);el(host,'p',d.note);
   status(host,d.eligible?'제출 대상과 원본 연결이 유지되고 있습니다.':'현재 소유권·상태·원본 또는 대상이 변경되었습니다. 원고 열람과 준비 결정은 제한됩니다.');
@@ -47,7 +55,7 @@
      c.access=result.accessId;c.privateArea.replaceChildren();el(c.privateArea,'h4',`제출 버전 ${result.revision} · ${result.title}`);el(c.privateArea,'pre',result.content);el(c.privateArea,'p',result.authorComment);
      button(c.privateArea,'원고 닫기',()=>c.privateArea.replaceChildren());status(c.privateArea,'제출 당시 원고를 열람했습니다. 현재 편집본과 구분해주세요.');
     }else{
-     const url=URL.createObjectURL(result);try{const a=el(c.privateArea,'a','검증된 원본 다운로드');a.href=url;a.download='recovery-original.bin';a.click();a.remove();}finally{URL.revokeObjectURL(url);}
+     const url=URL.createObjectURL(result);try{const a=copyLabel(c.privateArea,'a','검증된 원본 다운로드');a.href=url;a.download='recovery-original.bin';a.click();a.remove();}finally{URL.revokeObjectURL(url);}
      status(c.privateArea,'서버가 요청의 원본 SHA-256과 크기를 확인했습니다. 권리 증명은 별도로 필요합니다.');
     }
    }catch(e){if(current(c)){c.error='결과 미확인: '+(e.code||e.message)+'. 동일 요청으로 다시 확인해주세요.';
@@ -68,8 +76,8 @@
    const evidence=field(form,'검토 근거 참조·후속 확인 사항 (최대 2000자)');evidence.maxLength=2000;
    const checks={};for(const [key,label] of [['rightsChecked','권리 근거 직접 확인'],['ratingChecked','등급·유해성 검토'],['aiChecked','AI 사용 고지 검토']]){const n=field(form,label,'input');n.type='checkbox';checks[key]=n;}
    const confirm=field(form,'검토 의견을 저장하고 작가에게 전달합니다','input');confirm.type='checkbox';
-   const submit=el(form,'button','검토 의견 저장');submit.type='submit';
-   form.onsubmit=e=>{e.preventDefault();if(!confirm.checked){feedback.textContent='검토 의견 저장을 확인해주세요.';return;}
+   const submit=copyLabel(form,'button','검토 의견 저장');submit.type='submit';
+   form.onsubmit=e=>{e.preventDefault();if(!confirm.checked){feedback.textContent=interfaceCopy('검토 의견 저장을 확인해주세요.');return;}
     return dispatch({action:'recovery-decide',data:{requestId:crypto.randomUUID(),recoveryId:c.id,contextDigest:d.contextDigest,revision:d.reviewRevision,decision:decision.value,reason:reason.value,evidence:evidence.value,accessId:c.access,
      rightsChecked:checks.rightsChecked.checked,ratingChecked:checks.ratingChecked.checked,aiChecked:checks.aiChecked.checked}});
    };
@@ -80,7 +88,7 @@
   const c={generation:++generation,user:actor()?.userId,isCurrent:options.isCurrent||(()=>true)};currentContext=c;
   status(root,'복구 검토 요청을 불러오는 중입니다…');const offset=options.offset||0;
   try{
-   const result=await window.WebNovelsAuth.api(query('recovery-list',{offset}));if(!current(c))return;root.replaceChildren();el(root,'h3','원고 복구 요청 검토함');
+   const result=await window.WebNovelsAuth.api(query('recovery-list',{offset}));if(!current(c))return;root.replaceChildren();copyLabel(root,'h3','원고 복구 요청 검토함');
    status(root,'작가의 비공개 제출을 검토합니다. 후속 복원 계획과 공개 승인은 별도입니다.');
    if(!result.requests.length)status(root,'복구 요청이 없습니다.');
    for(const r of result.requests){const card=el(root,'article');el(card,'p',`작품 ${r.workId} · ${r.episodeNumber}화 · ${labels[r.review?.status]||'검토 대기'}`);button(card,'요청 상세',()=>detail({...c,id:r.id}));}

@@ -1,6 +1,14 @@
 /* Stage 43: In-app reader notifications inbox & comment spoiler blur helper. Text/DOM nodes only; zero innerHTML. */
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
+  function copyNode(...args) {
+    const element = node(...args);
+    element.setAttribute?.("data-global-copy","");
+    return element;
+  }
+
 
   const $ = id => document.getElementById(id);
   const SAFE_PATH_RE = /^\/(?!\/)[A-Za-z0-9/_?=&%-]*$/;
@@ -312,13 +320,13 @@
       card.classList?.add('is-spoiler-comment');
       if (bodyEl && !existingBtn) {
         bodyEl.classList?.add('spoiler-blurred');
-        const toggleBtn = node('button', '스포일러가 포함된 댓글입니다. 클릭하여 보기', 'btn btn-outline btn-xs spoiler-gate-btn');
+        const toggleBtn = copyNode('button', '스포일러가 포함된 댓글입니다. 클릭하여 보기', 'btn btn-outline btn-xs spoiler-gate-btn');
         toggleBtn.type = 'button';
         toggleBtn.setAttribute('aria-expanded', 'false');
         toggleBtn.addEventListener('click', () => {
           const revealed = bodyEl.classList.toggle('spoiler-blurred') === false;
           toggleBtn.setAttribute('aria-expanded', String(revealed));
-          toggleBtn.textContent = revealed ? '스포일러 다시 가리기' : '스포일러가 포함된 댓글입니다. 클릭하여 보기';
+          toggleBtn.textContent = revealed ? interfaceCopy('스포일러 다시 가리기') : interfaceCopy('스포일러가 포함된 댓글입니다. 클릭하여 보기');
         });
         if (typeof bodyEl.before === 'function') bodyEl.before(toggleBtn);
         else card.append(toggleBtn);

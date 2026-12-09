@@ -1,6 +1,8 @@
 // Stage 9 administrator operations. The old console remains dormant until cutover.
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   // Mark only fixed interface labels. Member and manuscript values use the plain renderer.
   function copyLabel(...args) {
     const element = el(...args);
@@ -113,13 +115,13 @@
     const crumbs = document.getElementById('adminBreadcrumbs'); crumbs?.replaceChildren();
     if (crumbs) { el(crumbs, 'span', '관리자'); if (group) el(crumbs, 'span', '/ ' + group.label); if (tab) el(crumbs, 'span', '/ ' + tab.label); }
     const heading = document.getElementById('adminWorkspaceHeading'), description = document.getElementById('adminWorkspaceDescription');
-    if (heading) heading.textContent = tab?.label || '관리자 작업 영역';
+    if (heading) heading.textContent = tab?.label || interfaceCopy('관리자 작업 영역');
     const descriptions = {
       home: '현재 운영 현황을 확인하고 필요한 업무로 이동하세요.', content: '작품과 회차를 확인하고, 관리자가 직접 추천 작품을 선정합니다.',
       members: '독자와 작가의 계정 상태 및 지원 이력을 구분해 확인하세요.', finance: '충전 입금을 대조하고 작가의 정산 승인과 송금 기록을 관리합니다.',
       inbox: '신고, 공개본 변경, 원고 복구와 문의를 업무별로 처리하세요. 최초 발행은 작가가 직접 진행합니다.', settings: '서비스 운영 조건과 외부 연결, 운영 권한 및 처리 기록을 관리하세요.'
     };
-    if (description) description.textContent = descriptions[group?.key] || '주소와 접근 권한을 확인해 주세요.';
+    if (description) description.textContent = descriptions[group?.key] || interfaceCopy('주소와 접근 권한을 확인해 주세요.');
     const identity = document.getElementById('adminConsoleIdentity');
     if (identity) identity.textContent = `${own()?.nickname || '관리자'} · ${own()?.role === 'SUPER_ADMIN' ? '최고 관리자' : '업무 관리자'}`;
     const form = document.getElementById('adminGlobalSearch'), input = document.getElementById('adminGlobalSearchInput'), results = document.getElementById('adminGlobalSearchResults');
@@ -144,7 +146,7 @@
           }
         } catch { }
       }
-      if (!count) el(results, 'p', '일치하는 메뉴가 없습니다. 회원·작품 검색은 각 업무 화면에서 이용해 주세요.');
+      if (!count) copyLabel(results, 'p', '일치하는 메뉴가 없습니다. 회원·작품 검색은 각 업무 화면에서 이용해 주세요.');
     };
   }
   function availableSources() { return sources.filter(([, , perm]) => can(perm) || can('CASE_READ')); }
@@ -171,7 +173,7 @@
     bar.hidden = false;
     const tools = el(bar, 'div', null, 'finance-tools');
     copyLabel(tools, 'strong', '입금·정산 현황');
-    const refresh = el(tools, 'button', '건수 새로고침', 'btn btn-outline btn-sm');
+    const refresh = copyLabel(tools, 'button', '건수 새로고침', 'btn btn-outline btn-sm');
     refresh.type = 'button';
     const status = el(tools, 'span', '', 'small');
     status.setAttribute('role', 'status');
@@ -187,7 +189,7 @@
       const seq = ++request;
       const valid = () => seq === request && refreshFinance === load && isCurrent() && own()?.role === 'SUPER_ADMIN';
       if (!valid()) return;
-      status.textContent = '건수 조회 중…';
+      status.textContent = interfaceCopy('건수 조회 중…');
       for (const [, card, count] of counts) { card.className = ''; count.textContent = '—'; }
       try {
         const { queues } = await window.WebNovelsAuth.api('/api/v2/admin/cms/work-queues');
@@ -197,9 +199,9 @@
           count.textContent = queues[key].toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR') + '건';
           card.className = queues[key] ? 'needs-action' : '';
         }
-        status.textContent = new Date().toLocaleTimeString('ko-KR') + ' 조회';
+        status.textContent = new Date().toLocaleTimeString('ko-KR') + interfaceCopy(' 조회');
       } catch {
-        if (valid()) status.textContent = '건수를 확인할 수 없습니다. 각 목록에서 확인하거나 다시 조회하세요.';
+        if (valid()) status.textContent = interfaceCopy('건수를 확인할 수 없습니다. 각 목록에서 확인하거나 다시 조회하세요.');
       }
     }
     refresh.onclick = refreshFinance = load;
@@ -223,12 +225,12 @@
         const warning=delayed.length>0;
         box.className=warning?'reserve-warning':'reserve-ok';
         status.setAttribute('role',warning?'alert':'status');
-        status.textContent=(warning?'입금 감시 지연 · '+delayed.join(', ')+' 신규 주문 일시 중지':'충전 지원 네트워크 입금 감시 정상')+
-          (result.delayed.includes('BSC')?' · 기존 BSC 입금 감시 지연':'')+' · '+new Date(result.checkedAt).toLocaleTimeString('ko-KR')+' 확인';
+        status.textContent=(warning?interfaceCopy('입금 감시 지연 · ')+delayed.join(', ')+interfaceCopy(' 신규 주문 일시 중지'):interfaceCopy('충전 지원 네트워크 입금 감시 정상'))+
+          (result.delayed.includes('BSC')?interfaceCopy(' · 기존 BSC 입금 감시 지연'):'')+' · '+new Date(result.checkedAt).toLocaleTimeString('ko-KR')+interfaceCopy(' 확인');
       }catch{
         if(!valid())return;
         box.className='reserve-warning';status.setAttribute('role','alert');
-        status.textContent='입금 감시 상태를 확인할 수 없습니다. 잠시 후 다시 확인합니다.';
+        status.textContent=interfaceCopy('입금 감시 상태를 확인할 수 없습니다. 잠시 후 다시 확인합니다.');
       }
       if(valid())watchTimer=window.setTimeout?.(refresh,60000);
     }
@@ -240,7 +242,7 @@
     const status = copyLabel(section, 'p', '처리할 건수를 불러오는 중입니다…'); status.setAttribute('role', 'status');
     const cards = el(section, 'div', null, 'admin-overview-grid');
     async function load() {
-      status.textContent = '처리할 건수를 불러오는 중입니다…';
+      status.textContent = interfaceCopy('처리할 건수를 불러오는 중입니다…');
       try {
         const { queues } = await window.WebNovelsAuth.api('/api/v2/admin/cms/work-queues');
         if (!isCurrent()) return;
@@ -262,7 +264,7 @@
       } catch {
         if (!isCurrent()) return;
         cards.replaceChildren();
-        status.textContent = '처리 대기 건수를 불러오지 못했습니다.';
+        status.textContent = interfaceCopy('처리 대기 건수를 불러오지 못했습니다.');
         button(status, '다시 불러오기', () => { if (isCurrent()) return load(); });
       }
     }
@@ -297,7 +299,7 @@
     async function load(){
       if(!isCurrent())return;
       const turn=++generation;
-      content.replaceChildren();pages.replaceChildren();feedback.textContent='신고 내역을 불러오는 중입니다…';
+      content.replaceChildren();pages.replaceChildren();feedback.textContent=interfaceCopy('신고 내역을 불러오는 중입니다…');
       try{
         const query=new URLSearchParams({status,offset:String(offset)});
         if(workId)query.set('workId',workId);
@@ -309,7 +311,7 @@
           drawWork(data.work,data.reports);
         }else{
           if(!Array.isArray(data?.items))throw Error('INVALID_COPYRIGHT_REVIEW');
-          if(!data.items.length)feedback.textContent='조회할 저작권 신고가 없습니다.';
+          if(!data.items.length)feedback.textContent=interfaceCopy('조회할 저작권 신고가 없습니다.');
           for(const item of data.items){
             const href=path({workId:item.workId,status});if(!href)continue;
             const row=el(content,'article',null,'admin-overview-card');
@@ -322,19 +324,19 @@
           link(pages,'다음',path({status,...(workId?{workId}:{}),offset:String(data.nextOffset)}));
       }catch{
         if(!isCurrent()||turn!==generation)return;
-        feedback.textContent='저작권 신고를 불러오지 못했습니다.';
+        feedback.textContent=interfaceCopy('저작권 신고를 불러오지 못했습니다.');
         button(pages,'다시 불러오기',load);
       }
     }
     function drawWork(work,reports){
       el(content,'h4',work.title);
-      el(content,'p',work.pendingCount?`이 작품의 미처리 신고 ${work.pendingCount}건을 함께 처리합니다.`:'처리 대기 중인 신고가 없습니다.');
+      el(content,'p',work.pendingCount?`이 작품의 미처리 신고 ${work.pendingCount}건을 함께 처리합니다.`:interfaceCopy('처리 대기 중인 신고가 없습니다.'));
       for(const report of reports){
         const card=el(content,'article',null,'admin-overview-card');
         el(card,'strong',`${report.reporterType==='MEMBER'?'회원':'비회원'} · ${relationship[report.relationship]||'기타 신고자'} · ${format(report.createdAt)}`);
-        el(card,'p','접수번호 '+report.reportId);
-        el(card,'p','회신용 이메일 '+report.contactEmail);
-        if(report.source)el(card,'p','원본 주소 '+report.source);
+        el(card,'p',interfaceCopy('접수번호 ')+report.reportId);
+        el(card,'p',interfaceCopy('회신용 이메일 ')+report.contactEmail);
+        if(report.source)el(card,'p',interfaceCopy('원본 주소 ')+report.source);
         el(card,'p',report.details,'copyright-report-details');
         if(report.decision)el(card,'p',`${reviewState[report.decision]||'검토 완료'} · ${format(report.reviewedAt)} · ${report.reviewReason||''}`);
       }
@@ -357,20 +359,20 @@
       let request=null;
       form.onsubmit=async event=>{
         event.preventDefault();if(!isCurrent()||send.disabled)return;
-        const why=reason.value.trim();if(why.length<3){result.textContent='결정 사유를 3자 이상 입력해 주세요.';return;}
+        const why=reason.value.trim();if(why.length<3){result.textContent=interfaceCopy('결정 사유를 3자 이상 입력해 주세요.');return;}
         if(deleting&&password.value!==confirmation.value){result.textContent=errorLabels.PASSWORD_CONFIRMATION_MISMATCH;return;}
         if(request?.reason!==why)request={id:crypto.randomUUID(),reason:why};
         const body={workId,version:work.workVersion,requestId:request.id,reason:why};
         if(deleting){body.password=password.value;body.passwordConfirmation=confirmation.value;password.value=confirmation.value='';}
-        send.disabled=true;result.textContent='결정을 저장하고 있습니다…';
+        send.disabled=true;result.textContent=interfaceCopy('결정을 저장하고 있습니다…');
         try{
           const response=await window.WebNovelsAuth.api(endpoint+(deleting?'copyright-delete':'copyright-republish'),{method:'POST',body:JSON.stringify(body)});
           if(!isCurrent())return;
           if(response?.saved!==true||response.workId!==workId||response.decision!==decision)throw Error('INVALID_COPYRIGHT_REVIEW');
           await load();
-          if(isCurrent()&&!feedback.textContent)feedback.textContent=deleting?'작품을 휴지통으로 옮겼습니다.'
-            :response.visible?'작품을 다시 게시했습니다.':'저작권 신고를 처리했습니다. 작품의 별도 공개 제한은 유지됩니다.';
-        }catch(error){if(isCurrent())result.textContent=errorLabels[errorText(error)]||'결정을 저장하지 못했습니다. 다시 시도해 주세요.';}
+          if(isCurrent()&&!feedback.textContent)feedback.textContent=deleting?interfaceCopy('작품을 휴지통으로 옮겼습니다.')
+            :response.visible?interfaceCopy('작품을 다시 게시했습니다.'):interfaceCopy('저작권 신고를 처리했습니다. 작품의 별도 공개 제한은 유지됩니다.');
+        }catch(error){if(isCurrent())result.textContent=errorLabels[errorText(error)]||interfaceCopy('결정을 저장하지 못했습니다. 다시 시도해 주세요.');}
         finally{send.disabled=false;}
       };
     }
@@ -457,8 +459,8 @@
         if (window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true) {
           root().replaceChildren();
           const note = el(root(), 'aside', null, 'co-panel');
-          el(note, 'strong', 'TEST 샌드박스 전용 영역 — LIVE 온체인/정산 원장과 완전 격리');
-          el(note, 'p', '이 메뉴의 시험 계좌/포인트/결제 도구는 LIVE 운영 원장에 반영되지 않습니다.', 'small text-muted');
+          copyLabel(note, 'strong', 'TEST 샌드박스 전용 영역 — LIVE 온체인/정산 원장과 완전 격리');
+          copyLabel(note, 'p', '이 메뉴의 시험 계좌/포인트/결제 도구는 LIVE 운영 원장에 반영되지 않습니다.', 'small text-muted');
           const host = el(root(), 'div');
           await window.VirtualAccounts.render(host); return;
         }
@@ -517,7 +519,7 @@
           const dashboard = await api('dashboard');
           if (isCurrent()) dashboardTotals(totals, dashboard);
         } catch {
-          if (isCurrent()) el(totals, 'p', '전체 운영 현황을 불러오지 못했습니다.');
+          if (isCurrent()) copyLabel(totals, 'p', '전체 운영 현황을 불러오지 못했습니다.');
         }
         await Promise.all(queues);
         return;
@@ -541,14 +543,14 @@
         dashboardTotals(root(), result);
         overview();
       } else if (page === 'accounts') {
-        el(root(), 'h3', '계정 지원 · 조회');
+        copyLabel(root(), 'h3', '계정 지원 · 조회');
         if (!result.accounts?.length) message('조회 결과가 0건입니다.');
         for (const item of result.accounts || []) {
           const card = el(root(), 'article', null, 'co-panel');
           el(card, 'p', `${item.id} · ${item.nickname || item.pen_name || ''} · ${item.status}`);
           if (can('ACCOUNT_MODERATE') && ['ACTIVE', 'APPROVED', 'SUSPENDED'].includes(item.status))
             button(card, item.status === 'SUSPENDED' ? '정지 해제' : '계정 정지', async () => {
-              const reason = prompt('계정 조치 사유 (3~500자)'); if (!reason || reason.trim().length < 3) return;
+              const reason = prompt(interfaceCopy('계정 조치 사유 (3~500자)')); if (!reason || reason.trim().length < 3) return;
               try {
                 await api('account-moderate', {
                   kind, accountId: item.id,
@@ -560,7 +562,7 @@
         }
         message('비밀번호 변경·계정 삭제는 이 화면에서 제공하지 않습니다.');
       } else if (page === 'cases') {
-        el(root(), 'h3', '신고·검수 처리함');
+        copyLabel(root(), 'h3', '신고·검수 처리함');
         for (const [key, label] of availableSources())
           button(root(), label, () => { if (isCurrent()) workflowNavigate('cases', { source: key }); }, key === source ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm');
         if (!result.cases?.length) message('대기 중인 항목이 0건입니다.');
@@ -570,7 +572,7 @@
           if (can('CASE_RESOLVE') || can(item.source === 'CONTENT_REVIEW' ? 'CONTENT_REVIEW' : 'COMMENT_REPORT'))
             for (const [decision, label] of [['RESOLVE', '조치'], ['REJECT', '기각']])
               button(card, label, async () => {
-                const reason = prompt('처리 사유 (3~500자)'); if (!reason || reason.trim().length < 3) return;
+                const reason = prompt(interfaceCopy('처리 사유 (3~500자)')); if (!reason || reason.trim().length < 3) return;
                 try {
                   await api('case-resolve', { source: item.source, caseId: item.id, decision, reason: reason.trim() });
                   await render();
@@ -578,29 +580,29 @@
               });
         }
       } else if (page === 'appeals') {
-        el(root(), 'h3', '이의제기 처리함');
+        copyLabel(root(), 'h3', '이의제기 처리함');
         if (!result.appeals?.length) message('대기 중인 이의제기가 없습니다.');
         for (const item of result.appeals || []) {
           const card = el(root(), 'article', null, 'co-panel');
           el(card, 'p', `${item.source} · ${item.sourceId} · ${item.reason} · ${item.created_at}`);
           if (can('CASE_RESOLVE')) for (const [decision, label] of [['ACCEPT', '접수'], ['REJECT', '기각']])
             button(card, label, async () => {
-              const reason = prompt('심사 사유 (3~500자)'); if (!reason || reason.trim().length < 3) return;
+              const reason = prompt(interfaceCopy('심사 사유 (3~500자)')); if (!reason || reason.trim().length < 3) return;
               try { await api('appeal-resolve', { appealId: item.id, decision, reason: reason.trim() }); await render(); }
               catch (e) { message('이의제기 처리 실패: ' + errorText(e)); }
             });
         }
       } else if (page === 'works') {
-        el(root(), 'h3', '작품 노출·큐레이션');
+        copyLabel(root(), 'h3', '작품 노출·큐레이션');
         if (!result.works?.length) message('조회 결과가 0건입니다.');
         for (const work of result.works || []) {
           const card = el(root(), 'article', null, 'co-panel');
           el(card, 'p', `${work.title} · ${work.moderation_state} · #${work.id}`);
-          if (can('CONTENT_MODERATE')) el(card,'p','작품 전체 숨김은 비밀번호 확인을 지원하는 작품·회차 관리 화면에서 처리할 수 있습니다.');
+          if (can('CONTENT_MODERATE')) copyLabel(card,'p','작품 전체 숨김은 비밀번호 확인을 지원하는 작품·회차 관리 화면에서 처리할 수 있습니다.');
           if (!window.AdminDisplay && can('CURATION_WRITE')) for (const [flag, label] of [['is_top_recommended', '추천'],
           ['is_popular_work', '인기'], ['is_new_work', '신작']])
             button(card, `${label} ${work[flag] ? '해제' : '설정'}`, async () => {
-              const reason = prompt('편집 사유 (3~500자)'); if (!reason || reason.trim().length < 3) return;
+              const reason = prompt(interfaceCopy('편집 사유 (3~500자)')); if (!reason || reason.trim().length < 3) return;
               try {
                 await api('curate', {
                   workId: work.id, version: work.version, flag,
@@ -611,13 +613,13 @@
             });
         }
       } else if (page === 'roles') {
-        el(root(), 'h3', '관리 권한');
+        copyLabel(root(), 'h3', '관리 권한');
         for (const item of result.roles || []) {
           const card = el(root(), 'article', null, 'co-panel');
           el(card, 'p', `${item.nickname} · ${item.role} · ${item.is_active ? '활성' : '비활성'}`);
-          if (item.role !== 'SUB_ADMIN') { el(card, 'p', '최고 관리자 권한은 이 화면에서 변경하지 않습니다.'); continue; }
+          if (item.role !== 'SUB_ADMIN') { copyLabel(card, 'p', '최고 관리자 권한은 이 화면에서 변경하지 않습니다.'); continue; }
           if (!window.WEBNOVELS_CONFIG?.adminRoleChangesEnabled) {
-            el(card, 'p', (item.permissions || []).join(', ') || '설정된 권한 없음'); continue;
+            el(card, 'p', (item.permissions || []).join(', ') || interfaceCopy('설정된 권한 없음')); continue;
           }
           const form = el(card, 'form');
           for (const [key, label] of rolePermissions) {
@@ -628,7 +630,7 @@
           const save = button(form, '권한 저장', null, 'btn btn-primary btn-sm'); save.type = 'submit';
           form.onsubmit = async event => {
             event.preventDefault();
-            const reason = prompt('변경 사유 (3~500자)'); if (!reason || reason.trim().length < 3) return;
+            const reason = prompt(interfaceCopy('변경 사유 (3~500자)')); if (!reason || reason.trim().length < 3) return;
             save.disabled = true;
             try {
               await api('role-update', {
@@ -642,7 +644,7 @@
           '기존 권한 문자열은 보존되며, 이 화면은 9단계 운영 권한만 편집합니다.' :
           '권한 변경은 추가 재인증 절차가 준비된 후 제공됩니다.');
       } else if (page === 'audit') {
-        el(root(), 'h3', '처리 기록');
+        copyLabel(root(), 'h3', '처리 기록');
         if (!result.events?.length) message('기록이 0건입니다.');
         for (const item of result.events || []) el(root(), 'p', `${item.created_at} · ${item.kind} · ${item.target} · ${item.action} · ${item.reason}`);
       }

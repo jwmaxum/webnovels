@@ -2616,12 +2616,12 @@
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
   <script src="/js/core/reader-arabic-messages.js?v=20261204g"></script>
   <script src="/js/core/reader-i18n.js?v=20261211a"></script>
-  <script src="/js/core/global-messages.js?v=20261211b"></script>
-  <script src="/js/core/global-ui.js?v=20261211a"></script>
+  <script src="/js/core/global-messages.js?v=20261212a"></script>
+  <script src="/js/core/global-ui.js?v=20261212a"></script>
   <script src="/js/core/studio-menus.js?v=20261211a"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=126"></script>
-  <script src="/js/core/role-modules.js?v=20261211b"></script>
+  <script src="/js/core/role-modules.js?v=20261212a"></script>
   <script src="/js/core/router.js?v=20261128s40"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
@@ -2656,15 +2656,15 @@
         </nav>
         <section id="creatorFileSection-import">
         <h4 data-global-copy>원고 가져오기</h4>
-        <p>TXT·DOCX·HWPX 파일을 선택해 제목·순서·변환 결과를 확인하세요. 파일당 2MiB, 본문 200,000자, 한 번에 20개까지 가능합니다. HWPX는 평문으로 가져오며 표·그림·서식 등 누락 경고를 확인해주세요. 암호화·스크립트 문서는 지원하지 않습니다. HWP 파일은 한글에서 HWPX 또는 TXT로 저장해주세요.</p>
+        <p data-global-copy>TXT·DOCX·HWPX 파일을 선택해 제목·순서·변환 결과를 확인하세요. 파일당 2MiB, 본문 200,000자, 한 번에 20개까지 가능합니다. HWPX는 평문으로 가져오며 표·그림·서식 등 누락 경고를 확인해주세요. 암호화·스크립트 문서는 지원하지 않습니다. HWP 파일은 한글에서 HWPX 또는 TXT로 저장해주세요.</p>
         <div id="creatorFileDrop" class="creator-file-drop"><label data-global-copy for="creatorFileInput">TXT·DOCX·HWPX 원고를 놓거나 선택하세요</label><input type="file" id="creatorFileInput" accept=".txt,.docx,.hwpx" multiple></div>
-        <p>새 비공개 초안으로 저장합니다. 저장 중 실패한 파일은 같은 요청으로 재시도합니다. 동일 파일을 다시 선택하면 별도의 새 초안으로 가져옵니다.</p>
+        <p data-global-copy>새 비공개 초안으로 저장합니다. 저장 중 실패한 파일은 같은 요청으로 재시도합니다. 동일 파일을 다시 선택하면 별도의 새 초안으로 가져옵니다.</p>
         <button data-global-copy type="button" id="creatorImportRun" class="btn btn-primary">확인한 파일 저장·재시도</button>
         <button data-global-copy type="button" id="creatorImportStop" class="btn btn-outline">나머지 파일 중단</button>
         </section>
         <section id="creatorFileSection-cover" hidden>
         <h4 data-global-copy>썸네일 선택·자르기</h4>
-        <p>JPEG·PNG, 최대 4MB·1,200만 픽셀. 2:3 비율로 자른 표지를 서버에서 다시 인코딩합니다. 원본은 비공개이며 작품이 공개되어야 공개 표지가 표시됩니다.</p>
+        <p data-global-copy>JPEG·PNG, 최대 4MB·1,200만 픽셀. 2:3 비율로 자른 표지를 서버에서 다시 인코딩합니다. 원본은 비공개이며 작품이 공개되어야 공개 표지가 표시됩니다.</p>
         <p id="creatorCoverPolicy" role="status"></p>
         <input data-global-copy type="file" id="creatorCoverInput" accept="image/jpeg,image/png" aria-label="표지 파일 선택">
         <canvas data-global-copy id="creatorCoverCanvas" width="600" height="900" aria-label="표지 자르기 미리보기"></canvas>
@@ -2676,10 +2676,10 @@
         <section id="creatorFileSection-export" hidden>
         <h4 data-global-copy>원고 백업</h4>
         <button data-global-copy type="button" id="creatorExportCurrent" class="btn btn-outline">편집 중 원고 TXT</button>
-        <button type="button" id="creatorExportList" class="btn btn-outline">저장된 회차·초안 TXT 선택</button>
+        <button data-global-copy type="button" id="creatorExportList" class="btn btn-outline">저장된 회차·초안 TXT 선택</button>
         <div id="creatorExportItems"></div>
         <button data-global-copy type="button" id="creatorExportAll" class="btn btn-outline">작품 전체 ZIP (회차·초안·목록)</button>
-        <p>ZIP에는 서버에 저장된 본문과 제목·회차 순서·공개/초안 상태·작가의 말이 포함됩니다. 편집 중 미동기 내용은 TXT로 별도 보관해주세요.</p>
+        <p data-global-copy>ZIP에는 서버에 저장된 본문과 제목·회차 순서·공개/초안 상태·작가의 말이 포함됩니다. 편집 중 미동기 내용은 TXT로 별도 보관해주세요.</p>
         <div id="creatorOriginalFiles"></div>
         </section>
         <div data-global-copy id="creatorImportList" aria-label="파일 처리 내역"></div>
@@ -2688,23 +2688,23 @@
   </div>
   <div class="modal-backdrop" id="modalCreatorRecovery" role="dialog" aria-modal="true" aria-labelledby="recoveryHeading" hidden>
     <div class="modal-dialog creator-files-modal">
-      <div class="modal-header"><h3 id="recoveryHeading">원래 회차 복구 검토</h3><button type="button" class="modal-close" onclick="CreatorRecovery.reset()" aria-label="복구 검토 닫기">×</button></div>
+      <div class="modal-header"><h3 data-global-copy id="recoveryHeading">원래 회차 복구 검토</h3><button data-global-copy type="button" class="modal-close" onclick="CreatorRecovery.reset()" aria-label="복구 검토 닫기">×</button></div>
       <div class="modal-body">
-        <p>저장된 원고와 원본 파일을 원래 회차의 비공개 검토 자료로 제출합니다. 원본·기존 본문·공개 상태는 보존됩니다. 권리 승인과 복구·공개는 별도 검토 후 진행합니다.</p>
+        <p data-global-copy>저장된 원고와 원본 파일을 원래 회차의 비공개 검토 자료로 제출합니다. 원본·기존 본문·공개 상태는 보존됩니다. 권리 승인과 복구·공개는 별도 검토 후 진행합니다.</p>
         <p id="recoveryMessage" role="status" aria-live="polite"></p>
         <div id="recoveryForm" hidden>
           <p id="recoverySummary"></p>
-          <label for="recoveryFile">원본 파일</label><select id="recoveryFile" class="form-control"></select>
-          <label for="recoveryEpisode">원래 회차</label><select id="recoveryEpisode" class="form-control"></select>
-          <button id="recoveryMore" type="button" class="btn btn-outline" hidden>회차 더 불러오기</button>
-          <label for="recoveryNote">원본과 수정 내용 설명 (선택)</label><textarea id="recoveryNote" class="form-control" rows="3" maxlength="2000"></textarea>
-          <label><input id="recoveryConfirmed" type="checkbox"> 선택한 원본·저장 버전·대상 회차를 확인했습니다. 이는 권리·복구 승인이나 공개가 아닌 검토 요청임을 확인합니다.</label>
-          <button id="recoverySubmit" type="button" class="btn btn-primary">비공개 검토 요청 제출</button>
+          <label data-global-copy for="recoveryFile">원본 파일</label><select id="recoveryFile" class="form-control"></select>
+          <label data-global-copy for="recoveryEpisode">원래 회차</label><select id="recoveryEpisode" class="form-control"></select>
+          <button data-global-copy id="recoveryMore" type="button" class="btn btn-outline" hidden>회차 더 불러오기</button>
+          <label data-global-copy for="recoveryNote">원본과 수정 내용 설명 (선택)</label><textarea id="recoveryNote" class="form-control" rows="3" maxlength="2000"></textarea>
+          <label data-global-copy><input id="recoveryConfirmed" type="checkbox"> 선택한 원본·저장 버전·대상 회차를 확인했습니다. 이는 권리·복구 승인이나 공개가 아닌 검토 요청임을 확인합니다.</label>
+          <button data-global-copy id="recoverySubmit" type="button" class="btn btn-primary">비공개 검토 요청 제출</button>
         </div>
-        <div id="recoveryPending" hidden><p id="recoveryPendingText"></p><button id="recoveryRetry" type="button" class="btn btn-outline">동일 요청 결과 확인</button></div>
+        <div id="recoveryPending" hidden><p id="recoveryPendingText"></p><button data-global-copy id="recoveryRetry" type="button" class="btn btn-outline">동일 요청 결과 확인</button></div>
         <div id="recoveryResult" hidden><p id="recoveryResultText"></p></div>
-        <button id="recoveryReload" type="button" class="btn btn-outline">저장본과 요청 다시 확인</button>
-        <div id="recoveryHistory" aria-label="최근 복구 검토 요청"></div>
+        <button data-global-copy id="recoveryReload" type="button" class="btn btn-outline">저장본과 요청 다시 확인</button>
+        <div data-global-copy id="recoveryHistory" aria-label="최근 복구 검토 요청"></div>
       </div>
     </div>
   </div>
@@ -2714,17 +2714,17 @@
       <div class="modal-header"><h3 id="publicationHeading">Publish draft</h3><button type="button" class="modal-close" aria-label="Close publishing dialog" data-menu-aria="Close publishing dialog">×</button></div>
       <div class="modal-body">
         <p id="publicationMessage" role="status" aria-live="polite"></p>
-        <section id="publicationRetryPanel" hidden aria-label="이전 게시 요청 확인">
+        <section data-global-copy id="publicationRetryPanel" hidden aria-label="이전 게시 요청 확인">
           <p id="publicationRetrySummary"></p>
-          <button type="button" id="publicationRetry" class="btn btn-primary">이전 게시 요청 결과 확인</button>
+          <button data-global-copy type="button" id="publicationRetry" class="btn btn-primary">이전 게시 요청 결과 확인</button>
         </section>
         <section id="publicationDraftPanel">
           <p id="publicationSummary"></p>
-          <div id="publicationChecklist" aria-label="공개 준비 체크리스트"></div>
+          <div data-global-copy id="publicationChecklist" aria-label="공개 준비 체크리스트"></div>
           <button data-global-copy id="publicationWorkSettings" type="button" class="btn btn-outline" hidden>작품 정보 보완 (원고 저장 후 이동)</button>
           <fieldset id="publicationQuickMeta" data-inline-meta="1" hidden>
             <legend data-global-copy>작품 기본 정보 (바로 발행용)</legend>
-            <label data-global-copy>작품 소개 <textarea id="publicationQuickDesc" rows="2" maxlength="5000" placeholder="작품 소개를 입력해주세요"></textarea></label>
+            <label data-global-copy>작품 소개 <textarea data-global-copy id="publicationQuickDesc" rows="2" maxlength="5000" placeholder="작품 소개를 입력해주세요"></textarea></label>
             <label data-global-copy>장르 <select id="publicationQuickGenre">
               <option value="판타지">판타지</option>
               <option value="현대 판타지">현대 판타지</option>
@@ -2733,7 +2733,7 @@
               <option value="로맨스 판타지">로맨스 판타지</option>
               <option value="SF">SF</option>
               <option value="미스터리">미스터리</option>
-              <option value="공포">공포</option>
+              <option data-global-copy value="공포">공포</option>
               <option value="일상">일상</option>
             </select></label>
             <label data-global-copy>이용등급 <select id="publicationQuickRating">
@@ -2748,8 +2748,8 @@
             </select></label>
           </fieldset>
           <div class="creator-editor-actions" hidden>
-            <button type="button" id="publicationDesktop" class="btn btn-outline">PC 폭</button>
-            <button type="button" id="publicationMobile" class="btn btn-outline">모바일 폭</button>
+            <button data-global-copy type="button" id="publicationDesktop" class="btn btn-outline">PC 폭</button>
+            <button data-global-copy type="button" id="publicationMobile" class="btn btn-outline">모바일 폭</button>
           </div>
           <article data-global-copy id="publicationPreview" class="publication-preview" aria-label="독자 화면 미리보기" hidden>
             <h4 id="publicationPreviewTitle"></h4>
@@ -2767,15 +2767,15 @@
             <p data-global-copy id="publicationScheduleHelp" class="text-muted small">현재보다 2분 넘게 뒤부터 1년 이내로 예약할 수 있습니다. 입력 시간을 고려해 5분 이상 여유를 두고, 선택한 표시 시간대 기준으로 입력하세요.</p>
             <label data-global-copy>표시 시간대 <select id="publicationTimezone"><option data-global-copy value="Asia/Seoul">한국 시간 (UTC+9)</option><option value="UTC">UTC</option></select></label>
             <section data-global-copy id="publicationRecurringBox" class="publication-recurring-box" hidden aria-label="요일 반복 연재 규칙">
-              <p class="small"><strong data-global-copy>요일 반복 예약</strong> · 연재 요일과 시각을 저장하면 기존 예약과 겹치지 않는 다음 슬롯을 자동으로 채울 수 있습니다.</p>
+              <p data-global-copy class="small"><strong data-global-copy>요일 반복 예약</strong> · 연재 요일과 시각을 저장하면 기존 예약과 겹치지 않는 다음 슬롯을 자동으로 채울 수 있습니다.</p>
               <div data-global-copy class="recurring-weekday-group" role="group" aria-label="반복 요일 선택">
-                <label><input type="checkbox" id="recurringDay0" data-recurring-day="0"> 일</label>
-                <label><input type="checkbox" id="recurringDay1" data-recurring-day="1"> 월</label>
-                <label><input type="checkbox" id="recurringDay2" data-recurring-day="2"> 화</label>
-                <label><input type="checkbox" id="recurringDay3" data-recurring-day="3"> 수</label>
-                <label><input type="checkbox" id="recurringDay4" data-recurring-day="4"> 목</label>
-                <label><input type="checkbox" id="recurringDay5" data-recurring-day="5"> 금</label>
-                <label><input type="checkbox" id="recurringDay6" data-recurring-day="6"> 토</label>
+                <label data-global-copy><input type="checkbox" id="recurringDay0" data-recurring-day="0"> 일</label>
+                <label data-global-copy><input type="checkbox" id="recurringDay1" data-recurring-day="1"> 월</label>
+                <label data-global-copy><input type="checkbox" id="recurringDay2" data-recurring-day="2"> 화</label>
+                <label data-global-copy><input type="checkbox" id="recurringDay3" data-recurring-day="3"> 수</label>
+                <label data-global-copy><input type="checkbox" id="recurringDay4" data-recurring-day="4"> 목</label>
+                <label data-global-copy><input type="checkbox" id="recurringDay5" data-recurring-day="5"> 금</label>
+                <label data-global-copy><input type="checkbox" id="recurringDay6" data-recurring-day="6"> 토</label>
               </div>
               <label data-global-copy>반복 시각 <input type="time" id="publicationRecurringTime" value="21:00"></label>
               <button type="button" id="btnSaveRecurringSchedule" class="btn btn-outline btn-sm">반복 규칙 저장</button>

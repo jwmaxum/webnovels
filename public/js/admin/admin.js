@@ -31,7 +31,7 @@ function isLegacyAdminRetired() {
 }
 function guardLegacyAdminAction() {
   if (!isLegacyAdminRetired()) return false;
-  if (typeof showToast === 'function') showToast('구형 관리자 콘솔 변경 작업은 종료되었습니다. 통합 관리자 CMS(/admin)를 이용해 주세요.');
+  if (typeof showToast === 'function') showToast((globalThis.window?.GlobalUI?.literal ?? String)('구형 관리자 콘솔 변경 작업은 종료되었습니다. 통합 관리자 CMS(/admin)를 이용해 주세요.'));
   return true;
 }
 
@@ -84,12 +84,12 @@ window.renderReadersAdminTable = function() {
     const isSubscribed = subStatus.includes('프리미엄') || subStatus.includes('VIP');
     const badgeClass = isSubscribed ? 'badge-primary' : 'badge-accent';
     const adultBadge = r.is_adult_verified 
-      ? '<span class="badge badge-accent" style="font-size:0.75rem; padding:2px 6px;">🔞 성인인증 완료</span>' 
-      : '<span class="badge badge-outline" style="font-size:0.75rem; padding:2px 6px; color:var(--text-muted);">미인증</span>';
+      ? '<span class="badge badge-accent" style="font-size:0.75rem; padding:2px 6px;" data-global-copy>🔞 성인인증 완료</span>'
+      : '<span class="badge badge-outline" style="font-size:0.75rem; padding:2px 6px; color:var(--text-muted);" data-global-copy>미인증</span>';
     const createdAtDisplay = escapeHtml(r.created_at ? String(r.created_at).substring(0, 10) : '-');
     const readerId = String(r.id || '');
     const detailButton = /^(?:[1-9]\d{0,18}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(readerId)
-      ? `<button class="btn btn-ghost btn-sm" onclick="openReaderDetailModal('${readerId}')">상세</button>` : '';
+      ? `<button class="btn btn-ghost btn-sm" onclick="openReaderDetailModal('${readerId}')" data-global-copy>상세</button>` : '';
 
     return `
       <tr style="border-bottom: 1px solid var(--border-color);">
@@ -117,7 +117,7 @@ window.openReaderDetailModal = async function(readerId) {
     } catch(e) {}
   }
   if (!reader) {
-    showToast('독자 회원 정보를 찾을 수 없습니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('독자 회원 정보를 찾을 수 없습니다.'));
     return;
   }
 
@@ -161,16 +161,16 @@ window.openReaderDetailModal = async function(readerId) {
 // ---- 독자 기본 인적정보 수정 저장 ----
 window.handleSaveReaderInfo = function(event) {
   if (event) event.preventDefault();
-  showToast('기존 독자 정보 수정은 종료되었습니다. 계정 지원 메뉴를 이용해 주세요.');
+  showToast((globalThis.window?.GlobalUI?.literal ?? String)('기존 독자 정보 수정은 종료되었습니다. 계정 지원 메뉴를 이용해 주세요.'));
 };
 
 window.handleChangeReaderPassword = function(event) {
   if (event) event.preventDefault();
-  showToast('관리자 비밀번호 직접 변경은 제공하지 않습니다. Auth 비밀번호 재설정을 안내해 주세요.');
+  showToast((globalThis.window?.GlobalUI?.literal ?? String)('관리자 비밀번호 직접 변경은 제공하지 않습니다. Auth 비밀번호 재설정을 안내해 주세요.'));
 };
 
 window.handleDeleteReader = function() {
-  showToast('기존 독자 계정 삭제는 종료되었습니다. 계정 지원 메뉴를 이용해 주세요.');
+  showToast((globalThis.window?.GlobalUI?.literal ?? String)('기존 독자 계정 삭제는 종료되었습니다. 계정 지원 메뉴를 이용해 주세요.'));
 };
 
 // Registered authors (legacy admin view)
@@ -204,7 +204,7 @@ window.renderAuthorsAdminGrid = function() {
   if (!container) return;
 
   if (!SAMPLE_AUTHORS || SAMPLE_AUTHORS.length === 0) {
-    container.innerHTML = `<p class="text-muted p-4 text-center">등록된 작가가 없습니다.</p>`;
+    container.innerHTML = `<p class="text-muted p-4 text-center" data-global-copy>등록된 작가가 없습니다.</p>`;
     return;
   }
 
@@ -222,7 +222,7 @@ window.renderAuthorsAdminGrid = function() {
             <div>💳 정산계좌: ${escapeHtml(a.bank_info || '계좌 등록 완료')}</div>
           </div>
           <div class="mt-3" style="display:flex; justify-content:flex-end; gap:6px;">
-            <button class="btn btn-outline btn-sm" onclick="showToast('작가 프로필 조회는 준비 중입니다.');">프로필</button>
+            <button class="btn btn-outline btn-sm" onclick="showToast('작가 프로필 조회는 준비 중입니다.');" data-global-copy>프로필</button>
           </div>
         </div>
       `).join('')}
@@ -238,7 +238,7 @@ window.loadSubAdminList = async function() {
   container.innerHTML = `
     <div class="admin-loading-placeholder p-4 text-center">
       <div class="spinner mb-2"></div>
-      <p class="text-muted">서브 관리자 목록 DB 조회 중...</p>
+      <p class="text-muted" data-global-copy>서브 관리자 목록 DB 조회 중...</p>
     </div>
   `;
 
@@ -259,7 +259,7 @@ window.loadSubAdminList = async function() {
   }
 
   if (!subAdmins || subAdmins.length === 0) {
-    container.innerHTML = '<p class="text-muted p-4">등록된 서브 관리자가 없습니다. "신규 서브 관리자 생성" 버튼을 클릭하세요.</p>';
+    container.innerHTML = '<p class="text-muted p-4" data-global-copy>등록된 서브 관리자가 없습니다. "신규 서브 관리자 생성" 버튼을 클릭하세요.</p>';
     return;
   }
 
@@ -278,9 +278,9 @@ window.loadSubAdminList = async function() {
             <div class="text-muted small" style="margin-top: 4px;">Role: <span class="badge badge-primary">${admin.role}</span> | Email: ${admin.email}</div>
           </div>
           <div class="action-buttons-group" style="display:flex; gap:8px;">
-            <button class="btn btn-outline btn-sm" onclick="openEditPermsModal('${admin.id}', '${admin.nickname || admin.username}')">⚙️ 권한 수정</button>
-            <button class="btn btn-ghost btn-sm" onclick="openChangePwModal('${admin.id}', '${admin.nickname || admin.username}')">🔑 PW 변경</button>
-            <button class="btn btn-outline btn-sm style-danger" onclick="handleDeleteSubAdmin('${admin.id}', '${admin.nickname || admin.username}')">🗑️ 삭제</button>
+            <button class="btn btn-outline btn-sm" onclick="openEditPermsModal('${admin.id}', '${admin.nickname || admin.username}')" data-global-copy>⚙️ 권한 수정</button>
+            <button class="btn btn-ghost btn-sm" onclick="openChangePwModal('${admin.id}', '${admin.nickname || admin.username}')" data-global-copy>🔑 PW 변경</button>
+            <button class="btn btn-outline btn-sm style-danger" onclick="handleDeleteSubAdmin('${admin.id}', '${admin.nickname || admin.username}')" data-global-copy>🗑️ 삭제</button>
           </div>
         </div>
         <hr class="divider" style="margin: 12px 0; border-color: var(--border-color);">
@@ -374,8 +374,8 @@ async function renderAdminWorks() {
   tableBody.innerHTML = filtered.map(w => {
     const isWebtoon = w.contentType === 'WEBTOON';
     const typeBadge = isWebtoon 
-      ? `<span class="badge badge-accent" style="font-size:0.7rem; padding: 2px 5px;">웹툰</span>` 
-      : `<span class="badge badge-outline" style="font-size:0.7rem; padding: 2px 5px;">소설</span>`;
+      ? `<span class="badge badge-accent" style="font-size:0.7rem; padding: 2px 5px;" data-global-copy>웹툰</span>`
+      : `<span class="badge badge-outline" style="font-size:0.7rem; padding: 2px 5px;" data-global-copy>소설</span>`;
     const authorName = (typeof w.author === 'object' ? w.author?.penName : w.author) || '작자미상';
     const curStatus = w.status || (w.isCompleted ? 'COMPLETED' : 'ONGOING');
     const isTop = !!(w.isTopRecommended || w.is_top_recommended);
@@ -388,11 +388,11 @@ async function renderAdminWorks() {
     // Issue / Action (work_management_2.md 1.2)
     let issueHtml = '<span class="text-muted">-</span>';
     if (curStatus === 'DELAYED') {
-      issueHtml = `<span class="badge badge-warning" style="cursor:pointer;" onclick="showToast('작가에게 연재 독촉 알림이 발송되었습니다.')">⚠ 작가 알림</span>`;
+      issueHtml = `<span class="badge badge-warning" style="cursor:pointer;" onclick="showToast('작가에게 연재 독촉 알림이 발송되었습니다.')" data-global-copy>⚠ 작가 알림</span>`;
     } else if (curStatus === 'PENDING_REVIEW') {
-      issueHtml = `<span class="badge badge-primary" style="cursor:pointer;" onclick="switchAdminToEpisodeTab(${w.id})">⚠ 검수 확인</span>`;
+      issueHtml = `<span class="badge badge-primary" style="cursor:pointer;" onclick="switchAdminToEpisodeTab(${w.id})" data-global-copy>⚠ 검수 확인</span>`;
     } else if (curStatus === 'PAUSED') {
-      issueHtml = `<span class="badge badge-accent">휴재 공지</span>`;
+      issueHtml = `<span class="badge badge-accent" data-global-copy>휴재 공지</span>`;
     }
 
     return `
@@ -448,16 +448,16 @@ async function renderAdminWorks() {
 // 9대 연재 상태 뱃지 헬퍼
 function getStatusBadgeHtml(status) {
   switch(status) {
-    case 'DRAFT': return `<span class="badge badge-status-draft">🟡 임시저장</span>`;
-    case 'PENDING_REVIEW': return `<span class="badge badge-status-review">🔵 검수대기</span>`;
-    case 'ONGOING': return `<span class="badge badge-status-ongoing">🟢 연재중</span>`;
-    case 'SCHEDULED': return `<span class="badge badge-status-scheduled">🟠 예약연재</span>`;
-    case 'EVENT': return `<span class="badge badge-status-event">🟣 이벤트</span>`;
-    case 'DELAYED': return `<span class="badge badge-status-delayed">🔴 연재지연</span>`;
-    case 'PAUSED': return `<span class="badge badge-status-paused">⚫ 휴재</span>`;
-    case 'COMPLETED': return `<span class="badge badge-status-completed">🔵 완결</span>`;
-    case 'ALERT': return `<span class="badge badge-status-alert">⚠️ 관리필요</span>`;
-    default: return `<span class="badge badge-status-ongoing">🟢 연재중</span>`;
+    case 'DRAFT': return `<span class="badge badge-status-draft" data-global-copy>🟡 임시저장</span>`;
+    case 'PENDING_REVIEW': return `<span class="badge badge-status-review" data-global-copy>🔵 검수대기</span>`;
+    case 'ONGOING': return `<span class="badge badge-status-ongoing" data-global-copy>🟢 연재중</span>`;
+    case 'SCHEDULED': return `<span class="badge badge-status-scheduled" data-global-copy>🟠 예약연재</span>`;
+    case 'EVENT': return `<span class="badge badge-status-event" data-global-copy>🟣 이벤트</span>`;
+    case 'DELAYED': return `<span class="badge badge-status-delayed" data-global-copy>🔴 연재지연</span>`;
+    case 'PAUSED': return `<span class="badge badge-status-paused" data-global-copy>⚫ 휴재</span>`;
+    case 'COMPLETED': return `<span class="badge badge-status-completed" data-global-copy>🔵 완결</span>`;
+    case 'ALERT': return `<span class="badge badge-status-alert" data-global-copy>⚠️ 관리필요</span>`;
+    default: return `<span class="badge badge-status-ongoing" data-global-copy>🟢 연재중</span>`;
   }
 }
 
@@ -737,11 +737,11 @@ window.openWorkSeriesDashboard = async function(workId) {
       </div>
       <div style="display: flex; flex-direction: column; gap: 8px; font-size: 0.8rem; margin-top: 10px;">
         <div>
-          <div class="flex-between text-muted mb-1"><span>연재 일정 준수율</span><span>${scoreSchedule}점</span></div>
+          <div class="flex-between text-muted mb-1"><span data-global-copy>연재 일정 준수율</span><span>${scoreSchedule}점</span></div>
           <div class="health-meter-bar"><div class="health-meter-fill" style="width: ${scoreSchedule}%;"></div></div>
         </div>
         <div>
-          <div class="flex-between text-muted mb-1"><span>최근 조회수 및 독자 유입도</span><span>${scoreTraffic}점</span></div>
+          <div class="flex-between text-muted mb-1"><span data-global-copy>최근 조회수 및 독자 유입도</span><span>${scoreTraffic}점</span></div>
           <div class="health-meter-bar"><div class="health-meter-fill" style="width: ${scoreTraffic}%;"></div></div>
         </div>
         <div>
@@ -749,7 +749,7 @@ window.openWorkSeriesDashboard = async function(workId) {
           <div class="health-meter-bar"><div class="health-meter-fill" style="width: ${scoreRetention}%;"></div></div>
         </div>
         <div>
-          <div class="flex-between text-muted mb-1"><span>비축 회차 사전 확보량</span><span>${scoreStock}점</span></div>
+          <div class="flex-between text-muted mb-1"><span data-global-copy>비축 회차 사전 확보량</span><span>${scoreStock}점</span></div>
           <div class="health-meter-bar"><div class="health-meter-fill" style="width: ${scoreStock}%;"></div></div>
         </div>
       </div>
@@ -759,10 +759,10 @@ window.openWorkSeriesDashboard = async function(workId) {
     <div class="card glass-panel p-3" style="border-radius: 8px; font-size: 0.85rem;">
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
         <div>
-          <span class="text-muted">최근 발행:</span> <strong>${latestPub}</strong>
+          <span class="text-muted" data-global-copy>최근 발행:</span> <strong>${latestPub}</strong>
         </div>
         <div>
-          <span class="text-muted">다음 발행 예정:</span> <strong style="color: var(--color-brand-secondary);">${nextPub}</strong>
+          <span class="text-muted" data-global-copy>다음 발행 예정:</span> <strong style="color: var(--color-brand-secondary);">${nextPub}</strong>
         </div>
       </div>
     </div>
@@ -887,14 +887,14 @@ window.renderAdminEpisodes = async function(workId) {
     const epNum = ep.episodeNumber || ep.episode_number || 1;
     const isFree = memberFreeEpisode(ep);
     const badgeFreeHtml = isFree 
-      ? `<span class="badge badge-accent">회원 무료</span>`
-      : `<span class="badge badge-primary">유료 (포인트)</span>`;
+      ? `<span class="badge badge-accent" data-global-copy>회원 무료</span>`
+      : `<span class="badge badge-primary" data-global-copy>유료 (포인트)</span>`;
     const epStatus = ep.status || 'PUBLISHED';
-    let statusBadge = `<span class="badge badge-status-ongoing">공개중</span>`;
+    let statusBadge = `<span class="badge badge-status-ongoing" data-global-copy>공개중</span>`;
     if (epStatus === 'SCHEDULED') {
-      statusBadge = `<span class="badge badge-status-scheduled">예약중</span>`;
+      statusBadge = `<span class="badge badge-status-scheduled" data-global-copy>예약중</span>`;
     } else if (epStatus === 'DRAFT') {
-      statusBadge = `<span class="badge badge-outline">임시저장</span>`;
+      statusBadge = `<span class="badge badge-outline" data-global-copy>임시저장</span>`;
     }
 
     // 실제 DB의 scheduled_at 또는 created_at 기반 공개일시
@@ -935,7 +935,7 @@ window.renderAdminEpisodes = async function(workId) {
         <td style="padding: 10px 12px; font-size: 0.8rem; color: var(--text-secondary);">${pubDate}</td>
         <td style="padding: 10px 12px; font-weight: 700; color: var(--text-primary);">${views}</td>
         <td style="padding: 10px 12px; text-align: center;">
-          <span class="text-muted small">조회 전용</span>
+          <span class="text-muted small" data-global-copy>조회 전용</span>
         </td>
       </tr>
     `;
@@ -1022,7 +1022,7 @@ function renderSearchResults(query = '') {
     container.innerHTML = `
       <div class="empty-search">
         <h4>검색 결과가 없습니다</h4>
-        <p class="text-muted">띄어쓰기를 줄이거나 장르명으로 다시 검색해 보세요. 지금 많이 읽는 작품도 추천드립니다.</p>
+        <p class="text-muted" data-global-copy>띄어쓰기를 줄이거나 장르명으로 다시 검색해 보세요. 지금 많이 읽는 작품도 추천드립니다.</p>
       </div>
       ${fallback.map(renderSearchResultItem).join('')}
     `;
@@ -1070,7 +1070,7 @@ window.handleCreateSubAdminSubmit = async function() {
   const checkedPerms = Array.from(document.querySelectorAll('input[name="newPerm"]:checked')).map(el => el.value);
 
   if (!newId || !newPw || !newName) {
-    showToast('ID, 비밀번호, 닉네임은 필수 입력입니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('ID, 비밀번호, 닉네임은 필수 입력입니다.'));
     return;
   }
 
@@ -1102,7 +1102,7 @@ window.handleDeleteSubAdmin = async function(id, nickname) {
   if (!confirm(`서브 관리자 "${nickname}"을 삭제하시겠습니까?`)) return;
 
   const result = window.WebNovelsAdmin ? await window.WebNovelsAdmin.deleteSubAdmin(id) : null;
-  showToast(result?.success ? `🗑️ 서브 관리자 "${nickname}" 삭제 완료` : '삭제 처리되었습니다.');
+  showToast(result?.success ? `🗑️ 서브 관리자 "${nickname}" 삭제 완료` : (globalThis.window?.GlobalUI?.literal ?? String)('삭제 처리되었습니다.'));
   await window.loadSubAdminList();
   if (typeof window.loadDashboardKPIs === 'function') {
     window.loadDashboardKPIs();
@@ -1175,7 +1175,7 @@ window.handleSaveSubAdminPerms = async function(event) {
   if (guardLegacyAdminAction()) return;
   const subAdminId = window._editingSubAdminId;
   if (!subAdminId) {
-    showToast('선택된 서브 관리자가 없습니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('선택된 서브 관리자가 없습니다.'));
     return;
   }
 
@@ -1188,7 +1188,7 @@ window.handleSaveSubAdminPerms = async function(event) {
   const saveBtn = document.getElementById('btnSaveSubAdminPerms');
   if (saveBtn) {
     saveBtn.disabled = true;
-    saveBtn.textContent = '저장 중...';
+    saveBtn.textContent = (globalThis.window?.GlobalUI?.literal ?? String)('저장 중...');
   }
 
   try {
@@ -1214,15 +1214,15 @@ window.handleSaveSubAdminPerms = async function(event) {
         window.loadDashboardKPIs();
       }
     } else {
-      showToast('❌ 권한 저장 실패. 잠시 후 다시 시도해주세요.');
+      showToast((globalThis.window?.GlobalUI?.literal ?? String)('❌ 권한 저장 실패. 잠시 후 다시 시도해주세요.'));
     }
   } catch (err) {
     console.error('[handleSaveSubAdminPerms Error]', err);
-    showToast('❌ 권한 저장 중 오류 발생: ' + err.message);
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('❌ 권한 저장 중 오류 발생: ') + err.message);
   } finally {
     if (saveBtn) {
       saveBtn.disabled = false;
-      saveBtn.textContent = '권한 변경 사항 DB 저장';
+      saveBtn.textContent = (globalThis.window?.GlobalUI?.literal ?? String)('권한 변경 사항 DB 저장');
     }
   }
 };
@@ -1265,12 +1265,12 @@ window.loadDashboardKPIs = async function() {
 // ----------------------------------------------------
 window.switchAdminSubTab = function(tabName, shouldPushState = true) {
   if (tabName === 'actionqueue') {
-    showToast('운영 처리함은 9단계 활성화 후 제공됩니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('운영 처리함은 9단계 활성화 후 제공됩니다.'));
     tabName = 'dashboard';
     shouldPushState = true;
   }
   if (['admgmt', 'revenue', 'settlements', 'fanmeeting', 'goods', 'events', 'analytics'].includes(tabName)) {
-    showToast('해당 사업 기능은 현재 제공되지 않습니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('해당 사업 기능은 현재 제공되지 않습니다.'));
     tabName = 'dashboard';
     shouldPushState = true;
   }
@@ -1390,8 +1390,8 @@ window.loadAdminContentReviews = async function(isManualRefresh = false) {
       const isPending = r.status === 'PENDING';
       const reviewId = safeAdminInlineId(r.id);
       const statusBadge = isPending 
-        ? '<span class="badge badge-warning">심사 대기중</span>' 
-        : (r.status === 'APPROVED' ? '<span class="badge badge-success">승인 완료</span>' : '<span class="badge badge-danger">반려됨</span>');
+        ? '<span class="badge badge-warning" data-global-copy>심사 대기중</span>'
+        : (r.status === 'APPROVED' ? '<span class="badge badge-success" data-global-copy>승인 완료</span>' : '<span class="badge badge-danger" data-global-copy>반려됨</span>');
       const timeStr = r.created_at ? new Date(r.created_at).toLocaleDateString() : '최근';
 
       return `
@@ -1409,10 +1409,10 @@ window.loadAdminContentReviews = async function(isManualRefresh = false) {
           </div>
           <div style="display: flex; gap: 8px;">
             ${isPending && reviewId ? `
-              <button class="btn btn-success btn-sm" onclick="handleReviewAction('${reviewId}', 'APPROVED')">승인</button>
-              <button class="btn btn-outline btn-sm style-danger" onclick="handleReviewAction('${reviewId}', 'REJECTED')">반려</button>
+              <button class="btn btn-success btn-sm" onclick="handleReviewAction('${reviewId}', 'APPROVED')" data-global-copy>승인</button>
+              <button class="btn btn-outline btn-sm style-danger" onclick="handleReviewAction('${reviewId}', 'REJECTED')" data-global-copy>반려</button>
             ` : `
-              <span class="text-muted small" style="align-self:center;">조치 완료</span>
+              <span class="text-muted small" style="align-self:center;" data-global-copy>조치 완료</span>
             `}
           </div>
         </div>
@@ -1420,7 +1420,7 @@ window.loadAdminContentReviews = async function(isManualRefresh = false) {
     }).join('');
 
     if (window.lucide) window.lucide.createIcons();
-    if (isManualRefresh) showToast('콘텐츠 심사 대기열을 실시간 동기화했습니다.');
+    if (isManualRefresh) showToast((globalThis.window?.GlobalUI?.literal ?? String)('콘텐츠 심사 대기열을 실시간 동기화했습니다.'));
   } catch (e) {
     console.warn('[loadAdminContentReviews Error]', e);
     container.innerHTML = '<div class="text-center p-4 text-muted small">심사 목록을 불러오지 못했습니다.</div>';
@@ -1469,12 +1469,12 @@ window.loadAdminReports = async function(isManualRefresh = false) {
         <table style="width:100%; font-size:0.85rem; text-align:left; border-collapse:collapse;">
           <thead>
             <tr style="color:var(--text-muted); border-bottom:1px solid var(--border-color);">
-              <th class="p-2">유형</th>
-              <th class="p-2">신고 사유</th>
-              <th class="p-2">신고자</th>
-              <th class="p-2">접수일</th>
-              <th class="p-2">상태</th>
-              <th class="p-2" style="text-align:right;">조치</th>
+              <th class="p-2" data-global-copy>유형</th>
+              <th class="p-2" data-global-copy>신고 사유</th>
+              <th class="p-2" data-global-copy>신고자</th>
+              <th class="p-2" data-global-copy>접수일</th>
+              <th class="p-2" data-global-copy>상태</th>
+              <th class="p-2" style="text-align:right;" data-global-copy>조치</th>
             </tr>
           </thead>
           <tbody>
@@ -1482,11 +1482,11 @@ window.loadAdminReports = async function(isManualRefresh = false) {
               const isPending = rep.status === 'PENDING';
               const reportId = safeAdminInlineId(rep.id);
               const statusBadge = isPending 
-                ? '<span class="badge badge-warning">접수 대기</span>' 
+                ? '<span class="badge badge-warning" data-global-copy>접수 대기</span>'
                 : `<span class="badge badge-primary">${escapeHtml(rep.resolved_action || '조치완료')}</span>`;
               const typeBadge = rep.target_type === 'COMMENT' 
-                ? '<span class="badge badge-outline">댓글</span>' 
-                : '<span class="badge badge-accent">작품</span>';
+                ? '<span class="badge badge-outline" data-global-copy>댓글</span>'
+                : '<span class="badge badge-accent" data-global-copy>작품</span>';
               const timeStr = rep.created_at ? new Date(rep.created_at).toLocaleDateString() : '-';
 
               return `
@@ -1501,10 +1501,10 @@ window.loadAdminReports = async function(isManualRefresh = false) {
                   <td class="p-2">${statusBadge}</td>
                   <td class="p-2" style="text-align:right;">
                     ${isPending && reportId ? `
-                      <button class="btn btn-outline btn-sm style-danger" onclick="handleReportAction('${reportId}', '블라인드 처리')" style="font-size:0.75rem; padding:3px 8px;">블라인드</button>
-                      <button class="btn btn-ghost btn-sm" onclick="handleReportAction('${reportId}', '기각 처리')" style="font-size:0.75rem; padding:3px 8px;">기각</button>
+                      <button class="btn btn-outline btn-sm style-danger" onclick="handleReportAction('${reportId}', '블라인드 처리')" style="font-size:0.75rem; padding:3px 8px;" data-global-copy>블라인드</button>
+                      <button class="btn btn-ghost btn-sm" onclick="handleReportAction('${reportId}', '기각 처리')" style="font-size:0.75rem; padding:3px 8px;" data-global-copy>기각</button>
                     ` : `
-                      <span class="text-muted small">완결</span>
+                      <span class="text-muted small" data-global-copy>완결</span>
                     `}
                   </td>
                 </tr>
@@ -1516,7 +1516,7 @@ window.loadAdminReports = async function(isManualRefresh = false) {
     `;
 
     if (window.lucide) window.lucide.createIcons();
-    if (isManualRefresh) showToast('유저 신고 내역을 실시간 동기화했습니다.');
+    if (isManualRefresh) showToast((globalThis.window?.GlobalUI?.literal ?? String)('유저 신고 내역을 실시간 동기화했습니다.'));
   } catch (e) {
     console.warn('[loadAdminReports Error]', e);
     container.innerHTML = '<div class="text-center p-4 text-muted small">신고 목록을 불러오지 못했습니다.</div>';
@@ -1571,7 +1571,7 @@ window.loadAdminAuditLogs = async function() {
           <td class="p-2 text-white">${escapeHtml(l.admin_id ? String(l.admin_id).slice(0, 8) : 'admin')}</td>
           <td class="p-2">${escapeHtml(actionLabel)}</td>
           <td class="p-2 text-muted">${escapeHtml(l.ip_address || '-')}</td>
-          <td class="p-2"><span class="badge badge-primary">성공</span></td>
+          <td class="p-2"><span class="badge badge-primary" data-global-copy>성공</span></td>
         </tr>
       `;
     }).join('');

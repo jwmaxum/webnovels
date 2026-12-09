@@ -93,7 +93,7 @@ function switchWebNovelsView(viewId, activeLink, shouldPushState = true, options
   }
 
   if (viewId === 'view-creator' && !getCurrentCreatorSession()) {
-    showToast('작가 로그인이 필요합니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('작가 로그인이 필요합니다.'));
     openModal('modalAuth');
     return;
   }
@@ -102,7 +102,7 @@ function switchWebNovelsView(viewId, activeLink, shouldPushState = true, options
   if (viewId === 'view-mypage') {
     const token = window.WebNovelsAuth?.getActor();
     if (!token) {
-      if (typeof showToast === 'function') showToast('로그인이 필요한 서비스입니다.');
+      if (typeof showToast === 'function') showToast((globalThis.window?.GlobalUI?.literal ?? String)('로그인이 필요한 서비스입니다.'));
       if (typeof openModal === 'function') openModal('modalAuth');
       return;
     }
@@ -260,14 +260,14 @@ function resolveRoute(pathname, isInitial = false) {
   if(path==='/charging-test'||path==='/charging-test/return'){
     switchWebNovelsView('view-charging-test',null,false);
     const node=document.getElementById('readerTopupsContent'),accepted=routeRevision;
-    if(!chargingReturnValid||(path==='/charging-test'&&(route.searchParams.size||route.hash))){window.ReaderTopups?.leave();if(node)node.textContent='시험 충전 화면 주소를 확인해 주세요.';return;}
+    if(!chargingReturnValid||(path==='/charging-test'&&(route.searchParams.size||route.hash))){window.ReaderTopups?.leave();if(node)node.textContent=(globalThis.window?.GlobalUI?.literal ?? String)('시험 충전 화면 주소를 확인해 주세요.');return;}
     window.ReaderTopups?.render(node,{callback:chargingCallback,isCurrent:()=>accepted===routeRevision&&window.currentActiveView==='view-charging-test'});
     return;
   }
   if(path==='/reading-test'){
     switchWebNovelsView('view-reading-test',null,false);
     const node=document.getElementById('readerPointsTestContent'),accepted=routeRevision;
-    if(route.searchParams.size){window.ReaderPointsTest?.leave();if(node)node.textContent='시험 열람 화면 주소를 확인해 주세요.';return;}
+    if(route.searchParams.size){window.ReaderPointsTest?.leave();if(node)node.textContent=(globalThis.window?.GlobalUI?.literal ?? String)('시험 열람 화면 주소를 확인해 주세요.');return;}
     window.ReaderPointsTest?.render(node,{isCurrent:()=>accepted===routeRevision&&window.currentActiveView==='view-reading-test'});
     return;
   }
@@ -276,7 +276,7 @@ function resolveRoute(pathname, isInitial = false) {
     const params=route.searchParams,type=params.get('type')||'ALL',offset=params.get('offset')||'0';
     const valid=[...params.keys()].every(key=>['type','offset'].includes(key)&&params.getAll(key).length===1)&&['ALL','NOVEL','WEBTOON'].includes(type)&&/^(0|[1-9]\d{0,5})$/.test(offset)&&Number(offset)<=100000;
     if(valid)window.ReaderDisplay?.enter({type,offset:Number(offset)});
-    else{const node=document.getElementById('readerRecommendationsContent');if(node)node.textContent='추천 목록 주소를 확인해 주세요.';}
+    else{const node=document.getElementById('readerRecommendationsContent');if(node)node.textContent=(globalThis.window?.GlobalUI?.literal ?? String)('추천 목록 주소를 확인해 주세요.');}
     syncReaderNavigation('view-recommendations',route.search);return;
   }
   if (parts[0] === 'discover' || hash === '#discover') {

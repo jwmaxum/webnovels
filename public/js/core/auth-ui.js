@@ -1,7 +1,7 @@
 window.handleAdminLoginProcess = async function() {
   try {
     const actor = await window.WebNovelsAuth.login(document.getElementById('adminLoginId').value, document.getElementById('adminLoginPw').value);
-    if (!actor.admin) { await window.WebNovelsAuth.logout(); showToast('관리자 권한이 없습니다.'); return; }
+    if (!actor.admin) { await window.WebNovelsAuth.logout(); showToast((globalThis.window?.GlobalUI?.literal ?? String)('관리자 권한이 없습니다.')); return; }
     closeAllModals();
     switchWebNovelsView('view-admin-cms');
   } catch(error) { showToast(window.WebNovelsAuth.message(error)); }
@@ -111,7 +111,7 @@ window.handleAdminLogoutProcess = async function() { return window.handleMemberL
           }
           await window.WebNovelsAuth.complete(kind, name);
           if(generation!==panelGeneration||backdrop.hidden===true)return;
-          showToast('가입이 완료되었습니다.');
+          showToast((globalThis.window?.GlobalUI?.literal ?? String)('가입이 완료되었습니다.'));
         }
         closeModal('modalAuthCompletion');
         if (reset) {

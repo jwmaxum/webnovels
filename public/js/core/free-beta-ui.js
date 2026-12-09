@@ -1,6 +1,8 @@
 // Presentation only: the server independently enforces free-beta feature restrictions.
 (function () {
  'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
  const blocked='[data-beta-unavailable], [onclick*="openWalletModal"], [onclick*="SupportCreator"], [onclick*="handlePassAdultVerify"], [onclick*="toggleAdultContentMode"], #btnStartPassVerify, #btnSupportSubmit';
  const t = (key, fallback) => window.ReaderI18n?.t('static.' + key) ?? fallback;
  const pointsReading = () => window.WEBNOVELS_CONFIG?.episodeEntitlementsEnabled === true;
@@ -43,9 +45,9 @@
     const link=element('a', '문의·오류 제보', null, 'reportIssue');link.href='mailto:ultodangto1@gmail.com';notice.appendChild(link);host.prepend(notice);}
   }
   const intro=document.querySelector('#authForm-signup-author > p');
-  if(intro)intro.textContent='작가는 이메일 확인과 저작권 동의 후 필명으로 가입합니다. 정산 시 본인 지갑을 등록하세요. 별도 이메일 ID·필명 가입과 계정별 웹소설·웹툰 연재가 가능합니다.';
+  if(intro)intro.textContent=interfaceCopy('작가는 이메일 확인과 저작권 동의 후 필명으로 가입합니다. 정산 시 본인 지갑을 등록하세요. 별도 이메일 ID·필명 가입과 계정별 웹소설·웹툰 연재가 가능합니다.');
   for(const id of ['authForm-login','authForm-signup','authForm-signup-author'])help(document.getElementById(id));
-  document.querySelectorAll('[data-creator-tab="profile"]').forEach(button=>{button.textContent=window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true?'내 정보·정산 지갑':'내 정보·정산 준비';});
+  document.querySelectorAll('[data-creator-tab="profile"]').forEach(button=>{button.textContent=window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true?'내 정보·정산 지갑':interfaceCopy('내 정보·정산 준비');});
  }
  document.addEventListener('click',event=>{
   if(window.WEBNOVELS_CONFIG?.freeBetaEnabled!==true||!event.target?.closest?.(blocked))return;

@@ -1,6 +1,8 @@
 /* Shared manuscript renderer for owner preview and the public reader. */
 (function() {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   function render(body, comment, snapshot, onParagraph) {
     const text = String(snapshot?.content ?? '').replace(/\r\n?/g, '\n');
     const version = String(snapshot?.version ?? '');
@@ -22,7 +24,7 @@
       comment.removeAttribute?.('data-i18n');
       const strong = document.createElement('strong');
       if (snapshot?.localizeReaderNote && window.ReaderI18n) window.ReaderI18n.text(strong, '작가의 말: ');
-      else strong.textContent = '작가의 말: ';
+      else strong.textContent = interfaceCopy('작가의 말: ');
       const note = document.createElement('bdi');
       note.textContent = String(snapshot?.authorComment ?? '');
       comment.append(strong, note);

@@ -20,7 +20,7 @@ window.switchCreatorTab = function(tabKey, shouldPushState = true) {
   }
   window.CreatorDashboard?.reset();
   if (['ad-rev','sales-rev','settlements'].includes(tabKey)) {
-    showToast('수익·정산 기능은 현재 사용할 수 없습니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('수익·정산 기능은 현재 사용할 수 없습니다.'));
     tabKey = 'works';
   }
   if (!dashboard && !window.CreatorOperations?.active() && ['home','help'].includes(tabKey)) tabKey='works';
@@ -107,7 +107,7 @@ window.fetchCreatorDashboardData = async function({loadContent=true}={}) {
     return window.switchCreatorTab('works',false);
 };
 async function handleCreatorSettlementReq() {
-  showToast('정산 신청 기능은 현재 사용할 수 없습니다.');
+  showToast((globalThis.window?.GlobalUI?.literal ?? String)('정산 신청 기능은 현재 사용할 수 없습니다.'));
   return { success: false, error: 'MONETIZATION_NOT_ACTIVATED' };
 }
 window.handleCreatorSettlementReq = handleCreatorSettlementReq;
@@ -131,7 +131,7 @@ window.updatePolicyMinReadDisplay = function(val) {
   if (!display) return;
   const num = parseInt(val, 10) || 0;
   if (num === 0) {
-    display.textContent = '전체 독자 가능';
+    display.textContent = (globalThis.window?.GlobalUI?.literal ?? String)('전체 독자 가능');
     display.style.color = '#94a3b8';
   } else {
     display.textContent = `최소 ${num}화 이상`;
@@ -159,7 +159,7 @@ window.addPolicyBlockedTerm = function(term) {
   const clean = String(term || '').trim();
   if (!clean) return;
   if (currentPolicyBlockedTerms.includes(clean)) {
-    if (typeof showToast === 'function') showToast('이미 추가된 금칙어입니다.');
+    if (typeof showToast === 'function') showToast((globalThis.window?.GlobalUI?.literal ?? String)('이미 추가된 금칙어입니다.'));
     return;
   }
   currentPolicyBlockedTerms.push(clean);
@@ -173,7 +173,7 @@ window.unblockReaderInModal = async function(workId, readerId) {
   if (window.WebNovelsAdmin?.unblockReaderComments) {
     const res = await window.WebNovelsAdmin.unblockReaderComments(workId, readerId);
     if (res.success) {
-      showToast('독자 차단이 성공적으로 해제되었습니다.');
+      showToast((globalThis.window?.GlobalUI?.literal ?? String)('독자 차단이 성공적으로 해제되었습니다.'));
       renderPolicyBlockedReadersList(workId);
     } else {
       showToast(`차단 해제 실패: ${res.error || '오류 발생'}`);
@@ -208,9 +208,9 @@ window.renderPolicyBlockedReadersList = async function(workId) {
     <table style="width:100%; border-collapse:collapse; font-size:0.8rem; text-align:left;">
       <thead>
         <tr style="border-bottom:1px solid var(--border-color); color:var(--text-secondary);">
-          <th style="padding:6px 10px;">독자 ID</th>
-          <th style="padding:6px 10px;">차단 일시</th>
-          <th style="padding:6px 10px; text-align:right;">관리</th>
+          <th style="padding:6px 10px;" data-global-copy>독자 ID</th>
+          <th style="padding:6px 10px;" data-global-copy>차단 일시</th>
+          <th style="padding:6px 10px; text-align:right;" data-global-copy>관리</th>
         </tr>
       </thead>
       <tbody>
@@ -221,7 +221,7 @@ window.renderPolicyBlockedReadersList = async function(workId) {
               <td style="padding:6px 10px; color:var(--text-primary); font-family:monospace;">${escapeCreatorHtml(b.reader_id)}</td>
               <td style="padding:6px 10px; color:var(--text-secondary);">${dateStr}</td>
               <td style="padding:6px 10px; text-align:right;">
-                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem;" onclick="unblockReaderInModal(${workId}, '${b.reader_id}')">
+                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 6px; font-size:0.72rem;" onclick="unblockReaderInModal(${workId}, '${b.reader_id}')" data-global-copy>
                   차단 해제
                 </button>
               </td>
@@ -286,7 +286,7 @@ window.configureWorkCommentPolicy = async function(workId) {
 window.handleSaveCommentPolicySubmit = async function() {
   const workId = Number(document.getElementById('policyCurrentWorkId')?.value);
   if (!workId) {
-    showToast('작품 정보가 올바르지 않습니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('작품 정보가 올바르지 않습니다.'));
     return;
   }
 
@@ -297,13 +297,13 @@ window.handleSaveCommentPolicySubmit = async function() {
   if (window.WebNovelsAdmin?.updateWorkCommentPolicy) {
     const res = await window.WebNovelsAdmin.updateWorkCommentPolicy(workId, { commentsEnabled, minReadEpisodes, blockedTerms });
     if (res.success) {
-      showToast('🎉 댓글 및 클린존 관리 설정이 즉시 반영되었습니다.');
+      showToast((globalThis.window?.GlobalUI?.literal ?? String)('🎉 댓글 및 클린존 관리 설정이 즉시 반영되었습니다.'));
       if (typeof closeAllModals === 'function') closeAllModals();
     } else {
       showToast(`설정 저장 실패: ${res.error || '권한을 확인해주세요.'}`);
     }
   } else {
-    showToast('DB 연결이 없어 설정을 저장하지 못했습니다.');
+    showToast((globalThis.window?.GlobalUI?.literal ?? String)('DB 연결이 없어 설정을 저장하지 못했습니다.'));
     if (typeof closeAllModals === 'function') closeAllModals();
   }
 };
@@ -332,7 +332,7 @@ window.handleCreatorLogoutProcess = window.handleAuthorLogoutProcess;
 window.loadCreatorStudioEarnings = async function() {
   for (const id of ['creatorSettlementPayableAmount','creatorSalesCount','creatorSalesRevenue']) {
     const element = document.getElementById(id);
-    if (element) element.textContent = '서비스 준비 중';
+    if (element) element.textContent = (globalThis.window?.GlobalUI?.literal ?? String)('서비스 준비 중');
   }
   return null;
 };
@@ -346,7 +346,7 @@ window._creatorLedgerFilterStatus = 'ALL';
 
 window.loadCreatorEarningLedger = async function() {
   const container = document.getElementById('creatorLedgerContainer');
-  if (container) container.textContent = '수익 원장은 현재 제공하지 않습니다.';
+  if (container) container.textContent = (globalThis.window?.GlobalUI?.literal ?? String)('수익 원장은 현재 제공하지 않습니다.');
   window._creatorLedgerEntries = [];
   return null;
 };
@@ -388,7 +388,7 @@ window.renderCreatorEarningLedger = function() {
     container.innerHTML = `
       <div class="p-5 text-center text-muted">
         <i data-lucide="inbox" style="width:36px; height:36px; opacity:0.5; margin-bottom:8px;"></i>
-        <p style="margin:0;">해당 조건에 부합하는 수익 원장 내역이 없습니다.</p>
+        <p style="margin:0;" data-global-copy>해당 조건에 부합하는 수익 원장 내역이 없습니다.</p>
       </div>
     `;
     if (window.lucide) window.lucide.createIcons();
@@ -413,11 +413,11 @@ window.renderCreatorEarningLedger = function() {
     <table class="creator-ledger-table" style="width:100%; border-collapse:collapse; text-align:left; font-size:0.85rem;">
       <thead>
         <tr style="border-bottom:1px solid var(--border-color); color:var(--text-muted); background:var(--bg-subtle);">
-          <th style="padding:10px 12px; min-width:130px;">발생 일시</th>
-          <th style="padding:10px 12px; min-width:120px;">수익 원천</th>
-          <th style="padding:10px 12px; min-width:180px;">작품 / 상세 내역</th>
-          <th style="padding:10px 12px; min-width:120px; text-align:right;">금액 / 포인트</th>
-          <th style="padding:10px 12px; min-width:110px; text-align:center;">상태</th>
+          <th style="padding:10px 12px; min-width:130px;" data-global-copy>발생 일시</th>
+          <th style="padding:10px 12px; min-width:120px;" data-global-copy>수익 원천</th>
+          <th style="padding:10px 12px; min-width:180px;" data-global-copy>작품 / 상세 내역</th>
+          <th style="padding:10px 12px; min-width:120px; text-align:right;" data-global-copy>금액 / 포인트</th>
+          <th style="padding:10px 12px; min-width:110px; text-align:center;" data-global-copy>상태</th>
         </tr>
       </thead>
       <tbody>
@@ -601,12 +601,12 @@ function renderEpisodeCompletionList(events, episodes) {
     <table style="width:100%; border-collapse:collapse; text-align:left; font-size:0.85rem;">
       <thead>
         <tr style="border-bottom:1px solid var(--border-color); color:var(--text-muted); background:var(--bg-subtle);">
-          <th style="padding:10px 12px; width:80px;">회차</th>
-          <th style="padding:10px 12px;">회차 제목</th>
-          <th style="padding:10px 12px; width:100px; text-align:right;">열람수</th>
-          <th style="padding:10px 12px; width:100px; text-align:right;">완독수</th>
-          <th style="padding:10px 12px; width:160px;">완독률 (Completion)</th>
-          <th style="padding:10px 12px; width:120px; text-align:center;">평가 / 배지</th>
+          <th style="padding:10px 12px; width:80px;" data-global-copy>회차</th>
+          <th style="padding:10px 12px;" data-global-copy>회차 제목</th>
+          <th style="padding:10px 12px; width:100px; text-align:right;" data-global-copy>열람수</th>
+          <th style="padding:10px 12px; width:100px; text-align:right;" data-global-copy>완독수</th>
+          <th style="padding:10px 12px; width:160px;" data-global-copy>완독률 (Completion)</th>
+          <th style="padding:10px 12px; width:120px; text-align:center;" data-global-copy>평가 / 배지</th>
         </tr>
       </thead>
       <tbody>
@@ -634,7 +634,7 @@ function renderEpisodeCompletionList(events, episodes) {
                 </div>
               </td>
               <td style="padding:10px 12px; text-align:center;">
-                ${isKiller ? '<span class="badge" style="background:rgba(244,63,94,0.15); color:var(--accent-danger); border:1px solid rgba(244,63,94,0.3); font-size:0.75rem;">🔥 킬러 회차</span>' : (isWarning ? '<span class="badge" style="background:rgba(245,158,11,0.15); color:var(--accent-amber); border:1px solid rgba(245,158,11,0.3); font-size:0.75rem;">⚠️ 이탈 주의</span>' : '<span class="text-muted small">안정적</span>')}
+                ${isKiller ? '<span class="badge" style="background:rgba(244,63,94,0.15); color:var(--accent-danger); border:1px solid rgba(244,63,94,0.3); font-size:0.75rem;" data-global-copy>🔥 킬러 회차</span>' : (isWarning ? '<span class="badge" style="background:rgba(245,158,11,0.15); color:var(--accent-amber); border:1px solid rgba(245,158,11,0.3); font-size:0.75rem;" data-global-copy>⚠️ 이탈 주의</span>' : '<span class="text-muted small" data-global-copy>안정적</span>')}
               </td>
             </tr>
           `;
@@ -806,7 +806,7 @@ const TagChipsManager = {
     const label = def ? def.label : rawTag;
 
     if (this.selectedTags.some(t => t.slug === slug)) {
-      if (typeof showToast === 'function') showToast(`이미 추가된 태그입니다.`);
+      if (typeof showToast === 'function') showToast((globalThis.window?.GlobalUI?.literal ?? String)(`이미 추가된 태그입니다.`));
       return;
     }
 

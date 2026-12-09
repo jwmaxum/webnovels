@@ -19,6 +19,7 @@ for(const line of read('js/core/studio-menus.js').split('\n')){
 }
 const pending=new Map();
 function candidate(file,value){
+ if(value.includes('__VALUE__')){for(const part of value.split('__VALUE__'))candidate(file,part);return;}
  const key=value.trim();
  if(!/[가-힣]/.test(key)||known.has(key)||key==='한국어')return;
  if(!pending.has(file))pending.set(file,new Set());
@@ -31,11 +32,21 @@ function markup(file,node){
  if(!node.attrs?.some(a=>a.name==='data-i18n'))for(const child of node.childNodes||[])markup(file,child);
 }
 markup('index.html',parse5.parse(read('index.html')));
-for(const dir of ['core','admin','creator','reader','shared']){
- for(const name of fs.readdirSync(path.join(root,'js',dir))){
+for(const dir of ['', 'core','admin','creator','reader','shared']){
+ for(const name of dir?fs.readdirSync(path.join(root,'js',dir)):['app.js']){
   if(!name.endsWith('.js')||/messages|studio-menus/.test(name))continue;
-  const file='js/'+dir+'/'+name;
+  const file=dir?'js/'+dir+'/'+name:name;
   const walk=node=>{
+   // Parse interpolated HTML as one fragment so attributes and visible labels
+   // are inventoried independently. Never evaluate application expressions.
+   if(ts.isTemplateExpression(node)){
+    const parts=[node.head.text,...node.templateSpans.map(span=>span.literal.text)];
+    if(parts.some(part=>/<[a-z]/i.test(part))){
+     markup(file,parse5.parseFragment(parts.join('__VALUE__')));
+     for(const span of node.templateSpans)walk(span.expression);
+     return;
+    }
+   }
    if((ts.isStringLiteralLike(node)||ts.isTemplateLiteralToken(node))&&/[가-힣]/.test(node.text)){
     if(node.text.includes('<'))markup(file,parse5.parseFragment(node.text));
     else candidate(file,node.text);

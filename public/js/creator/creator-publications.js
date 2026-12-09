@@ -1,5 +1,7 @@
 (function () {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   const $ = id => document.getElementById(id);
   const actor = () => window.WebNovelsAuth?.getActor();
   let work = null, context = null, epoch = 0, lastResult = null, busy = false, previewOnly = false, focusedEpisodeId = null, recurringNextSlots = [], lastPublishedBanner = null;
@@ -53,7 +55,7 @@
   }
   function refreshAvailability() {
     const state = window.CreatorDraftEditor?.getUiState?.(), unavailable = !!state && (!state.hasDraft || state.readOnly || state.conflict || state.composing || state.pendingImages);
-    if ($('btnOpenPublication')) { $('btnOpenPublication').textContent = canPublish() ? (state?.editingPublished ? '수정 검토 요청' : '지금 발행') : '원고 미리보기'; $('btnOpenPublication').disabled = unavailable || busy; }
+    if ($('btnOpenPublication')) { $('btnOpenPublication').textContent = canPublish() ? (state?.editingPublished ? interfaceCopy('수정 검토 요청') : '지금 발행') : '원고 미리보기'; $('btnOpenPublication').disabled = unavailable || busy; }
     if ($('btnStudioPreview')) $('btnStudioPreview').disabled = unavailable || busy;
     if ($('btnSchedulePublication')) { $('btnSchedulePublication').disabled = !canPublish() || unavailable || !!state?.editingPublished || busy; $('btnSchedulePublication').title = state?.editingPublished ? '공개본 수정은 관리자 승인 후 반영되며 예약 발행하지 않습니다.' : canPublish() ? '저장한 원고를 확인하고 발행 시각을 선택합니다.' : previewNotice; }
     const receipt = currentReceipt(state), visible = !!receipt;
@@ -81,7 +83,7 @@
         else manage.removeAttribute?.('href');
       }
     }
-    if ($('creatorPublicationNotice')) $('creatorPublicationNotice').textContent = !canPublish() ? previewNotice : visible ? receipt.message() : state?.editingPublished ? '공개본 수정은 검토 요청으로 접수되며 승인 전까지 기존 공개본을 유지합니다.' : state?.pendingImages ? '이미지 처리를 마치거나 대기 파일을 취소한 뒤 미리보기·발행할 수 있습니다.' : state?.readOnly ? '보관 또는 제한된 원고입니다. 새 원고를 선택하거나 작품 상태를 확인해주세요.' : '';
+    if ($('creatorPublicationNotice')) $('creatorPublicationNotice').textContent = !canPublish() ? previewNotice : visible ? receipt.message() : state?.editingPublished ? interfaceCopy('공개본 수정은 검토 요청으로 접수되며 승인 전까지 기존 공개본을 유지합니다.') : state?.pendingImages ? interfaceCopy('이미지 처리를 마치거나 대기 파일을 취소한 뒤 미리보기·발행할 수 있습니다.') : state?.readOnly ? interfaceCopy('보관 또는 제한된 원고입니다. 새 원고를 선택하거나 작품 상태를 확인해주세요.') : '';
   }
   const pendingKey = (user, id) => 'creator-publication:' + user + ':' + id;
   const errorText = e => {
@@ -150,7 +152,7 @@
     message('수정 검토 요청이 접수되었습니다. 승인 전까지 기존 공개본이 유지됩니다.' + (receipt ? ' 요청 번호: ' + receipt : ''));
     const status = $('publicationMessage'); if (!status) return;
     const space = document.createElement('span'); space.textContent = ' ';
-    const link = document.createElement('a'); link.href = path; link.textContent = '검토 현황 확인';
+    const link = document.createElement('a'); link.href = path; link.textContent = interfaceCopy('검토 현황 확인');
     const visit = event => {
       if (turn !== epoch || actor()?.userId !== user || actor()?.author?.status !== 'APPROVED' || work?.userId !== user || String(work?.id) !== workId) { event?.preventDefault(); return false; }
       if (event?.button > 0 || event?.ctrlKey || event?.metaKey || event?.shiftKey || event?.altKey || typeof window.navigateTo !== 'function') return;
@@ -245,11 +247,11 @@
       const label = document.createElement('p');
       label.textContent = `${row.episodeNumber}화 · ${row.title} · ${row.status}${row.finalEpisode && ['PUBLISHED','SCHEDULED'].includes(row.status) ? ' · '+translated('Final episode','완결편') : ''}` +
         (row.dueAt ? ' · ' + new Date(row.dueAt).toLocaleString('ko-KR', { timeZone: row.displayTimezone || 'Asia/Seoul' }) + ' ' + (row.displayTimezone || 'Asia/Seoul') : '') +
-        (row.lastErrorCode ? ' · 오류 ' + row.lastErrorCode : '');
+        (row.lastErrorCode ? interfaceCopy(' · 오류 ') + row.lastErrorCode : '');
       box.append(label);
       if (row.status === 'PUBLISHED') {
         const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn btn-outline btn-sm';
-        edit.textContent = '공개본 수정 요청';
+        edit.textContent = interfaceCopy('공개본 수정 요청');
         edit.onclick = () => rowAction(async () => {
           const draftId = crypto.randomUUID();
           const r = await post('/edit/' + row.episodeId, { draftId }, crypto.randomUUID());
@@ -260,7 +262,7 @@
         box.append(edit);
       }
       if (row.hasPublicationHistory === false && row.draftId && ['SCHEDULED', 'FAILED', 'CANCELLED'].includes(row.status)) {
-        const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn btn-outline btn-sm'; edit.textContent = row.status === 'CANCELLED' ? '취소한 원고 이어쓰기' : '예약 원고 수정';
+        const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn btn-outline btn-sm'; edit.textContent = row.status === 'CANCELLED' ? interfaceCopy('취소한 원고 이어쓰기') : interfaceCopy('예약 원고 수정');
         edit.onclick = () => rowAction(async () => {
           let cancelled = row.status === 'CANCELLED';
           if (!cancelled) {
@@ -280,12 +282,12 @@
         for (const z of ['Asia/Seoul', 'UTC']) { const option = document.createElement('option'); option.value = z; option.textContent = z; zone.append(option); }
         zone.value = row.displayTimezone;
         zone.onchange = () => { due.value = localValue(row.dueAt, zone.value); };
-        const change = document.createElement('button'); change.type = 'button'; change.className = 'btn btn-outline btn-sm'; change.textContent = '예약 시각 변경';
+        const change = document.createElement('button'); change.type = 'button'; change.className = 'btn btn-outline btn-sm'; change.textContent = interfaceCopy('예약 시각 변경');
         change.onclick = () => rowAction(async () => {
           await post('/schedule/' + row.episodeId, { generation: row.generation, dueAt: utcValue(due.value, zone.value), displayTimezone: zone.value });
           await loadList(turn, user); message('예약 시각을 변경했습니다.');
         });
-        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn btn-outline btn-sm'; cancel.textContent = '예약 취소';
+        const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn btn-outline btn-sm'; cancel.textContent = interfaceCopy('예약 취소');
         cancel.onclick = () => rowAction(async () => {
           const cancelled = await post('/cancel/' + row.episodeId, { generation: row.generation }); assertOpen(turn, user);
           let notice = '';
@@ -300,7 +302,7 @@
       list.append(box);
       if (focusedEpisodeId != null && String(row.episodeId) === String(focusedEpisodeId)) { box.setAttribute?.('tabindex', '-1'); box.scrollIntoView?.({ block: 'nearest' }); box.focus?.({ preventScroll: true }); }
     }
-    if (!rows.length) list.textContent = '아직 공개하거나 예약한 회차가 없습니다.';
+    if (!rows.length) list.textContent = interfaceCopy('아직 공개하거나 예약한 회차가 없습니다.');
     return rows;
   }
   async function open(workId, { mode = 'NOW', preview = false, focusEpisodeId = null } = {}) {
@@ -326,7 +328,7 @@
     let rows = [], previewMessage = preview ? '저장한 원고의 미리보기입니다. 발행하려면 편집 화면에서 지금 발행 또는 예약 발행을 선택해주세요.' : previewNotice;
     if (!previewOnly) try { rows = await loadList(turn, user); } catch {
       assertOpen(turn, user); previewOnly = true;
-      $('publicationHeading').textContent = work.title + ' · 저장본 미리보기';
+      $('publicationHeading').textContent = work.title + interfaceCopy(' · 저장본 미리보기');
       previewMessage = '공개·예약 상태를 불러오지 못해 저장본 미리보기만 표시합니다. 원고와 이전 발행 요청은 보존됩니다. 연결이 복구되면 미리보기를 다시 열어 결과를 확인해주세요.';
       $('publicationControls').hidden = true; $('publicationListSection').hidden = true; $('publicationCommit').disabled = true;
     }
@@ -367,10 +369,10 @@
     const review = editingPublished(context);
     $('publicationDraftPanel').hidden = false;
     document.querySelector('input[name="publicationMode"][value="NOW"]').checked = true;
-    $('publicationScheduleFields').hidden = true; $('publicationCommit').textContent = review ? '수정 검토 요청' : '지금 발행';
+    $('publicationScheduleFields').hidden = true; $('publicationCommit').textContent = review ? interfaceCopy('수정 검토 요청') : '지금 발행';
     $('publicationPreview').hidden = !previewOnly;
     if (previewOnly) {
-      $('publicationPreviewTitle').textContent = context.snapshot.title || '무제';
+      $('publicationPreviewTitle').textContent = context.snapshot.title || interfaceCopy('무제');
       if (context.snapshot.webtoon) {
         window.ReaderWebtoon?.destroy($('publicationPreviewBody'));
         await window.CreatorWebtoon.renderPreview($('publicationPreviewBody'), context, () => turn === epoch && actor()?.userId === user);
@@ -379,7 +381,7 @@
     }
     $('publicationSummary').textContent =
       `${work.title}${number ? ' · ' + number + '화' : ''} · ${context.snapshot.webtoon ? '이미지 ' + context.snapshot.webtoon.assetIds.length + '개' : '본문 ' + context.snapshot.content.length + '자'} · ${{ ALL: '전체 이용가', AGE_15: '15세 이상', AGE_19: '19세 이상' }[work.rating] || '이용등급 확인 필요'} · ${{ NONE: 'AI 사용 안 함', ASSISTED: 'AI 보조 사용', GENERATED: 'AI 생성 포함' }[work.ai_usage_type] || 'AI 표기 확인 필요'} · ${previewOnly ? '비공개 저장본' : review ? '공개본 수정 · 소폭(5% 이하) 즉시 반영 / 그 외 승인 후 반영' : '회원 1·2화 무료 · 3화부터 포인트 열람'}` +
-      (work.publication_missing?.length ? ' · 게시 전 미확인: ' + work.publication_missing.join(', ') : '');
+      (work.publication_missing?.length ? interfaceCopy(' · 게시 전 미확인: ') + work.publication_missing.join(', ') : '');
     if ($('publicationFinalOption')) {
       $('publicationFinalOption').hidden = previewOnly || review;
       $('publicationFinal').checked = false;
@@ -425,8 +427,8 @@
     if (sch?.displayTimezone && $('publicationTimezone')) $('publicationTimezone').value = sch.displayTimezone;
     if ($('publicationRecurringStatus')) {
       $('publicationRecurringStatus').textContent = recurringNextSlots.length
-        ? '다음 예정 슬롯: ' + localValue(recurringNextSlots[0], $('publicationTimezone')?.value || 'Asia/Seoul').replace('T', ' ')
-        : '저장된 요일 반복 규칙이 없거나 활성 슬롯이 없습니다.';
+        ? interfaceCopy('다음 예정 슬롯: ') + localValue(recurringNextSlots[0], $('publicationTimezone')?.value || 'Asia/Seoul').replace('T', ' ')
+        : interfaceCopy('저장된 요일 반복 규칙이 없거나 활성 슬롯이 없습니다.');
     }
   }
   async function loadRecurring(turn, user) {
@@ -444,7 +446,7 @@
     const weekdays = [];
     for (let d = 0; d < 7; d++) if ($('recurringDay' + d)?.checked) weekdays.push(d);
     if (!weekdays.length) {
-      if ($('publicationRecurringStatus')) $('publicationRecurringStatus').textContent = '반복 요일을 최소 1개 이상 선택해주세요.';
+      if ($('publicationRecurringStatus')) $('publicationRecurringStatus').textContent = interfaceCopy('반복 요일을 최소 1개 이상 선택해주세요.');
       return;
     }
     const res = await window.WebNovelsAuth.api('/api/v2/creator/studio/recurring-schedule', {
@@ -466,7 +468,7 @@
     const zone = $('publicationTimezone')?.value || 'Asia/Seoul';
     $('publicationDueAt').value = localValue(recurringNextSlots[0], zone);
     if ($('publicationRecurringStatus')) {
-      $('publicationRecurringStatus').textContent = '다음 예약 시각을 입력했습니다: ' + $('publicationDueAt').value.replace('T', ' ');
+      $('publicationRecurringStatus').textContent = interfaceCopy('다음 예약 시각을 입력했습니다: ') + $('publicationDueAt').value.replace('T', ' ');
     }
   }
   async function publish() {
@@ -589,14 +591,14 @@
     if ($('creatorPublishedNext')) $('creatorPublishedNext').onclick = writeNext;
     if ($('creatorPublishedCopy')) $('creatorPublishedCopy').onclick = copyPublished;
     refreshAvailability();
-    if ($('btnStudioPreview')) $('btnStudioPreview').onclick = () => { const c = window.CreatorDraftEditor.getFileContext(), user = actor()?.userId; if (!c) { window.showToast?.('작품을 선택하고 원고를 작성해주세요.'); return; } const pending = open(c.workId, { preview: true }), turn = epoch; return pending.catch(e => { if (turn === epoch && actor()?.userId === user && e.message !== 'SESSION_CHANGED') { message(errorText(e)); window.showToast?.(errorText(e)); } }); };
-    if ($('btnSchedulePublication')) $('btnSchedulePublication').onclick = () => { const c = window.CreatorDraftEditor.getFileContext(), user = actor()?.userId; if (!c) { window.showToast?.('작품을 선택하고 원고를 작성해주세요.'); return; } return open(c.workId, { mode: 'SCHEDULED' }).catch(e => { if (actor()?.userId === user) { message(errorText(e)); window.showToast?.(errorText(e)); } }); };
-    $('btnOpenPublication').onclick = () => { const c = window.CreatorDraftEditor.getFileContext(), user = actor()?.userId; if (!c) { window.showToast?.('작품을 선택하고 원고를 작성해주세요.'); return; } return open(c.workId).catch(e => { if (actor()?.userId === user && e.message !== 'SESSION_CHANGED') { const text = (e.message === 'AUTHOR_PUBLISH_NOT_ACTIVATED' ? '최초 발행은 관리자 사전 검수 없이 진행합니다. 현재 공개 서비스 연결이 준비되지 않아 발행할 수 없습니다. 원고 저장은 계속 이용할 수 있습니다.' : errorText(e)); message(text); window.showToast?.(text); const notice = $('creatorDraftError'); if (notice) notice.textContent = text; } }); };
+    if ($('btnStudioPreview')) $('btnStudioPreview').onclick = () => { const c = window.CreatorDraftEditor.getFileContext(), user = actor()?.userId; if (!c) { window.showToast?.(interfaceCopy('작품을 선택하고 원고를 작성해주세요.')); return; } const pending = open(c.workId, { preview: true }), turn = epoch; return pending.catch(e => { if (turn === epoch && actor()?.userId === user && e.message !== 'SESSION_CHANGED') { message(errorText(e)); window.showToast?.(errorText(e)); } }); };
+    if ($('btnSchedulePublication')) $('btnSchedulePublication').onclick = () => { const c = window.CreatorDraftEditor.getFileContext(), user = actor()?.userId; if (!c) { window.showToast?.(interfaceCopy('작품을 선택하고 원고를 작성해주세요.')); return; } return open(c.workId, { mode: 'SCHEDULED' }).catch(e => { if (actor()?.userId === user) { message(errorText(e)); window.showToast?.(errorText(e)); } }); };
+    $('btnOpenPublication').onclick = () => { const c = window.CreatorDraftEditor.getFileContext(), user = actor()?.userId; if (!c) { window.showToast?.(interfaceCopy('작품을 선택하고 원고를 작성해주세요.')); return; } return open(c.workId).catch(e => { if (actor()?.userId === user && e.message !== 'SESSION_CHANGED') { const text = (e.message === 'AUTHOR_PUBLISH_NOT_ACTIVATED' ? '최초 발행은 관리자 사전 검수 없이 진행합니다. 현재 공개 서비스 연결이 준비되지 않아 발행할 수 없습니다. 원고 저장은 계속 이용할 수 있습니다.' : errorText(e)); message(text); window.showToast?.(text); const notice = $('creatorDraftError'); if (notice) notice.textContent = text; } }); };
     $('publicationDesktop').onclick = () => $('publicationPreview').classList.remove('is-mobile');
     $('publicationMobile').onclick = () => $('publicationPreview').classList.add('is-mobile');
     for (const input of document.querySelectorAll('input[name="publicationMode"]')) input.onchange = () => {
       $('publicationScheduleFields').hidden = input.value !== 'SCHEDULED';
-      $('publicationCommit').textContent = editingPublished(context) ? '수정 검토 요청' : input.value === 'SCHEDULED' ? '예약 발행' : '지금 발행';
+      $('publicationCommit').textContent = editingPublished(context) ? interfaceCopy('수정 검토 요청') : input.value === 'SCHEDULED' ? '예약 발행' : '지금 발행';
     };
     const submit = () => { const turn = epoch; return publish().catch(e => { if (turn === epoch) message(errorText(e), true); }); };
     $('publicationCommit').onclick = submit;

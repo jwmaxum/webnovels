@@ -1,6 +1,8 @@
 /* Guidance only. Ownership, metadata and publication permission remain server decisions. */
 (function() {
   'use strict';
+  function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
+
   const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   // Genre values match the current reader filters; tags match src/config/tags.ts.
   const genres=['판타지','현대 판타지','무협','로맨스','로맨스 판타지','SF','미스터리','공포','일상'];
@@ -60,7 +62,7 @@
       const input=root.querySelector(b.dataset.choiceField==='genre'?'#cwGenre':'#cwTags'),current=split(input.value),value=b.dataset.choiceValue;
       if(current.includes(value))input.value=current.filter(x=>x!==value).join(', ');
       else if(current.length<10)input.value=[...current,value].join(', ');
-      else {root.querySelector('#cwMessage').textContent='최대 10개를 선택할 수 있습니다. 기존 항목을 먼저 해제해주세요.';return;}
+      else {root.querySelector('#cwMessage').textContent=interfaceCopy('최대 10개를 선택할 수 있습니다. 기존 항목을 먼저 해제해주세요.');return;}
       refresh();
     });
     for(const id of ['#cwGenre','#cwTags'])root.querySelector(id)?.addEventListener?.('input',refresh);
