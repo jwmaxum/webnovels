@@ -144,7 +144,11 @@ test('legacy positive decimal reader IDs survive list, detail and edit while aut
 });
 
 test('uppercase reader UUID detail routes are normalized before requesting',async()=>{
-  const app=setup();await app.render('reader',readerId.toUpperCase());assert.equal(app.calls.find(call=>call.action==='detail').data.accountId,readerId);assert.match(app.root.textContent,/독자 하나 · 독자 상세/);
+  const app=setup();await app.render('reader',readerId.toUpperCase());assert.equal(app.calls.find(call=>call.action==='detail').data.accountId,readerId);
+  // The fixture joins children with spaces. Browser textContent concatenates them directly.
+  const heading=all(app.root).find(node=>node.tag==='h3'&&node.children[0]?.tag==='bdi');
+  assert.equal(heading.children[0].textContent,'독자 하나');
+  assert.equal(heading.children.map(child=>child.textContent).join(''),'독자 하나 · 독자 상세');
 });
 
 test('user text is literal and an accidental unmasked email is never displayed',async()=>{
