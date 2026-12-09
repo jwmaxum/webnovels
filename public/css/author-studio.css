@@ -117,6 +117,8 @@
 #modalCreatorFiles .creator-file-drop { background: var(--bg-subtle); border-color: var(--control-border); }
 #modalCreatorFiles .creator-file-row { border-color: var(--border-default); }
 #modalCreatorFiles #creatorCoverCanvas { border: 1px solid var(--border-strong); }
+#modalCreatorPublication .creator-publication-modal { max-height: calc(100dvh - 24px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#modalCreatorPublication #publicationMessage.publication-message-error { padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--border-strong); border-left: 4px solid var(--action-primary); border-radius: 8px; background: var(--bg-subtle); color: var(--text-strong); font-weight: 650; }
 #modalCreatorPublication .publication-preview { background: var(--bg-elevated); color: var(--text-primary); border-color: var(--border-default); }
 #modalCreatorPublication #publicationSummary { padding: 12px; background: var(--bg-subtle); border-radius: 8px; overflow-wrap: anywhere; }
 #modalCreatorPublication #publicationControls fieldset { padding: 16px; margin-block: 20px; border: 1px solid var(--border-strong); border-radius: 8px; }
@@ -168,4 +170,6 @@
   #creatorWebtoon .studio-webtoon-row { padding: 12px; }
   #creatorWebtoon .studio-webtoon-row > strong { flex-basis: 100px; }
   :is(#modalCreatorFiles, #modalCreatorPublication) :is(.modal-header, .modal-body) { padding: 16px; }
+  #modalCreatorPublication .creator-publication-modal { max-height: calc(100dvh - 16px); width: calc(100vw - 16px); }
+  #modalCreatorPublication :is(#publicationCommit, #publicationWorkSettings, #publicationRetry) { width: 100%; }
 }

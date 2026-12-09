@@ -15,26 +15,52 @@
     if ($('creatorPublicationNotice')) $('creatorPublicationNotice').textContent = !canPublish() ? previewNotice : state?.editingPublished ? '공개본 수정은 검토 요청으로 접수되며 승인 전까지 기존 공개본을 유지합니다.' : state?.pendingImages ? '이미지 처리를 마치거나 대기 파일을 취소한 뒤 미리보기·발행할 수 있습니다.' : state?.readOnly ? '보관 또는 제한된 원고입니다. 새 원고를 선택하거나 작품 상태를 확인해주세요.' : '';
   }
   const pendingKey = (user, id) => 'creator-publication:' + user + ':' + id;
-  const errorText = e => ({
-    WEBTOON_PROCESSING_PENDING: '선택한 이미지 처리를 마치거나 실패한 업로드를 취소한 뒤 미리보기를 열어주세요.',
-    LEGACY_WEBTOON_REVIEW_REQUIRED: '기존 웹툰은 원본·권리·순서를 검토한 뒤 이미지 원고로 등록해야 합니다. 기존 자료는 보존됩니다.',
-    AUTHOR_PUBLISH_NOT_ACTIVATED: '게시 기능이 아직 활성화되지 않았습니다.',
-    AUTHOR_DRAFTS_NOT_ACTIVATED: '서버 원고 저장 연결이 준비되지 않았습니다. 기기 사본을 보관하고 다시 확인해주세요.',
-    DRAFT_CONFLICT: '다른 곳에서 수정한 원고가 있습니다. 작성 화면에서 양쪽 사본을 비교해주세요.',
-    PUBLISH_DRAFT_UNAVAILABLE: '현재 원고는 미리보기·발행을 준비할 수 없습니다. 보관 원고라면 새 원고로 복사하거나 공개본 수정 초안을 열어주세요.',
-    REVIEW_SCHEDULE_UNSUPPORTED: '공개본 수정은 관리자 승인 시 반영됩니다. 지금 수정 검토 요청을 선택해주세요.',
-    PUBLICATION_NOT_READY: '작품 소개·장르·이용등급·AI 사용 표기와 제한 상태를 확인해주세요.',
-    DRAFT_REVISION_CONFLICT: '원고 버전이 변경됐습니다. 미리보기를 다시 열어주세요.',
-    EPISODE_NUMBER_CONFLICT: '다른 회차나 예약이 먼저 번호를 사용했습니다. 목록을 새로고침하세요.',
-    SCHEDULE_CONFLICT: '예약이 이미 변경됐습니다. 상태를 새로고침하세요.',
-    PUBLISH_SAVE_REQUIRED: '서버 저장이 확인되지 않았습니다. 원고 상태를 확인하고 다시 시도하세요.',
-    PUBLISH_REVISION_CONFLICT: '미리보기와 서버 원고가 달라졌습니다. 다시 확인하세요.',
-    RIGHTS_CONFIRMATION_REQUIRED: '게시 권리와 작품 정보를 확인해주세요.',
-    INVALID_SCHEDULE: '예약 시각은 현재보다 2분 넘게 뒤로, 1년 이내로 지정해주세요. 선택한 표시 시간대도 확인해주세요.',
-    DRAFT_COMPOSING: '한글 입력을 마친 뒤 미리보기를 다시 열어주세요.',
-    PUBLICATION_IN_PROGRESS: '게시 결과를 확인하는 중입니다. 결과 확인 후 다른 작품을 열어주세요.'
-  }[e?.code || e?.message] || '게시 상태를 확인하지 못했습니다. 같은 요청으로 다시 확인하세요.');
-  const message = text => { if ($('publicationMessage')) $('publicationMessage').textContent = text; };
+  const errorText = e => {
+    const code = e?.code || e?.message;
+    if (code === 'PUBLICATION_NOT_READY') {
+      const missing = Array.isArray(work?.publication_missing) && work.publication_missing.length
+        ? ' (미입력 항목: ' + work.publication_missing.join(', ') + ')'
+        : '';
+      return '작품 소개·장르·이용등급·AI 사용 표기와 제한 상태를 확인해주세요.' + missing;
+    }
+    return ({
+      WEBTOON_PROCESSING_PENDING: '선택한 이미지 처리를 마치거나 실패한 업로드를 취소한 뒤 미리보기를 열어주세요.',
+      LEGACY_WEBTOON_REVIEW_REQUIRED: '기존 웹툰은 원본·권리·순서를 검토한 뒤 이미지 원고로 등록해야 합니다. 기존 자료는 보존됩니다.',
+      AUTHOR_PUBLISH_NOT_ACTIVATED: '게시 기능이 아직 활성화되지 않았습니다.',
+      AUTHOR_DRAFTS_NOT_ACTIVATED: '서버 원고 저장 연결이 준비되지 않았습니다. 기기 사본을 보관하고 다시 확인해주세요.',
+      DRAFT_CONFLICT: '다른 곳에서 수정한 원고가 있습니다. 작성 화면에서 양쪽 사본을 비교해주세요.',
+      PUBLISH_DRAFT_UNAVAILABLE: '현재 원고는 미리보기·발행을 준비할 수 없습니다. 보관 원고라면 새 원고로 복사하거나 공개본 수정 초안을 열어주세요.',
+      REVIEW_SCHEDULE_UNSUPPORTED: '공개본 수정은 관리자 승인 시 반영됩니다. 지금 수정 검토 요청을 선택해주세요.',
+      DRAFT_REVISION_CONFLICT: '원고 버전이 변경됐습니다. 미리보기를 다시 열어주세요.',
+      EPISODE_NUMBER_CONFLICT: '다른 회차나 예약이 먼저 번호를 사용했습니다. 목록을 새로고침하세요.',
+      EPISODE_EDIT_CONFLICT: '공개본 상태나 예약이 변경되었습니다. 발행 화면을 다시 열어 최신 상태를 확인하세요.',
+      REQUEST_CONFLICT: '이전 게시 요청과 내용이 달라졌습니다. 발행 화면을 다시 열어 시도해주세요.',
+      SCHEDULE_CONFLICT: '예약이 이미 변경됐습니다. 상태를 새로고침하세요.',
+      PUBLISH_SAVE_REQUIRED: '서버 저장이 확인되지 않았습니다. 원고 상태를 확인하고 다시 시도하세요.',
+      PUBLISH_REVISION_CONFLICT: '미리보기와 서버 원고가 달라졌습니다. 다시 확인하세요.',
+      RIGHTS_CONFIRMATION_REQUIRED: '게시 권리와 작품 정보를 확인해주세요.',
+      INVALID_SCHEDULE: '예약 시각은 현재보다 2분 넘게 뒤로, 1년 이내로 지정해주세요. 선택한 표시 시간대도 확인해주세요.',
+      INVALID_PUBLICATION: '발행 요청 값이 올바르지 않습니다. 발행 화면을 다시 열어 시도해주세요.',
+      EMPTY_MANUSCRIPT: '회차 제목과 본문(또는 웹툰 이미지)을 입력한 뒤 발행해주세요.',
+      INVALID_CONTENT_DOCUMENT: '본문 서식에 오류가 있습니다. 서식을 정리하거나 본문을 다시 저장해주세요.',
+      EPISODE_NUMBER_UNAVAILABLE: '회차 번호를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.',
+      WORK_UNAVAILABLE: '휴지통에 있거나 운영 제한 중인 작품은 발행할 수 없습니다.',
+      WORK_NOT_FOUND: '작품 정보를 찾지 못했습니다. 작품 목록을 새로고침해주세요.',
+      WORK_STATE_MIGRATION_REQUIRED: '작품 상태 동기화가 필요합니다. 잠시 후 다시 시도하거나 관리자에게 문의해주세요.',
+      NEW_SERIAL_PUBLICATION_REQUIRED: '신규 연재 작품 발행 절차가 필요합니다. 발행 화면을 다시 열어주세요.',
+      DRAFT_COMPOSING: '한글 입력을 마친 뒤 미리보기를 다시 열어주세요.',
+      PUBLICATION_IN_PROGRESS: '게시 결과를 확인하는 중입니다. 결과 확인 후 다른 작품을 열어주세요.'
+    }[code] || '게시 상태를 확인하지 못했습니다. 같은 요청으로 다시 확인하세요.');
+  };
+  const message = (text, isError = false) => {
+    const el = $('publicationMessage');
+    if (el) {
+      el.textContent = text;
+      el.classList?.[isError ? 'add' : 'remove']?.('publication-message-error');
+      if (isError === true) el.scrollIntoView?.({ block: 'nearest' });
+    }
+    if (isError === true && text) window.showToast?.(text);
+  };
   const api = (path, options) => window.WebNovelsAuth.api(
     '/api/v2/creator/publications' + path + '?workId=' + encodeURIComponent(work.id), options
   );
@@ -66,7 +92,13 @@
     const items = window.CreatorReadiness?.publicationItems(work, context, $('publicationRights').checked,
       { ...window.WEBNOVELS_CONFIG, authorPublishEnabled: !previewOnly && canPublish() }) || [];
     if ($('publicationChecklist')) $('publicationChecklist').innerHTML = window.CreatorReadiness?.render(items) || '';
-    const settings = $('publicationWorkSettings'); if (settings) settings.hidden = !!lastResult || Array.isArray(work.publication_missing) && work.publication_missing.length === 0;
+    const needsSettings = Array.isArray(work.publication_missing) && work.publication_missing.length > 0;
+    const settings = $('publicationWorkSettings');
+    if (settings) {
+      settings.hidden = !!lastResult || Array.isArray(work.publication_missing) && !needsSettings;
+      settings.classList?.remove?.('btn-primary', 'btn-outline');
+      settings.classList?.add?.(needsSettings ? 'btn-primary' : 'btn-outline');
+    }
     return items;
   }
   function bindWorkSettings(turn, user) {
@@ -283,7 +315,14 @@
     bindWorkSettings(turn, user); checklist();
     if (studioV2() && !previewOnly && !review) await loadRecurring(turn, user).catch(() => { });
     else if ($('publicationRecurringBox')) $('publicationRecurringBox').hidden = true;
-    message(previewOnly ? previewMessage : review ? '소설 본문 5% 이하 소폭 수정이나 작가의 말 수정은 즉시 반영·이력 저장되며, 제목·5% 초과 변경·웹툰 수정은 관리자 검토를 요청하며 승인 전까지 기존 공개본을 유지합니다.' : '권리를 확인하고 바로 발행하거나 예약하세요. 본문 확인은 작성 화면의 미리보기를 이용할 수 있습니다.');
+    const missingItems = !previewOnly && !review && Array.isArray(work.publication_missing) && work.publication_missing.length ? work.publication_missing : null;
+    message(
+      previewOnly ? previewMessage
+        : review ? '소설 본문 5% 이하 소폭 수정이나 작가의 말 수정은 즉시 반영·이력 저장되며, 제목·5% 초과 변경·웹툰 수정은 관리자 검토를 요청하며 승인 전까지 기존 공개본을 유지합니다.'
+          : missingItems ? `발행 전 작품 정보(${missingItems.join(', ')})를 먼저 입력해주세요. 아래 [작품 정보 보완] 버튼으로 이동해도 작성 중인 원고는 안전하게 저장됩니다.`
+            : '권리를 확인하고 바로 발행하거나 예약하세요. 본문 확인은 작성 화면의 미리보기를 이용할 수 있습니다.',
+      missingItems ? 'warn' : false
+    );
   }
   function updateRecurringUi(res) {
     recurringNextSlots = Array.isArray(res?.nextSlots) ? res.nextSlots : [];
@@ -366,7 +405,16 @@
         pending = { key: crypto.randomUUID(), data };
         sessionStorage.setItem(storage, JSON.stringify(pending));
       }
-      const result = await post('/publish/' + context.id, pending.data, pending.key);
+      let result;
+      try {
+        result = await post('/publish/' + context.id, pending.data, pending.key);
+      } catch (e) {
+        if ([400, 403, 404, 409].includes(e?.status)) {
+          sessionStorage.removeItem(storage);
+          if ($('publicationRetryPanel') && !$('publicationRetryPanel').hidden) $('publicationRetryPanel').hidden = true;
+        }
+        throw e;
+      }
       assertOpen(turn, user);
       sessionStorage.removeItem(storage);
       if (result.reviewRequired) { showReview(result, turn, user); return; }
@@ -407,7 +455,7 @@
       $('publicationScheduleFields').hidden = input.value !== 'SCHEDULED';
       $('publicationCommit').textContent = editingPublished(context) ? '수정 검토 요청' : input.value === 'SCHEDULED' ? '예약 발행' : '지금 발행';
     };
-    const submit = () => { const turn = epoch; return publish().catch(e => { if (turn === epoch) message(errorText(e)); }); };
+    const submit = () => { const turn = epoch; return publish().catch(e => { if (turn === epoch) message(errorText(e), true); }); };
     $('publicationCommit').onclick = submit;
     $('publicationRetry').onclick = submit;
     $('publicationRights').onchange = checklist;

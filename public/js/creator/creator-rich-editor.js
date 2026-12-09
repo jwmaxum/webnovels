@@ -72,6 +72,7 @@
     body.addEventListener('drop',event=>{event.preventDefault();$('creatorRichNotice').textContent='문서는 Word에서 복사한 뒤 붙여넣어주세요. 이미지는 웹툰 이미지 업로더를 이용해주세요.';});
     body.addEventListener('compositionstart',()=>{if(!editable())return;composing=true;$('newEpContent').dispatchEvent(new Event('compositionstart'));updateToolbar();});
     body.addEventListener('compositionend',()=>{if(!composing)return;composing=false;$('newEpContent').dispatchEvent(new Event('compositionend'));updateToolbar();});
+    body.addEventListener('blur',()=>{if(!composing)return;composing=false;sync();$('newEpContent').dispatchEvent(new Event('compositionend'));updateToolbar();});
     body.addEventListener('paste',event=>{
       if(!enabled||body.contentEditable!=='true')return;
       event.preventDefault();

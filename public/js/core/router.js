@@ -188,6 +188,8 @@ function switchWebNovelsView(viewId, activeLink, shouldPushState = true, options
     if (targetPath && !window.location.pathname.startsWith(targetPath)) {
       try { window.history.pushState({ view: viewId, path: targetPath }, '', targetPath); } catch(e) {}
     }
+  } else if (viewId === 'view-creator' && !/^\/(creator|author)(\/|$)/.test(window.location.pathname)) {
+    try { window.history.replaceState({ view: viewId, path: '/creator' }, '', '/creator'); } catch(e) {}
   }
 
   syncReaderNavigation(viewId);
