@@ -48,3 +48,14 @@ html[dir=rtl] :is(#view-admin-cms, #view-creator, #modalCreatorPublication) :is(
   }
   .author-enrollment-panel { margin-inline: 0; padding-inline: .65rem; }
 }
+
+.translation-shelf:not([hidden]) { margin-block: .75rem; padding: .9rem; background: var(--bg-elevated,#fff); border:1px solid var(--border-strong,#c6cbcd); border-radius:12px; overflow-wrap:anywhere; }
+.translation-shelf summary { cursor:pointer; font-weight:700; }
+.translation-shelf > div:has(> select), .translation-shelf a, .translation-shelf article { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
+.translation-shelf :is(input,select,label,bdi) { min-width:0; flex:1 1 12rem; }
+.translation-shelf ul { list-style:none; padding:0; max-height:21rem; overflow:auto; }
+.translation-shelf :is(a,article) { padding-block:.6rem; border-block-start:1px solid var(--border-default,#ecedee); }
+.translation-shelf a bdi[lang] { font-weight:700; }
+.translation-shelf article p { flex-basis:100%; }
+.translation-shelf article button { white-space:normal; }
+#cwNovelTranslations .term-warning { color:var(--color-primary-900,#4f1d45); font-weight:700; overflow-wrap:anywhere; }

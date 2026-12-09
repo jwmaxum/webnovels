@@ -169,6 +169,7 @@
     heading(parts.hero,'hero');if(data.home.hero)card(parts.hero,data.home.hero,{hero:true});
     const head=node(parts.recommendations,'div',null,'reader-display-section-head');message(head,'h2',config('recommendations').title||titles.recommendations,'reader-display-heading');link(head,'추천 전체 보기','/recommendations','btn btn-outline');
     const grid=node(parts.recommendations,'div',null,'reader-display-grid');for(const item of data.home.featured)card(grid,item);
+    if(window.PilotShelf&&data.home.featured.length)void window.PilotShelf.mount(node(parts.recommendations,'section'),data.home.featured.map(item=>item.id));
     for(const [key,id,title] of [['new','readerDisplayNew','신작'],['completed','readerDisplayCompleted','완결']] ){
       const items=data.home[key]||[];
       let shelf=$(id);if(!shelf&&!items.length)continue;
@@ -233,6 +234,7 @@
       const filters=node(root,'nav',null,'reader-display-filters');localized(filters,'추천 작품 유형','aria-label');
       for(const [value,label]of [['ALL','전체'],['NOVEL','웹소설'],['WEBTOON','웹툰']]){const item=link(filters,label,path(value),'btn btn-outline');if(value===type)item.setAttribute('aria-current','page');}
       status(root,() => t(data.total===1?'선정 작품 1개':'선정 작품 {count}개',{count:data.total}));const grid=node(root,'div',null,'reader-display-grid');
+      if(window.PilotShelf)void window.PilotShelf.mount(node(root,'section'),data.items.map(item=>item.id));
       for(const item of data.items)card(grid,item);
       if(!data.items.length){status(grid,offset?'이 페이지에 표시할 추천 작품이 없습니다.':'선정된 추천 작품을 준비 중입니다.');if(offset)link(grid,'첫 페이지로',path(type),'btn btn-outline');}
       const pager=node(root,'nav',null,'reader-display-pager');localized(pager,'추천 목록 페이지','aria-label');

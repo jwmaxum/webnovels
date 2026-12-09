@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {setup,admin,reader} from './fixtures/stage17-db.mjs';
+import {globalPilot} from '../server/global-pilot-api.mjs';
 import {creatorNovelTranslation,withNovelTranslation} from '../server/novel-translation-api.mjs';
 
 const read=name=>readFile(new URL('../'+name,import.meta.url),'utf8');
@@ -34,6 +35,7 @@ before(async()=>{
  await db.exec(await read('database/launch/079_arabic_pilot.sql'));
  await db.exec(await read('database/launch/079_arabic_pilot.sql'));
  for(let i=0;i<2;i++)await db.exec(await read('database/launch/080_device_translation.sql'));
+ for(let i=0;i<2;i++)await db.exec(await read('database/launch/081_global_pilot.sql'));
  await db.exec(`
   insert into works(id,author_id,status,rating,title,description,genre,published_at)
    values(31,1,'PUBLISHED','ALL','시범 작품','공개 소개',array['판타지'],now()-interval '1 day');
@@ -120,15 +122,43 @@ test('reserves once across concurrent calls, reviews exact revision and serves o
  const ar={...episode,locale:'ar'},segments=['العنوان','البداية','حوار','النهاية'];
  const arabic=caller();await submit(arabic,ar,segments);
  assert.deepEqual(await publicRows('311','ar'),[{locale:'en',segments:null}]);
+ await db.query("select public.device_terms($1,31,'ar',$2)",[admin,JSON.stringify({revision:0,terms:[{source:'시범 작품',target:'رواية'}]})]);
  const review=await arabic('detail',ar);
  await arabic('approve',{...ar,versionId:version,revision:review.job.revision,segments,reviewed:true});
  const translated=await withNovelTranslation({result,url:new URL('?translation=ar',origin),env,db:rpc,fail});
  assert.equal(translated.episode.translation.title,segments[0]);
  assert.equal(translated.episode.translation.content,'  البداية\nحوار  \n\nالنهاية');
+ const catalog=async()=>(await db.query('select public.pilot_catalog(false) x')).rows[0].x;
+ const manage=async(user,change=null)=>(await db.query('select public.admin_pilot($1,false,$2) x',[user,change&&JSON.stringify(change)])).rows[0].x;
+ assert.deepEqual((await catalog()).map(r=>r.locale),['ar','en']);
+ assert.equal((await catalog())[0].localizedTitle,'رواية');
+ assert.equal((await manage(reader)).status,403);
+ const report=await manage(admin);
+ assert.equal(report.items.length,4);
+ const approved=report.items.find(r=>r.locale==='ar');
+ assert.equal(approved.live,true);
+ const hold={jobId:approved.jobId,requestId:crypto.randomUUID(),held:true,reason:'Check names'};
+ await manage(admin,hold);
+ assert.deepEqual((await catalog()).map(r=>r.locale),['en']);
+ assert.deepEqual((await publicRows('311','ar')).map(r=>r.locale),['en']);
+ assert.equal((await manage(admin,hold)).status,409);
+ await manage(admin,{...hold,requestId:crypto.randomUUID(),held:false});
+ assert.equal((await catalog()).length,2);
+ assert.equal((await db.query('select count(*) n from authoring.translation_moderation')).rows[0].n,2);
+ const terms=async(user,data)=>(await db.query("select public.device_terms($1,31,'en',$2) x",[user,data&&JSON.stringify(data)])).rows[0].x;
+ assert.equal((await terms(reader,null)).status,404);
+ const glossary={revision:0,terms:[{source:'춘향',target:'Chunhyang'}]};
+ assert.equal((await terms(admin,glossary)).revision,1);
+ assert.equal((await terms(admin,glossary)).status,409);
+ assert.deepEqual((await terms(admin,null)).terms,glossary.terms);
+ for(const role of ['anon','authenticated']){
+  const grants=await db.query("select has_function_privilege($1,'public.admin_pilot(uuid,boolean,jsonb)','execute') or has_function_privilege($1,'public.device_terms(uuid,bigint,text,jsonb)','execute') or has_table_privilege($1,'authoring.translation_moderation','select') as leaked",[role]);
+  assert.equal(grants.rows[0].leaked,false);
+ }
  await db.exec(`update authoring.publication_heads set version_id='${nextVersion}' where episode_id=311`);
  assert.deepEqual(await publicRows(),[]);
  await db.exec(`update authoring.publication_heads set version_id='${version}' where episode_id=311`);
- await api('withdraw',work);assert.deepEqual(await publicRows(),[]);assert.deepEqual(await publicRows('311','ar'),[]);
+ await api('withdraw',work);assert.deepEqual(await catalog(),[]);assert.deepEqual(await publicRows(),[]);assert.deepEqual(await publicRows('311','ar'),[]);
 });
 
 test('translated formatted text keeps marks and plain line structure without HTML rendering',async()=>{
@@ -204,4 +234,32 @@ test('reader switches body language at the same paragraph and keeps original com
  const next=panel.children[0].children[1];next.value='original';await next.events.change();
  assert.equal(body.dir,'ltr');
  assert.equal(body.lang,'ko');assert.equal(heading.textContent,'원문 제목');assert.equal(body.children[0].textContent,'원문 첫 문단');
+});
+
+test('pilot API validates origin, roles, locale, glossary and public projection',async()=>{
+ const run=(path,{data,who={},bindings=env,host=origin}={})=>globalPilot({
+  request:new Request(origin+path,{method:data?'POST':'GET',headers:{origin:host}}),url:new URL(origin+path),
+  actor:async()=>who,env:bindings,fail,readBody:async()=>data,
+  db:async name=>name==='rpc/pilot_catalog'?[{workId:'31',locale:'ar',segments:['private']}]:{ok:true}
+ });
+ const catalog='/api/v2/reader/translations',cms='/api/v2/admin/translations',terms='/api/v2/creator/translation-terms?workId=31&locale=ar';
+ assert.equal('segments' in (await run(catalog)).items[0],false);
+ await assert.rejects(run(catalog,{bindings:{}}),{status:503});
+ await assert.rejects(run(cms,{who:{admin:{role:'SUB_ADMIN',is_active:true,permissions:[]}}}),{status:403});
+ await assert.rejects(run(cms,{data:{},host:'https://other.test'}),{status:403});
+ const who={userId:admin,author:{status:'APPROVED'}};
+ await assert.rejects(run(terms+'&locale=en',{who}),{status:400});
+ await assert.rejects(run(terms,{who,data:{revision:0,terms:[{source:'x',target:'<b>'}]}}),{status:400});
+ assert.equal((await run(terms,{who,data:{revision:0,terms:[{source:'서울',target:'سيول'}]}})).ok,true);
+});
+test('device glossary prefers longer names and refuses damaged tokens',async()=>{
+ const context={window:{}};
+ vm.runInNewContext((await read('public/js/creator/creator-novel-translations.js')).replace('window.CreatorNovelTranslations=', 'window.protect=protectTerms;window.CreatorNovelTranslations='),context);
+ const p=context.window.protect('이춘향과 춘향, WNTERM0END',[{source:'춘향',target:'Chunhyang'},{source:'이춘향',target:'Yi Chunhyang'}]);
+ assert.equal(p.restore(p.masked),'Yi Chunhyang과 Chunhyang, WNTERM0END');
+ const localized=context.window.protect('춘향',[{source:'춘향',target:'Chunhyang'}]);
+ const digits=localized.masked.replace(/\d/g,d=>String.fromCharCode(1632+Number(d)));
+ assert.equal(localized.restore('2026.03.09, '+digits),'2026.03.09, Chunhyang');
+ assert.throws(()=>p.restore('lost'));
+ assert.throws(()=>p.restore(p.masked+p.masked));
 });

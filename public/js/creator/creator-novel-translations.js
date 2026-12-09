@@ -9,23 +9,82 @@
     if(classes)el.className=classes;
     return el;
   }
-  async function translateHere(locale,parts,current) {
+  // Match the longest name first, including Korean names followed by particles.
+  // Only restore intact tokens. A model that drops or duplicates one needs manual review.
+  function protectTerms(source,terms,spaced=false){
+    const ordered=[...terms].sort((a,b)=>b.source.length-a.source.length);
+    let prefix='987654321';
+    while(source.includes(prefix)||terms.some(t=>t.target.includes(prefix)))prefix=String(Number(prefix)+1);
+    const values=[];
+    let masked='';
+    for(let i=0;i<source.length;){
+      const match=ordered.find(t=>source.startsWith(t.source,i));
+      if(!match){masked+=source[i++];continue;}
+      const token=prefix+String(values.length).padStart(5,'0')+'819';
+      masked+=spaced?' '+token+' ':token;values.push(match.target);i+=match.source.length;
+    }
+    return {masked,restore(output){
+      const seen=new Set();
+      // Preserve surrounding dates, punctuation and script. Normalize digits only
+      // inside a complete marker, including localized thousands separators.
+      const digit='[0-9٠-٩۰-۹０-９]';
+      const separator='[,٬.\\u00a0\\u202f]?';
+      const forms=d=>'['+[48,1632,1776,65296].map(base=>String.fromCharCode(base+Number(d))).join('')+']';
+      const pattern=[...prefix].map(forms).concat(Array(5).fill(digit),[...'819'].map(forms)).join(separator);
+      const result=output.replace(new RegExp(pattern,'gu'),raw=>{
+        const digits=raw.replace(/[^0-9٠-٩۰-۹０-９]/gu,'').replace(/[٠-٩۰-۹０-９]/gu,c=>String(c.charCodeAt(0)%16));
+        const n=Number(digits.slice(prefix.length,-3));
+        if(!Object.hasOwn(values,n)||seen.has(n))throw Error('TERM');
+        seen.add(n);return values[n];
+      });
+      if(seen.size!==values.length||result.includes(prefix))throw Error('TERM');
+      return result;
+    }};
+  }
+  function parseTerms(value){
+    const seen=new Set();
+    return value.split(/\r?\n/).filter(line=>line.trim()).map(line=>{
+      const [source,target,...rest]=line.split('=').map(s=>s.trim());
+      if(!source||!target||rest.length||seen.has(source))throw Object.assign(Error(),{code:'INVALID_FIELD'});
+      seen.add(source);return {source,target};
+    });
+  }
+  async function translateHere(locale,parts,current,terms,signal) {
     const options={sourceLanguage:'ko',targetLanguage:locale==='zh-Hans'?'zh':locale};
     let translator;
     try {
       if(!window.Translator?.create)throw Error();
       // Invoke create within the click gesture. The browser may download a language pack.
-      translator=await window.Translator.create(options);
+      const pending=window.Translator.create({...options,signal});
+      // A late language-pack download must never fill a cancelled or replaced form.
+      const aborted=new Promise((_,reject)=>signal?.addEventListener('abort',()=>reject(Error('cancelled')),{once:true}));
+      translator=await Promise.race([pending,aborted]).catch(error=>{
+        void pending.then(late=>late.destroy?.(),()=>{});throw error;
+      });
       const result=[];
       for(const part of parts){
         if(!current())throw Error();
-        const translated=(await translator.translate(part)).trim();
+        const exact=terms.find(t=>t.source===part);
+        if(exact){result.push(exact.target);continue;}
+        const protectedPart=protectTerms(part,terms);
+        const run=async value=>(await Promise.race([translator.translate(value,{signal}),aborted])).trim();
+        const output=await run(protectedPart.masked);
+        let translated;
+        try{translated=protectedPart.restore(output);}
+        catch{
+          // Never show damaged marker text. Flag the plain translation for human review.
+          if(!current())throw Error();
+          const separated=protectTerms(part,terms,true);
+          const retry=await run(separated.masked);
+          try{translated=separated.restore(retry).trim();}
+          catch{translated=await run(part);}
+        }
         if(!translated||translated.length>8000)throw Error();
         result.push(translated);
       }
       return result;
     }catch{
-      throw Object.assign(Error('DEVICE_UNAVAILABLE'),{code:'DEVICE_UNAVAILABLE'});
+      throw Object.assign(Error('DEVICE_UNAVAILABLE'),{code:signal?.aborted?'DEVICE_CANCELLED':'DEVICE_UNAVAILABLE'});
     }finally{translator?.destroy?.();}
   }
   function mount(root,work){
@@ -45,7 +104,7 @@
         const controls=[...body.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea:not(:disabled),input:not(:disabled)')];
         busy=true;body.setAttribute('aria-busy','true');controls.forEach(control=>{control.disabled=true;});
         try{say('처리 중입니다.');await action();}
-        catch(error){say(({DEVICE_UNAVAILABLE:'기기 번역을 사용할 수 없습니다. 직접 번역해 저장하세요.',
+        catch(error){say(({DEVICE_CANCELLED:'기기 번역을 중단했습니다. 직접 입력하거나 다시 시도하세요.',INVALID_FIELD:'용어를 중복 없이 원어 = 번역어 형식으로 입력하세요. 최대 100개입니다.',DEVICE_UNAVAILABLE:'기기 번역을 사용할 수 없습니다. 직접 번역해 저장하세요.',
           TRANSLATION_INVALID_SEGMENTS:'제목과 모든 문단의 번역을 확인하세요.',
           TRANSLATION_PILOT_LIMIT:'시범 번역 한도에 도달했습니다.',
           TRANSLATION_BUDGET_OR_PROVIDER_DISABLED:'시범 번역 한도에 도달했습니다.',
@@ -101,24 +160,72 @@
           editor.append(node('p','현재 새 번역을 저장할 수 없습니다. 시범 설정과 남은 한도를 확인하세요.'));
           return;
         }
+        const termsUrl='/api/v2/creator/translation-terms?'+new URLSearchParams({workId,locale:selection.locale});
+        const glossary=node('details'),summary=node('summary','작품별 번역 용어집');
+        const termLabel=node('label','한 줄에 원어 = 번역어를 입력하세요. 긴 이름을 먼저 적용합니다.');
+        const termsBox=node('textarea',null,'form-control');termsBox.rows=4;termsBox.dir='auto';termsBox.translate=false;
+        termLabel.append(termsBox);glossary.append(summary,node('p','작품명도 용어로 저장하면 승인 시 번역 제목으로 표시됩니다.'),termLabel);editor.append(glossary);
+        let saved=null;
+        const setTerms=result=>{
+          saved=result;
+          termsBox.value=result.terms.map(t=>t.source+' = '+t.target).join('\n');
+        };
+        termsBox.disabled=true;
+        try{
+          const terms=await window.WebNovelsAuth.api(termsUrl);
+          if(!live()||revision!==epoch)return;
+          if(!Array.isArray(terms?.terms))throw Error();
+          setTerms(terms);termsBox.disabled=false;
+        }catch{
+          if(!live()||revision!==epoch)return;
+          glossary.open=true;glossary.append(node('p','용어집을 불러오지 못했습니다. 다시 불러오거나 직접 번역하세요.'));
+        }
+        if(saved)button('용어집 저장',async()=>{
+          const result=await window.WebNovelsAuth.api(termsUrl,{method:'POST',body:JSON.stringify({revision:saved.revision,terms:parseTerms(termsBox.value)})});
+          if(live()&&revision===epoch){setTerms(result);inputs.forEach(checkTerms);say('저장한 용어는 다음 기기 번역부터 적용됩니다.');}
+        },glossary);
+        if(data.glossaryHints?.length){
+          const hints=node('ul');
+          for(const hint of data.glossaryHints)hints.append(node('li',hint.term+' · '+(hint.aliases||[]).join(', ')));
+          glossary.append(hints);
+        }
+        const readyTerms=()=>{
+          if(!saved||JSON.stringify(parseTerms(termsBox.value))!==JSON.stringify(saved.terms)){
+            glossary.open=true;say('용어집을 먼저 저장하거나 다시 불러오세요.');return false;
+          }
+          return true;
+        };
         const job=data.job||{state:'DRAFT',segments:data.source.map(()=>'')};
         if(fresh){
           editor.append(node('p','기기에서만 번역합니다. 언어 파일을 내려받을 수 있습니다. 유료 API는 사용하지 않습니다.'));
           if(window.Translator?.create)button('기기에서 자동 번역',async()=>{
+            if(!readyTerms())return;
             if(inputs.some(input=>input.value.trim())){say('입력한 번역을 보호하기 위해 자동 채우기를 중단했습니다.');return;}
-            const current=()=>live()&&revision===epoch;
+            const controller=new AbortController();
+            const stop=node('button','기기 번역 취소','btn btn-outline');stop.type='button';
+            stop.onclick=()=>controller.abort();status.before(stop);
+            const timer=setTimeout(()=>controller.abort(),1200000);
+            const current=()=>live()&&revision===epoch&&!controller.signal.aborted;
+            say('기기에서 번역 중입니다. 처음에는 언어 파일 준비에 시간이 걸릴 수 있습니다.');
             inputs.forEach(input=>{input.readOnly=true;});
             try{
-              const translated=await translateHere(selection.locale,data.source,current);
+              const translated=await translateHere(selection.locale,data.source,current,saved.terms,controller.signal);
               if(current()){
-                translated.forEach((value,i)=>{inputs[i].value=value;});
+                translated.forEach((value,i)=>{inputs[i].value=value;checkTerms(inputs[i],i);});
                 say('번역을 확인하고 초안을 저장하세요.');
               }
-            }finally{inputs.forEach(input=>{input.readOnly=false;});}
+            }finally{clearTimeout(timer);stop.remove();inputs.forEach(input=>{input.readOnly=false;});}
           },editor);
           else editor.append(node('p','기기 번역을 사용할 수 없습니다. 직접 번역해 저장하세요.'));
         }else editor.append(node('p',states[job.state]||'상태 확인 필요'));
         if(!Array.isArray(job.segments)||!Array.isArray(data.source)||job.segments.length!==data.source.length)return;
+        function checkTerms(input,index){
+          const warning=input.closest('fieldset').querySelector('.term-warning');
+          const missing=(saved?.terms||[]).filter(t=>data.source[index].includes(t.source)&&!input.value.includes(t.target));
+          warning.hidden=!missing.length;
+          warning.textContent=missing.length?window.GlobalUI.text('번역어 확인')+' · '+missing.map(t=>t.target).join(', '):'';
+          input.setAttribute('aria-describedby',warning.id);
+        }
         const inputs=data.source.map((original,index)=>{
           const group=node('fieldset',null,'studio-settings-required');
           const source=node('p',original);source.lang='ko';source.dir='auto';source.translate=false;
@@ -126,11 +233,14 @@
           const label=node('label','번역문'),input=node('textarea',null,'form-control');
           input.lang=selection.locale;input.dir=selection.locale==='ar'?'rtl':'ltr';input.translate=false;
           input.rows=3;input.maxLength=8000;input.value=job.segments[index];input.readOnly=job.state!=='DRAFT';
-          label.append(input);group.append(label);editor.append(group);return input;
+          const warning=node('small',null,'term-warning');warning.id='translation-term-'+index;warning.dir='auto';warning.translate=false;
+          label.append(input);group.append(label,warning);editor.append(group);
+          input.oninput=()=>checkTerms(input,index);checkTerms(input,index);return input;
         });
         if(job.state!=='DRAFT')return;
         if(fresh){
           button('검수 초안 저장',async()=>{
+            if(saved&&!readyTerms())return;
             const segments=inputs.map(input=>input.value.trim());
             if(segments.some(value=>!value)){say('제목과 모든 문단의 번역을 확인하세요.');return;}
             await post('create-draft',{...selection,versionId:data.versionId,consentRevision:data.consentRevision,
@@ -140,10 +250,13 @@
           return;
         }
         const edit=()=>({...selection,versionId:data.versionId,revision:job.revision,segments:inputs.map(input=>input.value.trim())});
-        button('검수 초안 저장',async()=>{await post('save',edit());await detail();say('검수 초안을 저장했습니다.');},editor);
+        button('검수 초안 저장',async()=>{if(saved&&!readyTerms())return;await post('save',edit());await detail();say('검수 초안을 저장했습니다.');},editor);
         const label=node('label'),reviewed=node('input');reviewed.type='checkbox';
         label.append(reviewed,document.createTextNode(' 원문과 번역을 대조하여 공개할 내용을 검수했습니다.'));editor.append(label);
-        button('번역 승인·공개',async()=>{if(!reviewed.checked){say('검수 확인을 선택해주세요.');return;}
+        button('번역 승인·공개',async()=>{if(saved&&!readyTerms())return;
+          const missing=(saved?.terms||[]).filter(t=>data.source.some((part,i)=>part.includes(t.source)&&!inputs[i].value.includes(t.target)));
+          if(missing.length&&!window.confirm(window.GlobalUI.text('일부 문단에 지정한 번역어가 없습니다. 검토 후 그대로 공개할까요?')+'\n'+missing.map(t=>t.target).join(', ')))return;
+          if(!reviewed.checked){say('검수 확인을 선택해주세요.');return;}
           await post('approve',{...edit(),reviewed:true});await detail();say('번역을 공개했습니다.');},editor,'btn btn-primary');
       }
       const changed=()=>{if(busy)return;editor.replaceChildren();detail().catch(()=>say('회차 번역을 불러오지 못했습니다.'));};

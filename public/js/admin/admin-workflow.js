@@ -377,7 +377,50 @@
     };
   }
 
+  function translationsPanel(parent,c,workId){
+    if(!can('CONTENT_REVIEW')||!window.GlobalUI)return;
+    const t=key=>window.GlobalUI.text(key),path='/api/v2/admin/translations';
+    const box=el(parent,'details',null,'translation-shelf');
+    el(box,'summary',t('번역 진행·공개 관리'));
+    const body=el(box,'div'),notice=status(box,'');
+    let busy=false;
+    async function refresh(change){
+      if(!current(c)||busy)return;
+      busy=true;box.setAttribute('aria-busy','true');notice.textContent=t('처리 중입니다.');
+      try{
+        const result=await window.WebNovelsAuth.api(path,change?{method:'POST',body:JSON.stringify(change)}:undefined);
+        if(!current(c)||!box.isConnected)return;
+        body.replaceChildren();notice.textContent='';
+        const rows=result.items.filter(r=>!workId||r.workId===workId);
+        const summary=el(body,'p');
+        window.GlobalUI.write(summary,'대상 {total} · 검수 대기 {draft} · 승인 {approved} · 공개 {live} · 보류 {held}',{
+          total:rows.length,draft:rows.filter(r=>r.state==='DRAFT').length,approved:rows.filter(r=>r.state==='APPROVED').length,
+          live:rows.filter(r=>r.live).length,held:rows.filter(r=>r.held).length});
+        window.GlobalUI.write(el(body,'p'),'시범 저장 잔여 한도 {count}자',{count:result.remaining??0});
+        if(!result.active)el(body,'p',t('번역 시범 운영이 꺼져 있습니다. 현재 상태만 조회할 수 있습니다.'));
+        else if(!result.enabled)el(body,'p',t('새 번역 저장 중지'));
+        button(body,t('새로고침'),()=>refresh());
+        for(const row of rows){
+          const item=el(body,'article');
+          el(item,'bdi',row.title+' · #'+row.number+' · '+row.locale);
+          const state=row.held?'공개 보류':row.live?'승인·공개':({EMPTY:'미작성',DRAFT:'검수 대기',APPROVED:'승인 후 비공개',FAILED:'실패',PROCESSING:'처리 중'})[row.state];
+          el(item,'strong',t(state));
+          if(row.lastReason){const reason=el(item,'p',row.lastReason);reason.translate=false;reason.dir='auto';}
+          if(!result.active||row.state!=='APPROVED')continue;
+          const reason=field(item,t('변경 사유 (3~500자)'));reason.maxLength=500;
+          button(item,t(row.held?'공개 보류 해제':'번역 공개 보류'),()=>{
+            if(reason.value.trim().length<3){reason.focus();notice.textContent=t('변경 사유 (3~500자)');return;}
+            void refresh({jobId:row.jobId,held:!row.held,reason:reason.value.trim(),requestId:crypto.randomUUID()});
+          });
+        }
+      }catch{
+        if(current(c)){notice.textContent=t('번역 상태를 확인하지 못했습니다. 다시 불러오세요.');button(body,t('새로고침'),()=>refresh());}
+      }finally{busy=false;box.setAttribute('aria-busy','false');}
+    }
+    box.ontoggle=()=>{if(box.open)void refresh();};
+  }
   function workDirectory(root,result,c,offset){
+    translationsPanel(root,c);
     const {options}=c;
     const search=el(root,'form',null,'workflow-form work-search');
     search.setAttribute('aria-label','작품 검색 및 상태 필터');
@@ -404,7 +447,8 @@
       el(card,'p',[item.contentType==='WEBTOON'?'웹툰':'웹소설',item.author,workState(item),'#'+item.id].filter(Boolean).join(' · '),'work-meta');
       const view=button(card,'작품 상세',()=>navigate('works',{...options,workId:item.id},c));
       view.setAttribute('aria-label',item.title+' 작품 상세');
-      reviewControls(card,item,c);
+      if(item.contentType==='NOVEL')translationsPanel(card,c,item.id);
+    reviewControls(card,item,c);
       if(item.trashedAt)continue;
       visibilityControl(card,item,c);
       if(item.canTrash===true&&canDeleteWorks())publishedWorkTrash(card,item,c);

@@ -1,3 +1,4 @@
+import { globalPilot } from './global-pilot-api.mjs';
 import {webtoonApi,webtoonEnabled} from './webtoon-api.mjs';
 // Cloudflare-compatible Web API. No Express, SQLite, Node runtime, or client role trust.
 import { creatorWorkApi } from './creator-work-api.mjs';
@@ -198,6 +199,9 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       if (path === '/api/v2/catalog' || path === '/api/v2/reader/hub' ||
           path === '/api/v2/creator/operations') {
         return reply(await stage8Api({request,env,actor,db,readBody,fail}));
+      }
+      if (['/api/v2/reader/translations','/api/v2/admin/translations','/api/v2/creator/translation-terms'].includes(path)) {
+        return reply(await globalPilot({request,url,env,actor,db,readBody,fail}));
       }
       if (path === '/api/v2/admin/workflow') {
         const result=await adminWorkflowApi({request,env,actor,authenticatedUser,db,readBody,fail,fetchImpl,base,serviceHeaders});
