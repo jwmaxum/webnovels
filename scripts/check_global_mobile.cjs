@@ -83,7 +83,12 @@ const html=read('index.html').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
     }
    }
   }
-  await page.evaluate(()=>{
+  await page.evaluate(async()=>{
+   const badge=document.createElement('span');
+   badge.setAttribute('data-global-copy','');badge.textContent='12화';document.body.append(badge);
+   ReaderI18n.setLocale('ar');await Promise.resolve();if(!badge.textContent.includes('12')||badge.textContent.includes('화'))throw Error('Arabic episode count '+ReaderI18n.locale()+' '+badge.textContent);
+   ReaderI18n.setLocale('ko');await Promise.resolve();if(badge.textContent!=='12화')throw Error('Original episode count');
+   badge.remove();
    const input=document.querySelector('#cwTitle');input.value='승인';
    ReaderI18n.setLocale('ar');ReaderI18n.setLocale('ja');ReaderI18n.setLocale('en');
    const panel=document.querySelector('[data-enrollment=rightsText]');

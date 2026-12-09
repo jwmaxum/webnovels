@@ -36,6 +36,8 @@
   // Accept only numbers and known labels. Never partially translate arbitrary prose.
   function counter(source) {
     if (!/\d/.test(source) || source.length>180) return null;
+    const episodes=/^(?:총 )?([0-9]+)화(?: 연재)?$/.exec(source);
+    if(episodes)return locale()==='ko'?source:text('총 {count}화 연재',{count:episodes[1]});
     const parts=source.split(/([0-9][0-9,.]*|[·/():%])/);
     if(!parts.some(part=>/[가-힣]/.test(part)) ||
        parts.some(part=>/[가-힣]/.test(part)&&(!rows.has(part.trim())||/^[월화수목금토일]$/.test(part.trim())))) return null;

@@ -630,7 +630,7 @@ function renderDiscoverWorks(explicitGenre = null) {
       const viewFormatted = rawViews >= 1000 ? `${(rawViews / 1000).toFixed(1)}K` : `${rawViews}회`;
       const epCount = (w.episodes && w.episodes.length) ? w.episodes.length : (Number(w.episodeCount ?? w.episode_count ?? 1));
       const isCompleted = !!(w.isCompleted || w.is_completed || w.status === 'COMPLETED');
-      const statusBadge = isCompleted ? `<span class="badge-status completed" data-global-copy>완결</span>` : `<span class="badge-status ongoing">${epCount}화</span>`;
+      const statusBadge = isCompleted ? `<span class="badge-status completed" data-global-copy>완결</span>` : `<span class="badge-status ongoing" data-global-copy>${epCount}화</span>`;
 
       return `
         <article class="feature-card cdg-discover-card" onclick="openWorkDetailDirect('${w.id}')" style="cursor:pointer;">
@@ -897,7 +897,7 @@ window.openAuthorWorksDirect = function(authorName) {
             <div>
               <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px;">
                 <span class="badge badge-accent" style="font-size: 0.75rem;">${escapeHtml(work.genre || '판타지')}</span>
-                <span class="badge" style="font-size: 0.72rem; background: var(--bg-subtle); color: var(--text-primary);">총 ${epCount}화 연재</span>
+                <span class="badge" style="font-size: 0.72rem; background: var(--bg-subtle); color: var(--text-primary);" data-global-copy>총 ${epCount}화 연재</span>
               </div>
               <h4 style="margin: 0 0 4px; font-size: 1.05rem; color: var(--text-primary); font-weight: 700;">${escapeHtml(work.title)}</h4>
               <p class="text-muted small" style="margin: 0; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; max-width: 320px;">

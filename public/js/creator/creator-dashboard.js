@@ -23,7 +23,7 @@
     if(!root||!active())return null;
     window.CreatorSettlement?.reset();
     window.AuthorPayoutsTest?.leave();window.LiveCommerce?.reset();window.SettlementReadiness?.reset();
-    root.innerHTML='<p role="status" data-global-copy>불러오는 중입니다.</p>';
+    root.innerHTML='<p role="status">불러오는 중입니다.</p>';
     return {root,valid:()=>seq===generation&&active()&&window.WebNovelsAuth.getActor().userId===user};
   }
   function failed(state,e,retry){if(!state.valid())return;state.root.innerHTML='<p role="alert">'+esc(message(e))+'</p><button type="button" class="btn btn-outline" data-global-copy>다시 조회</button>';state.root.querySelector('button').onclick=retry;}

@@ -1,5 +1,6 @@
 // Fixed interface copy: Korean source, English, Japanese, Simplified Chinese, Arabic.
 window.GlobalMessages = [
+  ["총 {count}화 연재","Episodes · {count}","全{count}話","共{count}章","عدد الحلقات · {count}"],
   ["활성","Active","有効","启用","نشط"],
   ["승인","Approve","承認","批准","موافقة"],
   ["대기","Pending","待機中","待处理","قيد الانتظار"],

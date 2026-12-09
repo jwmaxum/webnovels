@@ -96,7 +96,7 @@ test('CSS parses and component state styling preserves hidden and image contract
 
 test('live status templates use readable colors and the reader asset version changes with them',async()=>{
   const reader=await read('public/js/reader/reader.js');
-  assert.match(reader,/class="badge-status completed">완결/);
+  assert.match(reader,/class="badge-status completed" data-global-copy>완결/);
   assert.doesNotMatch(reader,/style\.color = '#(?:ef4444|10b981)'/);
   assert.match(reader,/style\.color = 'var\(--text-error\)'/);
   assert.match(reader,/style\.color = 'var\(--text-success\)'/);
