@@ -126,6 +126,29 @@
   function auditReport(host,report){
     const first=report.firstDeposit||{},third=report.third||{},spend=report.spend;
     const states={WAITING:'검증 대기',OBSERVED:'입금 감지 · 지급 확인 대기',MATCHED:'장부 일치',MISMATCH:'불일치',ESTIMATED:'차감 일치 · 배분 예상'};
+if(spend?.authors?.some(a=>'statementStatus' in a)){
+      const lang=(window.ReaderI18n?.locale?.()||'en').split('-')[0];
+      const columns={
+        en:['Purchase and settlement ledger','Month','Author','Debits (P)','Sales (P)','Share','Expected (KRW)','Statement (KRW)','Difference','Net (KRW)','Paid (KRW)','Status','Estimate','Requested','Approved','Paid','Review','No matching sales','Recorded rate'],
+        ko:['구매·정산 통합 장부','정산월','작가','차감(P)','매출(P)','배분율','배분 예상(원)','명세 총액(원)','명세−예상','실지급 예정액(원)','지급 기록(원)','상태','예상','신청','승인','지급 완료','확인 필요','연결된 구매 없음','기록된 배분율'],
+        ja:['購入と精算','対象月','作者','消費(P)','売上(P)','配分率','見込額(ウォン)','明細額','差額','手取額','支払済み','状態','見込み','申請済み','承認済み','支払済み','要確認','購入記録なし','記録済み配分率'],
+        zh:['购买与结算','月份','作者','扣除(P)','销售(P)','分成','预计(韩元)','账单金额','差额','净额','已付','状态','预计','已申请','已批准','已支付','请核查','未匹配购买','历史比例'],
+        ar:['سجل الشراء والتسوية','الشهر','المؤلف','الخصم بالنقاط','المبيعات بالنقاط','الحصة','المتوقع بالوون','الكشف','الفرق','الصافي','المدفوع','الحالة','تقديري','مطلوب','معتمد','مدفوع','للمراجعة','لا مشتريات مطابقة','النسبة المسجلة']
+      };
+      const l=columns[lang]||columns.en;
+      const money=v=>v==null?'—':digits(v);
+      const status={PAYOUT_REQUESTED:l[13],APPROVED:l[14],PAID:l[15]};
+      const rows=[...spend.authors].sort((a,b)=>Number(b.status==='MISMATCH')-Number(a.status==='MISMATCH'));
+      const extra=({ko:['구매 건수','플랫폼(원)','차감 오류'],ja:['購入件数','運営分','差引エラー'],zh:['购买笔数','平台收入','扣款异常'],ar:['المشتريات','حصة المنصة','أخطاء الخصم']})[lang]||['Purchases','Platform (KRW)','Debit errors'];
+      financeTable(host,l[0],[...l.slice(1,12),...extra],rows.map(a=>[
+        a.month,(a.author||'—')+' #'+a.authorId,money(a.debit),money(a.sales),
+        a.bps/100+'%'+(a.standardShare?'':' · '+l[18]),money(a.earned),money(a.statementEarned),
+        money(a.difference),money(a.net),money(a.paid),
+        [status[a.statementStatus]||l[12],a.status==='MISMATCH'?l[16]:'',a.missingSales?l[17]:''].filter(Boolean).join(' · '),
+        digits(a.orders),money(a.platform),digits(a.issues)
+      ]));
+    }
+
     const issues=(spend?.authors||[]).filter(a=>a.status==='MISMATCH');
     const warning=!spend||!first.status||!third.status||first.status==='MISMATCH'||third.status==='MISMATCH'||issues.length||spend.orphanDebits;
     const section=el(host,'section');
@@ -138,7 +161,7 @@
       (third.entries==null?'':interfaceCopy(' · 소장권 ')+third.grants+interfaceCopy('건 / 차감 ')+third.entries+interfaceCopy('건 / 구매 ')+third.points+'P'));
     notice(section,'장부는 소장권과 최초 구매 차감을 대조합니다. 다른 기기의 실제 화면 확인은 별도입니다.');
     el(section,'p',interfaceCopy('선택 기간 · 구매와 연결되지 않은 차감 ')+(spend?.orphanDebits??interfaceCopy('미확인'))+interfaceCopy('건 · 작가별 불일치 ')+(spend?issues.length:interfaceCopy('미확인'))+'건');
-    financeTable(section,'독자 차감과 작가 배분 · 정산월 기준',
+    if(!spend?.authors?.some(a=>'statementStatus' in a))financeTable(section,'독자 차감과 작가 배분 · 정산월 기준',
       ['월','작가','구매','차감(P)','매출(P)','배분율','작가(원)','플랫폼(원)','대조'],
       (spend?.authors||[]).map(a=>[a.month,(a.author||'미확인')+' #'+a.authorId,a.orders,digits(a.debit),digits(a.sales),
         a.bps/100+'%',digits(a.earned),digits(a.platform),(states[a.status]||'확인 필요')+(a.issues?' · 차감 오류 '+a.issues+'건':'')]));

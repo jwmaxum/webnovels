@@ -88,7 +88,7 @@
     "test:stage38": "node --test --test-concurrency=1 scripts/verify_stage38_db.test.mjs scripts/verify_stage38_api.test.mjs scripts/verify_stage38_ui.test.mjs",
     "test:stage39": "node --test --test-concurrency=1 scripts/verify_stage39_crypto.test.mjs scripts/verify_stage39_db.test.mjs scripts/verify_stage39_api.test.mjs scripts/verify_stage39_ui.test.mjs scripts/verify_wallet_pairing.test.mjs",
     "test:stage40": "node --test --test-concurrency=1 scripts/verify_stage40_oracle.test.mjs scripts/verify_stage40_db.test.mjs scripts/verify_stage40_api.test.mjs scripts/verify_stage40_ui.test.mjs scripts/verify_wallet_watcher.test.mjs",
-    "test:stage41": "node --test --test-concurrency=1 scripts/verify_stage41_db.test.mjs scripts/verify_stage41_api.test.mjs scripts/verify_stage41_ui.test.mjs",
+    "test:stage41": "node --test --test-concurrency=1 scripts/verify_bx03.test.mjs scripts/verify_stage41_db.test.mjs scripts/verify_stage41_api.test.mjs scripts/verify_stage41_ui.test.mjs",
     "test:stage42": "node --test --test-concurrency=1 scripts/verify_stage42_db.test.mjs scripts/verify_stage42_api.test.mjs scripts/verify_stage42_ui.test.mjs",
     "test:stage43": "node --test --test-concurrency=1 scripts/verify_stage43_db.test.mjs scripts/verify_stage43_api.test.mjs scripts/verify_stage43_ui.test.mjs",
     "test:stage44": "node --test --test-concurrency=1 scripts/verify_stage44_db.test.mjs scripts/verify_stage44_api.test.mjs scripts/verify_stage44_ui.test.mjs",

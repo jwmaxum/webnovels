@@ -251,10 +251,15 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, retired
     const checks=await load('077_commerce_audit');
     await db.exec(checks.slice(checks.indexOf('-- No personal'),checks.indexOf('create or replace function public.admin_watch_alerts')));
     await db.exec(checks.slice(checks.indexOf('create or replace function authoring.purchase_distribution'),checks.indexOf('create or replace function public.admin_commerce_audit')));
+    const bx=await load('084_purchase_reconciliation');
+    await db.exec(bx.slice(bx.indexOf('begin;')+6,bx.lastIndexOf('commit;')));
     const pc=signedInDevice('synthetic.desktop.session'),phone=signedInDevice('synthetic.mobile.session');
     const paid=await (await pc('/api/v2/entitlements/unlock',{...target,mode:'OWN',expectedPoints:100,idempotencyKey:uid()})).json();
     assert.equal(paid.balance,9900);
     const once=await counts();
+    await db.exec('insert into authoring.episode_rates(points) values(120)');
+    const retry=await phone('/api/v2/entitlements/unlock',{...target,mode:'OWN',expectedPoints:120,idempotencyKey:uid()});
+    assert.equal((await retry.json()).error,'ALREADY_OWNED');
     assert.equal((await phone('/api/v2/episodes/'+target.episodeId+'/content')).status,200);
     const resumed=await (await phone('/api/v2/entitlements/quote?episodeId='+target.episodeId)).json();
     assert.equal(resumed.accessGranted,true);assert.equal(resumed.balance,9900);
@@ -263,6 +268,7 @@ test('free 1-2, 402 insufficient points, 72h rental -> own diff upgrade, retired
     const split=await query("select authoring.purchase_distribution(now()-interval '1 day',now()+interval '1 day') result");
     assert.equal(split.orphanDebits,0);assert.equal(split.authors.length,1);
     const row=split.authors[0];assert.equal(row.status,'ESTIMATED');
+    assert.equal(row.statementEarned,null);assert.equal(row.paid,null);
     assert.deepEqual([row.debit,row.sales,row.earned,row.platform],['100','100','75','25']);
   }finally{await db.exec('rollback');}
   for (const selection of [{mode:'OWN'}, {mode:'RENTAL_72H'},

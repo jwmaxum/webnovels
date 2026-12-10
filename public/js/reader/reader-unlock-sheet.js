@@ -117,7 +117,8 @@
     return res;
   }
 
-  function navigateToWallet() {
+  function navigateToWallet(quote) {
+    window.PurchaseReturn?.start(quote?.workId,quote?.episodeNumber);
     if (typeof window.navigateTo === 'function') {
       window.navigateTo('/wallet');
       return;
@@ -125,24 +126,25 @@
     window.switchWebNovelsView?.('view-wallet');
   }
 
-  function setStatus(statusEl, message, showWalletBtn = false) {
+  function setStatus(statusEl, message, walletQuote = null) {
     if (!statusEl) return;
     statusEl.replaceChildren();
     if (!message) return;
     statusEl.append(makeEl('span', 'unlock-status-msg', message));
-    if (showWalletBtn) {
+    if (walletQuote) {
       const btn = makeEl('button', 'btn btn-outline btn-sm', t('포인트 충전'));
       btn.type = 'button';
       btn.id = 'btnUnlockTopupNow';
-      btn.onclick = () => navigateToWallet();
+      btn.onclick = () => navigateToWallet(walletQuote);
       statusEl.append(document.createTextNode(' '), btn);
     }
   }
 
   function render(container, quote, options = {}) {
     if (!container || !quote) return;
+    const buyer=window.WebNovelsAuth?.getActor()?.userId;
     const renderTicket = ++renderGeneration;
-    const valid = () => renderTicket === renderGeneration && (typeof options.valid !== 'function' || options.valid());
+    const valid = () => buyer===window.WebNovelsAuth?.getActor()?.userId && renderTicket === renderGeneration && (typeof options.valid !== 'function' || options.valid());
 
     container.replaceChildren();
     container.hidden = false;
@@ -166,7 +168,7 @@
     const walletBtn = makeEl('button', 'btn btn-outline btn-sm', t('포인트 충전'));
     walletBtn.type = 'button';
     walletBtn.id = 'btnUnlockGoWallet';
-    walletBtn.onclick = () => navigateToWallet();
+    walletBtn.onclick = () => { if(valid())navigateToWallet(quote); };
     if (!quote.authRequired) walletBox.append(walletBtn);
 
     header.append(titleBox, walletBox);
@@ -245,7 +247,7 @@
           const detailText = typeof req === 'number' && typeof bal === 'number'
             ? t('포인트가 부족합니다 (필요: {required}P / 보유: {balance}P).', { required: amount(req), balance: amount(bal) })
             : t('보유 포인트가 부족합니다.');
-          setStatus(statusEl, detailText, true);
+          setStatus(statusEl, detailText, quote);
           return;
         }
         if (err?.status === 409) {
@@ -291,7 +293,11 @@
       ownBtn.textContent+=' · KRW '+amount(ownFinal);
       if(window.ReaderCollection){
         card.append(makeEl('p','collection-note',window.ReaderCollection.help()));
-        ownBtn.textContent+=' · '+window.ReaderCollection.cost(quote.balance,ownFinal);
+        const cost=window.ReaderCollection.cost(quote.balance,ownFinal);
+        const breakdown=makeEl('p','collection-note',[
+          (window.PurchaseReturn?.text('charge')||'Cost')+' '+amount(ownFinal)+'P',cost
+        ].join(' · '));
+        card.append(breakdown);
         ownBtn.disabled ||= Number(quote.balance)<ownFinal;
       }
       actions.append(ownBtn);

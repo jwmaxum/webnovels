@@ -113,14 +113,31 @@
       return;
     }
 
+    const flow=window.PurchaseReturn;
+    const returnBox=flow?.current()?el(wrap,'div',null,'collection-quote'):null;
+    function returnControls(){
+      if(!returnBox)return;
+      returnBox.replaceChildren();
+      const intent=flow.current();
+      returnBox.hidden=!intent;
+      if(!intent)return;
+      const back=el(returnBox,'button',flow.text('back')+(intent.episode?' · #'+intent.episode:''),'btn btn-outline');
+      back.type='button';back.onclick=()=>{if(valid())flow.back();};
+      el(returnBox,'p',intent.order?flow.text('note')+' · '+intent.order:flow.text('start'),'small');
+      const stop=el(returnBox,'button',flow.text('stop'),'btn btn-ghost');
+      stop.type='button';stop.onclick=()=>{if(valid()){flow.cancel();returnControls();}};
+    }
+    returnControls();
     let quotes;
     let summary;
     try {
+      summary = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
+      if(!valid()||flow?.reconcile(summary))return;
       const qRes = await fetch('/api/v2/crypto/quotes', { credentials: 'omit', cache: 'no-store' });
       quotes = await qRes.json();
       if (!qRes.ok) throw Object.assign(Error(quotes.error || 'PRICE_ORACLE_UNAVAILABLE'), { code: quotes.error });
-      summary = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
     } catch (err) {
+      if(valid()&&flow?.current()?.order)refreshTimer=setTimeout(()=>{if(valid())void render(root,{isCurrent});},15000);
       if (valid()) status.textContent = errorText(err);
       return;
     }
@@ -252,13 +269,15 @@
     const renderOrders = () => {
       ordersList.replaceChildren();
       orderSelect.replaceChildren();
+      if(valid()&&flow?.reconcile(summary))return;
+      returnControls();
       const orders = summary.recentOrders || [];
       clearTimeout(refreshTimer);
       const waiting = orders.filter(o => o.status === 'PENDING');
       const pending = waiting.filter(o => !tracked(o));
       verifyBox.hidden = !pending.length;
-      if (unavailable||waiting.some(tracked)) refreshTimer = setTimeout(refreshOrders, 15000);
-      else if(quotes.assets.some(delayed))refreshTimer=setTimeout(refreshOrders,60000);
+      if (unavailable||waiting.some(tracked)||waiting.some(o=>String(o.id)===flow?.current()?.order)) refreshTimer = setTimeout(refreshOrders, 15000);
+      else if(flow?.current()?.order||quotes.assets.some(delayed))refreshTimer=setTimeout(refreshOrders,60000);
       for (const o of pending) {
         const opt = el(orderSelect, 'option', `${o.expectedAmountDecimal} ${o.currency} (${o.network}) → ${o.totalPoints.toLocaleString('ko-KR')}P`);
         opt.value = o.id;
@@ -272,6 +291,10 @@
       for (const o of orders.slice(0, 10)) {
         el(ordersList, 'p', `${o.quotedAtKst} · ${o.expectedAmountDecimal} ${o.currency} (${o.network}) · ${o.totalPoints}P · 상태: ${o.status}`, 'small');
         if (o.status === 'PENDING') {
+          if(flow?.current()&&flow.current().order!==String(o.id)){
+            const choose=el(ordersList,'button',flow.text('choose'),'btn btn-outline btn-sm');
+            choose.type='button';choose.onclick=()=>{if(valid()){flow.bind(o);renderOrders();}};
+          }
           const asset=quotes.assets.find(a=>a.network===o.network&&a.currency===o.currency);
           if(o.network==='BSC'){el(ordersList,'p',networkWarning[language]||networkWarning.en,'small');continue;}
           if(tracked(o)&&(unavailable||!asset||delayed(asset))){
@@ -297,6 +320,7 @@
           body: JSON.stringify({ tierCode: tierSelect.value, assetCode: assetSelect.value })
         });
         if (!valid()) return;
+        if(flow?.current()&&!flow.current().order)flow.bind(res.order);
         summary.recentOrders = [res.order, ...(summary.recentOrders || [])];
         renderOrders();
         actionFeedback.textContent = tracked(res.order) ? interfaceCopy('주문이 생성되었습니다. 아래 입금 안내에 따라 보내면 자동으로 확인합니다.')

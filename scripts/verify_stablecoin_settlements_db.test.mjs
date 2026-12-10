@@ -388,6 +388,8 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   await db.exec('reset role');
   const audit=await source('launch/077_commerce_audit');
   await db.exec(audit);await db.exec(audit);
+  const reconciliation=await source('launch/084_purchase_reconciliation');
+  await db.exec(reconciliation);await db.exec(reconciliation);
   const check=async who=>(await one("select public.admin_commerce_audit($1,'2015-01','2015-02') r",[who])).r;
   await db.exec('set role anon');await assert.rejects(check(admin),/permission denied/);
   await db.exec('reset role;set role authenticated');await assert.rejects(check(admin),/permission denied/);
@@ -410,6 +412,9 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   const allocation=reconciled.spend.authors.find(a=>a.month==='2015-02');
   assert.equal(allocation.debit,allocation.sales);assert.equal(allocation.earned,'60075');
   assert.equal(allocation.sales,'80101');assert.equal(allocation.platform,'20026');assert.equal(allocation.status,'MATCHED');
+  assert.equal(allocation.statementEarned,'60075');assert.equal(allocation.difference,'0');
+  assert.equal(allocation.standardShare,true);
+  assert.equal(allocation.paid,allocation.statementStatus==='PAID'?allocation.net:null);
   assert.equal(reconciled.assets[0].received,'3000000');assert.equal(reconciled.assets[0].review,1);
   assert.ok(BigInt(reconciled.assets[0].paid)>0n);
   assert.equal(reconciled.assets[0].unproven,0);

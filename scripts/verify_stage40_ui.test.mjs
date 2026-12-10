@@ -47,7 +47,7 @@ test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, 
 
   assert.ok(html.indexOf('id="walletSignatureNotice"') < html.indexOf('id="btnLinkEvmWallet"'));
   assert.match(html, /서명은 지갑 주소의 소유를 확인[^<]*출금이나 자산 전송 권한을 부여하지 않습니다/);
-  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261206e', 'auth-session.js?v=20261204e']) {
+  for (const file of ['router.js?v=20261128s40', 'crypto-wallet-topup.js?v=20261211bx3', 'auth-session.js?v=20261204e']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });
@@ -144,6 +144,21 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   assert.match(root.textContent,/입금 확인 완료 · 10,000P 지급/);
   assert.match(root.textContent,/20,000P/);
   assert.equal(verified.length, 1);
+  // The wallet returns only for the order created for this episode. No purchase API is called.
+  const visits=[];
+  ctx.navigateTo=path=>visits.push(path);
+  vm.runInContext(await read('public/js/reader/purchase-return.js'),ctx);
+  ctx.PurchaseReturn.start('32',3);
+  recentOrders=[];
+  await ctx.CryptoWalletTopup.render(root);
+  await findById(root,'cryptoCreateOrderBtn').onclick();
+  assert.equal(ctx.PurchaseReturn.current().order,'ord-1');
+  recentOrders=[{id:'ord-1',network:'TRON',createdAt:'2026-11-28T09:00:00Z',status:'PENDING',totalPoints:10000},
+    {id:'other',network:'TRON',status:'CREDITED',totalPoints:10000}];
+  await poll();assert.deepEqual(visits,[]);
+  recentOrders[0].status='CREDITED';
+  await poll();assert.deepEqual(visits,['/read/32/3']);
+  assert.equal(ctx.PurchaseReturn.current(),null);
   ctx.CryptoWalletTopup.reset();
   assert.equal(root.hidden, true);
   assert.equal(root.children.length, 0);

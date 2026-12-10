@@ -257,6 +257,7 @@
           const b=q.bundles?.find(x=>x.kind==='BUNDLE_ALL'&&x.grantType==='OWN');
           if(!valid()||String(q.workId)!==w.id||!b?.episodeCount||!b.selection||b.finalPoints!==b.episodeCount*q.policy.ownPricePoints)throw Error('STALE');
           estimate.textContent=t('compare')+' · '+num(b.episodeCount)+' × '+num(q.policy.ownPricePoints)+'P = '+num(b.finalPoints)+'P';
+          if(b.episodeNumbers?.length)add(estimate,'span',(window.PurchaseReturn?.text('remaining')||t('episodes'))+' '+ranges(b.episodeNumbers));
           add(estimate,'span',t('balance')+' '+num(q.balance)+'P · '+cost(q.balance,b.finalPoints));
         }catch{if(valid())estimate.textContent=t('change');}
       })();
@@ -294,7 +295,11 @@
           }
         },true);
         confirm.disabled=q.balance<b.finalPoints;
-        if(confirm.disabled)add(panel,'a',t('topup'),'btn btn-outline btn-sm').href='/wallet';
+        if(confirm.disabled){
+          const link=add(panel,'a',t('topup'),'btn btn-outline btn-sm');
+          link.href='/wallet';
+          link.onclick=()=>{if(valid())window.PurchaseReturn?.start(w.id);};
+        }
         (confirm.disabled?cancel:confirm).focus?.();
       }catch{
         if(!valid())return;
@@ -422,7 +427,7 @@
     function support(parent,id,receipt){
       action(parent,t('support'),()=>{if(active())window.BetaSupport?.open({purchaseWork:id,receipt,subject:t('support')});});
     }
-    function book(w,current){
+    function book(w,current,price){
       const item=add(list,'article','','collection-entry');
       const link=add(item,w.title?'a':'div','','collection-work');
       if(w.title)link.href='/works/'+encodeURIComponent(w.id);
@@ -488,6 +493,14 @@
       if(w.restricted){
         add(item,'p',t('unavailable')+' ('+w.restricted+')','collection-note');
         support(item,w.id);
+      }
+      // The shelf already knows the missing count. Avoid a quote request per book.
+      if(w.finished&&w.missing>0&&price){
+        const estimate=add(item,'p','','collection-note');
+        price.then(unit=>{
+          if(current()&&Number.isSafeInteger(unit)&&unit>0)
+            estimate.textContent=t('compare')+' · '+num(w.missing)+' × '+num(unit)+'P = '+num(w.missing*unit)+'P';
+        });
       }
       purchase(item,w,current,()=>load(true));
     }
@@ -561,7 +574,10 @@
         }
         if(!cursor&&books&&filter==='favorites'&&!renderFolders(data,current))return;
         const rows=books?data.works:data.entries;
-        for(const row of rows)books?book(row,current):entry(row);
+        const sample=books&&rows.find(w=>w.finished&&w.missing>0);
+        const price=sample?window.WebNovelsAuth.api(endpoint+'?workId='+encodeURIComponent(sample.id))
+          .then(q=>q?.policy?.globalPrice?q.policy.ownPricePoints:null).catch(()=>null):null;
+        for(const row of rows)books?book(row,current,price):entry(row);
         status.textContent=[books?'':t('balance')+' '+num(data.balance)+'P',!cursor&&!rows.length?t('none'):''].filter(Boolean).join(' · ');
         cursor=data.next;more.hidden=!cursor;more.textContent=t('more');
       }catch{if(current()){status.textContent=t('retry');more.hidden=false;more.textContent=t('retry');}}
