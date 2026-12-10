@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebNovels · 독자 여정 설계</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f6;color:#292b2b;font:16px/1.55 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:1040px;margin:auto;padding:clamp(16px,5vw,64px)}small,p{color:#54595a}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.04em}strong,b{color:#802969}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:22px 0}a{color:#74255f;font-weight:650}nav a,.go{display:inline-block;background:white;border:1px solid #c6cbcd;border-radius:9px;padding:10px 14px;text-decoration:none;min-height:46px}
+a:focus-visible,summary:focus-visible{outline:3px solid #6042db;outline-offset:3px}
+section{display:grid;grid-template-columns:minmax(0,410px) 1fr;gap:clamp(16px,5vw,58px);align-items:start;margin:24px 0 60px;scroll-margin:16px}
+article{background:white;border:1px solid #c6cbcd;border-radius:22px;padding:clamp(14px,3vw,24px);box-shadow:0 10px 32px #26122e0a}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:13px 0;border-bottom:1px solid #ecedee}
+header{padding-top:0;margin-bottom:20px}header b{font:700 23px Georgia,serif}footer{border:0;margin-top:14px;font-size:14px}
+.book{display:grid;grid-template-columns:29% 1fr;align-items:center;gap:16px;margin:16px 0}.cover{aspect-ratio:2/3;border-radius:5px;padding:10px;color:white;font:600 18px/1.3 Georgia,serif;background:radial-gradient(circle at 65% 66%,#ffdca4 0 12%,transparent 13%),linear-gradient(155deg,#301536,#853b78 72%,#301536 73%)}
+.blue{background:linear-gradient(165deg,#153b45 45%,#568889 46% 64%,#192f39 65%)}.tag{display:inline-block;color:#74255f;background:#feeeFA;padding:3px 8px;border-radius:5px;font-size:13px;font-weight:bold}
+.go{background:#8f357c;color:white;text-align:center;width:100%;border:0;margin:16px 0 6px}aside{padding-top:10px}aside h2{font-size:25px}summary{cursor:pointer;padding:12px 0;color:#74255f}blockquote{margin:20px 0;font:19px/1.85 serif}hr{border:0;border-top:1px solid #e2e5e6;margin:18px 0}
+@media(max-width:690px){section{grid-template-columns:1fr;gap:6px}aside{grid-row:1}article{width:100%;max-width:440px}section{margin-bottom:36px}}
+</style></head><body><main id="top">
+<small>WEBNOVELS　 /　 PRODUCT STUDY　 /　 2026.12</small>
+<h1>한 작품을 발견하고 다시 읽기까지</h1>
+<p>설계 시안 · 아래 링크로 각 단계를 살펴보세요. 표지·문구·잔액은 예시입니다. 로그인, 열람, 결제가 발생하지 않습니다.</p>
+<nav aria-label="시안 단계"><a href="#home">01 홈</a><a href="#detail">02 상세</a><a href="#buy">03 구매</a><a href="#library">04 재열람</a></nav>
+<section id="home"><article><header><b>WebNovels</b>한국어</header><span class="tag">편집자 추천</span>
+<div class="book"><div class="cover">조선<br>로맨스</div><div><h2>조선 로맨스</h2>비즈피어<br><small>소설 · 한국어 · 10화 완결</small></div></div>
+<p>조선에서 헤어진 두 사람. 스무 살 대학생으로 다시 만난다면 이번에는 어떤 선택을 할까?</p>
+<a class="go" href="#detail">회원 2화 무료 · 작품 보기</a><hr><h3>새로 시작한 연재</h3>
+<div class="book"><div class="cover blue">Risk<br>Ahead</div><div><h3>Risk Ahead</h3>비즈피어<br><small>소설 · 영어 예시 · 8화 연재 중</small></div></div>
+<footer>홈　 탐색　 서재　 내 정보</footer></article>
+<aside><strong>01　발견</strong><h2>작품마다 한 자리씩</h2><p>추천 사유와 읽을 언어를 표지 곁에 둡니다. 작품이 두 편이면 두 편을 각각 소개합니다. 재방문 시 마지막으로 읽던 회차를 먼저 보여줍니다.</p></aside></section>
+<section id="detail"><article><header><b>WebNovels</b>작품 상세</header><span class="tag">완결 · 10화</span><h2>조선 로맨스</h2>
+<p>비즈피어 · 로맨스 · 원문 한국어</p><small>전체 이용가 · AI 생성 사용</small><hr>
+<p>회원은 1~2화 무료 · 3화부터 회당 100P<br>구매한 회차는 다시 차감되지 않습니다.</p>
+<div class="row">1화　읽음 <b>무료</b></div><div class="row">2화　이어서 읽기 <b>무료</b></div><div class="row">3화 <b>100P</b></div>
+<a class="go" href="#buy">2화 이어읽기 · 마지막 부분 보기</a>
+<details><summary>남은 회차 비용</summary>미구매 8편 × 현재 100P = 예상 800P. 각 회차를 구매할 때 가격을 확인합니다.</details></article>
+<aside><strong>02　선택</strong><h2>시작 전에 비용을 알려줍니다</h2><p>예시는 2화를 읽던 회원입니다. 처음 방문하면 같은 위치에 첫 화 버튼을 둡니다. 번역이 1화에만 있으면 언어 옆에 범위를 표시합니다.</p></aside></section>
+<section id="buy"><article><header><b>조선 로맨스</b>2 / 10</header><blockquote>다음에 만날 날짜를 적고 나서야 두 사람은 자리에서 일어났다.</blockquote><small>시안용 예문 · 2화 끝</small><hr><h3>3화를 소장하시겠어요?</h3>
+<div class="row">보유 포인트 <span>350P</span></div><div class="row">이번 차감 <b>100P</b></div><div class="row">구매 후 잔액 <span>250P</span></div>
+<a class="go" href="#library">100P로 3화 소장 · 결과 예시 보기</a>
+<details><summary>잔액이 부족하다면</summary>보유 40P라면 60P가 부족합니다. 충전 상품과 예상 잔액을 보여주고 입금 확인 후 3화로 돌아옵니다. 구매는 별도 확인합니다.</details></article>
+<aside><strong>03　구매</strong><h2>다음 회차만 명확하게 확인</h2><p>잔액이 충분하면 지갑 화면을 거치지 않습니다. 처리 중에는 중복 제출을 막고, 응답이 끊기면 소장 상태를 다시 조회합니다.</p></aside></section>
+<section id="library"><article><header><b>내 서재</b>250P</header><span class="tag">구매 완료 · 예시</span><h2>조선 로맨스</h2>
+<div class="row">3화 <b>소장 · 추가 차감 없음</b></div><div class="row">4화 <span>100P</span></div>
+<p>같은 계정으로 다른 기기에서도 구매한 회차를 읽을 수 있습니다.</p><strong>3화 다시 읽기　·　0P</strong><hr><a href="#home">시안 처음으로</a></article>
+<aside><strong>04　재방문</strong><h2>소장과 다음 구매를 구분합니다</h2><p>공개 중인 소장 회차는 바로 엽니다. 일시 제한 중이면 소장 기록과 문의 경로를 남깁니다. 모든 유료 회차를 구매한 완결작에는 전권 소장을 표시합니다.</p></aside></section>
+<a href="#top">맨 위로</a></main></body></html>
