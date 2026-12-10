@@ -6,8 +6,9 @@
   let currentQuery = new URLSearchParams(), detailId = null, episodeCursor = null, episodeBusy = false;
   let searchTimer;
   let searchSortReady = false;
-  const defaultTitle = document.title || 'WebNovels - 웹소설 연재 플랫폼';
-  const defaultDescription = document.querySelector('meta[name="description"]')?.content || 'WebNovels에서 공개된 무료 웹소설을 읽고 연재하세요.';
+  const initialWork = document.querySelector('link[rel="canonical"]');
+  const defaultTitle = (!initialWork && document.title) || 'WebNovels - 웹소설 연재 플랫폼';
+  const defaultDescription = !initialWork && document.querySelector('meta[name="description"]')?.content || 'WebNovels에서 공개된 무료 웹소설을 읽고 연재하세요.';
   const allowed = new Set(['q', 'genre', 'status', 'rating', 'epRange', 'tag', 'sort', 'type', 'cursor']);
   const v2Allowed = new Set(['excludeTag', 'weekday', 'newBooster']);
   const WEEKDAY_LABELS = { '0': '일', '1': '월', '2': '화', '3': '수', '4': '목', '5': '금', '6': '토' };
@@ -379,6 +380,7 @@
     } catch { if (request === genreRequest) failure($('genreWorksGrid'), () => genre(value)); }
   }
   function meta(work) {
+    if(initialWork?.href && !initialWork.href.endsWith('/works/' + work.id)) clearWorkLinks();
     document.title = `${work.title} · webnovels`;
     const description = document.querySelector('meta[name="description"]'); if (description) description.content = String(work.description || '').slice(0, 160);
     for (const [property, content] of [['og:title',work.title], ['og:description',String(work.description || '').slice(0, 160)], ['og:url',new URL('/works/' + work.id, window.location.origin).href]]) {
@@ -386,7 +388,12 @@
       if (!el) { el = document.createElement('meta'); el.setAttribute('property', property); document.head.append(el); } el.content = content;
     }
   }
+  function clearWorkLinks() {
+    if (!initialWork) return;
+    for (const el of document.querySelectorAll('link[rel="canonical"],link[hreflang],meta[property="og:image"],meta[property="og:type"]')) el.remove();
+  }
   function resetMeta() {
+    clearWorkLinks();
     document.title = defaultTitle;
     const description = document.querySelector('meta[name="description"]'); if (description) description.content = defaultDescription;
     for (const property of ['og:title','og:description','og:url']) {
@@ -492,7 +499,7 @@
   }
   async function detail(id, push = true) {
     window.switchWebNovelsView('view-work-detail', null, false);
-    resetMeta();
+    if(!initialWork?.href?.endsWith('/works/' + id)) resetMeta();
     const request = ++detailRequest; detailId = String(id); episodeBusy = false; episodeCursor = null;
     if (push && window.location.pathname !== '/works/' + id) window.history.pushState({}, '', '/works/' + encodeURIComponent(id));
     $('collectionSummary')?.replaceChildren();
@@ -515,12 +522,13 @@
       window.updateFavoriteButtons?.(work.id); window.updateSubscribeButtons?.(work);
       distribution(work);
       window.GrowthStudio?.referral?.(work.id);
-      if($('detailShareLink')&&window.WEBNOVELS_CONFIG?.growthServiceEnabled===true){$('detailShareLink').href='/share/'+work.id;$('detailShareLink').hidden=false;}
+      if($('detailShareLink')&&(window.WEBNOVELS_CONFIG?.publicSearchEnabled===true||window.WEBNOVELS_CONFIG?.growthServiceEnabled===true)&&['ALL','AGE_15'].includes(work.rating)){$('detailShareLink').href='/share/'+work.id;$('detailShareLink').hidden=false;}
       $('detailTitle')?.setAttribute('tabindex', '-1'); $('detailTitle')?.focus({ preventScroll: true });
       await loadEpisodes(String(id), request);
     } catch (error) {
       if (request !== detailRequest) return;
       activeWork = null;
+      resetMeta();
       for (const key of ['btnDetailReadFirst','btnStickyRead']) if ($(key)) { $(key).disabled = true; localized($(key), '공개 회차 없음'); }
       if (error.status === 404) { status($('detailEpisodeList'), '현재 공개된 작품을 찾을 수 없습니다.'); detailStatus('현재 공개된 작품을 찾을 수 없습니다.'); }
       else { failure($('detailEpisodeList'), () => detail(id, false)); detailStatus('작품 정보를 불러오지 못했습니다. 다시 시도할 수 있습니다.'); }

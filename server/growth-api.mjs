@@ -2,6 +2,7 @@ import {discoveryEnabled,projectWork} from './stage16-api.mjs';
 import {webtoonEnabled} from './webtoon-api.mjs';
 import {novelTranslationV2Enabled,NOVEL_TRANSLATION_LOCALES} from './novel-translation-api.mjs';
 export const growthEnabled=env=>env.P0_API_ENABLED==='true'&&env.GROWTH_SERVICE_ENABLED==='true'&&discoveryEnabled(env);
+export const publicSearchEnabled=env=>env.PUBLIC_SEARCH_ENABLED==='true'&&env.P0_API_ENABLED==='true'&&discoveryEnabled(env);
 export const measurementEnabled=env=>growthEnabled(env)&&env.GROWTH_MEASUREMENT_ENABLED==='true';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export const sitemapBucket=v=>typeof v==='string'&&/^(0|[1-9]\d{0,15})$/.test(v)&&BigInt(v)<=9223372036854775n;
@@ -12,6 +13,7 @@ const text=(v,min,max)=>typeof v==='string'&&v.trim().length>=min&&v.length<=max
 const version=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,60}$/.test(v);
 const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
 export function publicGrowthCover(value,env){
+ if(typeof value==='string'&&/^\/api\/v2\/creator\/files\/public-cover\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value))return value;
  if(typeof value!=='string')return null;
  if(/^\/images\/[A-Za-z0-9_./-]+$/.test(value)&&!value.includes('..'))return value;
  try{const u=new URL(value),s=new URL(env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL);
@@ -37,7 +39,7 @@ const routes={
  '/api/v2/growth/seo':{seo:'GET'}
 };
 export async function growthApi({request,env,actor,db,readBody,fail}){
- if(!growthEnabled(env))fail(503,'GROWTH_NOT_ACTIVATED');
+ if(!growthEnabled(env)&&!(publicSearchEnabled(env)&&new URL(request.url).pathname==='/api/v2/growth/seo'))fail(503,'GROWTH_NOT_ACTIVATED');
  const u=new URL(request.url),route=routes[u.pathname],action=u.searchParams.get('action')||Object.keys(route||{})[0];
  const queryKeys=[...u.searchParams.keys()];
  if(!route?.[action]||new Set(queryKeys).size!==queryKeys.length||queryKeys.some(k=>!['action','workId','bucket'].includes(k)))fail(400,'INVALID_ACTION');
@@ -76,7 +78,9 @@ export async function growthApi({request,env,actor,db,readBody,fail}){
    !text(e.retentionSummary,10,1000)||!text(e.supplySummary,10,1000)||!text(e.guardrailSummary,10,1000))fail(400,'INVALID_DECISION');
  }
  if(['feed','seo','viewport','referral'].includes(action))data.webtoon=webtoonEnabled(env);
- const result=await db(action==='seo'||measurementEnabled(env)?'rpc/stage22_growth':'rpc/stage21_growth',{}, {method:'POST',body:{p_user:who?.userId||null,p_action:action,p_data:data}});
+ const result = action==='seo' && publicSearchEnabled(env)
+   ? await db('rpc/public_search_metadata', {}, {method:'POST',body:{p_data:data}})
+   : await db(action==='seo'||measurementEnabled(env)?'rpc/stage22_growth':'rpc/stage21_growth',{}, {method:'POST',body:{p_user:who?.userId||null,p_action:action,p_data:data}});
  if(result?.error)fail([400,403,404,409,429].includes(result.status)?result.status:503,result.error);
  if(!obj(result))fail(503,'GROWTH_UNAVAILABLE');
  if(action==='admin'&&result.viewportEvidence!==undefined&&(!Array.isArray(result.viewportEvidence)||result.viewportEvidence.length>60))fail(503,'GROWTH_UNAVAILABLE');

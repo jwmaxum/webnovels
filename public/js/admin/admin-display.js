@@ -288,6 +288,20 @@
       }
       function drawBoard(){
         board.replaceChildren();
+        const appearances=new Map();
+        for(const key of ['featured','new','completed']){
+          for(const item of arranged(key)){
+            const existing=appearances.get(item.id)||{title:item.title,sections:[]};
+            existing.sections.push(labels[key]);appearances.set(item.id,existing);
+          }
+        }
+        const repeated=[...appearances.values()].filter(item=>item.sections.length>1);
+        if(repeated.length){
+          const note=el(board,'details',null,'cover-shelf');
+          const label=({ko:'여러 영역에 표시되는 작품',ja:'複数の欄に表示される作品','zh-Hans':'多个栏目重复展示的作品',ar:'أعمال تظهر في عدة أقسام'})[window.ReaderI18n?.locale?.()]||'Works in multiple sections';
+          el(note,'summary',label+' ('+repeated.length+')');
+          for(const item of repeated)el(note,'p',item.title+' · '+item.sections.join(' / '));
+        }
         for(const [key,label] of Object.entries(labels)){
           const items=arranged(key),section=el(board,'section',null,'cover-shelf');
           const header=el(section,'div',null,'display-actions');el(header,'h4',label+' · '+items.length+'개');
@@ -406,7 +420,9 @@
               if(next===item[key])delete delta[key];else delta[key]=next;
               save();paint();choices.querySelectorAll?.('input')[['recommended','new','completed'].indexOf(key)]?.focus?.();
             });
-            input.disabled=!editable()||posting;input.setAttribute('aria-label',item.title+' '+label);
+            const unfinished=key==='completed'&&item.canComplete===false;
+            input.disabled=!editable()||posting||unfinished;input.setAttribute('aria-label',item.title+' '+label);
+            if(unfinished)el(choices,'small',({ko:'완결 작품만 선택할 수 있습니다.',ja:'完結作品のみ選択できます。','zh-Hans':'仅可选择已完结作品。',ar:'يمكن اختيار الأعمال المكتملة فقط.'})[window.ReaderI18n?.locale?.()]||'Only completed series are eligible.');
             if(manual){const resetBtn=button(choices,label+' 자동 복귀',()=>{
               if(!active()||posting)return;
               if(key in item.flags)delta[key]=null;else delete delta[key];save();paint();

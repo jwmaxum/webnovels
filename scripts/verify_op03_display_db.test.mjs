@@ -381,5 +381,31 @@ test('cover preview is read-only, orders are independent, hidden titles and stal
  assert.equal((await doc()).footerNote,'private draft');assert.equal((await published()).footerNote,'');
  await db.exec('reset role;set role authenticated');
  await assert.rejects(history('history'),/permission denied/);
+ await db.exec("reset role;set webnovels.authoring_apply_verified='true'");
+ const bx=await read('database/launch/083_public_search_display.sql');
+ await db.exec(bx);await db.exec(bx);
+ const seo=async data=>(await rows('select public.public_search_metadata($1) result',[data]))[0].result;
+ for(const role of ['anon','authenticated']){
+   await db.exec('reset role;set role '+role);
+   await assert.rejects(seo({}),/permission denied/);
+ }
+ await db.exec("reset role;update public.works set status='PUBLISHED' where id=1;set role service_role");
+ const before=await run({q:'1'});
+ assert.equal(before.items.find(x=>x.id==='1').canComplete,false);
+ const pick={revision:before.revision,live:before.live,changes:[{id:'1',completed:true}]};
+ assert.equal((await run(pick)).status,409);
+ assert.equal((await run({...pick,preview:true})).status,409);
+ assert.deepEqual((await seo({workId:'2',webtoon:true})).items,[]);
+ for(const workId of ['85','86','87'])assert.deepEqual((await seo({workId,webtoon:true})).items,[]);
+ assert.ok((await seo({webtoon:true})).partitions.includes('0'));
+ assert.equal((await seo({workId:'1',webtoon:true})).items[0].id,'1');
+ await db.exec("reset role;update public.works set status='COMPLETED' where id=1;set role service_role");
+ assert.equal((await run(pick)).saved,true);
+ assert.ok(ids((await published()).home.completed).includes('1'));
+ const completedRelease=(await run({})).live;
+ await db.exec("reset role;update public.works set status='ONGOING' where id=1;set role service_role");
+ assert.ok(!ids((await published()).home.completed).includes('1'));
+ assert.ok(!ids((await history('historyPreview',{releaseId:completedRelease})).display.home.completed).includes('1'));
+ assert.ok(!(await run({section:'completed'})).items.some(x=>x.id==='1'));
  await db.exec('reset role');
 });

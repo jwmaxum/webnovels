@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 const root='scratch/step11-cloudflare-bundle';
-const files=['api/[[path]].js','api/public-config.js','api/v2/[[path]].js','sitemap.xml.js','share/[id].js','sitemaps/[bucket]/index.xml.js',
+const files=['works/[id].js','robots.txt.js','api/[[path]].js','api/public-config.js','api/v2/[[path]].js','sitemap.xml.js','share/[id].js','sitemaps/[bucket]/index.xml.js',
   'policies/[[path]].js','notices/index.js','notices/[[path]].js'];
 for(const file of files){
   const source=await readFile(join(root,file),'utf8');
