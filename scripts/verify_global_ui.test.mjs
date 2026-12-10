@@ -69,3 +69,27 @@ test('device and manual translation instructions and common failure paths have l
  assert.match(pilot,/window\.Translator\.create/);
  assert.match(server,/store_device_translation/);
 });
+test('file controls follow site language, preserve native selection and isolate user filenames',()=>{
+ const html=read('public/index.html');
+ assert.match(html,/data-global-copy[^>]*data-file-section="cover"/);
+ assert.equal(rows.get('썸네일 변경')[1],'Change cover');
+ assert.match(html,/file-picker\.js\?v=/);
+ let lang='en',refresh;
+ const node=()=>({setAttribute(k,v){this[k]=v},append(...children){this.children=children}});
+ const input={parentNode:{insertBefore(w){this.wrap=w}},addEventListener(_,fn){this.changed=fn},onchange:()=>42};
+ const document={createElement:node,getElementById:id=>id==='creatorCoverInput'?input:null,querySelectorAll:()=>[input]};
+ const host={ReaderI18n:{locale:()=>lang},addEventListener:(event,fn)=>{assert.equal(event,'reader:localechange');refresh=fn}};
+ vm.runInNewContext(read('public/js/core/file-picker.js'),{window:host,document});
+ const [button,status,native]=input.parentNode.wrap.children;
+ assert.equal(native,input);assert.equal(input.onchange(),42);
+ assert.equal(status.translate,'no');assert.equal(status.role,'status');
+ assert.equal(status.textContent,'No file selected');
+ input.files=[{name:'<img>.표지.png'}];input.changed();
+ for(const [code,label] of Object.entries({ko:'파일 선택',ja:'ファイルを選択','zh-Hans':'选择文件',ar:'اختر ملفًا',fr:'Choose file',en:'Choose file'})){
+   lang=code;refresh();assert.equal(button.textContent,label);
+   assert.equal(status.textContent,'<img>.표지.png');
+ }
+ input.multiple=true;host.LocalFilePicker.show(input,[{},{}]);
+ assert.equal(button.textContent,'Choose files');assert.match(status.textContent,/2$/);
+ host.LocalFilePicker.show(input);assert.equal(status.textContent,'No file selected');
+});

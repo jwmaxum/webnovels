@@ -1,0 +1,36 @@
+.local-file-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem .65rem;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  margin-block: .4rem;
+  border-radius: .5rem;
+  overflow-wrap: anywhere;
+}
+.local-file-picker > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 1rem;
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+  color: var(--color-primary-800, #8f357c);
+  background: white;
+  font-weight: 600;
+}
+.local-file-picker:hover > span:first-child { background: var(--color-primary-50, #feeefa); }
+.local-file-picker:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
+.local-file-picker:has(input:disabled) { opacity: .6; }
+.local-file-picker > input[type=file] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.local-file-picker > input[type=file]:disabled { cursor: default; }

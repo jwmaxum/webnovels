@@ -156,7 +156,7 @@
   const order=node('label','추가 순서 '),sort=node('select');for(const [value,label]of [['selection','선택 순서'],['filename','파일명 순서 (1, 2, 10)']]){const option=node('option',label);option.value=value;sort.append(option);}order.className='webtoon-upload-order';order.append(sort);
   const ordered=files=>sort.value==='filename'?[...files].sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true})):files;
   input.onchange=()=>{const selected=ordered([...input.files]);input.value='';return select(selected);};
-  root.append(heading,help,order,input,copyNode('p','선택한 파일을 차례대로 처리합니다. 완료 후 위·아래 버튼이나 드래그로 읽는 순서를 정하고 세로 미리보기에서 확인하세요. 독자 화면 너비에 맞춰 표시됩니다.'));root.ondragover=e=>e.preventDefault();root.ondrop=e=>{if(e.dataTransfer.files.length){e.preventDefault();select(ordered([...e.dataTransfer.files]));}};
+  root.append(heading,help,order,input,copyNode('p','선택한 파일을 차례대로 처리합니다. 완료 후 위·아래 버튼이나 드래그로 읽는 순서를 정하고 세로 미리보기에서 확인하세요. 독자 화면 너비에 맞춰 표시됩니다.'));window.LocalFilePicker?.mount(input,true);root.ondragover=e=>e.preventDefault();root.ondrop=e=>{if(e.dataTransfer.files.length){e.preventDefault();select(ordered([...e.dataTransfer.files]));}};
   const participants=node('details');participants.className='studio-webtoon-participants';participants.open=Object.values(manifest().credits).some(value=>typeof value==='string'&&value.trim());participants.append(node('summary','참여 작가 (선택)'));
   const participantHelp=copyNode('p','한 사람이 여러 역할을 맡았다면 같은 필명을 적어주세요. 별도 원작이 없는 창작 웹툰은 원작 작가를 비워두세요. 입력한 항목만 독자에게 표시합니다.');participants.append(participantHelp);
   for(const [key,label,description]of [['writer','글 작가','웹툰의 스토리·각색·대본을 쓴 작가'],['artist','그림 작가','웹툰의 그림을 그린 작가'],['original','원작 작가','바탕이 된 웹소설 등 원작을 쓴 작가']]){

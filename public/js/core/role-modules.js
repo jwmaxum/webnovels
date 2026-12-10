@@ -9,8 +9,8 @@
       '/js/creator/file-image.js?v=106', '/js/creator/file-import-queue.js?v=106',
       '/js/creator/draft-engine.js?v=20261031r8', '/js/creator/draft-store.js?v=20261101r12',
       '/js/creator/draft-diff.js?v=105', '/js/creator/creator-readiness.js?v=20261211bx2',
-      '/js/creator/creator-webtoon.js?v=20261031r10', '/vendor/manuscript-paste.js?v=20261031r9', '/js/creator/creator-rich-editor.js?v=20261209b', '/js/creator/creator-editor.js?v=20261209e',
-      '/js/creator/creator-publications.js?v=20261211bx2', '/js/creator/creator-recovery.js?v=123', '/js/creator/creator-files.js?v=132',
+      '/js/creator/creator-webtoon.js?v=20261211files', '/vendor/manuscript-paste.js?v=20261031r9', '/js/creator/creator-rich-editor.js?v=20261209b', '/js/creator/creator-editor.js?v=20261209e',
+      '/js/creator/creator-publications.js?v=20261211bx2', '/js/creator/creator-recovery.js?v=123', '/js/creator/creator-files.js?v=20261211files',
       '/js/shared/settlement-transfer.js?v=20261211a', '/js/creator/creator-settlement.js?v=20261211b', '/js/shared/settlement-readiness.js?v=20261102op12', '/js/shared/payout-workflow.js?v=20261102op11', '/js/shared/payouts-test.js?v=20261102op11', '/js/creator/creator-dashboard.js?v=20261103op13', '/js/creator/creator.js?v=20261101r13',
       '/js/creator/creator-works.js?v=20261211bx2', '/js/creator/creator-distribution.js?v=124',
       '/js/creator/creator-operations.js?v=20261210a'
