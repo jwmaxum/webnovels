@@ -149,7 +149,7 @@ test('public/index.html, auth-session.js, and admin-crypto-finance.js integrate 
   parse(html, { onParseError: e => errors.push(e) });
   assert.deepEqual(errors, []);
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
-  assert.ok(html.includes('/app.js?v=20261031r6'));
+  assert.ok(html.includes('/app.js?v=20261211bx2'));
   assert.ok(authSessionSrc.includes('OPS_LIFECYCLE_V2_NOT_ACTIVATED'));
 
   class Element {

@@ -83,7 +83,7 @@ test('index.html bumps auth-session cache version for Stage 45 and retains R6 ap
   parse(html, { onParseError: e => errors.push(e) });
   assert.deepEqual(errors, []);
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
-  assert.ok(html.includes('/app.js?v=20261031r6'));
+  assert.ok(html.includes('/app.js?v=20261211bx2'));
   assert.ok(authSessionSrc.includes('SETTLEMENT_LEDGER_V2_NOT_ACTIVATED'));
 });
 
