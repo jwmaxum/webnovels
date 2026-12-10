@@ -73,13 +73,17 @@
   function status(work) { return work.trashed_at?'휴지통':work.visibility==='PUBLIC'?'공개':'비공개 / 초안'; }
   const reviewed = work => work.hasPublicationHistory===true || work.visibility==='PUBLIC';
   function workMeta(work) {
-    const count=work.episode_count,episodes=count!==null&&count!==undefined&&count!==''&&Number.isSafeInteger(Number(count))&&Number(count)>=0?`등록 회차 ${Number(count)}개`:'등록 회차 확인 필요';
-    return `${work.content_type==='WEBTOON'?'웹툰':'웹소설'} · ${status(work)} · ${{ONGOING:'연재 중',HIATUS:'휴재',COMPLETED:'완결'}[work.serial_state]||'연재 상태 확인 필요'} · ${episodes}`;
+    const copy=value=>'<span data-global-copy>'+e(value)+'</span>';
+    const count=work.episode_count;
+    const episodes=count!==null&&count!==undefined&&count!==''&&Number.isSafeInteger(Number(count))&&Number(count)>=0
+      ?copy('등록 회차')+' '+Number(count):copy('등록 회차 확인 필요');
+    return [copy(work.content_type==='WEBTOON'?'웹툰':'웹소설'),copy(status(work)),
+      copy({ONGOING:'연재 중',HIATUS:'휴재',COMPLETED:'완결'}[work.serial_state]||'연재 상태 확인 필요'),episodes].join(' · ');
   }
   function card(work) {
     const disabled=!!work.trashed_at||work.moderation_state!=='CLEAR';
     return `<article class="cw-card studio-work-card">${cover(work)}<div class="studio-work-heading"><h4><button type="button" class="studio-work-title" data-open-work-id="${e(work.id)}" aria-label="${e(work.title)} ${e(globalThis.window?.GlobalUI?.text('회차와 열람수 관리') ?? '회차와 열람수 관리')}">${e(work.title)}</button></h4>
-      <p>${e(workMeta(work))}</p>
+      <p>${workMeta(work)}</p>
       ${work.moderation_state==='RESTRICTED'?'<p class="cw-notice" data-global-copy>운영 제한</p>':''}
       <div class="studio-work-actions"><button type="button" class="btn btn-primary" data-write-work-id="${e(work.id)}" ${disabled?'disabled':''}>원고 작성</button>
       <button type="button" class="btn btn-outline" data-work-id="${e(work.id)}" data-global-copy>작품 설정</button>
@@ -242,13 +246,12 @@
       ${work.visibility==='PUBLIC'&&!disabled?'<button type="button" class="btn btn-outline" id="cwPrivate">공개 중단 검토 요청</button>':''}
       <p>${review?'작품 정보 수정은 검토 승인 후 공개본에 반영됩니다. 비공개 원고는 계속 작성할 수 있습니다.':'설정 저장은 공개 여부를 바꾸지 않습니다. 저장된 초안은 원고 작성·불러오기에서 확인할 수 있습니다.'}</p>`;
     else if(tab==='reactions')body=window.CreatorOperations?.active()?'<div id="cwReactions"></div>':'<p data-global-copy>댓글·독자 반응 관리 기능은 준비 중입니다.</p>';
-    else body=`<h4>회차·예약 목록 · ${episodes.length}개</h4>${window.CreatorOperations?.active()?'<div id="cwEpisodeOperations"></div>':episodes.length?`<ol class="cw-episodes">${episodes.map(ep=>`<li>${e(ep.episode_number)}화 · ${e(ep.title)} <span>${e({DRAFT:'비공개',PUBLISHED:'공개',SCHEDULED:'예약'}[ep.status]||ep.status)}</span>${ep.scheduled_at?' · 예약 '+e(ep.scheduled_at):''}</li>`).join('')}</ol>`:'<p data-global-copy>아직 작성한 회차가 없습니다. 원고 작성에서 글을 쓰거나 저장한 원고를 불러올 수 있습니다.</p>'}`;
-    return `<button type="button" class="btn btn-ghost" id="cwBack" data-global-copy>← 내 작품</button><header class="cw-card studio-work-summary">${cover(work)}<div class="studio-work-heading"><h3>${e(work.title)}</h3><p>${e(workMeta(work))}</p>
+    else body=`<h4><span data-global-copy>회차·예약 목록 ·</span> ${episodes.length}</h4>${window.CreatorOperations?.active()?'<div id="cwEpisodeOperations"></div>':episodes.length?`<ol class="cw-episodes">${episodes.map(ep=>`<li>${e(ep.episode_number)}화 · ${e(ep.title)} <span>${e({DRAFT:'비공개',PUBLISHED:'공개',SCHEDULED:'예약'}[ep.status]||ep.status)}</span>${ep.scheduled_at?' · 예약 '+e(ep.scheduled_at):''}</li>`).join('')}</ol>`:'<p data-global-copy>아직 작성한 회차가 없습니다. 원고 작성에서 글을 쓰거나 저장한 원고를 불러올 수 있습니다.</p>'}`;
+    return `<button type="button" class="btn btn-ghost" id="cwBack" data-global-copy>← 내 작품</button><header class="cw-card studio-work-summary">${cover(work)}<div class="studio-work-heading"><h3>${e(work.title)}</h3><p>${workMeta(work)}</p>
       ${work.moderation_state==='RESTRICTED'?`<p role="alert">운영 제한: ${e(work.moderation_reason)}</p>`:''}
-      <p>${review?'신규 회차는 작가가 발행합니다. 공개본의 수정·삭제는 검토 승인 후 반영됩니다.':'최초 공개 전 확인: '+(work.publication_missing?.length?e(work.publication_missing.join(', ')):'기본 정보 입력 완료 (게시 검증은 별도)')}</p></div></header>
-      <nav class="studio-work-actions" aria-label="작품 관리"><button type="button" id="cwDrafts" class="btn btn-primary" ${disabled?'disabled':''}>원고 작성</button><button type="button" class="btn btn-outline" data-detail-tab="episodes" ${tab==='episodes'?'aria-current="page"':''}>회차·열람 관리</button><button type="button" class="btn btn-outline" data-detail-tab="settings" ${tab==='settings'?'aria-current="page"':''}>작품 설정</button><button type="button" class="btn btn-outline" id="cwCover" ${disabled?'disabled':''}>썸네일 변경</button></nav>
+      ${review?'<p data-global-copy>신규 회차는 작가가 발행합니다. 공개본의 수정·삭제는 검토 승인 후 반영됩니다.</p>':work.publication_missing?.length?'<p><span data-global-copy>최초 공개 전 확인:</span> '+work.publication_missing.map(field=>'<span data-global-copy>'+e(field)+'</span>').join(', ')+'</p>':''}</div></header>
+      <nav class="studio-work-actions" data-global-copy aria-label="작품 관리"><button type="button" id="cwDrafts" class="btn btn-primary" ${disabled?'disabled':''}>원고 작성</button><button type="button" class="btn btn-outline" data-detail-tab="episodes" ${tab==='episodes'?'aria-current="page"':''}>회차·열람 관리</button><button type="button" class="btn btn-outline" data-detail-tab="settings" ${tab==='settings'?'aria-current="page"':''}>작품 설정</button><button type="button" class="btn btn-outline" id="cwCover" ${disabled?'disabled':''}>썸네일 변경</button></nav>
       ${workspace?'':`<details class="studio-work-more"><summary data-global-copy>추가 관리</summary><div class="cw-toolbar">${secondary}<button type="button" class="btn btn-outline" id="cwFiles" data-global-copy>원고 가져오기</button><button type="button" class="btn btn-outline" id="cwPublications" data-global-copy>발행·예약 관리</button></div></details>`}
-      <details class="studio-work-checklist"><summary data-global-copy>발행 준비 확인</summary><section aria-label="첫 연재 준비"><h4 data-global-copy>첫 연재 준비</h4>${window.CreatorReadiness?.render(window.CreatorReadiness.workItems(work),true)||''}</section></details>
       ${body}${tab==='episodes'&&work.content_type==='NOVEL'&&window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled===true?'<details id="cwNovelTranslations" class="studio-fold"><summary data-global-copy>웹소설 번역 시범</summary></details>':''}<p id="cwMessage" role="status"></p>
       <details class="cw-danger"><summary data-global-copy>삭제·비공개 관리</summary><p>${review ? "발행 이력이 있어 관리자 승인 후 반영됩니다. 원고는 보존됩니다." : "미발행 작품은 관리자 검토 없이 영구 삭제되며 복구할 수 없습니다."}</p>
       <button type="button" class="btn btn-outline" id="cwTrash">${work.trashed_at?(review?'복구 검토 요청':'비공개로 복구'):(review?'삭제 검토 요청':'영구 삭제')}</button>${work.trashed_at && !review ? '<button type="button" class="btn btn-outline" id="cwPurge">영구 삭제</button>' : ""}</details>
@@ -291,16 +294,6 @@
       const files=root().querySelector('#cwFiles');if(files)files.onclick=()=>{if(leave())return window.CreatorFiles.open(id);};
       const coverButton=root().querySelector('#cwCover');if(coverButton)coverButton.onclick=()=>{if(!coverButton.disabled&&leave())return window.CreatorFiles.open(id,{section:'cover'});};
       const publications=root().querySelector('#cwPublications');if(publications)publications.onclick=()=>{if(leave())return window.CreatorPublications.open(id);};
-      root().querySelectorAll('[data-ready-action]').forEach(button=>button.onclick=()=>{
-        if(!validRequest(seq,user))return;
-        const action=button.dataset.readyAction;
-        if(action==='settings'&&tab==='settings'){root().querySelector('#cwDescription')?.focus();return;}
-        if(!leave())return;
-        if(action==='settings')navigate('/creator/works/'+id+'/settings');
-        if(action==='draft')window.CreatorDraftEditor.openWork(id);
-        if(action==='files')window.CreatorFiles.open(id);
-        if(action==='publication')window.CreatorPublications.open(id).catch(error=>{document.getElementById('cwMessage').textContent=message(error);});
-      });
       if(tab==='settings')window.CreatorReadiness?.bindChoices(root());
       root().querySelector('#cwBack').onclick=()=>{if(leave())navigate('/creator/works');};
       root().querySelectorAll('[data-detail-tab]').forEach(button=>button.onclick=()=>{if(leave())navigate('/creator/works/'+id+'/'+button.dataset.detailTab);});

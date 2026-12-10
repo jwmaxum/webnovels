@@ -165,7 +165,9 @@
     if (!context || !work) return [];
     const items = window.CreatorReadiness?.publicationItems(work, context, $('publicationRights').checked,
       { ...window.WEBNOVELS_CONFIG, authorPublishEnabled: !previewOnly && canPublish() }) || [];
-    if ($('publicationChecklist')) $('publicationChecklist').innerHTML = window.CreatorReadiness?.render(items) || '';
+    // The rights checkbox has its own label. Keep every validation result for submit.
+    const issues = items.filter(x => x.state !== 'done' && x.label !== '게시 권리');
+    if ($('publicationChecklist')) $('publicationChecklist').innerHTML = issues.length ? window.CreatorReadiness?.render(issues) || '' : '';
     const needsSettings = Array.isArray(work.publication_missing) && work.publication_missing.length > 0;
     const settings = $('publicationWorkSettings');
     if (settings) {

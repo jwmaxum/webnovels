@@ -61,6 +61,7 @@
       message('p', () => [t(kind), t(work.isCompleted ? '완결' : work.status === 'PAUSED' ? '휴재' : '연재 중'),
         t(work.rating === 'AGE_19' ? '19세 이상' : work.rating === 'AGE_15' ? '15세 이상' : '전체이용가'),
         t(work.episodeCount === 1 ? '공개 1화' : '공개 {count}화', { count: work.episodeCount })].join(' · '), 'small'));
+    info.append(message('p', () => window.GlobalUI?.text('회원 2화 무료') || 'First 2 free for members', 'small'));
     if (work.isNewBooster === true)
       info.append(message('span', '신작 14일', 'cdg-card-tag cdg-card-badge-new'));
     if (popular && Number.isInteger(work.rankingReaders) && work.rankingReaders >= 5)
@@ -284,8 +285,8 @@
     filter('newBooster', activeNow ? '' : '1');
   }
   // Use the same deduplication, ranking, empty states and cards in the isolated CMS preview.
-  function renderCatalogHome($,{summary,recent,summaryFailed=false,recentFailed=false,hasRecent=true,optional=[],genreAtStart}) {
-      const used = new Set();
+  function renderCatalogHome($,{summary,recent,summaryFailed=false,recentFailed=false,hasRecent=true,optional=[],genreAtStart,reserved=window.ReaderDisplay?.reserved?.()||[]}) {
+      const used = new Set(reserved);
       const unique = (works, limit = 6) => {
         const result = [];
         for (const work of works || []) {
@@ -370,7 +371,7 @@
     const loadRecent = hasRecent ? window.ReaderCatalog.list({ type: 'NOVEL', sort: 'latest', limit: 6 }).then(result => {
       if (!valid()) return; recent = result; render();
     }, () => { if (valid()) { recentFailed = true; render(); } }) : Promise.resolve();
-    render(); await Promise.all([loadSummary, loadRecent, display]);
+    render(); await Promise.all([loadSummary, loadRecent, Promise.resolve(display).then(render)]);
   }
   async function genre(value) {
     const request = ++genreRequest;
@@ -483,12 +484,16 @@
       $('detailCoverImg').src = work.coverUrl;
       localized($('detailCoverImg'), () => copy().title, 'alt');
     }
+    const policy=$('detailAccessPolicy');
+    if(policy) localized(policy,()=>[
+      window.GlobalUI?.text('회원은 1~2화 무료 · 3화부터 포인트로 소장')||'Members read episodes 1–2 free and unlock later episodes with points.',
+      window.GlobalUI?.text('구매한 회차는 추가 차감 없이 다시 읽을 수 있습니다.')||'Read purchased episodes again at no extra cost.'
+    ].join(' '));
     const original = $('detailOriginalLanguage');
     if (original) {
-      const item = copy(), language = item.titleLanguage || work.originalLanguage || 'ko';
-      const fallbackLanguage = language !== locale() ? language : item.description && item.descriptionLanguage !== locale() ? item.descriptionLanguage : null;
-      original.hidden = !fallbackLanguage || !window.ReaderI18n;
-      original.textContent = original.hidden ? '' : t('원문 표시 · {language}', { language: window.ReaderI18n.language(fallbackLanguage) });
+      const source=work.originalLanguage||work.localization?.sourceLocale;
+      original.hidden=!source||!window.ReaderI18n;
+      if(!original.hidden) localized(original,()=> (window.GlobalUI?.text('원문 언어')||'Original language')+' · '+window.ReaderI18n.language(source));
     }
     const first = Number.isInteger(work.firstEpisodeNumber) && work.firstEpisodeNumber > 0 ? work.firstEpisodeNumber : null;
     for (const key of ['btnDetailReadFirst','btnStickyRead']) if ($(key)) {
@@ -496,6 +501,15 @@
       localized($(key), first ? () => t('첫 공개 회차 읽기 ({number}화)', { number: first }) : '공개 회차 없음');
     }
     meta(copy());
+  }
+  async function offerResume(work,request){
+    const recent=await window.ReaderCollection?.recentEpisode?.(work.id);
+    if(request!==detailRequest||activeWork!==work||!recent?.number())return;
+    work.resumeNumber=recent.number;
+    for(const key of ['btnDetailReadFirst','btnStickyRead']){
+      const button=$(key);
+      if(button) localized(button,()=>recent.number()?recent.label():t('첫 공개 회차 읽기 ({number}화)',{number:work.firstEpisodeNumber}));
+    }
   }
   async function detail(id, push = true) {
     window.switchWebNovelsView('view-work-detail', null, false);
@@ -519,6 +533,7 @@
       if (request !== detailRequest) return;
       activeWork = work;
       renderWork(work);
+      void offerResume(work,request);
       window.updateFavoriteButtons?.(work.id); window.updateSubscribeButtons?.(work);
       distribution(work);
       window.GrowthStudio?.referral?.(work.id);
@@ -578,7 +593,7 @@
       if (activeWork) renderWork(activeWork);
       void window.ReaderCatalog.work(id).then(work => {
         if (request !== detailRequest || id !== detailId) return;
-        activeWork = work; renderWork(work); distribution(work);
+        activeWork = work; renderWork(work); distribution(work); void offerResume(work,request);
         window.updateFavoriteButtons?.(id); window.updateSubscribeButtons?.(work);
         return loadEpisodes(id, request);
       }).catch(error => {

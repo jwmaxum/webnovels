@@ -222,6 +222,18 @@ test('published display CSS is scoped, token-based, responsive and keyboard oper
   assert.doesNotMatch(css,/overflow(?:-x)?:\s*hidden[^}]*reader-display-grid/);assert.match(css,/\.legal-footer #readerDisplayFooterNote/);
 });
 
+test('BX-02 reserves each editorial cover once without mutating the CMS document',()=>{
+ const app=fixture(()=>feed(),{view:'view-home'});
+ const data=feed({home:{hero:null,featured:[work(32)],new:[work(40),work(32)],completed:[work(32)]}});
+ const original=JSON.stringify(data);
+ const compact=app.ui.compactHome(data);
+ assert.equal(compact.data.home.new.length,1);
+ assert.equal(compact.data.home.completed.length,0);
+ assert.equal(compact.used.size,2);
+ assert.equal(JSON.stringify(data),original);
+ data.blocks.find(b=>b.key==='recommendations').enabled=false;
+ assert.equal(app.ui.compactHome(data).data.home.new.length,2);
+});
 test('home displays both managed shelves and clears a removed title on refresh',async()=>{
  let show=true;
  const app=fixture(()=>feed({home:{hero:null,featured:[],new:show?[work(41)]:[],completed:[work(42,{content_type:'WEBTOON'})]}}),{view:'view-home'});

@@ -11,7 +11,7 @@ test('guidance distinguishes missing metadata, unsynced draft, rights and featur
   const {ui}=setup(),config={authorFilesEnabled:true,authorPublishEnabled:true};
   const items=ui.workItems({...work,publication_missing:['소개','등급']},config);
   assert.equal(items.find(x=>x.label==='작품 정보').state,'pending');assert.match(items[0].detail,/소개, 등급/);
-  assert.equal(items.find(x=>x.label==='표지·파일').state,'optional');
+  assert.equal(items.length,2);
   assert.equal(ui.draftItems({...draft,serverSeq:3})[1].state,'pending');assert.equal(ui.draftItems({...draft,conflict:{}})[1].state,'blocked');
   assert.equal(ui.publicationItems(work,draft,false,config).at(-1).state,'pending');
   assert.ok(ui.publicationItems(work,draft,true,config).every(x=>x.state==='done'));
@@ -21,11 +21,11 @@ test('guidance distinguishes missing metadata, unsynced draft, rights and featur
   }
   assert.equal(ui.workItems({...work,publication_missing:undefined},config)[0].state,'pending');
 });
-test('limited workspace does not advertise publishing or files even when global flags are true; HTML escapes metadata',()=>{
+test('work checks never duplicate settings or publishing actions and escape metadata',()=>{
   const {ui,window}=setup();window.WebNovelsAuth={getActor:()=>({authorWorkspaceReady:true})};
   const items=ui.workItems({...work,publication_missing:['<img onerror=bad>']},{authorPublishEnabled:true,authorFilesEnabled:true});
   const html=ui.render(items,true);assert.doesNotMatch(html,/<img/);assert.match(html,/&lt;img/);
-  assert.equal(items.find(x=>x.label==='표지·파일').action,null);assert.equal(items.find(x=>x.label==='미리보기·게시').action,null);
+  assert.doesNotMatch(html,/data-ready-action|<button/);
   assert.doesNotMatch(html,/data-ready-action="files"|data-ready-action="publication"/);
 });
 test('canonical tags align with server dictionary; unrelated edits preserve legacy and custom values; no silent truncation',async()=>{

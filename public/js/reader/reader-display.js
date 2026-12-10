@@ -79,7 +79,7 @@
   function card(parent,item,{hero=false}={}){
     const anchor=link(parent,'','/works/'+item.id,'reader-display-card'+(hero?' reader-display-hero-card':''));
     const art=node(anchor,'div',null,'reader-display-cover'),source=cover(item.cover_image);
-    if(source){const image=node(art,'img');image.src=source;image.alt='';image.loading='lazy';image.decoding='async';}
+    if(source){const image=node(art,'img');image.src=source;image.alt='';image.loading=hero?'eager':'lazy';image.decoding='async';if(hero)image.fetchPriority='high';}
     else message(art,'span','표지 준비 중','reader-display-cover-placeholder');
     const info=node(anchor,'div',null,'reader-display-info');message(info,'span',item.content_type==='WEBTOON'?'웹툰':'웹소설','reader-display-kind');
     const copy = () => window.ReaderI18n?.work(item) || item;
@@ -87,6 +87,7 @@
     title.dir = 'auto';
     localized(title, () => copy().titleLanguage || item.originalLanguage || 'ko', 'lang');
     node(info,'p',item.author,'reader-display-author');
+    message(info,'p',()=>window.GlobalUI?.text('회원 2화 무료')||'First 2 free for members','reader-display-meta');
     message(info,'p',() => [t(item.status==='COMPLETED'||item.is_completed?'완결':item.status==='PAUSED'?'휴재':'연재 중'),
       t(item.rating==='AGE_15'?'15세 이상':'전체이용가'),t(item.episode_count===1?'공개 1화':'공개 {count}화',{count:item.episode_count})].join(' · '),'reader-display-meta');
     if(text(item.caption,120)&&item.caption)node(info,'p',item.caption,'reader-display-caption');return anchor;
@@ -134,7 +135,7 @@
   function activeNotices(data){const now=Date.now();return data.notices.filter(item=>item.enabled&&(!item.startsAt||Date.parse(item.startsAt)<=now)&&(!item.endsAt||Date.parse(item.endsAt)>now));}
   function syncHome(){
     hideOld();const parts=mountHome();if(!parts||!homeData)return;
-    layoutHome(homeData,parts,$);
+    layoutHome(compactHome(homeData).data,parts,$);
   }
   function sectionOrder(data){
     const defaults=data.blocks.flatMap(b=>b.key==='latest'?['latest','new','completed']:[b.key]);
@@ -162,11 +163,35 @@
       parts.root.append(section);
     }
   }
+// Give editorial placements priority. Keep the complete public recommendation list intact.
+  function compactHome(data){
+    const home={...data.home},used=new Set();
+    const enabled=key=>data.blocks.find(b=>b.key===key)?.enabled===true;
+    const keep=item=>{
+      const id=String(item.id);
+      if(used.has(id))return false;
+      used.add(id);return true;
+    };
+    if(enabled('hero')&&home.hero)keep(home.hero);
+    if(enabled('recommendations'))home.featured=home.featured.filter(keep);
+    for(const key of sectionOrder(data)){
+      if(key==='new'||key==='completed')home[key]=(home[key]||[]).filter(keep);
+    }
+    return {data:{...data,home},used};
+  }
+
   function renderHome(data,parts,$=lookup){
+    const heroIsPick=data.home.hero&&data.home.featured.some(item=>item.id===data.home.hero.id);
+    const selected=compactHome(data);
+    data=selected.data;
     parts.status.replaceChildren();parts.status.hidden=true;
     for(const key of ['hero','recommendations','notice'])parts[key].replaceChildren();
     const config=key=>data.blocks.find(item=>item.key===key),heading=(section,key)=>message(section,'h2',config(key).title||titles[key],'reader-display-heading');
     heading(parts.hero,'hero');if(data.home.hero)card(parts.hero,data.home.hero,{hero:true});
+    if(heroIsPick&&data.blocks.some(b=>b.key==='hero'&&b.enabled)&&data.blocks.some(b=>b.key==='recommendations'&&b.enabled)){
+      message(parts.hero,'p','추천 작품','reader-display-kind');
+      if(window.PilotShelf)void window.PilotShelf.mount(node(parts.hero,'section'),[data.home.hero.id]);
+    }
     const head=node(parts.recommendations,'div',null,'reader-display-section-head');message(head,'h2',config('recommendations').title||titles.recommendations,'reader-display-heading');link(head,'추천 전체 보기','/recommendations','btn btn-outline');
     const grid=node(parts.recommendations,'div',null,'reader-display-grid');for(const item of data.home.featured)card(grid,item);
     if(window.PilotShelf&&data.home.featured.length)void window.PilotShelf.mount(node(parts.recommendations,'section'),data.home.featured.map(item=>item.id));
@@ -207,7 +232,7 @@
       doc.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();},true);
     }
     const parts=mountHome(find);
-    window.ReaderDiscovery.renderCatalogHome(find,{summary,recent});
+    window.ReaderDiscovery.renderCatalogHome(find,{summary,recent,reserved:compactHome(data).used});
     renderHome(data,parts,find);
     for(const link of doc.querySelectorAll('a')){link.removeAttribute('href');link.onclick=null;}
   }
@@ -271,5 +296,5 @@
       void viewer(currentWorkId,{isCurrent,refresh:true});
     }
   });
-  window.ReaderDisplay=Object.freeze({sectionOrder,previewHome,cover,home,syncHome,syncChrome,enter,viewer,leave,reset,path});
+  window.ReaderDisplay=Object.freeze({compactHome,reserved:()=>homeData?compactHome(homeData).used:[],sectionOrder,previewHome,cover,home,syncHome,syncChrome,enter,viewer,leave,reset,path});
 })();

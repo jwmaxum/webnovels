@@ -198,6 +198,16 @@
       endObserver.observe(box);
     }else void update();
   }
+  async function recentEpisode(id){
+    const user=owner();
+    if(!enabled()||!user)return null;
+    try{
+      const data=await window.WebNovelsAuth.api('/api/v2/entitlements/home');
+      const episode=Number(data.recent?.find(item=>String(item.id)===String(id))?.episode);
+      if(owner()!==user||!Number.isSafeInteger(episode)||episode<1)return null;
+      return {number:()=>owner()===user?episode:null,label:()=>t('resume')+' · #'+num(episode)};
+    }catch{return null;}
+  }
   async function detail(id){
     if(!enabled())return null;
     const user=owner(),path=endpoint+'?workId='+encodeURIComponent(id);
@@ -567,5 +577,5 @@
   window.addEventListener?.('pageshow',event=>{
     if(event.persisted&&/^\/(library|works|read)(\/|$)/.test(window.location.pathname))window.location.reload();
   });
-  window.ReaderCollection=Object.freeze({home,clearHome,ending,detail,library,showAlerts:()=>showAlerts?.(),cost,notice,clearLabels,help:()=>t('help')});
+  window.ReaderCollection=Object.freeze({home,clearHome,ending,detail,recentEpisode,library,showAlerts:()=>showAlerts?.(),cost,notice,clearLabels,help:()=>t('help')});
 })();

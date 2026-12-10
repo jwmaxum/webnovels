@@ -6,6 +6,26 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const window={};
 vm.runInNewContext(read('public/js/core/global-messages.js'),{window});
 const rows=new Map(window.GlobalMessages.map(r=>[r[0],r]));
+test('BX-02 work controls and readiness fragments have five languages and no redundant panel',()=>{
+ for(const key of ['작품 관리','원고 작성','작품 설정','회차·열람 관리','썸네일 변경','비공개 / 초안','서버 버전','확인 필요','회원 2화 무료']){
+   assert.equal(rows.get(key)?.length,5,key);
+   assert.doesNotMatch(rows.get(key)[1],/[가-힣]/);
+ }
+ assert.doesNotMatch(read('public/js/creator/creator-works.js'),/studio-work-checklist|data-ready-action/);
+ assert.match(read('public/js/creator/creator-publications.js'),/checklist\(\)\.some/);
+});
+test('BX-02 resume uses the signed-in reader and expires on account change',async()=>{
+ let userId='a';
+ const context={window:{WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{
+   getActor:()=>({userId}),api:async()=>({recent:[{id:'32',episode:3}]})
+ }}};
+ vm.runInNewContext(read('public/js/reader/reader-collection.js'),context);
+ const collection=context.window.ReaderCollection;
+ assert.equal(await collection.recentEpisode('40'),null);
+ const resume=await collection.recentEpisode('32');
+ assert.equal(resume.number(),3);
+ userId='b';assert.equal(resume.number(),null);
+});
 test('global copy has distinct keys, complete columns and unchanged placeholders',()=>{
  assert.equal(rows.size,window.GlobalMessages.length);
  const slots=s=>(s.match(/\{\w+\}/g)||[]).sort();

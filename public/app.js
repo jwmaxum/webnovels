@@ -230,10 +230,10 @@ function bindWebNovelsEvents() {
     if (typeof switchWebNovelsView === 'function') switchWebNovelsView(lastMainView || 'view-home');
   });
   document.getElementById('btnDetailReadFirst')?.addEventListener('click', () => {
-    if (typeof openReaderDirect === 'function' && activeWork) openReaderDirect(activeWork.id, activeWork.firstEpisodeNumber || [...(activeWork.episodes || [])].sort((a,b)=>a.episodeNumber-b.episodeNumber)[0]?.episodeNumber);
+    if (typeof openReaderDirect === 'function' && activeWork) openReaderDirect(activeWork.id, activeWork.resumeNumber?.() || activeWork.firstEpisodeNumber || [...(activeWork.episodes || [])].sort((a,b)=>a.episodeNumber-b.episodeNumber)[0]?.episodeNumber);
   });
   document.getElementById('btnStickyRead')?.addEventListener('click', () => {
-    if (typeof openReaderDirect === 'function' && activeWork) openReaderDirect(activeWork.id, activeWork.firstEpisodeNumber || [...(activeWork.episodes || [])].sort((a,b)=>a.episodeNumber-b.episodeNumber)[0]?.episodeNumber);
+    if (typeof openReaderDirect === 'function' && activeWork) openReaderDirect(activeWork.id, activeWork.resumeNumber?.() || activeWork.firstEpisodeNumber || [...(activeWork.episodes || [])].sort((a,b)=>a.episodeNumber-b.episodeNumber)[0]?.episodeNumber);
   });
   document.getElementById('btnDetailFavorite')?.addEventListener('click', () => {
     if (typeof toggleFavoriteWork === 'function' && activeWork) toggleFavoriteWork(activeWork.id);

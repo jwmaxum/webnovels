@@ -56,7 +56,7 @@ test('private managed cover uses the owner read route and ignores a signed resul
 
 test('real work card enters the existing draft chooser with exact bigint identity and exposes settings separately',async()=>{
   const app=fixture({responses:[{works:[work({content_type:'WEBTOON',cover_image:'/covers/real.webp'})],nextCursor:null}]});await app.ui.loadFromRoute();
-  assert.match(app.root.innerHTML,/웹툰 · 비공개 \/ 초안 · 연재 중 · 등록 회차 3개/);
+  assert.match(app.root.innerHTML.replace(/<[^>]*>/g,""),/웹툰 · 비공개 \/ 초안 · 연재 중 · 등록 회차 3/);
   await app.root.querySelector('[data-write-work-id]').onclick();assert.deepEqual(app.drafts,[['9007199254740993']],'no fresh flag or silent new draft');
   app.root.querySelector('[data-work-id]').onclick();assert.equal(app.navigations.at(-1),'/creator/works/9007199254740993/settings');
   app.root.querySelector('[data-open-work-id]').onclick();assert.equal(app.navigations.at(-1),'/creator/works/9007199254740993');
