@@ -52,6 +52,7 @@
   <link rel="stylesheet" href="/css/admin-shell.css?v=20261101op01">
   <link rel="stylesheet" href="/css/admin-members.css?v=20261101op02">
   <link rel="stylesheet" href="/css/admin-display.css?v=20261204f">
+  <link rel="stylesheet" href="/css/wallet-profile.css?v=20261211wp">
   <link rel="stylesheet" href="/css/reader-display.css?v=20261211bx6">
   <link rel="stylesheet" href="/css/points-test.css?v=20261102op04">
   <link rel="stylesheet" href="/css/topups-test.css?v=20261102op05">
@@ -208,6 +209,7 @@
               </button>
 
             </div>
+            <bdi class="wallet-short" id="headerWalletAddress" hidden></bdi>
             <div class="user-profile-menu" id="userProfileMenu">
               <button class="btn btn-primary btn-sm" id="btnHeaderLogin" data-i18n="static.login">Log in</button>
             </div>
@@ -754,6 +756,7 @@
                   <div class="text-muted small mt-1" id="creatorAuthorMeta">
                     작품을 고르고, 쓰고, 발행하세요
                   </div>
+                  <div id="authorWalletCard" class="profile-wallet" hidden></div>
                 </div>
               </div>
               <div style="display: flex; align-items: center; gap: 10px;">
@@ -1181,6 +1184,7 @@
                   <span class="badge badge-accent mt-2" id="myAdultBadge" style="display:none"></span>
                 </div>
               </div>
+              <div id="readerWalletCard" class="profile-wallet" hidden></div>
               <div class="library-stats">
                 <div><strong id="statReadingCount">—</strong><span data-i18n="static.history">읽기 기록</span></div>
                 <div><strong id="statFavoriteCount">—</strong><span data-i18n="static.favorites">관심작</span></div>
@@ -1198,9 +1202,15 @@
               </button>
               <button type="button" class="btn btn-outline w-full mt-3" data-beta-support-open data-i18n="static.feedback">문의·피드백</button>
               <div id="myWalletSection" class="mt-4" hidden>
-                <h3 class="small" style="margin:0 0 6px;">연결된 Web3 지갑 (Public 주소)</h3>
+                <h3 class="small" id="walletProfileTitle">Manage verified wallets</h3>
                 <p id="myWalletStatus" class="text-muted small" role="status"></p>
                 <div id="myWalletList"></div>
+                <div class="profile-wallet-edit">
+                  <label id="profileWalletLabel" for="profileWalletInput">New public address (optional if connecting)</label>
+                  <input id="profileWalletInput" class="form-control" type="text" maxlength="44" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="profileWalletHelp walletSignatureNotice">
+                  <button id="profileWalletSave" type="button" class="btn btn-primary">Verify and save</button>
+                  <p id="profileWalletHelp" class="small"></p>
+                </div>
                 <strong id="walletBrowserLink"></strong>
                 <p id="walletSignatureNotice" class="small" data-i18n="static.walletSignNotice">이 서명은 지갑 주소의 소유를 확인하는 데만 사용됩니다. 사이트에 출금이나 자산 전송 권한을 부여하지 않습니다.</p>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
@@ -2471,6 +2481,7 @@
                 <div class="user-avatar" id="mMoreAvatar" style="width: 44px; height: 44px; border-radius: 50%; background: var(--color-brand-gradient); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 1.1rem; color: var(--text-on-accent);">👤</div>
                 <div>
                   <div style="font-weight: 700; font-size: 1.05rem;" id="mMoreUserEmail">로그인이 필요합니다</div>
+                  <bdi class="wallet-short" id="mobileWalletAddress" hidden></bdi>
                   <div class="text-muted small" id="mMoreAdultStatus" style="display:none"></div>
                 </div>
               </div>
@@ -2639,7 +2650,7 @@
   <script src="/js/core/ui-utils.js?v=126"></script>
   <script src="/js/core/discovery-insights.js?v=20261211bx6"></script>
   <script src="/js/core/work-languages.js?v=20261211bx5"></script>
-  <script src="/js/core/role-modules.js?v=20261211bx6"></script>
+  <script src="/js/core/role-modules.js?v=20261211wp"></script>
   <script src="/js/core/router.js?v=20261128s40"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
@@ -2822,7 +2833,8 @@
   <script src="/js/core/appeals.js?v=117"></script>
   <script src="/js/core/beta-support.js?v=20261204k"></script>
   <script id="wcBridge" src="/js/core/wallet-pairing.js?v=20261206c" data-integrity="sha384-wvZd64Z0rON7xTsIaF5vmRK1Mirte+vc9Op/j+OUgNdNdXc0fx4kz2zSc5J7my7K"></script>
-  <script src="/js/core/wallet-connect.js?v=20261206c"></script>
+  <script src="/js/core/wallet-profile.js?v=20261211wp"></script>
+  <script src="/js/core/wallet-connect.js?v=20261211wp"></script>
   <script src="/js/core/auth-ui.js?v=20261130s48"></script>
   <script src="/js/core/service-status.js?v=114"></script>
   <script src="/js/core/free-beta-ui.js?v=20261204e"></script>

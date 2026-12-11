@@ -84,6 +84,10 @@ test('wallet linking and Web3 magiclink login enforce origin, verify genuine EVM
           wallet: { id: walletId, chain: body.p_chain, addressNormalized: body.p_address_normalized, addressDisplay: body.p_address_normalized }
         });
       }
+      if (path.endsWith('/select_member_profile_wallet')) {
+        assert.equal(body.p_user,uid);assert.equal(body.p_wallet,walletId);
+        return Response.json({walletId});
+      }
       if (path.endsWith('/member_wallets_manage')) {
         if (body.p_action === 'list') return Response.json({ wallets: [{ id: walletId, chain: 'EVM', addressDisplay: evmAddr }] });
         return Response.json({ unlinked: true, walletId: body.p_data.walletId });
@@ -135,6 +139,9 @@ test('wallet linking and Web3 magiclink login enforce origin, verify genuine EVM
 
   // List & Unlink
   assert.equal((await (await req('/api/v2/wallets', { method: 'GET' })).json()).wallets.length, 1);
+  assert.equal((await req('/api/v2/wallets/profile', {body:{walletId},origin:'https://other.test'})).status,403);
+  assert.equal((await req('/api/v2/wallets/profile', {body:{walletId,account:uid}})).status,400);
+  assert.equal((await req('/api/v2/wallets/profile', {body:{walletId}})).status,200);
   assert.equal((await req('/api/v2/wallets/unlink', { body: { walletId } })).status, 200);
 
   // Tron & Solana public Web3 login flow -> generates hashed_token without leaking member email/action_link

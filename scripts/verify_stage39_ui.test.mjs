@@ -27,6 +27,34 @@ class Element {
   replaceChildren(...children) { this._text = ''; this.children = [...children]; }
 }
 
+test('profile shows four characters, checks persistence and isolates author payout from reader choice',async()=>{
+ const nodes=new Map();
+ function get(id){if(!nodes.has(id)){const n=new Element();n.setAttribute=(k,v)=>n.attrs[k]=v;nodes.set(id,n)}return nodes.get(id)}
+ let who={userId:'A',reader:{}},wallets=[],count=0;
+ const first={id:'1',chain:'EVM',addressDisplay:'0x11'+'a'.repeat(38),verifiedAt:'now'};
+ const second={...first,id:'2',addressDisplay:'0x22'+'b'.repeat(38)};
+ const ctx={document:{getElementById:get,createElement:tag=>new Element(tag)},WEBNOVELS_CONFIG:{settlementLedgerV2Enabled:true},
+ WebNovelsAuth:{getActor:()=>who,api:async(path,options)=>{
+  if(path.endsWith('tax-profile'))return {profile:{payoutWalletAddress:first.addressDisplay,payoutCurrency:'USDT',payoutNetwork:'ETH'}};
+  assert.equal(path,'/api/v2/wallets/profile');assert.deepEqual(JSON.parse(options.body),{walletId:'2'});count++;return {walletId:'2'};
+ }}};
+ ctx.window=ctx;vm.runInNewContext(await read('public/js/core/wallet-profile.js'),ctx);
+ ctx.WebNovelsWallet={refreshWallets:async()=>{await ctx.WalletProfile.sync(who.userId,wallets);return wallets}};
+ wallets=[first,second];await ctx.WalletProfile.sync('A',wallets);
+ assert.equal(get('headerWalletAddress').textContent,'0x11...');
+ assert.ok(!get('readerWalletCard').textContent.includes(first.addressDisplay));
+ await assert.rejects(ctx.WalletProfile.choose(second,'A'),/NOT_SAVED/);
+ wallets=[first,{...second,profileSelectedAt:'now'}];
+ get('profileWalletInput').value=second.addressDisplay;await get('profileWalletSave').onclick();
+ assert.equal(count,2);assert.equal(get('headerWalletAddress').textContent,'0x22...');
+ who.author={status:'APPROVED'};await ctx.WalletProfile.sync('A',wallets);
+ assert.match(get('authorWalletCard').textContent,/ETH · USDT · 0x11\.\.\./);
+ assert.match(get('readerWalletCard').textContent,/0x22\.\.\./);
+ ctx.WalletProfile.clear();who={userId:'B',reader:{}};
+ await ctx.WalletProfile.sync('A',wallets);assert.equal(get('headerWalletAddress').hidden,true);
+ assert.equal(get('readerWalletCard').textContent,'');
+});
+
 test('index.html has unique Stage 39 Web3 UI IDs, hidden default gates, and bumped script tags', () => {
   const errors = [];
   const dom = parse(html, { onParseError: e => errors.push(e) });
@@ -45,7 +73,7 @@ test('index.html has unique Stage 39 Web3 UI IDs, hidden default gates, and bump
   ]) {
     assert.ok(ids.includes(id), `Missing #${id}`);
   }
-  for (const file of ['auth-session.js?v=20261204e', 'wallet-connect.js?v=20261206c', 'auth-ui.js?v=20261130s48']) {
+  for (const file of ['auth-session.js?v=20261204e', 'wallet-connect.js?v=20261211wp', 'auth-ui.js?v=20261130s48']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });

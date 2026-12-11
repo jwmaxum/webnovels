@@ -83,6 +83,24 @@ test('wallet linking binds verified public wallet, blocks duplicate active owner
   }
   const managed = await query('select public.member_wallets_manage($1,$2,$3) result', [reader, 'list', '{}']);
   assert.equal(managed.wallets.length, 3);
+  const migration=await readFile(new URL('../database/launch/088_wallet_profile.sql',import.meta.url),'utf8');
+  await db.exec("set webnovels.authoring_apply_verified='true'");
+  await db.exec(migration);await db.exec(migration);
+  const choose=(user,id)=>query('select public.select_member_profile_wallet($1,$2) result',[user,id]);
+  for(const role of ['anon','authenticated']){
+    await db.exec('set role '+role);
+    try{await assert.rejects(choose(reader,linked.wallet.id),/permission denied/)}finally{await db.exec('reset role')}
+  }
+  await db.exec('set role service_role');
+  try{
+    assert.equal((await choose(admin,linked.wallet.id)).status,404);
+    for(const item of managed.wallets){
+      assert.equal((await choose(reader,item.id)).walletId,item.id);
+      const list=await query('select public.member_wallets_manage($1,$2,$3) result',[reader,'list','{}']);
+      assert.deepEqual(list.wallets.filter(w=>w.profileSelectedAt).map(w=>w.id),[item.id]);
+      assert.equal(list.wallets.length,3);
+    }
+  }finally{await db.exec('reset role')}
 });
 
 test('wallet login resolves linked active account, rejects unlinked/suspended accounts, and supports unlink + immutable audit', async () => {

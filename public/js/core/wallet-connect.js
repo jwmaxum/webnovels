@@ -5,7 +5,7 @@
 
 
   const CHAINS = { EVM: 'EVM (AVAX/ETH/BNB)', TRON: 'Tron (TRC-20)', SOLANA: 'Solana' };
-  let busy = false, mobileFocused=false;
+  let busy = false, mobileFocused=false, listTurn=0;
   const tr=(key,fallback)=>window.ReaderI18n?.t('static.'+key)||fallback;
 
   const $ = id => document.getElementById(id);
@@ -181,7 +181,9 @@
       unlinkBtn.className = 'btn btn-outline btn-sm';
       unlinkBtn.textContent = interfaceCopy('해제');
       unlinkBtn.onclick = () => unlinkWallet(wallet.id);
-      row.append(info, unlinkBtn);
+      row.append(info);
+      window.WalletProfile?.addAction(row,wallet);
+      row.append(unlinkBtn);
       list.append(row);
     }
   }
@@ -189,16 +191,18 @@
   async function refreshWallets() {
     syncUI();
     if (!enabled() || !window.WebNovelsAuth?.getActor()) return [];
-    const account=window.WebNovelsAuth.getActor()?.userId;
+    const account=window.WebNovelsAuth.getActor()?.userId,turn=++listTurn;
     setStatus('myWalletStatus', '연결된 지갑 목록을 불러오는 중입니다.');
     try {
       const result = await window.WebNovelsAuth.api('/api/v2/wallets');
       const wallets = Array.isArray(result?.wallets) ? result.wallets : [];
-      if(account!==window.WebNovelsAuth.getActor()?.userId)return [];
+      if(turn!==listTurn||account!==window.WebNovelsAuth.getActor()?.userId)return [];
+      void window.WalletProfile?.sync(account,wallets);
       renderWalletList(wallets);
       setStatus('myWalletStatus', wallets.length ? `연결된 지갑 ${wallets.length}개` : '');
       return wallets;
     } catch (error) {
+      if(turn!==listTurn||account!==window.WebNovelsAuth.getActor()?.userId)return [];
       setStatus('myWalletStatus', window.WebNovelsAuth?.message?.(error) || '지갑 목록을 불러오지 못했습니다.');
       return [];
     }
@@ -218,11 +222,13 @@
     }
     busy = true;
     const owner=window.WebNovelsAuth.getActor()?.userId;
+    const profile=label===''?window.WalletProfile:null,expected=profile?.expected();
     const current=()=>owner===window.WebNovelsAuth.getActor()?.userId;
     setStatus('myWalletStatus', word('sign'));
     try {
       const signed = await requestAddressAndSign(chain, address => {
         if(!current())throw Error("ACCOUNT_CHANGED");
+        if(expected&&!profile.same(address,expected,chain))throw Error('ADDRESS_MISMATCH');
         if(options.matches&&!options.matches(address))throw Error('ADDRESS_MISMATCH');
         return window.WebNovelsAuth.api('/api/v2/wallets/challenge', {
         method: 'POST',
@@ -240,8 +246,14 @@
           provider: signed.provider
         })
       });
+      if(!current())return null;
+      if(profile&&verified?.wallet?.verifiedAt){
+        try { return await profile.choose(verified.wallet,owner)?verified:null; }
+        catch { if(current()){await refreshWallets();if(current())setStatus('myWalletStatus',profile.t('failed'));}return null; }
+      }
       await refreshWallets();
       if(!current())return null;
+      if(label==='Payout')return verified;
       const msg=word('linked');
       setStatus('myWalletStatus', msg);
       window.showToast?.(msg);
@@ -350,6 +362,7 @@
     for(const id of ['walletMobileLink','walletPairLink','walletPairLogin'])$(id)?.replaceChildren();syncUI();
   });
   function reset() {
+    ++listTurn;window.WalletProfile?.clear();
     window.WebNovelsPairing?.cancel();
     $('walletMobileLink')?.replaceChildren();
     setStatus('walletLoginStatus', '');

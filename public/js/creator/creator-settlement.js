@@ -33,7 +33,7 @@
       const web3=window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true;
       const result=await window.WebNovelsAuth.api(web3?'/api/v2/creator/settlement/tax-profile':'/api/v2/creator/dashboard?action=home');
       if(turn!==summaryEpoch||actor()?.userId!==user||actor()?.author?.status!=='APPROVED')return;
-      if(web3){if(target)target.textContent=result.profile?.payoutWalletAddress?interfaceCopy('수령 지갑 등록'):interfaceCopy('수령 지갑 미등록');}
+      if(web3){window.WalletProfile?.updatePayout(user,result.profile);if(target)target.textContent=result.profile?.payoutWalletAddress?(window.WalletProfile?.short(result.profile.payoutWalletAddress)||interfaceCopy('수령 지갑 등록')):interfaceCopy('수령 지갑 미등록');}
       else updateBankSummary(result.bankRegistered===true);
     }
     catch{if(turn===summaryEpoch&&actor()?.userId===user&&target)target.textContent=interfaceCopy('상태 확인 필요');}
@@ -210,6 +210,7 @@
       address.oninput=()=>{resetProof();walletSelect.value=match()?.id||'';feedback.textContent='';clearQuote();};
       curSelect.onchange=()=>{resetProof();feedback.textContent='';};
       showNetwork(profile.payoutCurrency,profile.payoutWalletId);
+      window.WalletProfile?.focusPayout(networkSelect,address);
       const post=(path,body)=>window.WebNovelsAuth.api(path,{method:'POST',body:JSON.stringify(body)});
       form.onsubmit=event=>{event.preventDefault();return run('save');};
       async function run(mode){
@@ -253,9 +254,15 @@
           if(!current())return;
           if(!saved?.profile||saved.profile.payoutMethod!==payload.payoutMethod||saved.profile.payoutCurrency!==currency||
              saved.profile.payoutWalletId!==wallet.id||saved.profile.payoutNetwork!==network)throw Error('UNCONFIRMED');
-          profile=saved.profile;summaryEpoch++;void loadIncome();
-          const summary=document.getElementById('creatorBankInfo');if(summary)summary.textContent=tr('savedWallet','수령 지갑과 통화를 저장했습니다.');
+          const confirmed=window.WalletProfile?(await window.WebNovelsAuth.api('/api/v2/creator/settlement/tax-profile'))?.profile:saved.profile;
+          if(!current())return;
+          if(!confirmed||confirmed.payoutWalletId!==wallet.id||confirmed.payoutNetwork!==network||confirmed.payoutCurrency!==currency||
+            (window.WalletProfile&&(!confirmed.payoutWalletAddress||!same(confirmed.payoutWalletAddress,wallet.addressDisplay))))throw Error('UNCONFIRMED');
+          profile=confirmed;summaryEpoch++;void loadIncome();
+          window.WalletProfile?.updatePayout(actor()?.userId,profile);
+          const summary=document.getElementById('creatorBankInfo');if(summary)summary.textContent=window.WalletProfile?.short(profile.payoutWalletAddress)||tr('savedWallet','수령 지갑과 통화를 저장했습니다.');
           tell(tr('savedWallet','수령 지갑과 통화를 저장했습니다.')+' · '+route().label+' · '+currency+' · '+wallet.addressDisplay);
+          window.showToast?.(tr('savedWallet','수령 지갑과 통화를 저장했습니다.'));
         }catch(e){if(current()){if(e?.code==='WALLET_PROVIDER_NOT_FOUND'&&!window.WebNovelsPairing?.offer?.(walletHelp))manual.open=true;tell(window.WebNovelsWallet?.explain?.(e,phase) || (e?.code==='WALLET_PROVIDER_NOT_FOUND'?tr('noProvider','지갑 앱 또는 확장 프로그램에서 연결하세요.'):tr('payoutError','네트워크·주소·서명을 확인해주세요.')));}}
         finally{saving=false;if(valid())controls();}
       }

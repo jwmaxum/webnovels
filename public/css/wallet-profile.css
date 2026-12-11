@@ -1,0 +1,30 @@
+/* Keep abbreviated addresses left-to-right even in the Arabic studio. */
+.wallet-short, .profile-wallet bdi {
+  color: var(--color-primary-900);
+  background: var(--color-primary-50);
+  border-radius: .45rem;
+  padding: .22rem .45rem;
+  font: 600 .875rem/1.4 ui-monospace, monospace;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+.profile-wallet:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .38rem .55rem;
+  margin-block: .45rem;
+  font-size: .875rem;
+}
+.profile-wallet span { color: var(--text-secondary); overflow-wrap: anywhere; }
+.profile-wallet bdi:empty { display: none; }
+.profile-wallet-edit { display: grid; gap: .5rem; margin-block: .75rem 1.25rem; }
+.profile-wallet-edit .form-control { min-width: 0; width: 100%; margin: 0; box-sizing: border-box; }
+.profile-wallet-edit p { color: var(--text-secondary); line-height: 1.45; }
+#myWalletList .wallet-item-row { flex-wrap: wrap; }
+#myWalletList .wallet-item-row > div { flex: 1 1 100%; min-width: 0; }
+#myWalletList .wallet-item-row .text-muted { direction: ltr; unicode-bidi: isolate; }
+.profile-wallet button, #myWalletSection button { min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 1023px) {
+  #headerWalletAddress { display: none; }
+}

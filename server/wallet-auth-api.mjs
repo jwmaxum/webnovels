@@ -42,10 +42,11 @@ export async function walletAuthApi({ request, env, actor, db, readBody, fail, f
   if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
   const body = await readBody(request);
 
-  if (path === '/api/v2/wallets/unlink') {
+  if (path === '/api/v2/wallets/profile' || path === '/api/v2/wallets/unlink') {
     assertAllowedKeys(body, ['walletId'], fail);
     if (typeof body.walletId !== 'string' || !UUID_RE.test(body.walletId)) fail(400, 'INVALID_WALLET_ID');
     const who = await actor();
+    if (path === '/api/v2/wallets/profile') return rpc('select_member_profile_wallet', { p_user: who.userId, p_wallet: body.walletId });
     return rpc('member_wallets_manage', { p_user: who.userId, p_action: 'unlink', p_data: { walletId: body.walletId } });
   }
 
