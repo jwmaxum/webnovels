@@ -16,6 +16,13 @@ function admin({action='get',body={},who=actor,result=state(),headers={},method=
   return {calls,run:()=>siteDisplayAdminApi({request,user:{id:userId},actor:who,rpc:async(name,payload)=>{calls.push({name,payload});return result;},fail})};
 }
 async function rejected(f,status){await assert.rejects(f.run(),error=>error.status===status);assert.equal(f.calls.length,0);}
+test('BX-06 insight scope and measurement setting come from the server',async()=>{
+ const report=admin({action:'insights',result:{catalog:{works:2}}});
+ assert.deepEqual(await report.run(),{catalog:{works:2}});
+ assert.deepEqual(report.calls,[{name:'admin_discovery_insights',payload:{p_user:userId,p_measure:false}}]);
+ await rejected(admin({action:'insights',body:{p_measure:true}}),400);
+ await rejected(admin({action:'insights',who:{userId,admin:{role:'SUB_ADMIN',is_active:true,permissions:[]}}}),403);
+});
 
 test('only current authenticated curation administrators can access drafts and mutations',async()=>{
   for(const who of [null,{...actor,userId:releaseId},{userId,admin:{is_active:false,role:'SUPER_ADMIN'}},{userId,admin:{is_active:true,role:'SUB_ADMIN',permissions:['CONTENT_METADATA_READ']}}])await rejected(admin({who}),403);

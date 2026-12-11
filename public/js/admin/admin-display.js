@@ -223,6 +223,7 @@
       const seq=++choicesTurn,active=()=>current()&&seq===choicesTurn;
       const box=el(parent,'section',null,'display-panel');
       copyLabel(box,'h4','작품별 홈 전시');
+      window.DiscoveryInsights?.admin(box,api,active);
       copyLabel(box,'p','추천은 직접 선정합니다. 홈에는 최대 8개, 추천 메뉴에는 전체가 표시됩니다. 신작은 첫 공개순, 완결은 최근 연재순으로 8개를 자동 선정합니다. 직접 선택한 작품이 먼저 표시됩니다.','display-hint');
       copyLabel(box,'p','랭킹은 최근 7일 독자 수 기준입니다. 완결 전시는 작품의 실제 연재 상태를 바꾸지 않습니다. 추천을 변경하면 해당 작품의 추천 예약 기간도 초기화됩니다.','display-hint');
       const form=el(box,'form',null,'display-actions'),q=field(form,'작품명 또는 작가 필명','search',filters.q,100);

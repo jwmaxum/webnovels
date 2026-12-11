@@ -1,3 +1,4 @@
+import {measurementEnabled} from './growth-api.mjs';
 import {projectWork} from './stage16-api.mjs';
 import {attachReaderTranslations,readerLocale} from './reader-catalog-localization.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -94,10 +95,11 @@ async function localizeDisplay(display,locale,env,rpc,fail){
 }
 export async function siteDisplayAdminApi({request,user,actor,rpc,fail,env={}}){
   if(!UUID.test(user?.id||'')||actor?.userId!==user.id||actor.admin?.is_active!==true||!(actor.admin.role==='SUPER_ADMIN'||actor.admin.permissions?.includes('CURATION_WRITE')))fail(403,'ADMIN_FORBIDDEN');
-  const url=new URL(request.url),action=url.searchParams.get('action'),actions={history:['before'],historyPreview:['releaseId','locale'],restoreHome:['releaseId','token','revision','reason','requestId'],choices:['q','type','offset','section'],applyChoices:['revision','live','changes','order'],previewChoices:['revision','live','changes','order','locale'],get:[],search:['q','type','offset'],legacy:['offset'],save:['revision','document','reason','requestId'],preview:['revision','at','offset','compare'],publish:['revision','startsAt','endsAt','reason','requestId'],stop:['releaseId','reason','requestId'],restore:['releaseId','revision','reason','requestId']};
+  const url=new URL(request.url),action=url.searchParams.get('action'),actions={insights:[],history:['before'],historyPreview:['releaseId','locale'],restoreHome:['releaseId','token','revision','reason','requestId'],choices:['q','type','offset','section'],applyChoices:['revision','live','changes','order'],previewChoices:['revision','live','changes','order','locale'],get:[],search:['q','type','offset'],legacy:['offset'],save:['revision','document','reason','requestId'],preview:['revision','at','offset','compare'],publish:['revision','startsAt','endsAt','reason','requestId'],stop:['releaseId','reason','requestId'],restore:['releaseId','revision','reason','requestId']};
   if(url.searchParams.getAll('action').length!==1||[...url.searchParams.keys()].some(key=>key!=='action'))fail(400,'INVALID_QUERY');
   if(!Object.hasOwn(actions,action))fail(400,'INVALID_ACTION');if(request.method!=='POST')fail(405,'METHOD_NOT_ALLOWED');
   const data=await readJson(request,fail);if(!keys(data,actions[action]))fail(400,'INVALID_DISPLAY_REQUEST');
+  if(action==='insights')return rpc('admin_discovery_insights',{p_user:user.id,p_measure:measurementEnabled(env)});
   if(['history','historyPreview','restoreHome'].includes(action)){
     if(action==='history' && data.before!==undefined && !/^[1-9]\d{0,17}$/.test(data.before))fail(400,'INVALID_QUERY');
     if(action!=='history'&&!UUID.test(data.releaseId||''))fail(400,'INVALID_DISPLAY_REQUEST');

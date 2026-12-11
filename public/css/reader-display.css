@@ -85,3 +85,16 @@ body[data-active-view="view-home"] #readerMain.home-preview-main { display:block
 #workShareDialog h2 { margin: 0 0 .75rem; }
 #workShareDialog input { box-sizing: border-box; inline-size: 100%; margin-block: .3rem .75rem; }
 .work-share-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; }
+#trendingWorksGrid .cdg-card-cover { position: relative; }
+.discovery-rank {
+  position: absolute; inset-inline-start: .35rem; inset-block-start: .35rem;
+  display: grid; place-items: center; min-width: 2rem; min-height: 2rem;
+  border-radius: .4rem; background: var(--color-primary-900); color: var(--text-on-primary);
+}
+#detailExplore { display: flex; flex-wrap: wrap; gap: .4rem; }
+#detailExplore a { white-space: normal; overflow-wrap: anywhere; }
+.discovery-insights { padding-block: .65rem; border-block: 1px solid var(--border-default); }
+.discovery-insights summary { cursor: pointer; font-weight: 650; padding-block: .4rem; }
+.discovery-insights dl { display: grid; grid-template-columns: minmax(0,1fr) minmax(5rem,30%); gap: .55rem; }
+.discovery-insights dd { margin: 0; font-weight: 650; text-align: end; font-variant-numeric: tabular-nums; }
+.discovery-insights :is(dt,dd) { overflow-wrap: anywhere; }

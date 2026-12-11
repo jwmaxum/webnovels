@@ -328,7 +328,17 @@
         if ($('webtoonsSection')) $('webtoonsSection').hidden = source.length > 0 && works.length === 0;
       } else if (summaryFailed) failure(webtoon, home);
       if (summary) {
-        section('trendingWorksSection', 'trendingWorksGrid', unique(summary.sections.popular), true);
+        // The chart is independent of editorial selections and latest-release placement.
+        const ids = new Set();
+        const ranked = (summary.sections.popular || []).filter(w => Number.isInteger(w.rankingReaders)
+          && w.rankingReaders >= Math.max(5, summary.ranking?.minSample || 5)
+          && !ids.has(String(w.id)) && ids.add(String(w.id))).slice(0, 6);
+        section('trendingWorksSection', 'trendingWorksGrid', ranked, true);
+        ranked.forEach((work,index) => {
+          used.add(String(work.id));
+          const cover = $('trendingWorksGrid')?.children?.[index]?.querySelector?.('.cdg-card-cover');
+          if (cover) cover.append(node('strong', String(index + 1), 'discovery-rank'));
+        });
         section('newWorksSection', 'newWorksGrid', unique(summary.sections.new));
         section('completedWorksSection', 'completedWorksGrid', unique(summary.sections.completed));
         // Hidden legacy grids retain their DOM contract, without duplicating visible shelves.
@@ -491,6 +501,7 @@
       window.GlobalUI?.text('회원은 1~2화 무료 · 3화부터 포인트로 소장')||'Members read episodes 1–2 free and unlock later episodes with points.',
       window.GlobalUI?.text('구매한 회차는 추가 차감 없이 다시 읽을 수 있습니다.')||'Read purchased episodes again at no extra cost.'
     ].join(' '));
+    window.DiscoveryInsights?.explore($('detailExplore'),work);
     const original = $('detailOriginalLanguage');
     if (original) {
       const source=work.originalLanguage||work.localization?.sourceLocale;
@@ -524,6 +535,7 @@
     $('detailEpisodeList')?.setAttribute('aria-busy', 'true');
     detailStatus('작품 정보를 불러오는 중입니다.');
     $('detailEpisodePager')?.replaceChildren(); $('detailExternalLinks')?.replaceChildren();
+    $('detailExplore')?.replaceChildren();
     window.WorkShare?.reset();
     ['detailTitle','detailAuthor','detailGenreBadge','detailRatingBadge','detailAiBadge','detailDescription','detailDates','detailPublicationStatus','detailContentType'].forEach(key => localized($(key), ''));
     if ($('detailLanguages')) $('detailLanguages').hidden=true;

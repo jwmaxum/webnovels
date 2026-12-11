@@ -5,6 +5,17 @@ import {readFileSync} from 'node:fs';
 import {transform} from 'esbuild';
 
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+test('BX-06 links preserve genre boundaries, escape search text and open the updates shelf',()=>{
+ const window={ReaderI18n:{locale:()=> 'ar',t:s=>s}};
+ const document={createElement:()=>({})},root={children:[],append(n){this.children.push(n)},replaceChildren(){this.children=[]}};
+ vm.runInNewContext(read('public/js/core/discovery-insights.js'),{window,document,URLSearchParams});
+ window.DiscoveryInsights.explore(root,{contentType:'NOVEL',title:'A&sort=popular',genre:'Fantasy, Comedy, Fantasy'});
+ assert.equal(root.children.length,3);
+ const query=new URL(root.children[2].href,'https://app.test').searchParams;
+ assert.equal(query.get('q'),'A&sort=popular');assert.equal(query.get('type'),'WEBTOON');assert.equal(query.has('sort'),false);
+ assert.match(root.children[2].textContent,/[؀-ۿ]/);
+ window.DiscoveryInsights.updates(root);assert.equal(root.children.at(-1).href,'/library?filter=updates');
+});
 const source=read('public/js/reader/reader-display.js'),reader=read('public/js/reader/reader.js'),discovery=read('public/js/reader/reader-discovery.js');
 const release='11111111-1111-4111-8111-111111111111',noticeId='22222222-2222-4222-8222-222222222222';
 const work=(id,extra={})=>({id:String(id),title:'작품 '+id,author:'작가 '+id,content_type:'NOVEL',rating:'ALL',episode_count:10,status:'ONGOING',cover_image:'/covers/'+id+'.webp',...extra});
@@ -207,12 +218,14 @@ test('actual legacy and discovery home hooks and viewer route defer manual rende
 test('actual discovery home never substitutes old flagged recommendations for the independently loaded display',async()=>{
   const app=fixture(()=>feed({items:[work(11)],home:{hero:work(11),featured:[work(12)]}}),{view:'view-home'});
   const mapped=id=>({...work(id),id:String(id),contentType:'NOVEL',coverUrl:'/cover.webp',episodeCount:10,lastPublishedAt:'2026-01-01',rankingReaders:8});
-  app.context.WEBNOVELS_CONFIG={webtoonServiceEnabled:true};app.context.ReaderCatalog={active:()=>true,home:async()=>({sections:{recommended:[mapped(999)],spotlight:[mapped(998)],popular:[mapped(3)],new:[],completed:[],webtoons:[]},ranking:{}}),list:async()=>({works:[mapped(2)]})};
+  app.context.WEBNOVELS_CONFIG={webtoonServiceEnabled:true};app.context.ReaderCatalog={active:()=>true,home:async()=>({sections:{recommended:[mapped(999)],spotlight:[mapped(998)],popular:[mapped(11),mapped(2),mapped(3),mapped(3),{...mapped(4),rankingReaders:4}],new:[],completed:[],webtoons:[]},ranking:{}}),list:async()=>({works:[mapped(2)]})};
   app.context.GrowthStudio={home(){assert.fail('hidden algorithmic shelves must not load alongside CMS-owned blocks');}};
   vm.runInContext(discovery,app.context,{filename:'reader-discovery.js'});await app.context.ReaderDiscovery.home();
   assert.match(text(app.nodes.get('readerDisplayHero')),/작품 11/);assert.match(text(app.nodes.get('readerDisplayFeatured')),/작품 12/);
   assert.equal(links(app.nodes.get('cdgHeroSlider')).length,0);assert.equal(links(app.nodes.get('editorialSpotlightGrid')).length,0);
   assert.match(text(app.nodes.get('recentNovelsGrid')),/작품 2/);assert.match(text(app.nodes.get('trendingWorksGrid')),/작품 3/);
+  assert.match(text(app.nodes.get('trendingWorksGrid')),/작품 11[\s\S]+작품 2[\s\S]+작품 3/);
+  assert.equal(app.nodes.get('trendingWorksGrid').children.length,3);
   assert.equal(app.nodes.get('heroFeaturedSection').hidden,true);assert.equal(app.nodes.get('editorialSpotlightSection').hidden,true);
 });
 

@@ -174,6 +174,7 @@
           add(link,'span','#'+num(w.episode)+' · '+(key==='recent'?num(w.percent)+'%':t('updates')+' '+num(w.unread)));
         }
       }
+      if(data.updates?.length)window.DiscoveryInsights?.updates(rows);
       if(rows.children.length)add(rows,'a',t('libraryLink'),'personal-library').href='/library';
     }).catch(()=>{if(current())add(rows,'a',t('libraryLink')).href='/library';});
   }
@@ -406,7 +407,8 @@
     const hint=add(box,'p','','collection-note');
     const status=add(box,'p','','collection-status');status.setAttribute('role','status');
     const list=add(box,'div','');
-    let mode='books',filter='all',cursor=null,turn=0;
+    const updates = window.location?.search && new URLSearchParams(window.location.search).get('filter') === 'updates';
+    let mode='books',filter=updates?'updates':'all',cursor=null,turn=0;
     const more=action(box,t('more'),()=>load(false));
     const picks=add(box,'section','','shelf-picks');picks.hidden=true;
     if(window.WebNovelsAuth?.api)suggestions(picks,active,()=>mode==='books');

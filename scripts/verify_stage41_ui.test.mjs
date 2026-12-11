@@ -370,7 +370,9 @@ test('unpaid favorites expose filing, new episodes, saved progress and dashboard
  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
  const tick=()=>new Promise(resolve=>setImmediate(resolve));
  const button=text=>findAll(box,n=>n.tagName==='BUTTON'&&n.textContent.startsWith(text))[0];
- ctx.ReaderCollection.library(()=>true);await tick();button('Following').onclick();await tick();
+ ctx.URLSearchParams=URLSearchParams;ctx.location={search:'?filter=updates'};
+ ctx.ReaderCollection.library(()=>true);await tick();assert.match(calls.at(-1)[0],/filter=updates/);
+ button('Following').onclick();await tick();
  assert.ok(button('New & unread · 2'));
  for(const n of [1,5,6])assert.ok(findAll(box,x=>x.href==='/read/8/'+n).length);
  await button('Work alerts').onclick();assert.equal(button('Work alerts').attrs['aria-pressed'],'false');

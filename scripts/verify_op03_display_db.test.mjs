@@ -409,3 +409,31 @@ test('cover preview is read-only, orders are independent, hidden titles and stal
  assert.ok(!(await run({section:'completed'})).items.some(x=>x.id==='1'));
  await db.exec('reset role');
 });
+
+test('BX-06 report requires curation and suppresses small cohorts, repeats, own reads and opt-outs',async()=>{
+ await db.exec(`set webnovels.authoring_apply_verified='true';
+ insert into authoring.migrations(version) values('launch-086') on conflict do nothing;
+ create schema growth;
+ create table growth.preferences(user_id uuid,measurement_since timestamptz,enabled boolean);
+ create function growth.measurement_eligible(uuid,timestamptz) returns boolean language sql as
+ 'select enabled from growth.preferences where user_id=$1';
+ create table authoring.reader_events_v2(user_id uuid,work_id bigint,created_at timestamptz,event_type text);
+ insert into growth.preferences select md5(i::text)::uuid,now()-interval '20 days',i<=10 from generate_series(1,11)i;
+ insert into growth.preferences values('${author}',now()-interval '20 days',true);
+ insert into authoring.reader_events_v2 select user_id,1,now()-interval '10 days','OPEN' from growth.preferences;`);
+ const sql=await read('database/launch/087_discovery_insights.sql');await db.exec(sql);await db.exec(sql);
+ const report=async(user,enabled)=>(await rows('select public.admin_discovery_insights($1,$2) result',[user,enabled]))[0].result;
+ for(const role of ['anon','authenticated']){
+   await db.exec('reset role;set role '+role);await assert.rejects(report(admin,false),/permission denied/);
+ }
+ await db.exec('reset role;set role service_role');
+ assert.equal((await report(viewer,false)).status,403);
+ const off=await report(admin,false);assert.ok(off.catalog.works>0);assert.equal(off.retention.status,'off');
+ await db.exec(`reset role;insert into authoring.reader_events_v2 select md5('1')::uuid,1,now(),'OPEN';set role service_role`);
+ assert.deepEqual((await report(admin,true)).retention,{status:'small'});
+ await db.exec(`reset role;insert into authoring.reader_events_v2 select md5(i::text)::uuid,1,now(),'COMPLETE' from generate_series(1,5)i;set role service_role`);
+ const result=await report(admin,true);
+ assert.deepEqual(result.retention,{status:'ready',previous:10,returned:5,percent:50});
+ assert.ok(!JSON.stringify(result).includes(author));
+ await db.exec('reset role');
+});
