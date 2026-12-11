@@ -45,6 +45,11 @@ for (const reviewed of [false, true]) {
    const row=get('creatorImportList').children[0];
    assert.match(row.children[0].textContent,/승인·반영 완료/);
    assert.ok(!row.children.some(item=>item.textContent.includes('재시도')));
+   changes=[{id:'change-2',kind:'file',decision:'APPROVE'},{id:'change-1',kind:'file',decision:'SUPERSEDED'}];
+   await c.CreatorFiles.open('10',{section:'cover'});
+   const superseded=get('creatorImportList').children[0];
+   assert.match(superseded.children[0].textContent,/이후 표지 승인으로 대체/);
+   assert.ok(!superseded.children.some(item=>/반려|재시도|검토 대기/.test(item.textContent)));
    saved.clear();changes=[{id:'old-change',kind:'file',decision:'REJECT',reason:'표지 글씨를 확인해주세요'}];
    await c.CreatorFiles.open('10',{section:'cover'});
    assert.match(get('creatorCoverPolicy').textContent,/최근 요청 결과: 반려 · 표지 글씨/);

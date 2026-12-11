@@ -1,6 +1,11 @@
 // Author-only work management. No public catalog or administrator form dependency.
 (function () {
   'use strict';
+  function reviewStatus(decision) {
+    if(decision==='ALREADY_APPLIED')return interfaceCopy('연재 상태가 이미 반영됨');
+    if(decision==='SUPERSEDED')return interfaceCopy('이후 표지 승인으로 대체');
+    return interfaceCopy(decision==='APPROVE'?'승인·반영 완료':decision==='REJECT'?'반려':'검토 대기');
+  }
   function interfaceCopy(source) { return globalThis.window?.GlobalUI?.literal?.(source) ?? source; }
 
   let epoch=0, current=null, rows=[], cursor=null, filter='all', busy=false;
@@ -291,7 +296,7 @@
         const section=document.createElement('section');section.className='co-panel';
         const heading=document.createElement('h4');heading.textContent=interfaceCopy('발행 후 변경 검토 현황');section.append(heading);
         const names={work:'작품 정보·삭제',publication:'회차 수정',operation:'공개·연재 상태',distribution:'연재 방식',file:'표지'};
-        for(const change of result.changeRequests){const row=document.createElement('p');row.textContent=(names[change.kind]||interfaceCopy('변경'))+' · '+({APPROVE:'승인·반영 완료',REJECT:'반려'}[change.decision]||interfaceCopy('검토 대기'))+(change.reason?' · '+change.reason:'');section.append(row);}root().append(section);
+        for(const change of result.changeRequests){const row=document.createElement('p');row.textContent=(names[change.kind]||interfaceCopy('변경'))+' · '+reviewStatus(change.decision)+(change.reason?' · '+change.reason:'');section.append(row);}root().append(section);
       }
       if(tab==='settings'&&result.distributionEnabled===true)window.CreatorDistribution?.mount(root().querySelector('#cwDistributionPanel'),current);
       const drafts=root().querySelector('#cwDrafts');if(drafts)drafts.onclick=()=>{if(!drafts.disabled&&leave())return window.CreatorDraftEditor.openWork(id);};

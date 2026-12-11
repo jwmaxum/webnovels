@@ -20,7 +20,7 @@ const change={arguments:{action:'update',data:{title:'변경 제목',version:'1'
 function setup({permissions=['CONTENT_REVIEW'],handler,superAdmin=false}={}){
   let who={userId:'admin-a',admin:{role:superAdmin?'SUPER_ADMIN':'SUB_ADMIN',is_active:true,permissions}},current=true;
   const root=new Node(),calls=[],destroyed=[],navigations=[],context={URLSearchParams,Date,crypto:webcrypto,
-    document:{createElement:tag=>new Node(tag)},WEBNOVELS_CONFIG:{publicationChangeReviewEnabled:true,adminWorkflowEnabled:true,adminOperationsEnabled:true},
+    ReaderI18n:{locale:()=>'ko'},document:{createElement:tag=>new Node(tag)},WEBNOVELS_CONFIG:{publicationChangeReviewEnabled:true,adminWorkflowEnabled:true,adminOperationsEnabled:true},
     WebNovelsAuth:{getActor:()=>who,api:async(url,options)=>{const action=new URL(url,'https://app.test').searchParams.get('action');calls.push({url,action,options});
       if(handler)return handler(action,options,calls.length);return action==='publication-changes'?{changes:[structuredClone(record)]}:action==='publication-change'?{change:structuredClone(change)}:{decision:'APPROVE'};}},
     ReaderContent:{render:(root,_comment,snapshot)=>{root.textContent=snapshot.content||'';}},ReaderWebtoon:{render(){},destroy:root=>destroyed.push(root)},AdminOperations:{navigate:page=>navigations.push(page)}};
@@ -51,7 +51,7 @@ test('review permission and reset/account changes prevent privileged reads or st
 
 test('lost review response retries the exact original decision/reason and updates the visible final state',async()=>{
   let attempts=0;const app=setup({handler:(action,options)=>{
-    if(action==='publication-changes')return {changes:[structuredClone(record)]};if(action==='publication-change')return {change:structuredClone(change)};
+    if(action==='publication-changes')return attempts===2?{changes:[],pending:0,done:2}:{changes:[structuredClone(record)],pending:2,done:0};if(action==='publication-change')return {change:structuredClone(change)};
     if(++attempts===1)throw Error('NETWORK_LOST');return {decision:JSON.parse(options.body).decision};
   }});await app.review.render(app.root,app.valid);await button(app.root,'변경 내용 확인').onclick();
   const reason=app.root.querySelectorAll('textarea')[0];reason.value='공개본과 요청 내용을 비교했습니다';await button(app.root,'승인하고 반영').onclick();
@@ -59,6 +59,61 @@ test('lost review response retries the exact original decision/reason and update
   await button(app.root,'승인하고 반영').onclick();const writes=app.calls.filter(call=>call.options);
   assert.equal(writes.length,2);assert.equal(writes[0].options.body,writes[1].options.body);assert.equal(JSON.parse(writes[0].options.body).reason,'공개본과 요청 내용을 비교했습니다');
   assert.match(app.root.textContent,/승인 완료/);assert.match(app.root.textContent,/승인한 변경을 반영/);assert.match(app.root.textContent,/검토 대기 0건/);
+  assert.ok(button(app.root,'검토 완료 2건'));assert.equal(app.root.querySelectorAll('article').length,0);
+  assert.equal(app.calls.filter(c=>c.action==='publication-changes').length,2);
+});
+
+test('superseded covers are read-only, clearly identified and not relabeled as approvals',async()=>{
+ const item={...record,kind:'file',title:'Risk Ahead',action:'commit',decision:'SUPERSEDED'};
+ const app=setup({handler:action=>action==='publication-changes'?{pending:3,done:9,changes:[item]}:{change}});
+ app.context.ReaderI18n.locale=()=>'en';
+ await app.review.render(app.root,app.valid,{queue:'done',workId:'10'});
+ assert.ok(button(app.root,'Review requests (3)'));assert.ok(button(app.root,'Reviewed (9)'));
+ assert.match(app.root.textContent,/Superseded by a newer cover approval/);
+ assert.match(app.root.textContent,/#11111111/);assert.doesNotMatch(app.root.textContent,/[가-힣]|Approved/);
+ await button(app.root,'View changes').onclick();
+ assert.equal(app.root.querySelectorAll('textarea').length,0);
+});
+
+test('stale requests allow a reasoned return only and a concurrent decision refreshes the queue',async()=>{
+ let reads=0;
+ const app=setup({handler:action=>{
+   if(action==='publication-changes')return ++reads===1?{pending:1,done:0,changes:[{...record,baselineChanged:true}]}:{pending:0,done:1,changes:[]};
+   if(action==='publication-change')return {change};
+   throw Object.assign(Error('resolved'),{code:'DECISION_CONFLICT',status:409});
+ }});
+ await app.review.render(app.root,app.valid,{workId:'10',expand:true});
+ assert.match(app.root.textContent,/재확인 필요/);assert.ok(!button(app.root,'승인하고 반영'));
+ app.root.querySelectorAll('textarea')[0].value='최신 버전으로 다시 요청해주세요';
+ await button(app.root,'반려·공개본 유지').onclick();
+ assert.match(app.root.textContent,/이미 처리된 요청/);assert.ok(button(app.root,'검토 완료 1건'));
+ assert.match(app.calls.at(-1).url,/workId=10/);assert.equal(app.root.querySelectorAll('article').length,0);
+});
+
+test('the last request leaving a page returns to the preceding valid page',async()=>{
+ const app=setup({handler:(_a,_o,n)=>({pending:25,done:1,changes:n===1?[]:[{...record}]})});
+ await app.review.render(app.root,app.valid,{offset:25,workId:'10'});
+ assert.equal(app.calls.length,2);assert.match(app.calls.at(-1).url,/offset=0&workId=10/);
+ assert.ok(button(app.root,'변경 내용 확인'));
+});
+
+test('a failed reload preserves a confirmed decision without offering to post it again',async()=>{
+ let lists=0;
+ const app=setup({handler:action=>{
+   if(action==='publication-change')return {change};
+   if(action==='publication-decision')return {decision:'REJECT'};
+   if(++lists===2)throw Error('offline');
+   return lists===1?{pending:1,done:0,changes:[record]}:{pending:0,done:1,changes:[{...record,kind:'operation',decision:'ALREADY_APPLIED'}]};
+ }});
+ await app.review.render(app.root,app.valid,{expand:true});
+ app.root.querySelectorAll('textarea')[0].value='반려 사유 확인';
+ await button(app.root,'반려·공개본 유지').onclick();
+ assert.match(app.root.textContent,/반려 완료/);assert.ok(button(app.root,'검토 목록 다시 불러오기'));
+ assert.equal(app.root.querySelectorAll('textarea').length,0);
+ await button(app.root,'검토 목록 다시 불러오기').onclick();
+ await button(app.root,'검토 완료 1건').onclick();
+ assert.match(app.root.textContent,/연재 상태가 이미 반영됨/);
+ assert.equal(app.calls.filter(c=>c.options).length,1);
 });
 
 test('a stale detail or revoked review permission cannot show content or submit a decision',async()=>{

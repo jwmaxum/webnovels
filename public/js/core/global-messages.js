@@ -1,5 +1,7 @@
 // Fixed interface copy: Korean source, English, Japanese, Simplified Chinese, Arabic.
 window.GlobalMessages = [
+  ["이후 표지 승인으로 대체","Superseded by a newer cover approval","新しい表紙の承認により差し替え済み","已被后续批准的新封面取代","حلّ محله غلاف أحدث تمت الموافقة عليه"],
+  ["연재 상태가 이미 반영됨","Already reflected in the published series","連載状態は反映済みです","连载状态已生效","حالة السلسلة مطبّقة بالفعل"],
   ["제목과 유형","Title and format","タイトルと形式","标题和类型","العنوان والنوع"],
   ["소개와 공개 설정","Synopsis and settings","あらすじと公開設定","简介与发布设置","النبذة وإعدادات النشر"],
   ["작품명 변경","Edit title","タイトルを変更","修改标题","تعديل العنوان"],

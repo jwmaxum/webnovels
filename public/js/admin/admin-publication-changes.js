@@ -8,7 +8,23 @@
   const actor=()=>window.WebNovelsAuth?.getActor();
   const allowed=()=>!!actor()?.admin&&actor().admin.is_active!==false&&(actor().admin.role==='SUPER_ADMIN'||actor().admin.permissions?.includes('CONTENT_REVIEW'));
   function reset(){generation++;for(const root of previews)window.ReaderWebtoon?.destroy(root);previews.clear();}
-  const labels={work:'작품 정보·삭제',publication:'공개 회차 수정',operation:'연재·공개 상태',distribution:'연재 형태·외부 링크',file:'표지 변경'};
+  const locale=()=>window.ReaderI18n?.locale?.()||'en';
+  const copy=(en,ko,ja,zh,ar)=>({ko,ja,'zh-Hans':zh,ar})[locale()]||en;
+  const labels={
+    work:()=>copy('Work details or deletion','작품 정보·삭제','作品情報・削除','作品信息或删除','تفاصيل العمل أو حذفه'),
+    publication:()=>copy('Published episode edit','공개 회차 수정','公開済み話の編集','已发布章节修改','تعديل حلقة منشورة'),
+    operation:()=>copy('Series status or visibility','연재·공개 상태','連載・公開状態','连载与公开状态','حالة السلسلة أو ظهورها'),
+    distribution:()=>copy('Distribution and links','연재 형태·외부 링크','連載形態・外部リンク','连载方式与外部链接','التوزيع والروابط'),
+    file:()=>copy('Cover change','표지 변경','表紙変更','封面更换','تغيير الغلاف')
+  };
+  function decisionLabel(item){
+    if(item.decision==='ALREADY_APPLIED')return copy('Already reflected in the published series','연재 상태가 이미 반영됨','連載状態は反映済みです','连载状态已生效','حالة السلسلة مطبّقة بالفعل');
+    if(item.decision==='SUPERSEDED')return copy('Superseded by a newer cover approval','이후 표지 승인으로 대체','新しい表紙の承認により差し替え済み','已被后续批准的新封面取代','حلّ محله غلاف أحدث تمت الموافقة عليه');
+    if(item.decision==='APPROVE')return copy('Approved','승인 완료','承認済み','已批准','تمت الموافقة');
+    if(item.decision==='REJECT')return copy('Declined','반려 완료','差し戻し済み','已退回','تم الرفض');
+    if(item.baselineChanged)return copy('Published version changed · Review again','공개본 변경 · 재확인 필요','公開版が変更されました・要再確認','公开版本已变更，需重新确认','تغيّرت النسخة المنشورة · يلزم التحقق');
+    return copy('Awaiting review','검토 대기','審査待ち','待审核','بانتظار المراجعة');
+  }
   const stateNames={PRIVATE:'비공개',PUBLIC:'공개',ONGOING:'연재 중',HIATUS:'휴재',COMPLETED:'완결',CLEAR:'제한 없음',RESTRICTED:'노출 제한',ALL:'전체이용가',AGE_15:'15세 이상',AGE_19:'19세 이상',NONE:'AI 미사용',ASSISTED:'AI 보조',GENERATED:'AI 생성',NOVEL:'웹소설',WEBTOON:'웹툰',NON_EXCLUSIVE:'비독점',EXCLUSIVE_INTEREST:'독점 제안 희망'};
   function value(value,translate=false){if(value===undefined)return '기준 정보 없음';if(value===null||value==='')return '없음';if(Array.isArray(value))return value.map(item=>typeof item==='string'?item:JSON.stringify(item)).join(' · ')||'없음';return translate&&Object.hasOwn(stateNames,value)?stateNames[value]:String(value);}
   function comparison(root,change,item){
@@ -40,20 +56,25 @@
     }
     if(item.kind==='publication'&&data.episodeNumber)node(section,'p','수정 요청 회차: '+data.episodeNumber+'화');
   }
-  async function render(root,valid,{pendingOnly=false,queue='pending',offset=0,workId,onDecision,expand=false,mount}={}) {
+  async function render(root,valid,{pendingOnly=false,queue='pending',offset=0,workId,onDecision,expand=false,mount,notice}={}) {
     if(window.WEBNOVELS_CONFIG?.publicationChangeReviewEnabled!==true)return;
     reset();const turn=generation,user=actor()?.userId,current=()=>turn===generation&&actor()?.userId===user&&allowed()&&valid();
     if(!allowed()){node(root,'p','공개 후 변경 검토 권한이 필요합니다.');return;}
     const section=mount||node(root,'section');section.replaceChildren();section.hidden=false;
-    section.className='co-panel admin-publication-review';node(section,'h3','발행 후 수정·삭제 검토');
-    node(section,'p','새 회차는 작가가 직접 발행합니다. 이 목록에서는 이미 발행된 작품의 변경 요청만 검토합니다. 승인 전까지 기존 공개본을 유지합니다.');
-    const status=node(section,'p','요청을 불러오는 중입니다.');status.setAttribute('role','status');
+    section.className='co-panel admin-publication-review';node(section,'h3',copy('Changes to published works','발행 후 수정·삭제 검토','公開後の変更・削除審査','发布后修改与删除审核','مراجعة تغييرات الأعمال المنشورة'));
+    node(section,'p',copy('Authors publish new episodes directly. Existing content stays live until a change is approved.','새 회차는 작가가 직접 발행합니다. 변경 승인 전까지 기존 공개본을 유지합니다.','新しい話は作者が直接公開します。変更が承認されるまで現在の公開版が維持されます。','作者可直接发布新章节。变更获批前保留当前公开版本。','ينشر المؤلفون الحلقات الجديدة مباشرة. يبقى المحتوى الحالي حتى اعتماد التغيير.'));
+    if(notice){const note=node(section,'p',notice);note.setAttribute('role','status');note.tabIndex=-1;note.focus?.();}
+    const status=node(section,'p',copy('Loading requests…','요청을 불러오는 중입니다.','読み込み中…','正在加载…','جارٍ تحميل الطلبات…'));status.setAttribute('role','status');
     section.setAttribute('aria-busy','true');
     const api=async(action,data={},write=false)=>window.WebNovelsAuth.api('/api/v2/admin/workflow?'+new URLSearchParams({action,...(!write?data:{})}),write?{method:'POST',body:JSON.stringify(data)}:undefined);
     try {
       const result=await api('publication-changes',{queue,offset,...(workId?{workId}:{})});if(!current())return;
       const done=queue==='done',changes=result.changes.filter(item=>!!item.decision===done);
-      let waiting=result.pending??changes.filter(item=>!item.decision).length,finished=result.done??changes.filter(item=>item.decision).length;
+      const waiting=result.pending??changes.filter(item=>!item.decision).length,finished=result.done??changes.filter(item=>item.decision).length;
+      const total=done?finished:waiting,page=1+offset/25;
+      if(offset>0&&!changes.length&&offset>=total)
+        return render(root,valid,{pendingOnly,queue,offset:Math.max(0,Math.floor((total-1)/25)*25),workId,onDecision,mount:section,notice});
+      const refresh=message=>onDecision?onDecision(message):render(root,valid,{pendingOnly,queue,offset,workId,mount:section,notice:message});
       const bar=node(section,'div');bar.className='review-switch';
       function move(next,start=0){
         if(!current())return;
@@ -65,19 +86,21 @@
       }
       const pendingTab=action('',()=>move('pending'),!done),doneTab=action('',()=>move('done'),done);
       pendingTab.className+=' review-needed';
-      if(offset)action('이전 25건',()=>move(queue,Math.max(0,offset-25)));
-      if(offset+25<(done?finished:waiting))action('다음 25건',()=>move(queue,offset+25));
-      const summary=()=>{
-        pendingTab.textContent=interfaceCopy('검토 요청 ')+waiting+'건';doneTab.textContent=interfaceCopy('검토 완료 ')+finished+'건';
-        status.textContent=pendingOnly&&!done&&!waiting?interfaceCopy('검토 대기 중인 변경 요청이 없습니다.'):
-          interfaceCopy('검토 대기 ')+waiting+interfaceCopy('건 · ')+(done?interfaceCopy('최근 처리 순'):interfaceCopy('오래된 요청 순'))+' · '+(1+offset/25)+interfaceCopy('페이지');
-      };summary();
-      if(!changes.length)node(section,'p',done?'완료된 검토가 없습니다.':waiting?'이 페이지에 대기 중인 요청이 없습니다.':'검토할 요청이 없습니다.');
+      if(offset)action(copy('Previous','이전 25건','前へ','上一页','السابق'),()=>move(queue,Math.max(0,offset-25)));
+      if(offset+25<total)action(copy('Next','다음 25건','次へ','下一页','التالي'),()=>move(queue,offset+25));
+      pendingTab.textContent=copy('Review requests ('+waiting+')','검토 요청 '+waiting+'건','審査待ち '+waiting+'件','待审核 ('+waiting+')','طلبات المراجعة ('+waiting+')');
+      doneTab.textContent=copy('Reviewed ('+finished+')','검토 완료 '+finished+'건','審査済み '+finished+'件','已处理 ('+finished+')','تمت المراجعة ('+finished+')');
+      const order=done?copy('Most recent first','최근 처리 순','処理日が新しい順','最近处理优先','الأحدث أولاً'):copy('Oldest requests first','오래된 요청 순','受付が古い順','最早申请优先','الأقدم أولاً');
+      status.textContent=(done?doneTab.textContent:copy('Awaiting review ('+waiting+')','검토 대기 '+waiting+'건',pendingTab.textContent,pendingTab.textContent,pendingTab.textContent))+' · '+order+' · '+copy('Page '+page,page+'페이지',page+'ページ','第 '+page+' 页','الصفحة '+page);
+      if(!changes.length)node(section,'p',done?copy('No completed reviews.','완료된 검토가 없습니다.','審査履歴はありません。','暂无已完成审核。','لا توجد مراجعات مكتملة.'):copy('No requests to review.','검토할 요청이 없습니다.','審査待ちの申請はありません。','暂无待审核申请。','لا توجد طلبات للمراجعة.'));
       for(const item of changes) {
-        const card=node(section,'article');card.className='workflow-card';node(card,'h4',item.title+' · '+(labels[item.kind]||'변경 검토'));const decisionStatus=node(card,'p',item.decision==='APPROVE'?'승인 완료':item.decision==='REJECT'?'반려 완료':'검토 대기');
-        if(item.createdAt)node(card,'p','접수 '+new Date(item.createdAt).toLocaleString('ko-KR'));
-        if(done)node(card,'p',(item.decidedAt?new Date(item.decidedAt).toLocaleString('ko-KR')+' · ':'')+(item.reason||''));
-        const button=node(card,'button','변경 내용 확인');button.type='button';button.className='btn btn-outline btn-sm'+(done?'':' review-needed');
+        const card=node(section,'article');card.className='workflow-card';
+        node(card,'h4',item.title+' · '+(Object.hasOwn(labels,item.kind)?labels[item.kind]():copy('Change','변경 검토','変更','变更','تغيير')));
+        node(card,item.baselineChanged?'strong':'p',decisionLabel(item));
+        const submitted=node(card,'p',copy('Submitted','접수','受付','提交','تاريخ الطلب')+' '+new Date(item.createdAt).toLocaleString(locale())+' · ');
+        node(submitted,'bdi','#'+item.id.slice(0,8)).dir='ltr';
+        if(done)node(card,'p',[item.decidedAt&&(item.decision==='ALREADY_APPLIED'?copy('Confirmed','확인 시각','確認日時','确认时间','وقت التحقق')+' ':'')+new Date(item.decidedAt).toLocaleString(locale()),item.reason].filter(Boolean).join(' · '));
+        const button=node(card,'button',copy('View changes','변경 내용 확인','変更内容を確認','查看变更','عرض التغييرات'));button.type='button';button.className='btn btn-outline btn-sm'+(done?'':' review-needed');
         const body=node(card,'div');button.onclick=async()=>{
           if(!current())return;
           button.disabled=true;
@@ -94,22 +117,27 @@
               else if(item.kind==='file')window.ReaderWebtoon.render(content,[{width:600,height:900}],{load,valid:current});
               else window.ReaderContent.render(content,null,snapshot);
             }
-            if(item.kind==='file')node(body,'p','새 표지의 원본 파일과 크롭 결과를 확인한 뒤 승인하세요.');
             if(item.decision)return;
+            if(item.baselineChanged)node(body,'p',copy('The published version changed after submission. To avoid overwriting it, return this request with a reason and ask the author to resubmit.','접수 후 공개본이 변경되어 승인할 수 없습니다. 변경 내용을 확인한 뒤 반려 사유에 새 요청이 필요함을 안내하세요.','申請後に公開版が変更されました。理由を添えて差し戻し、再申請を依頼してください。','提交后公开版本已变更，无法批准。请说明原因并请作者重新提交。','تغيّرت النسخة المنشورة بعد الطلب. أعد الطلب مع توضيح السبب واطلب من المؤلف إعادة التقديم.')).setAttribute('role','note');
+            else if(item.kind==='file')node(body,'p','새 표지의 원본 파일과 크롭 결과를 확인한 뒤 승인하세요.');
             const label=node(body,'label','검토 사유 (3~500자)'),reason=node(label,'textarea');reason.maxLength=500;reason.minLength=3;reason.required=true;
             const feedback=node(body,'p','');feedback.setAttribute('role','status');let pending=null,busy=false;
             for(const [decision,text]of [['APPROVE','승인하고 반영'],['REJECT','반려·공개본 유지']]) {
+              if(item.baselineChanged&&decision==='APPROVE')continue;
               const commit=node(body,'button',text);commit.type='button';commit.className='btn btn-outline';commit.dataset.reviewDecision=decision;
               commit.onclick=async()=>{
                 if(busy||!current())return;
                 if(!pending){if(reason.value.trim().length<3||reason.value.trim().length>500){feedback.textContent=interfaceCopy('검토 사유를 3~500자로 입력해주세요.');return;}pending={changeId:item.id,decision,reason:reason.value.trim()};}
                 busy=true;body.querySelectorAll('button,textarea').forEach(e=>e.disabled=true);
-                try{const saved=await api('publication-decision',pending,true);if(!current())return;item.decision=saved.decision;waiting--;finished++;summary();decisionStatus.textContent=saved.decision==='APPROVE'?interfaceCopy('승인 완료'):interfaceCopy('반려 완료');feedback.textContent=saved.decision==='APPROVE'?interfaceCopy('승인한 변경을 반영했습니다.'):interfaceCopy('반려했습니다. 기존 공개본은 유지됩니다.');pending=null;
-                  status.textContent+=' · '+item.title+' '+decisionStatus.textContent+' · '+feedback.textContent;
+                try{
+                  const saved=await api('publication-decision',pending,true);if(!current())return;
+                  if(saved?.decision!==pending.decision)throw Error('UNCONFIRMED_DECISION');
+                  const message=item.title+' · '+decisionLabel(saved)+' · '+(saved.decision==='APPROVE'?interfaceCopy('승인한 변경을 반영했습니다.'):interfaceCopy('반려했습니다. 기존 공개본은 유지됩니다.'));
                   card.hidden=true;
-                  if(onDecision)await onDecision(status.textContent);
-                  else {status.tabIndex=-1;status.focus?.();}}
+                  return refresh(message);
+                }
                 catch(e){if(current()){
+                  if(e.code==='DECISION_CONFLICT')return refresh(copy('This request has already been resolved.','이미 처리된 요청입니다.','処理済みの申請です。','此申请已处理。','تمت معالجة هذا الطلب بالفعل.'));
                   if([400,403,404,409].includes(e.status))pending=null;
                   feedback.textContent=e.code==='REVIEW_BASELINE_CHANGED'||e.code==='DRAFT_REVISION_CONFLICT'?interfaceCopy('검토 기준이 변경되었습니다. 이 요청을 반려하고 작가에게 최신 버전으로 다시 요청하도록 안내해주세요.'):e.status===403?interfaceCopy('검토 권한이 변경되었습니다. 다시 로그인해 확인해주세요.'):interfaceCopy('처리 결과를 확인하지 못했습니다. 같은 결정으로 재시도해주세요.');
                   reason.disabled=!!pending||e.status===403;

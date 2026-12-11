@@ -63,7 +63,10 @@
   for(const job of jobs.filter(item=>item.kind==='cover')){
    if(job.error==='PUBLICATION_REVIEW_PENDING')job.state='IN_REVIEW';
    const decision=changes.find(item=>item.id===job.result?.changeId)?.decision;
-   if(decision)job.state=decision==='APPROVE'?'APPROVED':'REJECTED';
+   if(decision){
+    job.state=decision==='APPROVE'?'APPROVED':decision==='SUPERSEDED'?'SUPERSEDED':'REJECTED';
+    if(job.error==='PUBLICATION_REVIEW_PENDING')job.error=null;
+   }
   }
   const pending=changes.filter(item=>!item.decision).length,latest=changes[0];
   const policy=pending ? '최근 표지 변경 요청 중 '+pending+'건이 관리자 검토 대기 중입니다. 승인되면 독자 화면에 반영됩니다.'
@@ -94,7 +97,7 @@
  function render(){
   const list=$('creatorImportList');if(!list)return;list.replaceChildren();
   for(const job of jobs.filter(j=>section==='cover'?j.kind==='cover':section==='import'?j.kind==='import':false)){
-   const row=document.createElement('section');row.className='creator-file-row';const label=document.createElement('p');const stateLabel={IN_REVIEW:'관리자 검토 접수',APPROVED:'승인·반영 완료',REJECTED:'반려',COMMITTED:'저장 완료'};
+   const row=document.createElement('section');row.className='creator-file-row';const label=document.createElement('p');const stateLabel={IN_REVIEW:'관리자 검토 접수',APPROVED:'승인·반영 완료',REJECTED:'반려',SUPERSEDED:'이후 표지 승인으로 대체',COMMITTED:'저장 완료'};
    const status=job.state==='IN_REVIEW'&&!job.result?.changeId?'검토 접수 기록':stateLabel[job.state]||job.state;
    label.textContent=job.filename+' · '+interfaceCopy(status)+(job.state==='ERROR'&&job.error?' · '+(interfaceCopy(errors[job.error]||job.error)):'');row.append(label);
    if(job.kind==='import'){
@@ -113,7 +116,7 @@
      row.append(button('합본 자동 분할',()=>splitOmnibusJob(job)));
     }
    }
-   if(!['COMMITTED','CANCELLED','IN_REVIEW','APPROVED','REJECTED'].includes(job.state)){
+   if(!['COMMITTED','CANCELLED','IN_REVIEW','APPROVED','REJECTED','SUPERSEDED'].includes(job.state)){
     row.append(button('이 파일 저장·재시도',()=>job.kind==='cover'?submitCoverJob(job):queue.run([job])));row.append(button('취소',()=>queue.cancel(job)));
    }
    if(job.result?.draft)row.append(button('저장된 원고 열기',async()=>{window.closeModal('modalCreatorFiles');await window.CreatorDraftEditor.openWork(job.workId,job.result.draft.id);}));

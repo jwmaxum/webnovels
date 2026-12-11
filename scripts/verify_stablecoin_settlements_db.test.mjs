@@ -343,6 +343,63 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   const restricted=(await browse(limited)).work;
   assert.ok(!restricted.months&&!restricted.events&&!restricted.reviewCounts);
   assert.ok(restricted.episodes.every(e=>e.points===null));
+  const reviewResolution=await source('launch/089_review_resolution');
+  await db.exec(reviewResolution);await db.exec(reviewResolution);
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('set role '+role);
+    await assert.rejects(db.query('select * from authoring.effective_review_decisions'),/permission denied/);
+    await assert.rejects(db.query('select * from authoring.satisfied_serial_reviews'),/permission denied/);
+    await assert.rejects(db.query('select authoring.record_satisfied_serial_reviews(null)'),/permission denied/);
+    if(role==='service_role')assert.equal((await queue(admin)).pending,25);
+    else await assert.rejects(queue(admin),/permission denied/);
+    await db.exec('reset role');
+  }
+  await db.exec('begin');
+  try {
+    const cover=async (n,user=reader,work=workId)=>(await one(`insert into authoring.publication_changes
+      (user_id,work_id,kind,arguments,baseline,candidate,created_at)
+      values($1,$2,'file',jsonb_build_object('action','commit','id',$3::text),authoring.change_baseline($2),
+      jsonb_build_object('after',jsonb_build_object('state',jsonb_build_object('cover_file_id',gen_random_uuid()))),
+      '2000-01-01'::timestamptz+$4*interval '1 second') returning id`,[user,work,String(n),n])).id;
+    const decide=(id,decision)=>db.query("insert into authoring.publication_change_decisions(change_id,admin_user_id,decision,reason,result) values($1,$2,$3,'Reviewed','{}')",[id,admin,decision]);
+    const earlier=await cover(1),rejected=await cover(2),newer=await cover(3),later=await cover(4),other=await cover(0,limited);
+    const anotherWork=(await one('select id from public.works where id<>$1 limit 1',[workId])).id;
+    const otherWorkCover=await cover(-1,reader,anotherWork);
+    await decide(rejected,'REJECT');
+    const beforeApproval=await queue(admin);
+    assert.equal(beforeApproval.pending,29);
+    assert.equal(beforeApproval.changes.find(c=>c.id===earlier).baselineChanged,false);
+    await decide(newer,'APPROVE');
+    const pending=await queue(admin);
+    assert.equal(pending.pending,27);assert.equal(pending.done,4);
+    assert.ok(pending.changes.some(c=>c.id===later)&&pending.changes.some(c=>c.id===other));
+    assert.ok(pending.changes.some(c=>c.kind==='work'&&c.baselineChanged));
+    assert.equal((await one('select count(*)::int n from authoring.effective_review_decisions where change_id=$1',[otherWorkCover])).n,0);
+    const history=(await one('select public.admin_review_queue($1,$2,true,0) r',[admin,workId])).r.changes;
+    assert.deepEqual(history.filter(c=>c.decision==='SUPERSEDED').map(c=>c.id),[earlier]);
+    assert.equal(history.find(c=>c.id===rejected).decision,'REJECT');
+    assert.equal((await browse(admin)).work.reviewCounts.pending,pending.pending);
+    assert.equal((await browse(admin)).work.reviewCounts.done,pending.done);
+    const conflict=(await one("select public.admin_publication_changes($1,'decide',$2) r",[admin,JSON.stringify({changeId:earlier,decision:'REJECT',reason:'Late decision'})])).r;
+    assert.equal(conflict.error,'DECISION_CONFLICT');
+    assert.equal((await one('select count(*)::int n from authoring.publication_change_decisions where change_id=$1',[earlier])).n,0);
+    await db.query("update authoring.work_state set serial_state='ONGOING',visibility='PUBLIC' where work_id=$1",[workId]);
+    await db.query("update public.works set status='PUBLISHED',is_completed=false where id=$1",[workId]);
+    const serial=async policy=>(await one(`insert into authoring.publication_changes(user_id,work_id,kind,arguments,baseline,candidate)
+      values($1,$2,'operation',jsonb_build_object('action','serial-state','data',jsonb_build_object('schedulePolicy',$3::text,'serialState','COMPLETED')),
+      authoring.change_baseline($2),'{"result":{"cancelledSchedules":0},"after":{"state":{"serial_state":"COMPLETED"},"work":{"is_completed":true,"status":"COMPLETED"}}}') returning id`,[reader,workId,policy])).id;
+    const kept=await serial('KEEP'),cancel=await serial('CANCEL');
+    const resolution=async id=>(await one("select decision from authoring.effective_review_decisions where change_id=$1",[id]))?.decision;
+    await db.query("update authoring.work_state set serial_state='COMPLETED',version=version+1,updated_at=now() where work_id=$1",[workId]);
+    assert.equal(await resolution(kept),undefined);
+    await db.query("update public.works set status='COMPLETED',is_completed=true where id=$1",[workId]);
+    await db.exec('set constraints all immediate');
+    assert.equal(await resolution(kept),'ALREADY_APPLIED');
+    assert.equal(await resolution(cancel),undefined);
+    await db.query("update authoring.work_state set serial_state='ONGOING',version=version+1 where work_id=$1",[workId]);
+    assert.equal(await resolution(kept),'ALREADY_APPLIED','a later status change does not reopen a satisfied request');
+    assert.equal((await one('select count(*)::int n from authoring.publication_change_decisions where change_id=$1',[kept])).n,0);
+  } finally {await db.exec('rollback');}
   await db.exec(await source('launch/063_private_work_purge'));
   const purgeSql=await source('launch/068_empty_trash');await db.exec(purgeSql);await db.exec(purgeSql);
   {const rates=await source('launch/069_global_price_finance');
