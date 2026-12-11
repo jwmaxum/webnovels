@@ -41,7 +41,8 @@ function fixture({path='/creator/works/'+id+'/settings',responses=[{work:work(),
 
 test('registration retains title/type-only creation and explains the native three-step sequence',async()=>{
   const app=fixture({path:'/creator/works/new',responses:[{required:false},{work:work()}]});await app.ui.loadFromRoute();
-  assert.match(app.root.innerHTML,/aria-label="연재 시작 순서"/);assert.match(app.root.innerHTML,/aria-current="step">작품 등록/);
+  assert.match(app.root.innerHTML,/aria-label="연재 시작 순서"/);assert.match(app.root.innerHTML,/aria-current="step">제목과 유형/);
+  assert.match(app.root.innerHTML,/소개와 공개 설정/);
   assert.match(app.root.innerHTML,/유형은 변경할 수 없습니다/);await app.ui.create('새 작품');
   assert.equal(app.field('cwFirstWorkPath'),null);
   assert.deepEqual(JSON.parse(app.calls[1].options.body),{title:'새 작품'});assert.match(app.calls[1].options.headers['Idempotency-Key'],/^[0-9a-f-]{36}$/);
@@ -147,4 +148,26 @@ test('public history, restricted and trashed settings do not offer or accept sav
 test('stale settings callbacks cannot ask for discard or send writes for a replacement author',async()=>{
   const app=fixture();await app.ui.loadFromRoute();const write=app.field('cwDrafts'),form=app.field('cwSettings');app.field('cwDescription').value='미저장';
   app.setActor(null);app.ui.reset();await write.onclick();await form.onsubmit({preventDefault(){},submitter:{id:'cwSaveAndWrite'}});assert.equal(app.confirms.length,0);assert.equal(app.calls.length,1);assert.equal(app.drafts.length,0);
+});
+test('work details keep saved synopsis and multiple genres and resume only the matching saved draft',async()=>{
+ for(const [user,target,expected] of [['auth-a',id,[id,'draft-7']],['auth-b',id,[id]],['auth-a','88',[id]]]){
+  const existing=work({genre:['로맨스','미스터리']});
+  const app=fixture({responses:[{work:existing,episodes:[]},{work:existing},{work:existing,episodes:[]}]});
+  app.ui.rememberDraft(user,target,'draft-7');
+  await app.ui.loadFromRoute();
+  assert.equal(app.field('cwDescription').value,existing.description);
+  assert.equal(app.field('cwGenre').value,'로맨스, 미스터리');
+  assert.equal(app.field('cwEditTitle').value,existing.title);
+  assert.ok(app.field('cwEditTitle').closest('details'));
+  await app.submit(true);
+  assert.deepEqual(JSON.parse(app.calls[1].options.body).genre,existing.genre);
+  assert.deepEqual(app.drafts,[expected]);
+ }
+});
+
+test('the publication dialog cannot overwrite work metadata or infer a genre from the manuscript',async()=>{
+ const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');
+ const publisher=await readFile(new URL('../public/js/creator/creator-publications.js',import.meta.url),'utf8');
+ assert.doesNotMatch(html+publisher,/publicationQuick(?:Meta|Desc|Genre|Rating|Ai)/);
+ assert.match(publisher,/rememberDraft\?\.\(user,workId,draftId\)/);
 });

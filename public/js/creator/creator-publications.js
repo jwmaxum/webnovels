@@ -192,6 +192,7 @@
         const latest = window.CreatorDraftEditor.getFileContext();
         if (actor()?.author?.status !== 'APPROVED' || saved?.userId !== user || String(saved.workId) !== workId || saved.id !== draftId || latest?.userId !== user || String(latest.workId) !== workId || latest.id !== draftId) throw Error('SESSION_CHANGED');
         if (latest.seq !== saved.seq) throw Error('PUBLISH_REVISION_CONFLICT');
+        window.CreatorWorks?.rememberDraft?.(user,workId,draftId);
         window.closeModal('modalCreatorPublication'); window.navigateTo('/creator/works/' + encodeURIComponent(workId) + '/settings');
       } catch (e) { if (turn === epoch && actor()?.userId === user) message('원고 저장을 확인하지 못해 이동하지 않았습니다. ' + errorText(e)); }
       finally { leaving = false; if (turn === epoch) { busy = false; refreshAvailability(); if (actor()?.userId === user) button.disabled = false; } }
@@ -316,7 +317,6 @@
     for (const id of ['publicationPreviewTitle', 'publicationPreviewBody', 'publicationPreviewComment']) $(id)?.replaceChildren();
     $('publicationPreview').hidden = true;
     work = null; context = null; lastResult = null; lastPublishedBanner = null; refreshAvailability(); message('작품과 원고를 확인하는 중입니다.');
-    if ($('publicationQuickMeta')) $('publicationQuickMeta').hidden = true;
     if ($('publicationWorkSettings')) { $('publicationWorkSettings').hidden = true; $('publicationWorkSettings').onclick = null; $('publicationWorkSettings').disabled = false; }
     $('publicationResult').hidden = true; $('publicationDraftPanel').hidden = true; $('publicationRetryPanel').hidden = true;
     $('publicationControls').hidden = previewOnly; $('publicationListSection').hidden = previewOnly;
@@ -397,24 +397,13 @@
     if (studioV2() && !previewOnly && !review) await loadRecurring(turn, user).catch(() => { });
     else if ($('publicationRecurringBox')) $('publicationRecurringBox').hidden = true;
     const missingItems = !previewOnly && !review && Array.isArray(work.publication_missing) && work.publication_missing.length ? work.publication_missing : null;
-    const quickMeta = $('publicationQuickMeta');
-    const useQuickMeta = !!(missingItems && !work.hasPublicationHistory && quickMeta?.dataset?.inlineMeta === '1');
-    if (quickMeta) {
-      quickMeta.hidden = !useQuickMeta;
-      if (useQuickMeta) {
-        if ($('publicationQuickDesc')) $('publicationQuickDesc').value = (work.description || '').trim() || (context.snapshot.content || '').replace(/\s+/g, ' ').trim().slice(0, 160) || work.title || '';
-        if ($('publicationQuickGenre')) $('publicationQuickGenre').value = (Array.isArray(work.genre) && work.genre[0]) || '판타지';
-        if ($('publicationQuickRating')) $('publicationQuickRating').value = ['ALL', 'AGE_15', 'AGE_19'].includes(work.rating) ? work.rating : 'ALL';
-        if ($('publicationQuickAi')) $('publicationQuickAi').value = ['NONE', 'ASSISTED', 'GENERATED'].includes(work.ai_usage_type) ? work.ai_usage_type : 'NONE';
-      }
-    }
+    if(missingItems)$('publicationControls').hidden=true;
     message(
       previewOnly ? previewMessage
         : review ? '소설 본문 5% 이하 소폭 수정이나 작가의 말 수정은 즉시 반영·이력 저장되며, 제목·5% 초과 변경·웹툰 수정은 관리자 검토를 요청하며 승인 전까지 기존 공개본을 유지합니다.'
-          : useQuickMeta ? '아래 작품 기본 정보를 확인하고 [지금 발행]을 누르면 관리자 승인 없이 운영 사이트에 즉시 등록됩니다.'
-            : missingItems ? `발행 전 작품 정보(${missingItems.join(', ')})를 먼저 입력해주세요. 아래 [작품 정보 보완] 버튼으로 이동해도 작성 중인 원고는 안전하게 저장됩니다.`
+          : missingItems ? interfaceCopy('원고를 저장하고 작품 정보를 완성하세요.')+' · '+missingItems.map(interfaceCopy).join(', ')
               : '권리를 확인하고 바로 발행하거나 예약하세요. 본문 확인은 작성 화면의 미리보기를 이용할 수 있습니다.',
-      missingItems && !useQuickMeta ? 'warn' : false
+      missingItems ? 'warn' : false
     );
   }
   function updateRecurringUi(res) {
@@ -484,32 +473,7 @@
       let pending = JSON.parse(sessionStorage.getItem(storage) || 'null');
       if (!pending) {
         if (!$('publicationRights').checked) throw Error('RIGHTS_CONFIRMATION_REQUIRED');
-        const quickMeta = $('publicationQuickMeta');
-        if (Array.isArray(work.publication_missing) && work.publication_missing.length > 0 && !work.hasPublicationHistory && quickMeta?.dataset?.inlineMeta === '1' && !quickMeta.hidden) {
-          const desc = ($('publicationQuickDesc')?.value || '').trim();
-          const genre = ($('publicationQuickGenre')?.value || '').trim();
-          const rating = $('publicationQuickRating')?.value || '';
-          const ai = $('publicationQuickAi')?.value || '';
-          if (!desc || !genre || !['ALL', 'AGE_15', 'AGE_19'].includes(rating) || !['NONE', 'ASSISTED', 'GENERATED'].includes(ai)) {
-            throw Error('PUBLICATION_NOT_READY');
-          }
-          const patched = await window.WebNovelsAuth.api('/api/v2/creator/works/' + encodeURIComponent(work.id), {
-            method: 'PATCH',
-            body: JSON.stringify({
-              version: String(work.version || '1'),
-              description: desc,
-              genre: [genre],
-              rating,
-              ai_usage_type: ai
-            })
-          });
-          assertOpen(turn, user);
-          if (patched?.work) {
-            work = { ...work, ...patched.work, userId: user, episodes: work.episodes };
-            quickMeta.hidden = true;
-            checklist();
-          }
-        }
+        if(work.publication_missing?.length)throw Error('PUBLICATION_NOT_READY');
         if (checklist().some(x => x.state === 'blocked' || x.state === 'pending')) throw Error('PUBLICATION_NOT_READY');
         const current = await window.CreatorDraftEditor.preparePublication();
         assertOpen(turn, user);
@@ -580,7 +544,6 @@
   }
   function reset() {
     window.ReaderWebtoon?.destroy($('publicationPreviewBody')); epoch++; work = null; context = null; lastResult = null; busy = false; recurringNextSlots = []; lastPublishedBanner = null; refreshAvailability();
-    if ($('publicationQuickMeta')) $('publicationQuickMeta').hidden = true;
     if ($('publicationRecurringBox')) $('publicationRecurringBox').hidden = true;
     if ($('publicationRecurringStatus')) $('publicationRecurringStatus').textContent = '';
     $('publicationPreview').hidden = true;

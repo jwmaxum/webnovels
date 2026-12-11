@@ -152,8 +152,17 @@
     }finally{if(validRequest(seq,user))root()?.setAttribute?.('aria-busy','false');}
   }
   function pending() { try{return JSON.parse(sessionStorage.getItem(pendingKey())||'null');}catch{return null;} }
+  let returnDraft=null;
+  function rememberDraft(userId,workId,id){returnDraft={userId,workId:String(workId),id,at:Date.now()};}
+  async function resumeAfterSave(id){
+    const saved=returnDraft;
+    returnDraft=null;
+    if(saved&&saved.userId===actor()?.userId&&saved.workId===String(id)&&Date.now()-saved.at<3600000)
+      return window.CreatorDraftEditor.openWork(id,saved.id);
+    return window.CreatorDraftEditor.openWork(id);
+  }
   function registrationSteps(step) {
-    return `<ol class="studio-registration-steps" aria-label="연재 시작 순서">${['작품 등록','작품 정보','원고 작성·발행'].map((label,index)=>`<li${index+1===step?' aria-current="step"':''}>${label}</li>`).join('')}</ol>`;
+    return `<ol class="studio-registration-steps" aria-label="연재 시작 순서">${['제목과 유형','소개와 공개 설정','원고 작성·발행'].map((label,index)=>`<li${index+1===step?' aria-current="step"':''}>${label}</li>`).join('')}</ol>`;
   }
   const formSnapshot=form=>JSON.stringify([...new FormData(form)].map(([key,value])=>[key,String(value)]));
   const canSaveAndWrite=work=>actor()?.author?.status==='APPROVED'&&work.visibility==='PRIVATE'&&!reviewed(work)&&!work.trashed_at&&work.moderation_state==='CLEAR';
@@ -226,9 +235,9 @@
     const secondary=(!workspace?[['reactions','독자 반응']]:[]).map(([v,t])=>`<button type="button" class="btn btn-outline" data-detail-tab="${v}" ${v===tab?'aria-current="page"':''}>${t}</button>`).join('');
     let body;
     if(tab==='settings')body=`${!review?registrationSteps(2):''}<form id="cwSettings"><fieldset ${disabled?'disabled':''}>
-      <p id="cwRequiredHelp" class="studio-field-help" data-global-copy>소개·장르·이용등급·AI 사용 표기는 발행 전 필수입니다. 작성 중에는 일부만 저장할 수 있으며, 태그와 표지는 나중에 추가해도 됩니다.</p>
+      <p id="cwRequiredHelp" class="studio-field-help" data-global-copy>소개·장르·이용등급·AI 사용 표기는 여기에서 한 번만 입력하세요. 발행 전 필수 항목이며 일부만 먼저 저장할 수 있습니다.</p>
       <div class="studio-settings-required">
-      <label for="cwEditTitle" data-global-copy>작품명</label><input id="cwEditTitle" class="form-control" name="title" required maxlength="200" value="${e(work.title)}">
+      <details class="studio-optional"><summary data-global-copy>작품명 변경</summary><label for="cwEditTitle" data-global-copy>작품명</label><input id="cwEditTitle" class="form-control" name="title" required maxlength="200" value="${e(work.title)}"></details>
       <label for="cwDescription" data-global-copy>소개</label><textarea id="cwDescription" class="form-control" name="description" maxlength="5000" rows="5" aria-describedby="cwRequiredHelp">${e(work.description)}</textarea>
       <label for="cwGenre" data-global-copy>장르 (쉼표로 구분, 최대 10개)</label><input id="cwGenre" class="form-control" name="genre" value="${e((work.genre||[]).join(', '))}" aria-describedby="cwRequiredHelp">
       ${window.CreatorReadiness?.choices('genre',work.genre||[])||''}
@@ -316,6 +325,8 @@
         if (validRequest(seq,user)) return mutate(current.trashed_at ? 'restore' : 'trash',{},tab);
       };
       const hide=root().querySelector('#cwPrivate');if(hide)hide.onclick=()=>{if(validRequest(seq,user))return mutate('update',{visibility:'PRIVATE'},tab);};
+      const titleField=root().querySelector('#cwEditTitle');
+      titleField?.addEventListener?.('invalid',()=>{const box=titleField.closest('details');if(box)box.open=true;});
       if(form)form.onsubmit=event=>{
         event.preventDefault();if(!validRequest(seq,user)||busy)return;const data=Object.fromEntries(new FormData(form)),writeAfterSave=event.submitter?.id==='cwSaveAndWrite';
         if(writeAfterSave&&!canSaveAndWrite(current))return;
@@ -325,7 +336,7 @@
         catch(error){document.getElementById('cwMessage').textContent=message(error);const input=root().querySelector(parsing==='genre'?'#cwGenre':'#cwTags');const details=input?.closest?.('details');if(details)details.open=true;input?.focus();return;}
         if(writeAfterSave){
           const missing=[['cwEditTitle',typeof data.title==='string'&&!!data.title.trim(),'작품명을 입력해주세요.'],['cwDescription',typeof data.description==='string'&&!!data.description.trim(),'소개를 입력해주세요.'],['cwGenre',data.genre.length>0,'장르를 한 개 이상 선택해주세요.'],['cwRating',['ALL','AGE_15','AGE_19'].includes(data.rating),'이용등급을 선택해주세요.'],['cwAI',['NONE','ASSISTED','GENERATED'].includes(data.ai_usage_type),'AI 사용 표기를 직접 선택해주세요.']].find(([,valid])=>!valid);
-          if(missing){const input=root().querySelector('#'+missing[0]);input?.setAttribute?.('aria-invalid','true');input?.focus();document.getElementById('cwMessage').textContent=missing[2]+interfaceCopy(' 작성 중인 정보만 보관하려면 설정 저장을 선택하세요.');return;}
+          if(missing){const input=root().querySelector('#'+missing[0]);const box=input?.closest?.('details');if(box)box.open=true;input?.setAttribute?.('aria-invalid','true');input?.focus();document.getElementById('cwMessage').textContent=missing[2]+interfaceCopy(' 작성 중인 정보만 보관하려면 설정 저장을 선택하세요.');return;}
         }
         for(const key of ['rating','ai_usage_type'])if(!data[key])delete data[key];
         return mutate('update',data,tab,{writeAfterSave});
@@ -358,7 +369,7 @@
         detail=await loadDetail(id,tab);
         if(!detail||!validRequest(detail.epoch,user)||current!==detail.work)return;
         const msg=document.getElementById('cwMessage');if(msg)msg.textContent=saved.reviewRequired?interfaceCopy('변경 검토 요청을 접수했습니다. 승인 전까지 기존 공개본은 유지됩니다.'):interfaceCopy('저장되었습니다.');
-        if(writeAfterSave&&!saved.reviewRequired&&canSaveAndWrite(detail.work)&&String(detail.work.id)===String(id)){lockSettings();await window.CreatorDraftEditor.openWork(id);}
+        if(writeAfterSave&&!saved.reviewRequired&&canSaveAndWrite(detail.work)&&String(detail.work.id)===String(id)){lockSettings();await resumeAfterSave(id);}
       }
     }catch(error){
       if(detail&&validRequest(detail.epoch,user)&&current===detail.work){const msg=document.getElementById('cwMessage');if(msg)msg.textContent=interfaceCopy('설정은 저장되었습니다. 원고를 열지 못했습니다. 원고 작성 버튼으로 다시 시도해주세요.');}
@@ -379,5 +390,5 @@
     return loadList();
   }
   function reset(){window.CreatorDistribution?.reset();window.CreatorOperations?.reset();++epoch;current=null;rows=[];cursor=null;if(root()){root().innerHTML='<p data-global-copy>작가 로그인이 필요합니다.</p>';root().setAttribute?.('aria-busy','false');}}
-  window.CreatorWorks={loadFromRoute,create,reset,navigate,coverSaved,renderCard:card,renderDetail:detailHTML};
+  window.CreatorWorks={rememberDraft,loadFromRoute,create,reset,navigate,coverSaved,renderCard:card,renderDetail:detailHTML};
 })();

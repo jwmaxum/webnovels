@@ -1,5 +1,10 @@
 // Fixed interface copy: Korean source, English, Japanese, Simplified Chinese, Arabic.
 window.GlobalMessages = [
+  ["제목과 유형","Title and format","タイトルと形式","标题和类型","العنوان والنوع"],
+  ["소개와 공개 설정","Synopsis and settings","あらすじと公開設定","简介与发布设置","النبذة وإعدادات النشر"],
+  ["작품명 변경","Edit title","タイトルを変更","修改标题","تعديل العنوان"],
+  ["소개·장르·이용등급·AI 사용 표기는 여기에서 한 번만 입력하세요. 발행 전 필수 항목이며 일부만 먼저 저장할 수 있습니다.","Enter the synopsis, genres, age rating and AI disclosure here once. You can save partial details and finish before publishing.","あらすじ、ジャンル、年齢区分、AI利用はここで一度だけ入力します。途中保存し、公開前に入力を完了できます。","简介、类型、年龄分级及AI使用情况只需在此填写一次。可先保存部分信息，发布前再补全。","أدخل النبذة والتصنيفات والفئة العمرية واستخدام الذكاء الاصطناعي هنا مرة واحدة. يمكنك حفظ ما أدخلته وإكماله قبل النشر."],
+  ["원고를 저장하고 작품 정보를 완성하세요.","Save the draft and complete the work details.","原稿を保存して作品情報を入力してください。","请保存草稿并完善作品信息。","احفظ المسودة وأكمل تفاصيل العمل."],
   ["비공개 / 초안","Private / Draft","非公開 / 下書き","私密 / 草稿","خاص / مسودة"],
   ["작품 관리","Manage work","作品管理","作品管理","إدارة العمل"],
   ["작품 설정","Work settings","作品設定","作品设置","إعدادات العمل"],

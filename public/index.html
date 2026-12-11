@@ -2621,13 +2621,13 @@
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
   <script src="/js/core/reader-arabic-messages.js?v=20261204g"></script>
   <script src="/js/core/reader-i18n.js?v=20261211a"></script>
-  <script src="/js/core/global-messages.js?v=20261211bx2"></script>
+  <script src="/js/core/global-messages.js?v=20261211details"></script>
   <script src="/js/core/global-ui.js?v=20261212a"></script>
   <script src="/js/core/studio-menus.js?v=20261211a"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=126"></script>
   <script src="/js/core/work-languages.js?v=20261211bx5"></script>
-  <script src="/js/core/role-modules.js?v=20261211bx5"></script>
+  <script src="/js/core/role-modules.js?v=20261211details"></script>
   <script src="/js/core/router.js?v=20261128s40"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
@@ -2730,31 +2730,6 @@
           <p id="publicationSummary"></p>
           <div data-global-copy id="publicationChecklist" aria-label="공개 준비 체크리스트"></div>
           <button data-global-copy id="publicationWorkSettings" type="button" class="btn btn-outline" hidden>작품 정보 보완 (원고 저장 후 이동)</button>
-          <fieldset id="publicationQuickMeta" data-inline-meta="1" hidden>
-            <legend data-global-copy>작품 기본 정보 (바로 발행용)</legend>
-            <label data-global-copy>작품 소개 <textarea data-global-copy id="publicationQuickDesc" rows="2" maxlength="5000" placeholder="작품 소개를 입력해주세요"></textarea></label>
-            <label data-global-copy>장르 <select id="publicationQuickGenre">
-              <option value="판타지">판타지</option>
-              <option value="현대 판타지">현대 판타지</option>
-              <option value="무협">무협</option>
-              <option value="로맨스">로맨스</option>
-              <option value="로맨스 판타지">로맨스 판타지</option>
-              <option value="SF">SF</option>
-              <option value="미스터리">미스터리</option>
-              <option data-global-copy value="공포">공포</option>
-              <option value="일상">일상</option>
-            </select></label>
-            <label data-global-copy>이용등급 <select id="publicationQuickRating">
-              <option data-global-copy value="ALL">전체 이용가</option>
-              <option data-global-copy value="AGE_15">15세 이상</option>
-              <option data-global-copy value="AGE_19">19세 이상</option>
-            </select></label>
-            <label data-global-copy>AI 사용 표기 <select id="publicationQuickAi">
-              <option data-global-copy value="NONE">AI 사용 안 함</option>
-              <option data-global-copy value="ASSISTED">AI 보조 사용</option>
-              <option data-global-copy value="GENERATED">AI 생성 포함</option>
-            </select></label>
-          </fieldset>
           <div class="creator-editor-actions" hidden>
             <button data-global-copy type="button" id="publicationDesktop" class="btn btn-outline">PC 폭</button>
             <button data-global-copy type="button" id="publicationMobile" class="btn btn-outline">모바일 폭</button>

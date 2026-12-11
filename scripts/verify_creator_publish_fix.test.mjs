@@ -241,6 +241,7 @@ test('UI publish flow: 4xx clears sessionStorage pending lock, missing fields hi
   assert.match(get('publicationMessage').textContent, /소개, 장르, 이용등급, AI 사용 표기/);
   assert.equal(get('publicationMessage').classes.has('publication-message-error'), true);
 
+  assert.equal(get('publicationControls').hidden,true);
   // Submitting shows missing items, scrolls message into view, and calls toast
   get('publicationRights').checked = true;
   await get('publicationCommit').onclick();
@@ -378,7 +379,6 @@ for (const finalEpisode of [true,false]) for (const scheduled of [false, true]) 
   };
 
   const nodes = new Map();
-  nodes.set('publicationQuickMeta', makeNode({ inlineMeta: '1' }));
   const get = id => { if (!nodes.has(id)) nodes.set(id, makeNode()); return nodes.get(id); };
   const radio = { value: scheduled ? 'SCHEDULED' : 'NOW', checked: true };
   const storage = new Map(), toasts = [], closedModals = [], apiCalls = [];
@@ -398,21 +398,11 @@ for (const finalEpisode of [true,false]) for (const scheduled of [false, true]) 
         if (path === '/api/v2/creator/works/40' && (!options.method || options.method === 'GET')) {
           return {
             work: {
-              id: '40', title: 'Risk Ahead', version: '1', description: '', genre: [],
+              id: '40', title: 'Risk Ahead', version: '1', description: 'Saved synopsis', genre: ['로맨스','미스터리'],
               rating: 'ALL', ai_usage_type: 'NONE', moderation_state: 'CLEAR', content_type: 'NOVEL',
-              hasPublicationHistory: false, publication_missing: ['소개', '장르', '이용등급', 'AI 사용 표기']
+              hasPublicationHistory: false, publication_missing: []
             },
             episodes: []
-          };
-        }
-        if (path === '/api/v2/creator/works/40' && options.method === 'PATCH') {
-          const body = JSON.parse(options.body);
-          return {
-            work: {
-              id: '40', title: 'Risk Ahead', version: '2', description: body.description, genre: body.genre,
-              rating: body.rating, ai_usage_type: body.ai_usage_type, moderation_state: 'CLEAR', content_type: 'NOVEL',
-              hasPublicationHistory: false, publication_missing: []
-            }
           };
         }
         if (path.includes('/suggest')) return { episodeNumber: 1 };
@@ -444,12 +434,8 @@ for (const finalEpisode of [true,false]) for (const scheduled of [false, true]) 
   sources.forEach((s, i) => vm.runInNewContext(s, ctx, { filename: paths[i] }));
 
   await window.CreatorPublications.open('40');
-  assert.equal(get('publicationQuickMeta').hidden, false);
-  assert.match(get('publicationQuickDesc').value, /가슴 뛰는 모험/);
-  assert.equal(get('publicationQuickGenre').value, '판타지');
-  assert.equal(get('publicationQuickRating').value, 'ALL');
-  assert.equal(get('publicationQuickAi').value, 'NONE');
-
+  assert.equal(get('publicationWorkSettings').hidden,true);
+  assert.equal(get('publicationControls').hidden,false);
   get('publicationTimezone').value = 'Asia/Seoul';
   get('publicationDueAt').value = '2035-01-01T09:00';
   assert.equal(get('publicationFinalOption').hidden,false);
@@ -458,7 +444,7 @@ for (const finalEpisode of [true,false]) for (const scheduled of [false, true]) 
   await get('publicationCommit').onclick();
 
   // The receipt remains accessible after the dialog closes.
-  assert.equal(apiCalls.filter(c => c.path === '/api/v2/creator/works/40' && c.method === 'PATCH').length, 1);
+  assert.equal(apiCalls.filter(c => c.path === '/api/v2/creator/works/40' && c.method === 'PATCH').length, 0);
   assert.equal(apiCalls.filter(c => c.path.includes('/publish/')).length, 1);
   assert.equal(catalogRefreshed, scheduled ? 0 : 1);
   if (scheduled) assert.match(get('creatorPublicationNotice').textContent, /예약 등록/);
