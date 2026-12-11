@@ -62,9 +62,23 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
   if (url.pathname === '/api/v2/creator/works/reviews') {
     if(env.AUTHOR_PUBLICATION_REVIEW_ENABLED!=='true')fail(503,'PUBLICATION_REVIEW_NOT_ACTIVATED');
     if(!['GET','POST'].includes(request.method))fail(405,'METHOD_NOT_ALLOWED');
+    const params=url.searchParams;
+    if(params.has('compare')){
+      const id=params.get('compare');
+      if(request.method!=='GET'||params.size!==1||!UUID.test(id))fail(400,'INVALID_FIELD');
+      const pair=await db('rpc/creator_review_compare',{}, {method:'POST',body:{p_user_id:who.userId,p_change:id}});
+      if(pair?.error)fail([400,403,404].includes(pair.status)?pair.status:503,pair.error);
+      if(!pair?.before?.fields||!pair?.after?.fields)fail(503,'DATABASE_UNAVAILABLE');
+      return {kind:pair.kind,reason:pair.reason,before:pair.before,after:pair.after};
+    }
+    const query=params.get('q')??'',episode=params.get('episode'),days=params.get('days'),summary=params.has('summary');
+    if(query.length>100||/[\u0000-\u001f\u007f]/.test(query)||
+      (episode!==null&&!/^[1-9]\d{0,8}$/.test(episode))||
+      (days!==null&&!['0','1','3','7','14','30'].includes(days))||
+      (summary&&(params.get('summary')!=='1'||params.size!==1||request.method!=='GET')))fail(400,'INVALID_FILTER');
     const statuses=['pending','approved','rejected','resubmitted','resolved'];
     const filter=url.searchParams.get('filter')??'all', offset=url.searchParams.get('offset')??'0';
-    if([...url.searchParams.keys()].some(k=>!['filter','offset'].includes(k)||url.searchParams.getAll(k).length!==1)
+    if([...url.searchParams.keys()].some(k=>!['filter','offset','q','episode','days','summary'].includes(k)||url.searchParams.getAll(k).length!==1)
       || ![...statuses,'all','unread'].includes(filter)||!decimal(offset,true)||Number(offset)>2147483647||Number(offset)%8)fail(400,'INVALID_FILTER');
     let seen=[];
     if(request.method==='POST'){
@@ -74,10 +88,15 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
         ||body.seen.some(item=>!item||Object.keys(item).length!==2||typeof item.id!=='string'||!UUID.test(item.id)||!statuses.includes(item.status)))fail(400,'INVALID_FIELD');
       seen=body.seen;
     }
-    const result=await db('rpc/creator_review_dashboard',{}, {method:'POST',body:{
-      p_user_id:who.userId,p_filter:filter,p_offset:Number(offset),p_seen:seen
+    const result=await db('rpc/creator_review_feed',{}, {method:'POST',body:{
+      p_user_id:who.userId,p_filter:filter,p_offset:Number(offset),p_seen:seen,p_query:query.trim(),
+      p_episode:episode===null?null:Number(episode),p_days:days===null?null:Number(days),p_summary:summary
     }});
     if(result?.error)fail([400,403].includes(result.status)?result.status:503,result.error);
+    if(summary){
+      if(!Number.isSafeInteger(result?.unread)||result.unread<0)fail(503,'DATABASE_UNAVAILABLE');
+      return {unread:result.unread,revision:result.revision,latest:result.latest};
+    }
     if(!result?.counts||!Array.isArray(result.items)||!Number.isSafeInteger(result.total))fail(503,'DATABASE_UNAVAILABLE');
     return result;
   }

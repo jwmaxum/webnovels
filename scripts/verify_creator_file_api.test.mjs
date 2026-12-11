@@ -46,6 +46,27 @@ test('original download is owner-checked and signed for only 60 seconds; export 
  assert.equal(JSON.parse(s.calls.find(c=>c.storage).body).expiresIn,60);
  await assert.rejects(setup({denied:true}).run('read',{id:key,method:'GET'}));assert.ok((await s.run('export',{method:'GET'})));
 });
+test('comparison images are owner-checked, private, and scoped to the requested side and panel',async()=>{
+ const paths=[],requests=[];
+ const run=async (suffix,denied=false)=>creatorFileApi({
+  request:new Request('https://app.test/api/v2/creator/files/review-image/'+key+suffix),
+  env:{...env,AUTHOR_PUBLICATION_REVIEW_ENABLED:'true'},actor:async()=>({userId:uid,author:{status:'APPROVED'}}),
+  db:async(r,q,{body})=>{assert.equal(r,'rpc/creator_review_compare');requests.push(body);
+    return denied?{error:'CHANGE_NOT_FOUND',status:404}:body.p_panel?
+      {bucket:'authoring-webtoons',key:'webtoon/10/panel.png',mime:'image/png'}:
+      {bucket:'authoring-covers',key:'data/approved.jpg',mime:'image/jpeg'};},
+  base:'https://storage.test',serviceHeaders:{},fetchImpl:async url=>{paths.push(url.pathname);return new Response('image');},
+  fail:(status,code)=>{throw Object.assign(Error(code),{status});}});
+ await assert.rejects(run('?side=other'),{status:400});
+ await assert.rejects(run('?side=after&user=123'),{status:400});
+ await assert.rejects(run('?side=after',true),{status:404});
+ assert.equal(paths.length,0);
+ const cover=await run('?side=before');
+ assert.match(cover.headers.get('cache-control'),/no-store/);assert.equal(cover.headers.get('content-type'),'image/jpeg');
+ const panel=await run('?side=after&panel='+draft);
+ assert.equal(panel.headers.get('content-type'),'image/png');
+ assert.deepEqual(requests.at(-1),{p_user_id:uid,p_change:key,p_side:'after',p_panel:draft});
+});
 test('image processor is mandatory and re-encoding must finish before cover upload/commit',async()=>{
  const png=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(png);png.writeUInt32BE(0x49484452,12);png.writeUInt32BE(600,16);png.writeUInt32BE(900,20);
  const body={filename:'image.png',bytes:png.toString('base64'),cropped:png.toString('base64'),version:'1'};

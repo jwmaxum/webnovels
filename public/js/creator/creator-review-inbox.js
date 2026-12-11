@@ -26,7 +26,11 @@
   function mount(host, valid) {
     if (!host || !valid()) return;
     const auth = window.WebNovelsAuth, owner = auth.getActor().userId;
-    let filter = 'all', offset = 0, generation = 0;
+    let filter = 'all', offset = 0, generation = 0, loading = false, refreshPending = false;
+    let search = {q:'',episode:'',days:''};
+    const comparisons = [];
+    let rendered = 0;
+    function clearComparisons(){for(const panel of comparisons.splice(0))panel.close();}
     const current = turn => turn === generation && valid() && auth.getActor()?.userId === owner;
     host.hidden = false;
     const heading = el('h3',copy('검토·알림'));
@@ -39,7 +43,48 @@
     const refresh = button(copy('새로고침'),()=>load());
     header.append(heading,summary,refresh);
     const content = el('div');
-    host.replaceChildren(header,alert,content);
+    const form=el('form',null,'review-search');
+    function field(title,input){
+      const wrapper=el('label',copy(title));
+      wrapper.append(input);
+      form.append(wrapper);
+      return input;
+    }
+    const q=field('작품명 또는 회차 제목',el('input'));
+    q.type='search';q.maxLength=100;q.dir='auto';q.value='';
+    const episode=field('회차 번호',el('input'));
+    episode.type='text';episode.inputMode='numeric';episode.pattern='[1-9][0-9]{0,8}';episode.maxLength=9;episode.value='';
+    const days=field('미처리 기간',el('select'));
+    for(const [value,title] of [['','모든 기간'],['0','모든 미처리 건'],['1','1일 이상'],['3','3일 이상'],
+      ['7','7일 이상'],['14','14일 이상'],['30','30일 이상']]){
+      const option=el('option',copy(title));option.value=value;days.append(option);
+    }
+    days.value='';
+    const submit=button(copy('검색'),null,'btn btn-primary btn-sm');submit.type='submit';
+    const reset=button(copy('초기화'),()=>{
+      q.value=episode.value=days.value='';
+      return load('all',0,[],false,{q:'',episode:'',days:''});
+    });
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const criteria={q:q.value.trim(),episode:episode.value.trim(),days:days.value};
+      return load(criteria.days!=='' && ['resolved','approved','rejected'].includes(filter)?'all':filter,0,[],false,criteria);
+    };
+    form.append(submit,reset);
+    const changed=button(copy('새 검토 내역 보기'),()=>load(filter,0,[],true));
+    changed.hidden=true;
+    const live=window.CreatorReviewLive?.attach(()=>{
+      if(!current(generation))return;
+      if(loading){refreshPending=true;return;}
+      if(comparisons.some(p=>p.open()) || content.contains?.(document.activeElement)){
+        changed.hidden=false;
+        return;
+      }
+      void load();
+    },clearComparisons);
+    if(live?.jump && live.unread)filter='unread';
+    host.replaceChildren(header,form,alert,changed,content);
+    if(live?.jump){heading.tabIndex=-1;heading.focus?.();heading.scrollIntoView?.({block:'nearest'});}
 
     async function open(item, trigger) {
       const turn = generation;
@@ -77,7 +122,10 @@
     }
     function render(data) {
       const {counts,items,total} = data;
-      summary.textContent = copy(labels.unread) + ' ' + counts.unread;
+      clearComparisons();
+      rendered++;
+      if(data.summary)live?.accept(data.summary);
+      summary.textContent = copy('검색 결과')+' '+total+' · '+copy(labels.unread)+' '+counts.unread;
       const statuses = el('div',null,'review-counts'), actions = el('div',null,'review-tools');
       const list = el('div',null,'review-notices');
       let selected;
@@ -87,6 +135,7 @@
         const control = button(copy(title),()=>load(key,0,[],true),card?'review-count':'btn btn-outline btn-sm');
         control.append(el('strong',String(counts[key])));
         control.dataset.status = key;
+        if(search.days!==''&&['approved','rejected','resolved'].includes(key))control.disabled=true;
         control.setAttribute('aria-pressed',String(filter===key));
         if (key===filter) selected = control;
         (card ? statuses : actions).append(control);
@@ -103,6 +152,7 @@
         meta.append(time);
         if (item.unread) meta.append(el('span',copy(labels.unread),'review-unread'));
         info.append(meta,original('h4',item.title));
+        if(item.episodeTitle)info.append(original('p',item.episodeTitle));
         if (item.reason) info.append(original('p',item.reason));
         const tools = el('div',null,'review-tools');
         const edit = item.status==='rejected' && item.edit;
@@ -116,6 +166,10 @@
           tools.append(read);
         }
         row.append(info,tools);
+        if(item.reviewOf && window.CreatorReviewCompare){
+          const shown=rendered;
+          comparisons.push(window.CreatorReviewCompare.add(tools,row,item,()=>shown===rendered && current(generation)));
+        }
         list.append(row);
       }
       if (!items.length) list.append(el('p',copy('표시할 검토 알림이 없습니다.'),'text-muted'));
@@ -132,17 +186,21 @@
       content.replaceChildren(statuses,actions,list,pager);
       return selected;
     }
-    async function load(key=filter, start=offset, seen=[], focus=false) {
+    async function load(key=filter, start=offset, seen=[], focus=false, criteria=search) {
       if (!current(generation)) return;
       const turn = ++generation;
+      loading=true;
       alert.textContent = '';
       host.setAttribute('aria-busy','true');
       content.inert = true;
       try {
         const options = seen.length ? {method:'POST',body:JSON.stringify({seen:seen.map(({id,status})=>({id,status}))})} : undefined;
-        const data = await auth.api('/api/v2/creator/works/reviews?filter='+key+'&offset='+start,options);
+        const suffix=Object.entries(criteria).filter(([,v])=>v!=='').map(([k,v])=>'&'+k+'='+encodeURIComponent(v)).join('');
+        const data = await auth.api('/api/v2/creator/works/reviews?filter='+key+'&offset='+start+suffix,options);
         if (!current(turn)) return;
-        if (start && !data.items.length && start>=data.total) return load(key,Math.max(0,Math.ceil(data.total/pageSize)-1)*pageSize,[],focus);
+        if (start && !data.items.length && start>=data.total) return load(key,Math.max(0,Math.ceil(data.total/pageSize)-1)*pageSize,[],focus,criteria);
+        search=criteria;
+        changed.hidden=true;
         filter = key;
         offset = start;
         const selected = render(data);
@@ -153,7 +211,9 @@
       } finally {
         if (current(turn)) {
           content.inert = false;
+          loading=false;
           host.setAttribute('aria-busy','false');
+          if(refreshPending){refreshPending=false;void load();}
         }
       }
     }

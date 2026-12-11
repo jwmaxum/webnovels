@@ -18,7 +18,8 @@ window.switchCreatorTab = function(tabKey, shouldPushState = true) {
     tabKey=({'ad-rev':'earnings','sales-rev':'earnings',settlements:'earnings',help:'profile',stats:'home',status:'works'})[tabKey]||tabKey;
     if(!['home','works','new-ep','earnings','profile'].includes(tabKey))tabKey='home';
   }
-  window.CreatorDashboard?.reset();
+  window.CreatorDashboard?.reset({withinStudio:true});
+  window.CreatorReviewLive?.start();
   if (['ad-rev','sales-rev','settlements'].includes(tabKey)) {
     showToast((globalThis.window?.GlobalUI?.literal ?? String)('수익·정산 기능은 현재 사용할 수 없습니다.'));
     tabKey = 'works';
@@ -84,6 +85,7 @@ window.toggleScheduledTimeInput = function(publishType) {
 window.fetchCreatorDashboardData = async function({loadContent=true}={}) {
   const author = window.WebNovelsAuth?.getActor()?.author;
   if (!author) return;
+  window.CreatorReviewLive?.start();
   const name = document.getElementById('creatorAuthorPenName');
   if (name) name.textContent = author.pen_name;
   const badge = document.getElementById('creatorAuthorBadge');

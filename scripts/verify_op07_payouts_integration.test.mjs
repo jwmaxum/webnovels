@@ -42,7 +42,7 @@ test('shared module loads before both owners, stale sessions dispose and only ch
  const loader=read('public/js/core/role-modules.js'),html=read('public/index.html');
  const c={window:{},Map,Set};vm.runInNewContext(loader,c);
  assert.equal((loader.match(/\/js\/shared\/payouts-test\.js\?v=20261102op11/g)||[]).length,2);
- for(const file of ['creator/creator-dashboard','admin/admin-console'])assert(loader.indexOf('/js/shared/payouts-test.js?')<loader.indexOf('/js/'+file+'.js?v='+(file==='admin/admin-console'?'20261211bx3':'20261211rev91')));
+ for(const file of ['creator/creator-dashboard','admin/admin-console'])assert(loader.indexOf('/js/shared/payouts-test.js?')<loader.indexOf('/js/'+file+'.js?v='+(file==='admin/admin-console'?'20261211bx3':'20261212rev92')));
  assert.match(html,/payouts-test\.css\?v=20261102op07/);
  assert.match(html,/supabase-public-config\.js\?v=20261103op13/);
  for(const script of ['auth-session','router','role-modules'])assert.match(html,new RegExp('src="/js/core/'+script+'\\.js\\?v=[a-z0-9]+"'));

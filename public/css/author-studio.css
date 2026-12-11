@@ -250,6 +250,31 @@
 }
 
 /* Author-only review history and resubmission. */
+#view-creator #creatorReviewMenu { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; white-space: normal; }
+#view-creator #creatorReviewBadge { display: inline-block; min-width: 1.55em; padding: 2px 6px; border-radius: 100px; color: var(--text-on-primary); background: var(--color-primary-800); font-weight: 700; font-variant-numeric: tabular-nums; }
+#view-creator #creatorReviewMenu[hidden], #view-creator #creatorReviewBadge[hidden], #creatorReviewInbox [hidden] { display: none; }
+#view-creator .review-announcement { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+#view-creator #creatorReviewMenu:focus-visible, #creatorReviewInbox :is(input,select,summary):focus-visible { outline: 2px solid var(--color-secondary-500); outline-offset: 2px; }
+#creatorReviewInbox .review-search { margin-block: 12px; display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
+#creatorReviewInbox .review-search label { display: grid; gap: 5px; min-width: 0; flex: 1 1 9rem; color: var(--text-primary); font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
+#creatorReviewInbox .review-search label:first-child { flex: 3 1 15rem; }
+#creatorReviewInbox .review-search label:last-of-type { flex: 2 1 12rem; }
+#creatorReviewInbox .review-search :is(input,select) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--border-strong); padding: 8px 10px; color: var(--text-primary); background: var(--bg-elevated); font-size: 1rem; border-radius: 8px; }
+#creatorReviewInbox .review-compare { flex: 1 0 100%; min-width: 0; border-inline-start: 3px solid var(--color-primary-800); padding: 10px; background: var(--bg-subtle); box-sizing: border-box; }
+#creatorReviewInbox .review-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+#creatorReviewInbox .review-pair > div { min-width: 0; padding: 10px; background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: 8px; }
+#creatorReviewInbox .review-pair time { display: block; color: var(--text-secondary); font-size: .8125rem; }
+#creatorReviewInbox .review-pair strong { color: var(--text-secondary); font-size: .875rem; }
+#creatorReviewInbox .review-difference h5 { margin: 10px 0 6px; font-size: 1rem; }
+#creatorReviewInbox .review-compare summary { min-height: 44px; padding-block: 10px; cursor: pointer; color: var(--color-primary-800); font-weight: 600; }
+#creatorReviewInbox .review-media { margin-block-start: 8px; max-width: 30rem; margin-inline: auto; }
+#creatorReviewInbox .review-media img { width: 100%; height: auto; display: block; }
+@media (max-width: 640px) {
+  #creatorReviewInbox .review-pair { grid-template-columns: minmax(0,1fr); }
+  #creatorReviewInbox .review-search label { flex-basis: 100%; }
+  #creatorReviewInbox .review-search button { flex: 1 1 5rem; }
+  #view-creator #creatorTabsBar { flex-wrap: wrap; }
+}
 #creatorReviewInbox { margin-block: 16px; padding: clamp(12px, 2vw, 20px); border: 1px solid var(--border-default); border-radius: 12px; background: var(--bg-elevated); color: var(--text-primary); }
 #creatorReviewInbox .review-inbox-header, #creatorReviewInbox .review-tools, #creatorReviewInbox .review-notice-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 #creatorReviewInbox .review-inbox-header h3 { margin: 0; margin-inline-end: auto; }

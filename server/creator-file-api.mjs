@@ -12,8 +12,27 @@ async function limited(request,limit,fail){
 }
 export async function creatorFileApi({request,env,actor,db,fetchImpl,base,serviceHeaders,fail}){
  if(env.AUTHOR_FILES_ENABLED!=='true'||env.AUTHOR_DRAFTS_ENABLED!=='true'||env.AUTHOR_WORKS_ENABLED!=='true')fail(503,'AUTHOR_FILES_NOT_ACTIVATED');
- const url=new URL(request.url),match=url.pathname.match(/^\/api\/v2\/creator\/files(?:\/(import|cover|export|read|cancel|public-cover)(?:\/([^/]+))?)?$/);
+ const url=new URL(request.url),match=url.pathname.match(/^\/api\/v2\/creator\/files(?:\/(import|cover|export|read|cancel|public-cover|review-image)(?:\/([^/]+))?)?$/);
  if(!match)fail(404,'NOT_FOUND');const action=match[1]||'list',id=match[2]||null,workId=url.searchParams.get('workId');
+ if(action==='review-image'){
+  if(request.method!=='GET')fail(405,'METHOD_NOT_ALLOWED');
+  if(env.AUTHOR_PUBLICATION_REVIEW_ENABLED!=='true')fail(503,'PUBLICATION_REVIEW_NOT_ACTIVATED');
+  const side=url.searchParams.get('side'),panel=url.searchParams.get('panel');
+  if(!UUID.test(id)||!['before','after'].includes(side)||url.searchParams.size!==(panel===null?1:2)
+    ||(panel!==null&&!UUID.test(panel)))fail(400,'INVALID_FIELD');
+  const who=await actor();if(who.author?.status!=='APPROVED')fail(403,'AUTHOR_REQUIRED');
+  const file=await db('rpc/creator_review_compare',{}, {method:'POST',body:{
+   p_user_id:who.userId,p_change:id,p_side:side,p_panel:panel
+  }});
+  if(file?.error)fail([400,403,404].includes(file.status)?file.status:503,file.error);
+  const bucket=panel?'authoring-webtoons':'authoring-covers',mime=panel?'image/png':'image/jpeg';
+  if(file?.bucket!==bucket||file.mime!==mime||typeof file.key!=='string'||!/^[a-zA-Z0-9._/-]+$/.test(file.key)
+     ||file.key.split('/').some(part=>!part||part==='.'||part==='..'))fail(503,'STORAGE_UNAVAILABLE');
+  const r=await fetchImpl(new URL('/storage/v1/object/'+bucket+'/'+file.key,base),{
+   headers:serviceHeaders,redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!r.ok)fail(r.status===404?404:503,'STORAGE_UNAVAILABLE');
+  return new Response(r.body,{headers:{'Content-Type':mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+ }
  if(Boolean(id)!==['read','cancel','public-cover'].includes(action))fail(404,'NOT_FOUND');
  if([...url.searchParams.keys()].some(k=>k!=='workId')||(action!=='public-cover'&&!decimal(workId))||(id&&!UUID.test(id)))fail(400,'INVALID_ID');
  const publicRead=action==='public-cover';if(publicRead&&(!id||request.method!=='GET'))fail(404,'NOT_FOUND');

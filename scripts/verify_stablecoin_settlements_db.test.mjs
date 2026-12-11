@@ -405,10 +405,27 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   await db.exec(revisionSql);await db.exec(revisionSql);
   const inboxSql=await source('launch/091_author_review_inbox');
   await db.exec(inboxSql);await db.exec(inboxSql);
+  await db.exec(`create or replace function auth.uid() returns uuid language sql stable as $$
+    select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    grant usage on schema auth to authenticated;
+    create publication supabase_realtime;`);
+  const activitySql=await source('launch/092_author_review_activity');
+  await db.exec(activitySql);await db.exec(activitySql);
+  const queryFeed=async(query='',episode=null,days=null,summary=false)=>(await one(
+    "select public.creator_review_feed($1,'all',0,'[]',$2,$3,$4,$5) r",[reader,query,episode,days,summary])).r;
+  const compare=async(id,who=reader,side=null,panel=null)=>(await one(
+    'select public.creator_review_compare($1,$2,$3,$4) r',[who,id,side,panel])).r;
+  assert.equal((await one("select count(*)::int n from pg_publication_tables where pubname='supabase_realtime' and tablename='author_review_signals'")).n,1);
   const inbox=async(filter='all',seen=[],who=reader,offset=0)=>(await one(
     'select public.creator_review_dashboard($1,$2,$3,$4) r',[who,filter,offset,JSON.stringify(seen)])).r;
   for(const role of ['anon','authenticated','service_role']){
     await db.exec('set role '+role);
+    if(role!=='authenticated')await assert.rejects(db.query('select * from public.author_review_signals'),/permission denied/);
+    await assert.rejects(db.query('delete from public.author_review_signals'),/permission denied/);
+    if(role!=='service_role'){
+      await assert.rejects(queryFeed(),/permission denied/);
+      await assert.rejects(compare(crypto.randomUUID()),/permission denied/);
+    }
     await assert.rejects(db.query('select * from authoring.review_receipts'),/permission denied/);
     await assert.rejects(db.query('select * from authoring.review_inbox'),/permission denied/);
     if(role==='service_role')assert.ok((await inbox()).counts);
@@ -439,6 +456,20 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     assert.equal((await review(first.changeId,'REJECT')).decision,'REJECT');
     const declined=(await owner()).changeRequests.find(c=>c.id===first.changeId);
     const beforeRetry=await inbox('rejected');
+    const summary=await queryFeed('',null,null,true);
+    assert.ok(summary.revision);assert.equal(summary.latest.id,first.changeId);
+    assert.equal(summary.latest.status,'rejected');assert.equal(summary.unread,beforeRetry.counts.unread);
+    assert.equal((await queryFeed('LaTeR tit')).counts.all,beforeRetry.counts.all);
+    assert.equal((await queryFeed('%_')).total,0);
+    assert.equal((await queryFeed('',null,2)).status,400);
+    assert.equal((await queryFeed('',null,0)).counts.rejected,0);
+    assert.equal((await queryFeed('',null,30)).total,0);
+    await db.exec('set role authenticated');
+    await db.query("select set_config('request.jwt.claim.sub',$1,true)",[reader]);
+    assert.equal((await one('select count(*)::int n from public.author_review_signals')).n,1);
+    await db.query("select set_config('request.jwt.claim.sub',$1,true)",[limited]);
+    assert.equal((await one('select count(*)::int n from public.author_review_signals')).n,0);
+    await db.exec('reset role');
     const notice=beforeRetry.items.find(c=>c.id===first.changeId);
     assert.equal(notice.unread,true);assert.equal(notice.edit.action,'update');
     assert.equal(notice.reason,'Please revise');assert.ok(!JSON.stringify(notice).includes(data.description));
@@ -447,6 +478,7 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     assert.equal((await inbox('rejected',[{id:notice.id,status:'pending'}])).items.find(i=>i.id===notice.id).unread,true);
     const read=await inbox('rejected',[{id:notice.id,status:notice.status}]);
     assert.equal(read.counts.unread,beforeRetry.counts.unread-1);
+    assert.notEqual(read.summary.revision,summary.revision);
     assert.equal((await inbox('rejected')).items.find(i=>i.id===notice.id).unread,false);
     assert.equal((await inbox('bad')).status,400);
     assert.equal((await inbox('all',[],reader,1)).status,400);
@@ -460,6 +492,13 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     assert.equal((await edit({...revised,description:'duplicate'})).status,409);
     const history=(await owner()).changeRequests;
     const again=await inbox('resubmitted');
+    assert.equal((await compare(first.changeId)).status,404);
+    assert.ok((await compare(next.changeId,limited)).error);
+    const pair=await compare(next.changeId);
+    assert.equal(pair.reason,'Please revise');
+    assert.equal(pair.before.fields.description,data.description);
+    assert.ok(!JSON.stringify(pair).includes('version'));
+    assert.equal((await queryFeed('Later',null,0)).counts.resubmitted,again.counts.resubmitted);
     assert.equal(again.counts.rejected,read.counts.rejected-1);
     assert.equal(again.counts.pending,read.counts.pending);
     assert.equal(again.items.find(i=>i.id===next.changeId).reviewOf,first.changeId);
@@ -501,6 +540,13 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     const nextChapter=await publish(draftId,'3');assert.notEqual(nextChapter.changeId,chapter.changeId);
     assert.equal((await review(nextChapter.changeId)).change.current.draft.content,'Published text');
     assert.equal((await inbox('resubmitted')).items.find(c=>c.id===nextChapter.changeId).reviewOf,chapter.changeId);
+    const submissionPair=await compare(nextChapter.changeId);
+    assert.equal(submissionPair.before.fields.content,'Proposed chapter');
+    assert.equal(submissionPair.after.fields.content,'Further corrections');
+    const byEpisode=await queryFeed('chapter',1);
+    assert.ok(byEpisode.items.some(c=>c.id===nextChapter.changeId&&c.episodeTitle==='Chapter'));
+    assert.equal((await queryFeed('chapter',2)).total,0);
+    assert.equal((await compare(nextChapter.changeId,reader,'before',crypto.randomUUID())).status,404);
     const uploadId=crypto.randomUUID();
     const files=async (action,key,payload={},who=reader)=>(await one("select public.creator_files($1,$2,$3,$4,$5) r",[who,action,book,key,JSON.stringify(payload)])).r;
     const version=(await one('select version::text v from authoring.work_state where work_id=$1',[book])).v;
@@ -518,6 +564,12 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     const submitted=await files('commit',replacement,{reviewOf:coverRequest.changeId});
     assert.equal((await inbox('resubmitted')).items.find(c=>c.id===submitted.changeId).reviewOf,coverRequest.changeId);
     assert.equal((await files('commit',replacement,{reviewOf:coverRequest.changeId})).changeId,submitted.changeId);
+    const covers=await compare(submitted.changeId);
+    assert.equal(covers.before.fields.filename,'proposal.png');
+    assert.equal(covers.after.fields.filename,'updated.png');
+    assert.ok(!JSON.stringify(covers).includes('bucket'));
+    assert.equal((await compare(submitted.changeId,reader,'after')).bucket,'authoring-covers');
+    assert.ok((await compare(submitted.changeId,limited,'before')).error);
     for(let i=0;i<21;i++)await edit({version:(await owner()).work.version,description:'Proposal '+i});
     const selected=(await one("select public.creator_works($1,'get',$2,$3) r",[reader,workId,JSON.stringify({reviewId:first.changeId})])).r;
     assert.equal(selected.changeRequests[0].id,first.changeId);
