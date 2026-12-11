@@ -221,8 +221,13 @@
 
 #modalCreatorPublication #publicationFinalOption[hidden] { display: none; }
 #modalCreatorPublication #publicationFinalOption:not([hidden]) {
-  padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer;
+  margin-block-start: 1.25rem; padding-block-start: .75rem; border-block-start: 1px solid var(--border-strong);
 }
+#modalCreatorPublication #publicationFinalOption label {
+  display: flex; align-items: center; gap: .5rem; width: fit-content; min-height: 44px;
+  margin: 0; cursor: pointer; overflow-wrap: anywhere;
+}
+#modalCreatorPublication #publicationFinal { width: 1rem; height: 1rem; flex: none; margin: 0; }
 #modalCreatorPublication #publicationFinalHelp { display: block; margin-inline-start: 1.6rem; color: var(--text-secondary); }
 /* Series controls keep publication actions and the next release above the filters. */
 #view-creator .co-series {

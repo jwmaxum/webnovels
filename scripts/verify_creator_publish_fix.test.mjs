@@ -6,6 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { setup } from './fixtures/stage17-db.mjs';
 
 let db;
+test('completion is the last publishing option and help text cannot toggle it', async () => {
+  const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+  const controls = html.slice(html.indexOf('id="publicationControls"'), html.indexOf('id="publicationResult"'));
+  assert.match(controls, /id="publicationRights"[\s\S]*id="publicationCommit"[\s\S]*id="publicationFinalOption" hidden/);
+  assert.match(controls, /<label for="publicationFinal">\s*<input type="checkbox" id="publicationFinal" autocomplete="off" aria-describedby="publicationFinalHelp">[^<]*<\/label>\s*<small id="publicationFinalHelp">/);
+});
 const uid = () => crypto.randomUUID();
 const j = JSON.stringify;
 const query = async (sql, args = []) => (await db.query(sql, args)).rows[0]?.result;
@@ -439,6 +445,7 @@ for (const finalEpisode of [true,false]) for (const scheduled of [false, true]) 
   get('publicationTimezone').value = 'Asia/Seoul';
   get('publicationDueAt').value = '2035-01-01T09:00';
   assert.equal(get('publicationFinalOption').hidden,false);
+  assert.equal(get('publicationFinal').checked,false);
   get('publicationFinal').checked=finalEpisode;
   get('publicationRights').checked = true;
   await get('publicationCommit').onclick();

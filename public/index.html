@@ -47,7 +47,7 @@
   <link rel="stylesheet" href="/css/reader-shell.css?v=20261031r3">
   <link rel="stylesheet" href="/css/reader-experience.css?v=20261031r7">
   <link rel="stylesheet" href="/css/reader-locales.css?v=20261106mlar">
-  <link rel="stylesheet" href="/css/author-studio.css?v=20261211bx4">
+  <link rel="stylesheet" href="/css/author-studio.css?v=20261211final">
   <link rel="stylesheet" href="/css/operations-account.css?v=20261031r6">
   <link rel="stylesheet" href="/css/admin-shell.css?v=20261101op01">
   <link rel="stylesheet" href="/css/admin-members.css?v=20261101op02">
@@ -2766,13 +2766,15 @@
               <p id="publicationRecurringStatus" class="text-muted small" role="status" aria-live="polite"></p>
             </section>
           </div>
-          <label id="publicationFinalOption" class="publication-rights" hidden>
-            <input type="checkbox" id="publicationFinal" aria-describedby="publicationFinalHelp">
-            Mark this as the final episode
-            <small id="publicationFinalHelp">The series will be marked complete when this episode goes live.</small>
-          </label>
           <label class="publication-rights"><input type="checkbox" id="publicationRights"> 이 원고의 게시 권리가 있으며 작품 정보·등급·AI 표기를 확인했습니다.</label>
           <button type="button" id="publicationCommit" class="btn btn-primary">Publish this version</button>
+          <div id="publicationFinalOption" hidden>
+            <label for="publicationFinal">
+              <input type="checkbox" id="publicationFinal" autocomplete="off" aria-describedby="publicationFinalHelp">
+              Mark this as the final episode
+            </label>
+            <small id="publicationFinalHelp">The series will be marked complete when this episode goes live.</small>
+          </div>
           </div>
         </section>
         <section id="publicationResult" hidden>
