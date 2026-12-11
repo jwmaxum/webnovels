@@ -76,3 +76,12 @@
 
 /* Isolated guest preview has no surrounding navigation rail. */
 body[data-active-view="view-home"] #readerMain.home-preview-main { display:block; width:100%; max-width:1200px; margin:0 auto; padding:16px; }
+#workShareDialog {
+  box-sizing: border-box; inline-size: min(26rem, calc(100% - 2rem)); max-height: 90dvh;
+  margin: auto; padding: 1.25rem; overflow: auto; text-align: start; color: var(--text-primary);
+  background: var(--bg-elevated, white); border: 1px solid var(--border-strong); border-radius: .75rem;
+}
+#workShareDialog::backdrop { background: var(--bg-overlay); }
+#workShareDialog h2 { margin: 0 0 .75rem; }
+#workShareDialog input { box-sizing: border-box; inline-size: 100%; margin-block: .3rem .75rem; }
+.work-share-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; }

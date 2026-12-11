@@ -524,7 +524,7 @@
     $('detailEpisodeList')?.setAttribute('aria-busy', 'true');
     detailStatus('작품 정보를 불러오는 중입니다.');
     $('detailEpisodePager')?.replaceChildren(); $('detailExternalLinks')?.replaceChildren();
-    if($('detailShareLink')){$('detailShareLink').hidden=true;$('detailShareLink').removeAttribute('href');}
+    window.WorkShare?.reset();
     ['detailTitle','detailAuthor','detailGenreBadge','detailRatingBadge','detailAiBadge','detailDescription','detailDates','detailPublicationStatus','detailContentType'].forEach(key => localized($(key), ''));
     if ($('detailLanguages')) $('detailLanguages').hidden=true;
     if ($('detailOriginalLanguage')) $('detailOriginalLanguage').hidden = true;
@@ -540,7 +540,7 @@
       window.updateFavoriteButtons?.(work.id); window.updateSubscribeButtons?.(work);
       distribution(work);
       window.GrowthStudio?.referral?.(work.id);
-      if($('detailShareLink')&&(window.WEBNOVELS_CONFIG?.publicSearchEnabled===true||window.WEBNOVELS_CONFIG?.growthServiceEnabled===true)&&['ALL','AGE_15'].includes(work.rating)){$('detailShareLink').href='/share/'+work.id;$('detailShareLink').hidden=false;}
+      if((window.WEBNOVELS_CONFIG?.publicSearchEnabled===true||window.WEBNOVELS_CONFIG?.growthServiceEnabled===true)&&['ALL','AGE_15'].includes(work.rating))window.WorkShare?.enable(work.id);
       $('detailTitle')?.setAttribute('tabindex', '-1'); $('detailTitle')?.focus({ preventScroll: true });
       await loadEpisodes(String(id), request);
     } catch (error) {
@@ -571,7 +571,7 @@
     }, 200);
   }
   function leave(view) {
-    if (view !== 'view-work-detail') { ++detailRequest; detailId = null; episodeBusy = false; resetMeta(); }
+    if (view !== 'view-work-detail') { ++detailRequest; detailId = null; episodeBusy = false; window.WorkShare?.reset(); resetMeta(); }
     if (view !== 'view-discover') ++listRequest;
     if (view !== 'view-home') { ++homeRequest; ++genreRequest; window.GrowthStudio?.leaveHome(); }
   }

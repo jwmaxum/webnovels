@@ -52,7 +52,7 @@
   <link rel="stylesheet" href="/css/admin-shell.css?v=20261101op01">
   <link rel="stylesheet" href="/css/admin-members.css?v=20261101op02">
   <link rel="stylesheet" href="/css/admin-display.css?v=20261204f">
-  <link rel="stylesheet" href="/css/reader-display.css?v=20261211bx2">
+  <link rel="stylesheet" href="/css/reader-display.css?v=20261211share">
   <link rel="stylesheet" href="/css/points-test.css?v=20261102op04">
   <link rel="stylesheet" href="/css/topups-test.css?v=20261102op05">
   <link rel="stylesheet" href="/css/live-commerce.css?v=20261104op15">
@@ -624,7 +624,17 @@
             <h2 class="mb-4" id="detailEpisodesHeading" data-i18n="static.publishedEpisodes">공개 회차</h2>
             <p id="detailDates" class="text-muted small"></p>
             <div id="detailExternalLinks" class="discovery-links" aria-label="다른 플랫폼 연재 링크" data-i18n-aria-label="static.otherPlatforms"></div>
-            <a id="detailShareLink" class="btn btn-outline" hidden data-i18n="static.shareWork">작품 공유 페이지</a>
+            <button type="button" id="detailShareLink" class="btn btn-outline" hidden aria-haspopup="dialog" aria-controls="workShareDialog" data-i18n="static.shareWork">Share this work</button>
+            <dialog id="workShareDialog" aria-labelledby="workShareTitle">
+              <h2 id="workShareTitle" data-i18n="static.shareWork">Share this work</h2>
+              <label for="workShareUrl" data-i18n="static.workLink">Work link</label>
+              <input id="workShareUrl" type="text" dir="ltr" readonly>
+              <p id="workShareStatus" role="status" aria-live="polite" hidden data-i18n="static.manualCopy">Copy the selected link using your browser.</p>
+              <div class="work-share-actions">
+                <button id="workShareClose" type="button" class="btn btn-outline" data-i18n="static.dismissShare">Close</button>
+                <button id="workShareCopy" type="button" class="btn btn-primary" data-i18n="static.copyWorkLink">Copy link</button>
+              </div>
+            </dialog>
             <div id="collectionSummary" aria-live="polite"></div>
             <div class="episode-list" id="detailEpisodeList">
               <!-- Dynamic Episode Rows -->
@@ -2616,10 +2626,10 @@
   </div>
 
   <!-- Core Architecture Modules -->
-  <script src="/js/core/reader-static-messages.js?v=20261204g"></script>
+  <script src="/js/core/reader-static-messages.js?v=20261211share"></script>
   <script src="/js/core/reader-feature-messages.js?v=20261201points"></script>
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
-  <script src="/js/core/reader-arabic-messages.js?v=20261204g"></script>
+  <script src="/js/core/reader-arabic-messages.js?v=20261211share"></script>
   <script src="/js/core/reader-i18n.js?v=20261211a"></script>
   <script src="/js/core/global-messages.js?v=20261211details"></script>
   <script src="/js/core/global-ui.js?v=20261212a"></script>
@@ -2642,7 +2652,8 @@
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
   <script src="/js/reader/reader-collection.js?v=20261211bx3"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261211bx5"></script>
+  <script src="/js/reader/work-share.js?v=20261211share"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261211share"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261204j"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
