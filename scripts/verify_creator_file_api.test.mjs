@@ -53,4 +53,10 @@ test('image processor is mandatory and re-encoding must finish before cover uplo
  let processed=false;const bindings={...env,IMAGES:{input(){return {transform(){return {async output(options){assert.equal(options.format,'image/jpeg');processed=true;return {response:()=>new Response(new Uint8Array([255,216,255,217]))};}};}};}}};
  const s=setup();await s.run('cover',{body,bindings});assert.equal(processed,true);assert.equal(s.calls.filter(c=>c.storage&&c.method==='POST').length,2);assert.equal(s.calls.at(-1).rpc,'commit');
  const reviewed=setup({review:true});assert.deepEqual(await reviewed.run('cover',{body,bindings}),{reviewRequired:true,changeId:key});
+ const retry=setup({review:true});
+ await assert.rejects(retry.run('cover',{body:{...body,reviewOf:draft},bindings}),{status:400});
+ assert.equal(retry.calls.length,0);
+ await retry.run('cover',{body:{...body,reviewOf:draft},bindings:{...bindings,AUTHOR_PUBLICATION_REVIEW_ENABLED:'true'}});
+ assert.deepEqual(retry.calls.at(-1).body.p_data,{reviewOf:draft});
+ assert.equal(retry.calls.find(c=>c.rpc==='prepare').body.p_data.reviewOf,undefined);
 });

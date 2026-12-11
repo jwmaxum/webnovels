@@ -59,6 +59,28 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
   const who = await actor();
   if (!who.author || who.author.status !== 'APPROVED') fail(403, 'AUTHOR_REQUIRED');
   const url = new URL(request.url);
+  if (url.pathname === '/api/v2/creator/works/reviews') {
+    if(env.AUTHOR_PUBLICATION_REVIEW_ENABLED!=='true')fail(503,'PUBLICATION_REVIEW_NOT_ACTIVATED');
+    if(!['GET','POST'].includes(request.method))fail(405,'METHOD_NOT_ALLOWED');
+    const statuses=['pending','approved','rejected','resubmitted','resolved'];
+    const filter=url.searchParams.get('filter')??'all', offset=url.searchParams.get('offset')??'0';
+    if([...url.searchParams.keys()].some(k=>!['filter','offset'].includes(k)||url.searchParams.getAll(k).length!==1)
+      || ![...statuses,'all','unread'].includes(filter)||!decimal(offset,true)||Number(offset)>2147483647||Number(offset)%8)fail(400,'INVALID_FILTER');
+    let seen=[];
+    if(request.method==='POST'){
+      if(request.headers.get('origin')!==url.origin)fail(403,'ORIGIN_REQUIRED');
+      const body=await readBody(request);
+      if(!body||Object.keys(body).length!==1||!Array.isArray(body.seen)||!body.seen.length||body.seen.length>8
+        ||body.seen.some(item=>!item||Object.keys(item).length!==2||typeof item.id!=='string'||!UUID.test(item.id)||!statuses.includes(item.status)))fail(400,'INVALID_FIELD');
+      seen=body.seen;
+    }
+    const result=await db('rpc/creator_review_dashboard',{}, {method:'POST',body:{
+      p_user_id:who.userId,p_filter:filter,p_offset:Number(offset),p_seen:seen
+    }});
+    if(result?.error)fail([400,403].includes(result.status)?result.status:503,result.error);
+    if(!result?.counts||!Array.isArray(result.items)||!Number.isSafeInteger(result.total))fail(503,'DATABASE_UNAVAILABLE');
+    return result;
+  }
   if (url.pathname === '/api/v2/creator/works/first-registration') {
     if (request.method !== 'GET') fail(405,'METHOD_NOT_ALLOWED');
     if (url.searchParams.size) fail(400,'FIELD_NOT_ALLOWED');
@@ -91,10 +113,13 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
     if(owned.work.hasPublicationHistory || owned.work.visibility==='PUBLIC' || (owned.work.hasPublicationHistory!==false && Number(owned.work.episode_count)>0))fail(409,'PUBLICATION_REVIEW_NOT_ACTIVATED');
   }};
   if (match[2] === 'distribution') return creatorDistributionApi({request,env,who,id,db,readBody,fail,beforeMutation:checkWorkspaceChange});
-  if ([...url.searchParams.keys()].some(k => !['filter','after'].includes(k))) fail(400, 'FIELD_NOT_ALLOWED');
+  const reviewId=url.searchParams.get('review');
+  if(reviewId!==null && (!id||match[2]||request.method!=='GET'||url.searchParams.size!==1||
+    env.AUTHOR_PUBLICATION_REVIEW_ENABLED!=='true'||!UUID.test(reviewId)))fail(400,'INVALID_FIELD');
+  if ([...url.searchParams.keys()].some(k => !['filter','after','review'].includes(k))) fail(400, 'FIELD_NOT_ALLOWED');
   const filter = url.searchParams.get('filter') || 'all', after = url.searchParams.get('after') || '0';
   if (!['all','draft','public','trash'].includes(filter) || !decimal(after,true)) fail(400, 'INVALID_FILTER');
-  let action, data = {}, key = null;
+  let action, data = reviewId ? {reviewId} : {}, key = null;
   if (request.method === 'GET' && !match[2]) action = id ? 'get' : 'list';
   else {
     if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');

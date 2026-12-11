@@ -297,6 +297,10 @@
       if(change.reviewOf)info.textContent+=' · '+interfaceCopy('재요청')+' #'+change.reviewOf.slice(0,8);
       if(change.reason){const reason=document.createElement('p');reason.setAttribute('translate','no');reason.textContent=change.reason;info.append(reason);}
       row.append(info);section.append(row);
+      if(location.search && new URLSearchParams(location.search).get('review')===change.id){
+        row.tabIndex=-1;
+        row.className+=' review-selected';
+      }
       if(change.decision!=='REJECT'||!change.retry||result.work.moderation_state!=='CLEAR')continue;
       const {action,fields}=change.retry;
       if(result.work.trashed_at&&action!=='restore')continue;
@@ -333,6 +337,10 @@
       row.append(retry);
     }
     root().append(section);
+    if(!editingReview(result,tab)){
+      const selected=section.querySelector?.('.review-selected');
+      selected?.focus?.();selected?.scrollIntoView?.({block:'nearest'});
+    }
   }
   function showRevision(parent,edit) {
     if(!parent||!edit)return;
@@ -357,7 +365,9 @@
     root().innerHTML='<p role="status" data-global-copy>작품을 불러오는 중입니다…</p>';
     root().setAttribute?.('aria-busy','true');
     try {
-      const result=await api('/'+id);if(!validRequest(seq,user))return;
+      const selected=location.search&&new URLSearchParams(location.search).get('review');
+      const detailQuery=selected&&/^[0-9a-f-]{36}$/i.test(selected)?'?review='+encodeURIComponent(selected):'';
+      const result=await api('/'+id+detailQuery);if(!validRequest(seq,user))return;
       current=result.work;
       const edit=editingReview(result,tab),metadata=edit?.kind==='work'?edit:null;
       const displayed=metadata?{...current,...metadata.retry.fields}:current;

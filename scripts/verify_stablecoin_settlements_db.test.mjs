@@ -403,8 +403,16 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   await db.exec(await source('launch/063_private_work_purge'));
   const revisionSql=await source('launch/090_review_revision');
   await db.exec(revisionSql);await db.exec(revisionSql);
+  const inboxSql=await source('launch/091_author_review_inbox');
+  await db.exec(inboxSql);await db.exec(inboxSql);
+  const inbox=async(filter='all',seen=[],who=reader,offset=0)=>(await one(
+    'select public.creator_review_dashboard($1,$2,$3,$4) r',[who,filter,offset,JSON.stringify(seen)])).r;
   for(const role of ['anon','authenticated','service_role']){
     await db.exec('set role '+role);
+    await assert.rejects(db.query('select * from authoring.review_receipts'),/permission denied/);
+    await assert.rejects(db.query('select * from authoring.review_inbox'),/permission denied/);
+    if(role==='service_role')assert.ok((await inbox()).counts);
+    else await assert.rejects(inbox(),/permission denied/);
     for(const fn of ['review_context','review_retry_fields'])
       await assert.rejects(db.query('select authoring.'+fn+'(null)'),/permission denied/);
     await db.exec('reset role');
@@ -430,6 +438,18 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     assert.equal((await review(first.changeId,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
     assert.equal((await review(first.changeId,'REJECT')).decision,'REJECT');
     const declined=(await owner()).changeRequests.find(c=>c.id===first.changeId);
+    const beforeRetry=await inbox('rejected');
+    const notice=beforeRetry.items.find(c=>c.id===first.changeId);
+    assert.equal(notice.unread,true);assert.equal(notice.edit.action,'update');
+    assert.equal(notice.reason,'Please revise');assert.ok(!JSON.stringify(notice).includes(data.description));
+    assert.ok(!(await inbox('all',[],limited)).items?.some(i=>i.id===notice.id));
+    await inbox('all',[{id:notice.id,status:'rejected'}],limited);
+    assert.equal((await inbox('rejected',[{id:notice.id,status:'pending'}])).items.find(i=>i.id===notice.id).unread,true);
+    const read=await inbox('rejected',[{id:notice.id,status:notice.status}]);
+    assert.equal(read.counts.unread,beforeRetry.counts.unread-1);
+    assert.equal((await inbox('rejected')).items.find(i=>i.id===notice.id).unread,false);
+    assert.equal((await inbox('bad')).status,400);
+    assert.equal((await inbox('all',[],reader,1)).status,400);
     assert.deepEqual(declined.retry,{action:'update',fields:{description:data.description,tags:data.tags}});
     assert.ok(!(await owner(limited)).changeRequests);
     const revised={...declined.retry.fields,version:original.version,reviewOf:first.changeId};
@@ -439,12 +459,21 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     assert.equal((await edit(revised)).changeId,next.changeId);
     assert.equal((await edit({...revised,description:'duplicate'})).status,409);
     const history=(await owner()).changeRequests;
+    const again=await inbox('resubmitted');
+    assert.equal(again.counts.rejected,read.counts.rejected-1);
+    assert.equal(again.counts.pending,read.counts.pending);
+    assert.equal(again.items.find(i=>i.id===next.changeId).reviewOf,first.changeId);
+    await inbox('all',[{id:next.changeId,status:'resubmitted'}]);
     assert.equal(history.find(c=>c.id===first.changeId).retry,null);
     assert.equal(history.find(c=>c.id===next.changeId).reviewOf,first.changeId);
     assert.equal((await owner()).work.description,original.description);
     assert.equal((await review(next.changeId,'APPROVE')).decision,'APPROVE');
     assert.equal((await owner()).work.description,data.description);
     assert.equal((await owner()).work.title,'Later title');
+    const approved=await inbox('approved',[{id:next.changeId,status:'resubmitted'}]);
+    assert.equal(approved.items.find(i=>i.id===next.changeId).unread,true);
+    assert.equal(approved.counts.resubmitted,again.counts.resubmitted-1);
+    assert.equal(approved.counts.approved,again.counts.approved+1);
     const book=(await one("select public.creator_works($1,'create',null,$2,$3) r",[reader,JSON.stringify({title:'Review fixture',contentType:'NOVEL'}),crypto.randomUUID()])).r.work.id;
     await db.query("update public.works set description='Review fixture',genre=array['Fantasy'] where id=$1",[book]);
     await db.query("update authoring.work_state set rating_confirmed=true,ai_confirmed=true where work_id=$1",[book]);
@@ -471,6 +500,7 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     assert.equal((await revisions()).find(c=>c.id===chapter.changeId).retry.fields.newer,true);
     const nextChapter=await publish(draftId,'3');assert.notEqual(nextChapter.changeId,chapter.changeId);
     assert.equal((await review(nextChapter.changeId)).change.current.draft.content,'Published text');
+    assert.equal((await inbox('resubmitted')).items.find(c=>c.id===nextChapter.changeId).reviewOf,chapter.changeId);
     const uploadId=crypto.randomUUID();
     const files=async (action,key,payload={},who=reader)=>(await one("select public.creator_files($1,$2,$3,$4,$5) r",[who,action,book,key,JSON.stringify(payload)])).r;
     const version=(await one('select version::text v from authoring.work_state where work_id=$1',[book])).v;
@@ -482,6 +512,18 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     assert.equal((await revisions()).find(c=>c.id===coverRequest.changeId).retry.fields.fileId,sourceId);
     assert.equal((await files('read',sourceId)).bucket,'authoring-originals');
     assert.ok((await files('read',sourceId,{},limited)).error);
+    const replacement=crypto.randomUUID();
+    await files('prepare',replacement,{kind:'COVER',version,filename:'updated.png',size:1000,sha256:'c'.repeat(64),derivativeSha:'d'.repeat(64),derivativeSize:500});
+    assert.equal((await files('commit',replacement,{reviewOf:chapter.changeId})).status,404);
+    const submitted=await files('commit',replacement,{reviewOf:coverRequest.changeId});
+    assert.equal((await inbox('resubmitted')).items.find(c=>c.id===submitted.changeId).reviewOf,coverRequest.changeId);
+    assert.equal((await files('commit',replacement,{reviewOf:coverRequest.changeId})).changeId,submitted.changeId);
+    for(let i=0;i<21;i++)await edit({version:(await owner()).work.version,description:'Proposal '+i});
+    const selected=(await one("select public.creator_works($1,'get',$2,$3) r",[reader,workId,JSON.stringify({reviewId:first.changeId})])).r;
+    assert.equal(selected.changeRequests[0].id,first.changeId);
+    const page=await inbox('pending'),more=await inbox('pending',[],reader,8);
+    assert.equal(page.items.length,8);assert.equal(more.items.length,8);
+    assert.ok(!more.items.some(c=>page.items.some(i=>i.id===c.id)));
   } finally {await db.exec('rollback');}
   const purgeSql=await source('launch/068_empty_trash');await db.exec(purgeSql);await db.exec(purgeSql);
   {const rates=await source('launch/069_global_price_finance');

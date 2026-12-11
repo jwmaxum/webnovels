@@ -84,10 +84,13 @@
         <div class="author-dashboard-stats">${[['내 작품',data.counts.works,'편'],['등록 회차',data.counts.episodes,'화'],['작성 중 원고',data.counts.drafts,'개'],...(beta()?[]:[['예상수익','집계 전','']])].map(([label,n,unit])=>`<div class="author-stat"><span>${esc(label)}</span><strong>${esc(n)}<small>${esc(unit)}</small></strong></div>`).join('')}</div>
         <div class="author-dashboard-actions"><button type="button" class="btn btn-primary" data-go="works" data-global-copy>작품 관리·원고 작성</button>${beta()&&!walletSettlements()?'':'<button type="button" class="btn btn-outline" data-go="earnings" data-global-copy>수익 내역 조회</button>'}<button type="button" class="btn btn-outline" data-go="profile">내 정보</button></div>
         <p class="text-muted">${walletSettlements()?'수익 내역에서 정산 지갑을 등록하고 월별 명세서와 지급 상태를 확인할 수 있습니다.':'내 정보에서 필명과 작가 소개를 관리하세요.'}</p>
+        <section id="creatorReviewInbox" hidden aria-labelledby="creatorReviewHeading"></section>
         <h3 data-global-copy>최근 작품</h3><div class="author-recent-works">${data.recentWorks.length?data.recentWorks.map(w=>`<button type="button" class="btn btn-outline" data-work="${esc(w.id)}"><span>${esc(w.title)}</span><small>${w.visibility==='PUBLIC'?'공개':'비공개'}</small></button>`).join(''):'<p data-global-copy>첫 작품을 등록해보세요.</p>'}</div>`;
       state.root.querySelector('#adRefresh').onclick=home;
       state.root.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>window.switchCreatorTab(b.dataset.go));
       state.root.querySelectorAll('[data-work]').forEach(b=>b.onclick=()=>window.CreatorWorks.navigate('/creator/works/'+b.dataset.work));
+      if(window.WEBNOVELS_CONFIG?.publicationChangeReviewEnabled===true)
+        void window.CreatorReviewInbox?.mount(state.root.querySelector('#creatorReviewInbox'),state.valid);
       window.GrowthStudio?.creator(state.root,data.recentWorks);
       if(analyticsV2())await renderAnalyticsOverview(state,30);
     }catch(e){failed(state,e,home);}

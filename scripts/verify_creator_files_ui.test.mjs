@@ -26,6 +26,12 @@ test('an author restores the declined original for recropping without uploading 
  await c.CreatorFiles.open('10',{section:'cover',reviewId:'old'});
  assert.ok(paths.some(path=>path.endsWith('/read/original?workId=10')));
  assert.match(get('creatorFilesMessage').textContent,/Crop again/);assert.equal(get('creatorCoverSave').disabled,false);
+ assert.ok(paths.includes('/api/v2/creator/works/10?review=old'));
+ const submissions=[];
+ c.WebNovelsAuth.api=async(path,opts)=>{if(path.includes('/files/cover?'))submissions.push(JSON.parse(opts.body));return {reviewRequired:true,changeId:'new'};};
+ get('creatorCoverCanvas').toBlob=done=>done(new Blob(['cropped']));
+ await get('creatorCoverSave').onclick();
+ assert.equal(submissions[0].reviewOf,'old');
 });
 
 for (const reviewed of [false, true]) {

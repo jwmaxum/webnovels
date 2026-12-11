@@ -114,7 +114,7 @@ test('studio CSS parses, stays in author surfaces and preserves keyboard/mobile/
 
 test('studio styles and changed role modules have local cache versions in compatibility load order',async()=>{
  const style=nodes.find(node=>node.tagName==='link'&&attr(node,'rel')==='stylesheet'&&attr(node,'href')?.startsWith('/css/author-studio.css'));
- assert(style);assert.equal(attr(style,'href'),'/css/author-studio.css?v=20261211rev90');
+ assert(style);assert.equal(attr(style,'href'),'/css/author-studio.css?v=20261211rev91');
  await readFile(new URL('../public'+attr(style,'href').split('?')[0],import.meta.url));
  const scripts=nodes.filter(node=>node.tagName==='script').map(node=>attr(node,'src')).filter(Boolean);
  assert(scripts.some(src=>/^\/js\/core\/role-modules\.js\?v=[a-z0-9]+$/.test(src)));

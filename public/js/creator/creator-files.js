@@ -56,7 +56,7 @@
   if(actor()?.author?.status!=='APPROVED')throw Error('AUTHOR_REQUIRED');
   if(window.WEBNOVELS_CONFIG?.authorFilesEnabled!==true)throw Error('AUTHOR_FILES_NOT_ACTIVATED');
   reset();const turn=epoch,user=actor()?.userId;if(!user)throw Error('AUTHOR_REQUIRED');
-  const data=await window.WebNovelsAuth.api('/api/v2/creator/works/'+workId);assertOpen(turn,user);work={...data.work,userId:user};
+  const data=await window.WebNovelsAuth.api('/api/v2/creator/works/'+workId+(reviewId?'?review='+encodeURIComponent(reviewId):''));assertOpen(turn,user);work={...data.work,userId:user};
   editorContext=window.CreatorDraftEditor.getFileContext();jobs=(await DraftStore.fileJobs(user,String(workId))).filter(j=>j.kind==='import'||j.kind==='cover');assertOpen(turn,user);
   $('creatorFilesWorkTitle').setAttribute('translate','no');$('creatorFilesWorkTitle').textContent=work.title;$('creatorFilesMessage').textContent='';cover=null;$('creatorCoverCanvas').getContext('2d').clearRect(0,0,600,900);
   const changes=(data.changeRequests||[]).filter(item=>item.kind==='file');
@@ -68,17 +68,20 @@
     if(job.error==='PUBLICATION_REVIEW_PENDING')job.error=null;
    }
   }
-  const pending=changes.filter(item=>!item.decision).length,latest=changes[0];
+  const pending=changes.filter(item=>!item.decision).length,latest=reviewId
+   ?changes.reduce((last,item)=>!last||item.createdAt>last.createdAt?item:last,null):changes[0];
   const policy=pending ? '최근 표지 변경 요청 중 '+pending+'건이 관리자 검토 대기 중입니다. 승인되면 독자 화면에 반영됩니다.'
    : work.hasPublicationHistory?'발행 이력이 있는 작품입니다. 관리자가 승인하면 새 표지가 공개됩니다.':'저장하면 이 작품의 표지가 변경됩니다.';
   const decision=latest?.decision==='APPROVE'?'승인·반영 완료':latest?.decision==='REJECT'?'반려':'';
   $('creatorCoverPolicy').textContent=policy+(decision?interfaceCopy(' 최근 요청 결과: ')+decision+(latest.reason?' · '+latest.reason:''):'');
   $('creatorCoverSave').textContent=work.hasPublicationHistory?interfaceCopy('표지 변경 검토 요청'):interfaceCopy('표지 저장');
   $('creatorCoverSave').disabled=true;
+  const retryCover=reviewId&&initialSection==='cover'&&changes.find(item=>item.id===reviewId&&item.decision==='REJECT');
+  if(retryCover?.retry?.fields?.fileId)work.reviewOf=reviewId;
   showSection(initialSection);window.openModal('modalCreatorFiles');await listOriginals();
   if(reviewId&&initialSection==='cover'){
    assertOpen(turn,user);
-   const rejected=changes.find(item=>item.id===reviewId&&item.decision==='REJECT');
+   const rejected=retryCover;
    const source=rejected?.retry?.fields,selection=coverSelection;
    try{
     if(!source?.fileId)throw Error('FILE_NOT_FOUND');
@@ -165,6 +168,7 @@
   if(queue.running)throw Error('다른 파일을 저장 중입니다. 잠시 후 다시 시도해주세요.');
   await queue.run([job]);assertOpen(turn,user);
   if(job.state==='IN_REVIEW'){
+   if(job.payload?.reviewOf===work.reviewOf)delete work.reviewOf;
    $('creatorFilesMessage').textContent=interfaceCopy('표지 변경을 접수했습니다. 관리자가 승인하면 독자에게 새 표지가 표시됩니다.');
    $('creatorCoverPolicy').textContent=interfaceCopy('표지 변경이 관리자 검토 대기 중입니다.');
   }else if(job.state==='COMMITTED'){
@@ -180,7 +184,7 @@
   try{
   const blob=await new Promise((resolve,reject)=>$('creatorCoverCanvas').toBlob(b=>b?resolve(b):reject(Error('IMAGE_INVALID')),'image/png'));
   const cropped=new Uint8Array(await blob.arrayBuffer());assertOpen(turn,user);if(selected!==cover)throw Error('IMAGE_CHANGED');
-  const key=crypto.randomUUID(),job={key:user+':'+key,requestId:key,userId:user,workId,kind:'cover',filename:selected.file.name,confirmed:true,state:'READY',payload:{filename:selected.file.name,bytes:creatorFileBase64(selected.bytes),cropped:creatorFileBase64(cropped),version:work.version}};
+  const key=crypto.randomUUID(),job={key:user+':'+key,requestId:key,userId:user,workId,kind:'cover',filename:selected.file.name,confirmed:true,state:'READY',payload:{filename:selected.file.name,bytes:creatorFileBase64(selected.bytes),cropped:creatorFileBase64(cropped),version:work.version,...(work.reviewOf?{reviewOf:work.reviewOf}:{})}};
   jobs.push(job);await queue.persist(job);assertOpen(turn,user);await submitCoverJob(job);
   if(selected===cover&&['COMMITTED','IN_REVIEW'].includes(job.state)){
    cover.bitmap.close();cover=null;$('creatorCoverInput').value='';window.LocalFilePicker?.show($('creatorCoverInput'));

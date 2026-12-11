@@ -40,7 +40,9 @@ export async function creatorFileApi({request,env,actor,db,fetchImpl,base,servic
  if(id)fail(404,'NOT_FOUND');const key=request.headers.get('Idempotency-Key');if(!UUID.test(key||''))fail(400,'IDEMPOTENCY_KEY_REQUIRED');
  if(!request.headers.get('content-type')?.includes('application/json'))fail(415,'JSON_REQUIRED');
  let body;try{body=JSON.parse(new TextDecoder().decode(await limited(request,9000000,fail)));}catch(e){if(e.status)throw e;fail(400,'INVALID_JSON');}
- const allowed=action==='import'?['filename','bytes','draftId','title','content','order','batchId']:['filename','bytes','cropped','version'];
+ const allowed=action==='import'?['filename','bytes','draftId','title','content','order','batchId']:['filename','bytes','cropped','version','reviewOf'];
+ if(body && typeof body==='object' && 'reviewOf' in body && (action!=='cover'||env.AUTHOR_PUBLICATION_REVIEW_ENABLED!=='true'
+   ||typeof body.reviewOf!=='string'||!UUID.test(body.reviewOf)))fail(400,'INVALID_FIELD');
  if(!body||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k))||typeof body.filename!=='string'||body.filename.length>255)fail(400,'INVALID_FIELD');
  function decode(value,max){if(typeof value!=='string'||value.length>Math.ceil(max/3)*4||!/^[A-Za-z0-9+/]*={0,2}$/.test(value))fail(400,'INVALID_FILE');let bytes;try{bytes=Uint8Array.from(atob(value),c=>c.charCodeAt(0));}catch{fail(400,'INVALID_FILE');}if(!bytes.length||bytes.length>max)fail(413,'FILE_TOO_LARGE');return bytes;}
  const original=decode(body.bytes,action==='import'?2097152:4194304);
@@ -81,7 +83,7 @@ export async function creatorFileApi({request,env,actor,db,fetchImpl,base,servic
  }
  await put(prepared.original,original,'application/octet-stream');
  if(derivative)await put(prepared.derivative,derivative,'image/jpeg');
- const committed=await rpc('commit',{},key);
+ const committed=await rpc('commit',body.reviewOf?{reviewOf:body.reviewOf}:{},key);
  if(committed.reviewRequired)return {reviewRequired:true,changeId:committed.changeId};
  return committed.result;
 }
