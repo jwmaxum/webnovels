@@ -18,6 +18,15 @@ function setup(responses=[{distribution:unset}]){
   context.window=context;vm.createContext(context);vm.runInContext(source,context,{filename:sourcePath});
   return {ui:context.CreatorDistribution,context,container,calls,node,responses,setActor:value=>{actor=value;},submit:()=>node('cwDistributionForm').onsubmit({preventDefault(){}})};
 }
+test('resubmission restores links and mode, keeps live version and requires fresh confirmation',async()=>{
+ const a=setup([{distribution:{...unset,version:'9'}},{reviewRequired:true}]);
+ const fields={mode:'NON_EXCLUSIVE',externalLinks:['https://www.munpia.com/book'],rightsConfirmed:true};
+ await a.ui.mount(a.container,work,{id:'declined',retry:{fields}});
+ assert.equal(a.node('cwDistributionLinks').value,fields.externalLinks[0]);
+ assert.equal(a.node('cwDistributionRights').checked,false);
+ a.node('cwDistributionRights').checked=true;await a.submit();
+ assert.deepEqual(JSON.parse(a.calls[1].options.body),{...fields,reviewOf:'declined',version:'9'});
+});
 test('UNSET is not inferred as nonexclusive; save is separate, explicit and confirmed by a new server version',async()=>{
   const s=setup([{distribution:unset},{distribution:{...unset,mode:'NON_EXCLUSIVE',version:'1',externalLinks:['https://novel.munpia.com/123'],declarationVersion:'author-declaration-v1',declaredAt:'2026-10-08T00:00:00Z'}}]);
   await s.ui.mount(s.container,work);assert.equal(s.node('cwDistributionMode').value,'');assert.equal(s.node('cwDistributionRights').checked,false);

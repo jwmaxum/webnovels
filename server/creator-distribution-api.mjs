@@ -28,6 +28,10 @@ export async function creatorDistributionApi({request, env, who, id, db, readBod
     if (request.headers.get('origin') !== url.origin) fail(403, 'ORIGIN_REQUIRED');
     data = await readBody(request);
     const allowed = ['mode','externalLinks','version','rightsConfirmed'];
+    if ('reviewOf' in data) {
+      if (typeof data.reviewOf!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(data.reviewOf)||env.AUTHOR_PUBLICATION_REVIEW_ENABLED!=='true') fail(400,'INVALID_FIELD');
+      allowed.push('reviewOf');
+    }
     if (Object.keys(data).length !== allowed.length || Object.keys(data).some(k => !allowed.includes(k))) fail(400, 'FIELD_NOT_ALLOWED');
     if (typeof data.version !== 'string' || !/^(0|[1-9]\d{0,18})$/.test(data.version) || BigInt(data.version) > 9223372036854775807n) fail(400, 'VERSION_REQUIRED');
     if (!['NON_EXCLUSIVE','EXCLUSIVE_INTEREST'].includes(data.mode)) fail(400, 'INVALID_FIELD');

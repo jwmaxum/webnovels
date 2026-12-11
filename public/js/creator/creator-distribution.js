@@ -37,7 +37,7 @@
       item.appendChild(link);container.appendChild(item);
     }
   }
-  async function mount(container,work) {
+  async function mount(container,work,edit=null) {
     reset();if(!container)return;
     if(!actor()?.userId||actor()?.author?.status!=='APPROVED'){container.replaceChildren();return;}
     const state={container,epoch,user:actor()?.userId,workId:work.id,busy:false,dirty:false,version:null};active=state;
@@ -75,19 +75,32 @@
     form.onsubmit=async event=>{
       event.preventDefault();if(!valid(state)||state.busy||state.version===null||disabled)return;
       state.busy=true;state.dirty=true;fields.disabled=true;q('cwDistributionReload').disabled=true;message.textContent=interfaceCopy('연재 방식 설정을 저장하는 중입니다…');
-      const body={version:state.version,mode:q('cwDistributionMode').value,
+      const body={version:state.version,...(edit?{reviewOf:edit.id}:{}),mode:q('cwDistributionMode').value,
         externalLinks:q('cwDistributionLinks').value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean),rightsConfirmed:q('cwDistributionRights').checked};
       try {
         const result=await api({method:'PATCH',body:JSON.stringify(body)});if(!valid(state))return;
-        if(result.reviewRequired){message.textContent=interfaceCopy('연재 방식 변경 검토를 요청했습니다. 승인 전까지 기존 설정을 유지합니다.');return;}
+        if(result.reviewRequired){
+          state.dirty=false;state.submitted=true;
+          message.textContent=interfaceCopy('연재 방식 변경 검토를 요청했습니다. 승인 전까지 기존 설정을 유지합니다.');
+          if(edit)await window.CreatorWorks?.loadFromRoute();
+          return;
+        }
         const data=checked(result.distribution,state.workId);
         if(data.mode==='UNSET'||BigInt(data.version)!==BigInt(state.version)+1n)throw new Error('Unconfirmed save');
         apply(data);message.textContent=interfaceCopy('연재 방식 설정이 저장되었습니다. 공개 여부와 계약 상태는 변경되지 않았습니다.');
       }catch(error){if(valid(state))message.textContent=errors[error.code]||interfaceCopy('저장 결과를 확인하지 못했습니다. 입력은 유지됩니다. 최신 설정을 불러와 비교해주세요.');}
-      finally{if(valid(state)){state.busy=false;fields.disabled=disabled;q('cwDistributionReload').disabled=false;}}
+      finally{if(valid(state)){state.busy=false;fields.disabled=disabled||!!state.submitted;q('cwDistributionReload').disabled=false;}}
     };
     try {
       const result=await api();if(!valid(state))return;apply(result.distribution);
+      if(edit&&!disabled){
+        q('cwDistributionMode').value=edit.retry.fields.mode;
+        q('cwDistributionLinks').value=edit.retry.fields.externalLinks.join('\n');
+        q('cwDistributionRights').checked=false;
+        state.dirty=true;
+        message.textContent=interfaceCopy('권리 확인 후 다시 요청하세요.');
+        return;
+      }
       message.textContent=disabled?interfaceCopy('현재 작품 상태에서는 연재 방식을 변경할 수 없습니다.'):state.version==='0'?interfaceCopy('아직 연재 방식을 선택하지 않았습니다.'):interfaceCopy('저장된 연재 방식 설정입니다.');
     }catch(error){if(valid(state))message.textContent=errors[error.code]||interfaceCopy('연재 방식을 불러오지 못했습니다. 다시 불러오기를 눌러주세요.');}
   }

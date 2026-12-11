@@ -39,6 +39,13 @@ test('review image fetch is authorized through RPC and cannot fetch arbitrary re
  await assert.rejects(publicationChangeApi({...base,db:async()=>({bucket:'authoring-webtoons',path:'https://evil.test',mime:'image/png'})}),e=>e.code==='STORAGE_UNAVAILABLE');assert.equal(fetched,0);
  const response=await publicationChangeApi({...base,db:async()=>({bucket:'authoring-webtoons',path:'webtoon/10/'+id+'/0/'+'a'.repeat(64)+'.png',mime:'image/png'})});
  assert.equal(fetched,1);assert.equal(response.headers.get('cache-control'),'no-store');assert.equal(response.headers.get('content-type'),'image/png');
+ const live=new Request(request.url.replace('side=after','side=current'));
+ await publicationChangeApi({...base,request:live,db:async(_route,_query,init)=>{
+  assert.equal(init.body.p_data.side,'current');
+  return {bucket:'authoring-webtoons',path:'webtoon/10/'+id+'/0/'+'a'.repeat(64)+'.png',mime:'image/png'};
+ }});
+ assert.equal(fetched,2);
+ await assert.rejects(publicationChangeApi({...base,request:new Request(request.url.replace('side=after','side=private'))}),e=>e.code==='INVALID_FIELD');
 });
 
 test('review queue scopes work and status on the server and validates pagination',async()=>{

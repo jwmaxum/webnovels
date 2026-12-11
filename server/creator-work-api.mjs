@@ -106,6 +106,10 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
     const allowed = action === 'create' ? ['title','contentType','firstWorkPath'] : action === 'update'
       ? ['title','description','genre','tags','rating','ai_usage_type','serial_state','visibility','version'] : action==='purge' ? ['version','confirmPermanent'] : ['version'];
     if(action==='purge' && data.confirmPermanent!==true)fail(400,'CONFIRM_REQUIRED');
+    if (['update','trash','restore'].includes(action) && 'reviewOf' in data) {
+      if (typeof data.reviewOf!=='string'||!UUID.test(data.reviewOf)||env.AUTHOR_PUBLICATION_REVIEW_ENABLED!=='true') fail(400,'INVALID_FIELD');
+      allowed.push('reviewOf');
+    }
     if (!Object.keys(data).length || Object.keys(data).some(k => !allowed.includes(k))) fail(400, 'FIELD_NOT_ALLOWED');
     if (action === 'create') {
       key = request.headers.get('Idempotency-Key');

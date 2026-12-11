@@ -26,35 +26,140 @@
     return copy('Awaiting review','검토 대기','審査待ち','待审核','بانتظار المراجعة');
   }
   const stateNames={PRIVATE:'비공개',PUBLIC:'공개',ONGOING:'연재 중',HIATUS:'휴재',COMPLETED:'완결',CLEAR:'제한 없음',RESTRICTED:'노출 제한',ALL:'전체이용가',AGE_15:'15세 이상',AGE_19:'19세 이상',NONE:'AI 미사용',ASSISTED:'AI 보조',GENERATED:'AI 생성',NOVEL:'웹소설',WEBTOON:'웹툰',NON_EXCLUSIVE:'비독점',EXCLUSIVE_INTEREST:'독점 제안 희망'};
-  function value(value,translate=false){if(value===undefined)return '기준 정보 없음';if(value===null||value==='')return '없음';if(Array.isArray(value))return value.map(item=>typeof item==='string'?item:JSON.stringify(item)).join(' · ')||'없음';return translate&&Object.hasOwn(stateNames,value)?stateNames[value]:String(value);}
+const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+  function value(v,translate=false){
+    if(v==null||v==='')return '—';
+    if(Array.isArray(v))return v.join(' · ')||'—';
+    return translate&&Object.hasOwn(stateNames,v)?interfaceCopy(stateNames[v]):String(v);
+  }
+
+  // Reuse the bounded manuscript differ. Trim equal ends first so a small
+  // change in a long chapter never disappears into the preview limit.
+  function changedLines(a,b){
+    const lines=String(a??'').split('\n'),next=String(b??'').split('\n');
+    let start=0,end=lines.length,last=next.length;
+    while(start<end&&start<last&&lines[start]===next[start])start++;
+    while(end>start&&last>start&&lines[end-1]===next[last-1]){end--;last--;}
+    const left=lines.slice(start,end),right=next.slice(start,last);
+    const x=left.join('\n'),y=right.join('\n');
+    if(!window.draftLineDiff||left.length*right.length>250000||left.length+right.length>1000||x.length+y.length>100000)
+      return null;
+    const changes=window.draftLineDiff(x,y).filter(line=>line.type!=='same');
+    const format=(type,rows)=>changes.filter(line=>line.type===type)
+      .map(line=>'L'+(start+(line.oldNum||line.newNum))+'  '+(line.text||'↵')).join('\n')||(rows.length===1&&!rows[0]?'L'+(start+1)+'  ↵':'');
+    return [format('del',left),format('ins',right)];
+  }
+
   function comparison(root,change,item){
-    const before=change.baseline||{},after=change.candidate?.after||{},data=change.arguments?.data||{};
-    const section=node(root,'section');section.className='admin-change-comparison';node(section,'h4','검토 기준과 변경 요청 비교');
-    node(section,'p','접수 당시 공개 정보와 반영 후보를 비교합니다. 승인 시 기준이 변경되었는지 다시 검사합니다.');
+    const base=change.baseline||{},live=change.current||base,after=change.candidate?.after||{},data=change.arguments?.data||{};
+    const section=node(root,'section');section.className='admin-change-comparison';
+    node(section,'h4',interfaceCopy('변경된 항목만 보기'));
     const fields=[];
-    for(const [key,label]of [['title','작품명'],['description','작품 소개'],['genre','장르'],['tags','태그'],['content_type','작품 종류'],['rating','이용등급'],['ai_usage_type','AI 사용']])
-      if(Object.hasOwn(before.work||{},key)||Object.hasOwn(after.work||{},key))fields.push([label,before.work?.[key],after.work?.[key],['content_type','rating','ai_usage_type'].includes(key)]);
-    for(const [key,label]of [['visibility','공개 여부'],['serial_state','연재 상태'],['moderation_state','운영 제한'],['trashed_at','휴지통 이동']])
-      if(Object.hasOwn(before.state||{},key)||Object.hasOwn(after.state||{},key))fields.push([label,before.state?.[key],after.state?.[key],key!=='trashed_at']);
-    if(item.kind==='publication')for(const [key,label]of [['title','회차 제목'],['authorComment','작가의 말']])
-      if(Object.hasOwn(before.draft||{},key)||Object.hasOwn(change.candidate?.draft||{},key))fields.push([label,before.draft?.[key],change.candidate?.draft?.[key]]);
-    const episodeId=data.episodeId||change.arguments?.episode;
-    if(episodeId){const a=(before.episodes||[]).find(ep=>String(ep.id)===String(episodeId)),b=(after.episodes||[]).find(ep=>String(ep.id)===String(episodeId));
-      for(const [key,label]of [['episode_number','대상 회차'],['title','회차 제목'],['status','회차 공개 상태']])if(a&&Object.hasOwn(a,key)||b&&Object.hasOwn(b,key))fields.push([label,a?.[key],b?.[key],key==='status']);}
-    const scroll=node(section,'div');scroll.className='cms-table-wrap';scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label','변경 요청 비교표');
-    const table=node(scroll,'table');table.className='cms-table';const header=node(node(table,'thead'),'tr');
-    for(const label of ['항목','검토 기준','변경 요청'])node(header,'th',label).scope='col';const body=node(table,'tbody');
-    for(const [label,a,b,translate]of fields){const row=node(body,'tr');row.className=a!==undefined&&b!==undefined&&JSON.stringify(a)!==JSON.stringify(b)?'admin-change-modified':'';node(row,'th',label).scope='row';node(row,'td',value(a,translate));node(row,'td',value(b,translate));}
-    if(!fields.length)node(section,'p','비교 가능한 작품 메타데이터가 없습니다. 아래 요청 내용과 본문·표지를 확인해주세요.');
-    const action=change.arguments?.action||item.action;
-    if(action)node(section,'p','요청 작업: '+({update:'작품 정보 수정',trash:'작품 삭제·휴지통 이동',restore:'작품 복구',withdraw:'회차 공개 중단','restore-episode':'회차 공개 복구','serial-state':'연재 상태 변경',publish:'공개 회차 수정',commit:'표지 변경'}[action]||action));
-    if(item.kind==='distribution'){
-      const details=node(section,'div');details.className='admin-change-values';node(details,'h4','연재 형태 변경 요청');
-      if(Object.hasOwn(data,'mode'))node(details,'p','요청 연재 형태: '+value(data.mode,true));
-      if(Array.isArray(data.externalLinks))node(details,'p','요청 외부 링크: '+value(data.externalLinks));
-      node(details,'p','이 요청의 검토 기준에는 이전 연재 형태·링크가 포함되지 않습니다.');
+    const add=(label,a,b,translated=false)=>{
+      if(!equal(a,b))fields.push([interfaceCopy(label),value(a,translated),value(b,translated)]);
+    };
+    // Compare only fields the author actually changed, not unrelated changes
+    // to the work that occurred after submission.
+    for(const [group,keys] of [
+      ['work',[['title','작품명'],['description','작품 소개'],['genre','장르'],['tags','태그'],['content_type','작품 종류'],['rating','이용등급'],['ai_usage_type','AI 사용']]],
+      ['state',[['visibility','공개 여부'],['serial_state','연재 상태'],['moderation_state','운영 제한'],['trashed_at','휴지통 이동']]]
+    ])for(const [key,label] of keys){
+      if(!Object.hasOwn(after[group]||{},key)||equal(base[group]?.[key],after[group][key]))continue;
+      add(label,live[group]?.[key],after[group][key],['content_type','rating','ai_usage_type','serial_state','visibility','moderation_state'].includes(key));
     }
-    if(item.kind==='publication'&&data.episodeNumber)node(section,'p','수정 요청 회차: '+data.episodeNumber+'화');
+    if(item.kind==='distribution'){
+      const dist=live.distribution;
+      if(dist){
+        add('연재 방식',dist.mode,data.mode,true);
+        add('외부 연재 링크',dist.externalLinks,data.externalLinks);
+      }else{
+        node(section,'p','요청 연재 형태: '+value(data.mode,true));
+        node(section,'p','요청 외부 링크: '+value(data.externalLinks));
+        node(section,'p','이 요청의 검토 기준에는 이전 연재 형태·링크가 포함되지 않습니다.');
+      }
+    }
+    if(item.kind==='operation'&&data.episodeId){
+      const episode=s=>(s.episodes||[]).find(ep=>String(ep.id)===String(data.episodeId));
+      const current=episode(live),requested=episode(after);
+      node(section,'p','#'+(current?.episode_number||requested?.episode_number||'—')+' · '+(current?.title||requested?.title||''));
+      add('회차 공개 상태',current?.status,requested?.status,true);
+    }
+    if(data.schedulePolicy==='CANCEL')node(section,'strong',interfaceCopy('기존 예약 취소 요청')+' · '+(change.candidate?.result?.cancelledSchedules??'—'));
+    if(item.kind==='publication'){
+      const a=live.draft||{},b=change.candidate?.draft||{};
+      add('회차 제목',a.title,b.title);add('작가의 말',a.authorComment,b.authorComment);
+      if(!equal(a.content,b.content)){
+        const diff=changedLines(a.content,b.content);
+        if(diff)add('본문',...diff);
+        else node(section,'p',interfaceCopy('변경 분량이 많습니다. 아래 전체 원고를 펼쳐 확인하세요.'));
+      }
+      if(!equal(a.contentDocument,b.contentDocument)&&a.content===b.content)
+        node(section,'p',interfaceCopy('본문 서식이 변경되었습니다. 전체 원고에서 확인하세요.'));
+      for(const [name,label] of [['writer','글'],['artist','그림'],['original','원작']])
+        add(label,a.webtoon?.credits?.[name],b.webtoon?.credits?.[name]);
+      const from=a.webtoon?.assetIds||[],to=b.webtoon?.assetIds||[];
+      if(from.length||to.length){
+        const positions=list=>list.flatMap((id,i)=>from[i]!==to[i]?['#'+(i+1)]:[]);
+        if(!equal(from,to))fields.push([interfaceCopy('변경된 이미지 위치'),value(positions(from)),value(positions(to))]);
+        const thumb=(draft,list)=>list.indexOf(draft.webtoon?.thumbnailAssetId)+1||'—';
+        if(a.webtoon?.thumbnailAssetId!==b.webtoon?.thumbnailAssetId||thumb(a,from)!==thumb(b,to))
+          fields.push([interfaceCopy('회차 썸네일'),thumb(a,from),thumb(b,to)]);
+      }
+    }
+    if(!fields.length){
+      if(item.kind!=='file')node(section,'p',interfaceCopy('추가로 변경된 항목이 없습니다.'));
+      return;
+    }
+    const scroll=node(section,'div');scroll.className='cms-table-wrap';scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label',interfaceCopy('변경 요청 비교표'));
+    const table=node(scroll,'table');table.className='cms-table';const header=node(node(table,'thead'),'tr');
+    for(const label of ['항목',change.current?'현재 공개본':'접수 당시 공개본','변경 요청본'])node(header,'th',interfaceCopy(label)).scope='col';
+    const body=node(table,'tbody');
+    for(const [label,a,b]of fields){
+      const row=node(body,'tr');row.className='admin-change-modified';node(row,'th',label).scope='row';
+      for(const [tag,text]of [['del',a],['ins',b]]){
+        const cell=node(row,'td');cell.dir='auto';cell.setAttribute('translate','no');
+        node(cell,tag,text);
+      }
+    }
+  }
+
+  function previewsFor(body,change,item,current){
+    if(!['file','publication'].includes(item.kind))return;
+    const before=change.current||change.baseline,after=change.candidate;
+    const cover=item.kind==='file';
+    if(cover&&before?.state?.cover_file_id===after?.after?.state?.cover_file_id){
+      node(body,'p',interfaceCopy('현재 표지와 같습니다.'));return;
+    }
+    const sides=[
+      [change.current?'current':'before',change.current?'현재 공개본':'접수 당시 공개본',before?.draft,change.current?change.currentPanels:change.beforePanels],
+      ['after','변경 요청본',after?.draft,change.afterPanels]
+    ];
+    function renderPair(parent,changedOnly){
+      const pair=node(parent,'div');pair.className='review-snapshots';
+      for(const [side,label,snapshot,panels]of sides){
+        const col=node(pair,'section');node(col,'h4',interfaceCopy(label));
+        if(cover?side!=='after'&&!before?.state?.cover_file_id:!snapshot){node(col,'p','—');continue;}
+        const content=node(col,'div');previews.add(content);
+        const load=(panel,_format,signal)=>window.WebNovelsAuth.api('/api/v2/admin/workflow?'+new URLSearchParams({action:'publication-image',changeId:item.id,side,...(panel.id?{panelId:panel.id}:{})}),{responseType:'blob',signal});
+        if(changedOnly){
+          const opposite=sides[side==='after'?0:1][2]?.webtoon?.assetIds||[];
+          const changed=new Set((snapshot.webtoon?.assetIds||[]).filter((asset,position)=>asset!==opposite[position]));
+          const images=(panels||[]).filter(panel=>changed.has(panel.assetId));
+          if(images.length)window.ReaderWebtoon.render(content,images,{load,valid:current});
+          else node(content,'p','—');
+        }else if(panels?.length)window.ReaderWebtoon.render(content,panels,{load,valid:current});
+        else if(cover)window.ReaderWebtoon.render(content,[{width:600,height:900}],{load,valid:current});
+        else window.ReaderContent.render(content,null,snapshot);
+      }
+    }
+    if(cover)return renderPair(body,false);
+    const from=before?.draft?.webtoon?.assetIds||[],to=after?.draft?.webtoon?.assetIds||[];
+    if(!equal(from,to))renderPair(body,true);
+    const full=node(body,'details');node(full,'summary',interfaceCopy('전체 원고 비교'));
+    full.ontoggle=()=>{
+      if(!full.open||!current())return;
+      full.ontoggle=null;renderPair(full,false);
+    };
   }
   async function render(root,valid,{pendingOnly=false,queue='pending',offset=0,workId,onDecision,expand=false,mount,notice}={}) {
     if(window.WEBNOVELS_CONFIG?.publicationChangeReviewEnabled!==true)return;
@@ -107,24 +212,18 @@
           body.setAttribute('aria-busy','true');
           try{
             const {change}=await api('publication-change',{changeId:item.id});if(!current())return;body.replaceChildren();
+            if(!item.decision&&change.resolved)return refresh(interfaceCopy('이미 처리된 요청입니다.'));
             comparison(body,change,item);
-            for(const [side,label,snapshot,panels]of [['before','요청 당시 공개본',change.baseline?.draft,change.beforePanels],['after','변경 요청본',change.candidate?.draft,change.afterPanels]]) {
-              if(item.kind==='file'&&side==='before'&&!change.baseline?.state?.cover_file_id)continue;
-              if(!snapshot&&item.kind!=='file')continue;
-              node(body,'h4',label);const content=node(body,'div');previews.add(content);
-              const load=(panel,_format,signal)=>window.WebNovelsAuth.api('/api/v2/admin/workflow?'+new URLSearchParams({action:'publication-image',changeId:item.id,side,...(panel.id?{panelId:panel.id}:{})}),{responseType:'blob',signal});
-              if(panels?.length)window.ReaderWebtoon.render(content,panels,{load,valid:current});
-              else if(item.kind==='file')window.ReaderWebtoon.render(content,[{width:600,height:900}],{load,valid:current});
-              else window.ReaderContent.render(content,null,snapshot);
-            }
+            previewsFor(body,change,item,current);
+            const stale=change.baselineChanged??item.baselineChanged;
             if(item.decision)return;
-            if(item.baselineChanged)node(body,'p',copy('The published version changed after submission. To avoid overwriting it, return this request with a reason and ask the author to resubmit.','접수 후 공개본이 변경되어 승인할 수 없습니다. 변경 내용을 확인한 뒤 반려 사유에 새 요청이 필요함을 안내하세요.','申請後に公開版が変更されました。理由を添えて差し戻し、再申請を依頼してください。','提交后公开版本已变更，无法批准。请说明原因并请作者重新提交。','تغيّرت النسخة المنشورة بعد الطلب. أعد الطلب مع توضيح السبب واطلب من المؤلف إعادة التقديم.')).setAttribute('role','note');
+            if(stale)node(body,'p',copy('The published version changed after submission. To avoid overwriting it, return this request with a reason and ask the author to resubmit.','접수 후 공개본이 변경되어 승인할 수 없습니다. 변경 내용을 확인한 뒤 반려 사유에 새 요청이 필요함을 안내하세요.','申請後に公開版が変更されました。理由を添えて差し戻し、再申請を依頼してください。','提交后公开版本已变更，无法批准。请说明原因并请作者重新提交。','تغيّرت النسخة المنشورة بعد الطلب. أعد الطلب مع توضيح السبب واطلب من المؤلف إعادة التقديم.')).setAttribute('role','note');
             else if(item.kind==='file')node(body,'p','새 표지의 원본 파일과 크롭 결과를 확인한 뒤 승인하세요.');
-            const label=node(body,'label','검토 사유 (3~500자)'),reason=node(label,'textarea');reason.maxLength=500;reason.minLength=3;reason.required=true;
+            const label=node(body,'label',interfaceCopy('검토 사유 (3~500자)')),reason=node(label,'textarea');reason.maxLength=500;reason.minLength=3;reason.required=true;
             const feedback=node(body,'p','');feedback.setAttribute('role','status');let pending=null,busy=false;
             for(const [decision,text]of [['APPROVE','승인하고 반영'],['REJECT','반려·공개본 유지']]) {
-              if(item.baselineChanged&&decision==='APPROVE')continue;
-              const commit=node(body,'button',text);commit.type='button';commit.className='btn btn-outline';commit.dataset.reviewDecision=decision;
+              if(stale&&decision==='APPROVE')continue;
+              const commit=node(body,'button',interfaceCopy(text));commit.type='button';commit.className='btn btn-outline';commit.dataset.reviewDecision=decision;
               commit.onclick=async()=>{
                 if(busy||!current())return;
                 if(!pending){if(reason.value.trim().length<3||reason.value.trim().length>500){feedback.textContent=interfaceCopy('검토 사유를 3~500자로 입력해주세요.');return;}pending={changeId:item.id,decision,reason:reason.value.trim()};}

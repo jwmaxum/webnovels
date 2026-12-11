@@ -16,7 +16,7 @@ export async function publicationChangeApi({ request, env, actor, db, readBody, 
     if (Object.keys(data).some(k => !['changeId', 'decision', 'reason'].includes(k)) || !['APPROVE', 'REJECT'].includes(data.decision) || typeof data.reason !== 'string' || data.reason.trim().length < 3 || data.reason.length > 500) fail(400, 'INVALID_FIELD');
   } else for (const key of keys) if (url.searchParams.has(key)) data[key] = url.searchParams.get(key);
   if (operation !== 'list' && operation !== 'minor-edits' && !uuid.test(data.changeId || '')) fail(400, 'INVALID_FIELD');
-  if (operation === 'image' && (!['before', 'after'].includes(data.side) || (data.panelId && !uuid.test(data.panelId)))) fail(400, 'INVALID_FIELD');
+  if (operation === 'image' && (!['current', 'before', 'after'].includes(data.side) || (data.panelId && !uuid.test(data.panelId)))) fail(400, 'INVALID_FIELD');
   if(operation==='list' && Object.keys(data).length){
     if(!['pending','done'].includes(data.queue)||!/^\d{1,8}$/.test(data.offset??'0')||
       (data.workId!==undefined&&!/^[1-9]\d{0,17}$/.test(data.workId)))fail(400,'INVALID_QUERY');

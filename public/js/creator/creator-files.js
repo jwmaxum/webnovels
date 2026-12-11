@@ -52,7 +52,7 @@
   for(const b of document.querySelectorAll?.('[data-file-section]')||[])b.setAttribute('aria-pressed',String(b.dataset.fileSection===section));
   render();
  }
- async function open(workId,{section:initialSection='import'}={}){
+ async function open(workId,{section:initialSection='import',reviewId}={}){
   if(actor()?.author?.status!=='APPROVED')throw Error('AUTHOR_REQUIRED');
   if(window.WEBNOVELS_CONFIG?.authorFilesEnabled!==true)throw Error('AUTHOR_FILES_NOT_ACTIVATED');
   reset();const turn=epoch,user=actor()?.userId;if(!user)throw Error('AUTHOR_REQUIRED');
@@ -76,6 +76,23 @@
   $('creatorCoverSave').textContent=work.hasPublicationHistory?interfaceCopy('표지 변경 검토 요청'):interfaceCopy('표지 저장');
   $('creatorCoverSave').disabled=true;
   showSection(initialSection);window.openModal('modalCreatorFiles');await listOriginals();
+  if(reviewId&&initialSection==='cover'){
+   assertOpen(turn,user);
+   const rejected=changes.find(item=>item.id===reviewId&&item.decision==='REJECT');
+   const source=rejected?.retry?.fields,selection=coverSelection;
+   try{
+    if(!source?.fileId)throw Error('FILE_NOT_FOUND');
+    const signed=await api('read',{workId,id:source.fileId});assertOpen(turn,user);
+    const response=await fetch(signed.url,{credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+    if(!response.ok)throw Error('FILE_NOT_FOUND');
+    const bytes=await response.arrayBuffer();assertOpen(turn,user);
+    if(selection!==coverSelection)return;
+    await selectCover(new File([bytes],source.filename||'cover.png'));assertOpen(turn,user);
+    if(selection+1===coverSelection)$('creatorFilesMessage').textContent=interfaceCopy('반려된 원본 표지를 불러왔습니다. 영역을 다시 조정하거나 다른 이미지를 선택하세요.')+' · '+rejected.reason;
+   }catch{
+    if(turn===epoch&&actor()?.userId===user&&selection===coverSelection)$('creatorFilesMessage').textContent=interfaceCopy('이전 표지를 불러오지 못했습니다. 이미지를 다시 선택하세요.');
+   }
+  }
  }
  async function convert(job,encoding='auto'){
   if(job.locked)throw Error('IMPORT_ALREADY_SENT');const bytes=job.bytes;

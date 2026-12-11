@@ -271,6 +271,84 @@
       <button type="button" class="btn btn-outline" id="cwTrash">${work.trashed_at?(review?'복구 검토 요청':'비공개로 복구'):(review?'삭제 검토 요청':'영구 삭제')}</button>${work.trashed_at && !review ? '<button type="button" class="btn btn-outline" id="cwPurge">영구 삭제</button>' : ""}</details>
       <button type="button" class="btn btn-ghost" id="cwReload" data-global-copy>최신 내용 불러오기 (입력 초기화)</button>`;
   }
+// The URL contains only a request ID. Restore fields from a fresh owner read,
+  // keeping the current version and every field outside the declined edit.
+  function editingReview(result,tab) {
+    if(tab!=='settings'||!location.search)return null;
+    const key=new URLSearchParams(location.search).get('review');
+    if(!key||result.work.trashed_at||result.work.moderation_state!=='CLEAR')return null;
+    const row=result.changeRequests?.find(item=>item.id===key&&item.decision==='REJECT'&&item.retry);
+    if(!row)return null;
+    const {action,fields}=row.retry;
+    if((row.kind==='work'&&action==='update'&&!fields.visibility)||row.kind==='distribution'||(row.kind==='operation'&&action==='serial-state'))return row;
+    return null;
+  }
+  function reviewHistory(result,seq,user,tab,leave) {
+    if(!result.changeRequests?.length)return;
+    const section=document.createElement('section');section.className='co-panel review-history';
+    const heading=document.createElement('h4');heading.textContent=interfaceCopy('발행 후 변경 검토 현황');section.append(heading);
+    const names={work:'작품 정보·삭제',publication:'회차 수정',operation:'공개·연재 상태',distribution:'연재 방식',file:'표지'};
+    const id=String(result.work.id);
+    const valid=()=>validRequest(seq,user)&&current===result.work;
+    for(const change of result.changeRequests){
+      const row=document.createElement('div');row.className='review-history-row';
+      const info=document.createElement('span');
+      info.textContent=interfaceCopy(names[change.kind]||'변경')+' · '+reviewStatus(change.decision)+' · #'+change.id.slice(0,8);
+      if(change.reviewOf)info.textContent+=' · '+interfaceCopy('재요청')+' #'+change.reviewOf.slice(0,8);
+      if(change.reason){const reason=document.createElement('p');reason.setAttribute('translate','no');reason.textContent=change.reason;info.append(reason);}
+      row.append(info);section.append(row);
+      if(change.decision!=='REJECT'||!change.retry||result.work.moderation_state!=='CLEAR')continue;
+      const {action,fields}=change.retry;
+      if(result.work.trashed_at&&action!=='restore')continue;
+      const retry=document.createElement('button');retry.type='button';retry.className='btn btn-outline btn-sm';
+      const fixed=['trash','restore','withdraw','restore-episode'].includes(action)||fields.visibility==='PRIVATE';
+      retry.textContent=interfaceCopy(fixed?'다시 검토 요청':'수정 후 재요청');
+      retry.onclick=async()=>{
+        if(!valid()||busy||retry.disabled||!leave())return;
+        retry.disabled=true;
+        try{
+          if(change.kind==='publication'){
+            if(fields.newer&&!window.confirm(interfaceCopy('반려 후 저장한 내용이 있습니다. 최신 원고를 열까요?')))return;
+            await window.CreatorDraftEditor.openWork(id,fields.draftId);
+            const opened=window.CreatorDraftEditor.getFileContext();
+            if(opened?.userId===user&&opened.id===fields.draftId&&String(opened.workId)===id)
+              window.showToast?.(interfaceCopy('반려 사유')+' · '+change.reason);
+          }else if(change.kind==='file'){
+            await window.CreatorFiles.open(id,{section:'cover',reviewId:change.id});
+          }else if(!fixed){
+            navigate('/creator/works/'+id+'/settings?review='+encodeURIComponent(change.id));
+          }else if(change.kind==='operation'){
+            const episode=result.episodes?.find(ep=>String(ep.id)===String(fields.episodeId));
+            if(!episode||!window.confirm('#'+episode.episode_number+' · '+episode.title+'\n'+interfaceCopy(action==='withdraw'?'회차 공개 중단을 다시 요청할까요?':'회차 공개 복구를 다시 요청할까요?')))return;
+            const saved=await window.CreatorOperations.api(action,id,{episodeId:fields.episodeId,reviewOf:change.id});
+            if(!saved?.reviewRequired)throw Error('UNCONFIRMED_REVIEW');
+            if(valid())await loadDetail(id,tab);
+          }else{
+            if(action==='restore'&&!window.confirm(interfaceCopy('작품 복원을 다시 요청할까요?')))return;
+            await mutate(action,{...fields,reviewOf:change.id},tab);
+          }
+        }catch(error){if(valid())document.getElementById('cwMessage').textContent=message(error);}
+        finally{if(valid())retry.disabled=false;}
+      };
+      row.append(retry);
+    }
+    root().append(section);
+  }
+  function showRevision(parent,edit) {
+    if(!parent||!edit)return;
+    const note=document.createElement('p');note.className='review-restore-note';note.setAttribute('role','status');
+    note.textContent=interfaceCopy('반려된 입력을 불러왔습니다. 수정 후 다시 검토를 요청하세요.');
+    const reason=document.createElement('span');reason.setAttribute('translate','no');reason.textContent=edit.reason;
+    note.append(reason);parent.prepend(note);
+    const submit=parent.querySelector('button[type="submit"]');
+    if(submit)submit.textContent=interfaceCopy('다시 검토 요청');
+    if(edit.kind==='work')for(const key of ['title','tags']){
+      const field=parent.querySelector('[name="'+key+'"]');
+      const group=field?.closest?.('details');if(group&&Object.hasOwn(edit.retry.fields,key))group.open=true;
+    }
+    note.tabIndex=-1;note.focus?.();note.scrollIntoView?.({block:'nearest'});
+  }
+
   async function loadDetail(id,tab='episodes') {
     window.CreatorDistribution?.reset();
     window.CreatorOperations?.reset();
@@ -280,7 +358,10 @@
     root().setAttribute?.('aria-busy','true');
     try {
       const result=await api('/'+id);if(!validRequest(seq,user))return;
-      current=result.work;root().innerHTML=detailHTML(current,result.episodes,tab,result.distributionEnabled===true);
+      current=result.work;
+      const edit=editingReview(result,tab),metadata=edit?.kind==='work'?edit:null;
+      const displayed=metadata?{...current,...metadata.retry.fields}:current;
+      root().innerHTML=detailHTML(displayed,result.episodes,tab,result.distributionEnabled===true);
       loadPrivateCovers(seq,user);
       const form=root().querySelector('#cwSettings'),initial=form?formSnapshot(form):null;
       const leave=()=>{
@@ -292,13 +373,13 @@
         }
         return validRequest(seq,user)&&!busy;
       };
-      if(result.changeRequests?.length){
-        const section=document.createElement('section');section.className='co-panel';
-        const heading=document.createElement('h4');heading.textContent=interfaceCopy('발행 후 변경 검토 현황');section.append(heading);
-        const names={work:'작품 정보·삭제',publication:'회차 수정',operation:'공개·연재 상태',distribution:'연재 방식',file:'표지'};
-        for(const change of result.changeRequests){const row=document.createElement('p');row.textContent=(names[change.kind]||interfaceCopy('변경'))+' · '+reviewStatus(change.decision)+(change.reason?' · '+change.reason:'');section.append(row);}root().append(section);
+      reviewHistory(result,seq,user,tab,leave);
+      if(tab==='settings'&&result.distributionEnabled===true){
+        const panel=root().querySelector('#cwDistributionPanel');
+        const dist=edit?.kind==='distribution'?edit:null;
+        window.CreatorDistribution?.mount(panel,current,dist);
+        if(dist)showRevision(panel,dist);
       }
-      if(tab==='settings'&&result.distributionEnabled===true)window.CreatorDistribution?.mount(root().querySelector('#cwDistributionPanel'),current);
       const drafts=root().querySelector('#cwDrafts');if(drafts)drafts.onclick=()=>{if(!drafts.disabled&&leave())return window.CreatorDraftEditor.openWork(id);};
       if(current.content_type==='WEBTOON'&&window.WEBNOVELS_CONFIG?.webtoonServiceEnabled!==true){
         const note=document.createElement('p');note.className='cw-help';
@@ -344,12 +425,18 @@
           if(missing){const input=root().querySelector('#'+missing[0]);const box=input?.closest?.('details');if(box)box.open=true;input?.setAttribute?.('aria-invalid','true');input?.focus();document.getElementById('cwMessage').textContent=missing[2]+interfaceCopy(' 작성 중인 정보만 보관하려면 설정 저장을 선택하세요.');return;}
         }
         for(const key of ['rating','ai_usage_type'])if(!data[key])delete data[key];
+        if(metadata)data.reviewOf=metadata.id;
         return mutate('update',data,tab,{writeAfterSave});
       };
       if(tab==='episodes')window.CreatorOperations?.episodes(root().querySelector('#cwEpisodeOperations'),id,current.serial_state);
       if(tab==='episodes')window.CreatorNovelTranslations?.mount(root().querySelector('#cwNovelTranslations'),current);
       if(tab==='reactions')window.CreatorOperations?.reactions(root().querySelector('#cwReactions'),id);
-      if(tab==='settings')window.CreatorOperations?.serial(current,root().querySelector('#cwSerialOperations'));
+      if(tab==='settings'){
+        const panel=root().querySelector('#cwSerialOperations'),serial=edit?.kind==='operation'?edit:null;
+        window.CreatorOperations?.serial(current,panel,serial);
+        if(serial)showRevision(panel,serial);
+        if(metadata)showRevision(form,metadata);
+      }
       return {work:current,epoch:seq};
     }catch(error){if(validRequest(seq,user))root().innerHTML=`<p role="alert">${e(message(error))}</p><button type="button" class="btn btn-outline" onclick="CreatorWorks.loadFromRoute()" data-global-copy>다시 불러오기</button>`;}
     finally{if(validRequest(seq,user))root()?.setAttribute?.('aria-busy','false');}

@@ -246,7 +246,7 @@
     }catch(error){if(valid())root.textContent=interfaceCopy('회차를 불러오지 못했습니다. ')+reportError(error);}
     finally{if(valid())root.setAttribute('aria-busy','false');}
   }
-  async function serial(work,root){
+  async function serial(work,root,edit=null){
     if(!root||!active())return;
     root.innerHTML='<form id="coSerialForm"><h4 data-global-copy>연재 상태와 예약</h4>'+
       '<label data-global-copy>연재 상태 <select name="serialState" class="form-control">'+
@@ -258,10 +258,14 @@
       '<p data-global-copy>휴재·완결만 바꾸면 기존 예약은 계속 실행됩니다. 취소를 선택한 경우 실행 중인 예약과 충돌하면 변경 전체가 중단됩니다.</p>'+
       '<button type="submit" class="btn btn-primary" data-global-copy>연재 상태 저장</button></form><p id="coSerialMessage" role="status"></p>';
     const form=root.querySelector('form');form.elements.serialState.value=work.serial_state;
+    if(edit){
+      form.elements.serialState.value=edit.retry.fields.serialState;
+      form.elements.schedulePolicy.value=edit.retry.fields.schedulePolicy;
+    }
     form.onsubmit=async event=>{
       event.preventDefault();
       const message=root.querySelector('#coSerialMessage');
-      const data={serialState:form.elements.serialState.value,
+      const data={serialState:form.elements.serialState.value,...(edit?{reviewOf:edit.id}:{}),
         schedulePolicy:form.elements.schedulePolicy.value,version:String(work.version)};
       try{
         const result=await api('serial-state',work.id,data);

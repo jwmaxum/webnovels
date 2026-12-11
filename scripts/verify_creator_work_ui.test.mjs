@@ -20,6 +20,30 @@ function setup({storage=new Map(),path='/creator/works',responses=[]}={}){
   context.window=context;vm.createContext(context);vm.runInContext(readiness,context);vm.runInContext(source,context);
   return {ui:context.CreatorWorks,context,root,count,storage,calls,node,responses,setActor:v=>{actor=v;}};
 }
+test('declined fields are restored only for the selected request and sent with the latest version',async()=>{
+  const id=randomUUID(),live={...work,title:'New title',version:'8',visibility:'PUBLIC',hasPublicationHistory:true};
+  const request={decision:'REJECT',kind:'work',id,reason:'Please revise',retry:{action:'update',fields:{description:'saved <draft>',tags:['romance']}}};
+  const s=setup({path:'/creator/works/30/settings',responses:[{work:live,episodes:[],changeRequests:[request]},{reviewRequired:true,changeId:randomUUID()},{work:live,episodes:[]}]});
+  s.context.URLSearchParams=URLSearchParams;s.context.location.search='?review='+id;
+  const make=()=>({children:[],append(...nodes){this.children.push(...nodes);},setAttribute(){},querySelector:()=>null});
+  s.context.document.createElement=make;s.root.append=()=>{};
+  const select=s.root.querySelector.bind(s.root);
+  s.root.querySelector=selector=>{
+    const node=select(selector);
+    if(selector==='#cwSettings'&&node){node.prepend=n=>{node.note=n;};node.querySelector=()=>null;}
+    return node;
+  };
+  await s.ui.loadFromRoute();
+  assert.match(s.root.innerHTML,/saved &lt;draft&gt;/);assert.match(s.root.innerHTML,/New title/);
+  assert.match(s.root.innerHTML,/value="romance"/);assert.equal(s.calls.length,1);
+  const form=s.root.querySelector('#cwSettings');
+  assert.equal(form.note.children[0].textContent,'Please revise');
+  form.values=[['title','New title'],['description','my edit'],['genre',''],['tags','romance']];
+  await form.onsubmit({preventDefault(){}});
+  const sent=JSON.parse(s.calls[1].options.body);
+  assert.equal(sent.reviewOf,id);assert.equal(sent.version,'8');assert.equal(sent.description,'my edit');
+  assert.equal(sent.title,'New title');assert.equal(s.calls.length,3);
+});
 test('empty list differs from unavailable; retry restores real list and cursor appends',async()=>{
   const s=setup({responses:[{works:[],nextCursor:null},new Error('offline'),{works:[work],nextCursor:'30'},{works:[{...work,id:'31'}],nextCursor:null}]});
   await s.ui.loadFromRoute();assert.match(s.root.innerHTML,/첫 작품 등록하기/);

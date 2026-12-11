@@ -401,6 +401,88 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     assert.equal((await one('select count(*)::int n from authoring.publication_change_decisions where change_id=$1',[kept])).n,0);
   } finally {await db.exec('rollback');}
   await db.exec(await source('launch/063_private_work_purge'));
+  const revisionSql=await source('launch/090_review_revision');
+  await db.exec(revisionSql);await db.exec(revisionSql);
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('set role '+role);
+    for(const fn of ['review_context','review_retry_fields'])
+      await assert.rejects(db.query('select authoring.'+fn+'(null)'),/permission denied/);
+    await db.exec('reset role');
+  }
+  await db.exec('begin');
+  try {
+    await db.query('insert into authoring.publication_history(work_id) values ($1) on conflict do nothing',[workId]);
+    const owner=async (who=reader)=>(await one("select public.creator_works($1,'get',$2) r",[who,workId])).r;
+    const edit=async (data,who=reader)=>(await one("select public.creator_works($1,'update',$2,$3) r",[who,workId,JSON.stringify(data)])).r;
+    const review=async (changeId,decision)=>(await one('select public.admin_publication_changes($1,$2,$3) r',[admin,decision?'decide':'detail',JSON.stringify(decision?{changeId,decision,reason:'Please revise'}:{changeId})])).r;
+    const original=(await owner()).work;
+    const data={version:original.version,title:original.title,description:'New proposal',tags:['romance']};
+    const first=await edit(data);assert.equal(first.reviewRequired,true,JSON.stringify(first));
+    assert.equal((await owner()).changeRequests.find(c=>c.id===first.changeId).retry,null);
+    const detail=(await review(first.changeId)).change;
+    assert.equal(detail.current.work.title,original.title);
+    assert.equal(detail.baselineChanged,false);
+    assert.equal(detail.candidate.after.work.description,'New proposal');
+    assert.equal((await edit({...data,reviewOf:first.changeId})).status,404);
+    await db.query("update public.works set title='Later title' where id=$1",[workId]);
+    const stale=(await review(first.changeId)).change;
+    assert.equal(stale.current.work.title,'Later title');assert.equal(stale.baselineChanged,true);
+    assert.equal((await review(first.changeId,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
+    assert.equal((await review(first.changeId,'REJECT')).decision,'REJECT');
+    const declined=(await owner()).changeRequests.find(c=>c.id===first.changeId);
+    assert.deepEqual(declined.retry,{action:'update',fields:{description:data.description,tags:data.tags}});
+    assert.ok(!(await owner(limited)).changeRequests);
+    const revised={...declined.retry.fields,version:original.version,reviewOf:first.changeId};
+    assert.ok((await edit(revised,limited)).error);
+    const next=await edit(revised);
+    assert.equal(next.reviewRequired,true,JSON.stringify(next));assert.notEqual(next.changeId,first.changeId);
+    assert.equal((await edit(revised)).changeId,next.changeId);
+    assert.equal((await edit({...revised,description:'duplicate'})).status,409);
+    const history=(await owner()).changeRequests;
+    assert.equal(history.find(c=>c.id===first.changeId).retry,null);
+    assert.equal(history.find(c=>c.id===next.changeId).reviewOf,first.changeId);
+    assert.equal((await owner()).work.description,original.description);
+    assert.equal((await review(next.changeId,'APPROVE')).decision,'APPROVE');
+    assert.equal((await owner()).work.description,data.description);
+    assert.equal((await owner()).work.title,'Later title');
+    const book=(await one("select public.creator_works($1,'create',null,$2,$3) r",[reader,JSON.stringify({title:'Review fixture',contentType:'NOVEL'}),crypto.randomUUID()])).r.work.id;
+    await db.query("update public.works set description='Review fixture',genre=array['Fantasy'] where id=$1",[book]);
+    await db.query("update authoring.work_state set rating_confirmed=true,ai_confirmed=true where work_id=$1",[book]);
+    const save=async(id,rev,content)=>(await one("select public.creator_drafts($1,'save',$2,$3,$4,$5) r",
+      [reader,book,id,JSON.stringify({expectedRevision:rev,title:'Chapter',content,authorComment:''}),crypto.randomUUID()])).r;
+    const publish=async(id,revision)=>(await one("select public.creator_publications_v18($1,'publish',$2,$3,null,$4,$5) r",
+      [reader,book,id,JSON.stringify({revision,episodeNumber:1,mode:'NOW',rightsConfirmed:true}),crypto.randomUUID()])).r;
+    const initialId=crypto.randomUUID(),draftId=crypto.randomUUID();
+    await save(initialId,'0','Published text');
+    const originalEpisode=await publish(initialId,'1');
+    assert.ok(originalEpisode.publication,JSON.stringify(originalEpisode));
+    await db.query("select public.creator_publications_v18($1,'begin-edit',$2,$3,$4,'{}',$5)",[reader,book,draftId,originalEpisode.publication.episodeId,crypto.randomUUID()]);
+    await save(draftId,'1','Proposed chapter');
+    const chapter=await publish(draftId,'2');
+    assert.ok(chapter.reviewRequired,JSON.stringify(chapter));
+    const chapterDiff=(await review(chapter.changeId)).change;
+    assert.equal(chapterDiff.current.draft.content,'Published text');
+    assert.equal(chapterDiff.candidate.draft.content,'Proposed chapter');
+    assert.equal(chapterDiff.baselineChanged,false);
+    await review(chapter.changeId,'REJECT');
+    const revisions=async()=>(await one("select public.creator_works($1,'get',$2) r",[reader,book])).r.changeRequests;
+    assert.equal((await revisions()).find(c=>c.id===chapter.changeId).retry.fields.draftId,draftId);
+    await save(draftId,'2','Further corrections');
+    assert.equal((await revisions()).find(c=>c.id===chapter.changeId).retry.fields.newer,true);
+    const nextChapter=await publish(draftId,'3');assert.notEqual(nextChapter.changeId,chapter.changeId);
+    assert.equal((await review(nextChapter.changeId)).change.current.draft.content,'Published text');
+    const uploadId=crypto.randomUUID();
+    const files=async (action,key,payload={},who=reader)=>(await one("select public.creator_files($1,$2,$3,$4,$5) r",[who,action,book,key,JSON.stringify(payload)])).r;
+    const version=(await one('select version::text v from authoring.work_state where work_id=$1',[book])).v;
+    await files('prepare',uploadId,{kind:'COVER',version,filename:'proposal.png',size:1000,sha256:'a'.repeat(64),derivativeSha:'b'.repeat(64),derivativeSize:500});
+    const coverRequest=await files('commit',uploadId);assert.ok(coverRequest.changeId,JSON.stringify(coverRequest));
+    const sourceId=(await one('select file_id from authoring.file_jobs where user_id=$1 and id=$2',[reader,uploadId])).file_id;
+    assert.equal((await files('read',sourceId)).status,404);
+    await review(coverRequest.changeId,'REJECT');
+    assert.equal((await revisions()).find(c=>c.id===coverRequest.changeId).retry.fields.fileId,sourceId);
+    assert.equal((await files('read',sourceId)).bucket,'authoring-originals');
+    assert.ok((await files('read',sourceId,{},limited)).error);
+  } finally {await db.exec('rollback');}
   const purgeSql=await source('launch/068_empty_trash');await db.exec(purgeSql);await db.exec(purgeSql);
   {const rates=await source('launch/069_global_price_finance');
   await db.exec(rates);await db.exec(rates);

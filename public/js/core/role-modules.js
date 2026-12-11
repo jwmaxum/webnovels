@@ -10,15 +10,15 @@
       '/js/creator/draft-engine.js?v=20261031r8', '/js/creator/draft-store.js?v=20261101r12',
       '/js/creator/draft-diff.js?v=105', '/js/creator/creator-readiness.js?v=20261211bx2',
       '/js/creator/serial-tools.js?v=20261211bx4', '/js/creator/creator-webtoon.js?v=20261211bx4', '/vendor/manuscript-paste.js?v=20261031r9', '/js/creator/creator-rich-editor.js?v=20261209b', '/js/creator/creator-editor.js?v=20261209e',
-      '/js/creator/creator-publications.js?v=20261211details', '/js/creator/creator-recovery.js?v=123', '/js/creator/creator-files.js?v=20261211review',
+      '/js/creator/creator-publications.js?v=20261211details', '/js/creator/creator-recovery.js?v=123', '/js/creator/creator-files.js?v=20261211rev90',
       '/js/shared/settlement-transfer.js?v=20261211a', '/js/creator/creator-settlement.js?v=20261211wp', '/js/shared/settlement-readiness.js?v=20261102op12', '/js/shared/payout-workflow.js?v=20261102op11', '/js/shared/payouts-test.js?v=20261102op11', '/js/creator/creator-dashboard.js?v=20261103op13', '/js/creator/creator.js?v=20261101r13',
-      '/js/creator/creator-works.js?v=20261211review', '/js/creator/creator-distribution.js?v=124',
-      '/js/creator/creator-operations.js?v=20261211bx5'
+      '/js/creator/creator-works.js?v=20261211rev90', '/js/creator/creator-distribution.js?v=20261211rev90',
+      '/js/creator/creator-operations.js?v=20261211rev90'
     ],
     admin: [
       '/js/creator/draft-diff.js?v=105',
       '/js/admin/admin.js?v=20261012', '/js/shared/settlement-transfer.js?v=20261211a', '/js/admin/admin-settlement-review.js?v=20261101r13', '/js/shared/settlement-readiness.js?v=20261102op12', '/js/shared/payout-workflow.js?v=20261102op11', '/js/shared/payouts-test.js?v=20261102op11', '/js/admin/admin-console.js?v=20261211bx3',
-      '/js/admin/admin-recovery.js?v=123', '/js/admin/admin-publication-changes.js?v=20261211review', '/js/admin/admin-workflow.js?v=20261211a', '/js/admin/admin-beta-operations.js?v=20261031r6', '/js/admin/admin-navigation.js?v=20261204', '/js/admin/admin-members.js?v=20261211b', '/js/admin/admin-display.js?v=20261211bx6', '/js/admin/admin-points-test.js?v=20261102op04', '/js/admin/admin-topups.js?v=20261102op05', '/js/admin/admin-operations.js?v=20261211a',
+      '/js/admin/admin-recovery.js?v=123', '/js/admin/admin-publication-changes.js?v=20261211rev90', '/js/admin/admin-workflow.js?v=20261211a', '/js/admin/admin-beta-operations.js?v=20261031r6', '/js/admin/admin-navigation.js?v=20261204', '/js/admin/admin-members.js?v=20261211b', '/js/admin/admin-display.js?v=20261211bx6', '/js/admin/admin-points-test.js?v=20261102op04', '/js/admin/admin-topups.js?v=20261102op05', '/js/admin/admin-operations.js?v=20261211a',
       '/js/admin/virtual-accounts.js?v=111'
     ]
   };

@@ -13,6 +13,21 @@ function setup(){
 }
 const file=(name,content)=>({name,size:new TextEncoder().encode(content).length,arrayBuffer:async()=>new TextEncoder().encode(content).buffer});
 
+test('an author restores the declined original for recropping without uploading or approving',async()=>{
+ const {c,get}=setup(),paths=[];
+ c.File=File;c.CreatorFileImage={dimensions(){}};c.createImageBitmap=async file=>({width:600,height:900,name:file.name,close(){}});
+ c.fetch=async(url,options)=>{assert.equal(url,'https://storage.test/signed');assert.equal(options.credentials,'omit');return new Response('image');};
+ c.WebNovelsAuth.api=async(path,options)=>{
+  paths.push(path);assert.ok(!options?.method);
+  if(path.includes('/works/'))return {work:{id:'10',version:'5'},changeRequests:[{id:'old',kind:'file',decision:'REJECT',reason:'Crop again',retry:{fields:{fileId:'original',filename:'old.png'}}}]};
+  if(path.includes('/read/'))return {url:'https://storage.test/signed'};
+  return {files:[]};
+ };
+ await c.CreatorFiles.open('10',{section:'cover',reviewId:'old'});
+ assert.ok(paths.some(path=>path.endsWith('/read/original?workId=10')));
+ assert.match(get('creatorFilesMessage').textContent,/Crop again/);assert.equal(get('creatorCoverSave').disabled,false);
+});
+
 for (const reviewed of [false, true]) {
  test('cover save ' + (reviewed ? 'receives a single review receipt and shows the decision after reopening' : 'refreshes the work with the committed file and revision'), async () => {
   const {c,get,saved}=setup(),updates=[],writes=[];

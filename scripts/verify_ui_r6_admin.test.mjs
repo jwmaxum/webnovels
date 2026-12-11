@@ -30,6 +30,59 @@ function setup({permissions=['CONTENT_REVIEW'],handler,superAdmin=false}={}){
 }
 const button=(root,label)=>root.querySelectorAll('button').find(node=>node.textContent===label);
 
+test('comparison uses the current version, excludes untouched fields and highlights only changed lines',async()=>{
+ const item={...record,kind:'publication',action:'publish'};
+ const live={title:'Live',content:'Same intro\nOld line\nSame ending',authorComment:'unchanged'};
+ const draft={...live,content:'Same intro\n<em>New line</em>\nSame ending'};
+ const response={baseline:{work:{title:'Old title'},draft:{...live,content:'Outdated'}},
+   current:{work:{title:'Latest unrelated title'},draft:live},candidate:{after:{work:{title:'Old title'}},draft},baselineChanged:true};
+ const app=setup({handler:a=>a==='publication-changes'?{changes:[item]}:{change:response}});
+ vm.runInContext(await readFile('public/js/creator/draft-diff.js','utf8'),app.context);
+ await app.review.render(app.root,app.valid,{expand:true});
+ const table=app.root.querySelectorAll('table')[0];
+ assert.match(table.textContent,/현재 공개본/);
+ assert.doesNotMatch(table.textContent,/Outdated|Same intro|Same ending|unchanged|Latest unrelated title|Old title/);
+ assert.match(table.querySelectorAll('del')[0].textContent,/L2  Old line/);
+ assert.match(table.querySelectorAll('ins')[0].textContent,/L2  <em>New line<\/em>/);
+ assert.equal(app.root.querySelectorAll('em').length,0);
+ assert.ok(!button(app.root,'승인하고 반영'));assert.ok(button(app.root,'반려·공개본 유지'));
+ const full=app.root.querySelectorAll('details')[0];
+ assert.doesNotMatch(full.textContent,/Same intro/);full.open=true;full.ontoggle();
+ assert.match(full.textContent,/Same intro/);
+});
+
+test('webtoon comparison loads changed images only until full preview is opened',async()=>{
+ const draft=assetIds=>({webtoon:{assetIds,credits:{writer:'A'}}});
+ const change={current:{draft:draft(['one','old'])},candidate:{draft:draft(['one','new'])},
+  currentPanels:[{assetId:'one'},{assetId:'old'}],afterPanels:[{assetId:'one'},{assetId:'new'}]};
+ const app=setup({handler:a=>a==='publication-changes'?{changes:[{...record,kind:'publication'}]}:{change}});
+ const seen=[];app.context.ReaderWebtoon.render=(_el,panels)=>seen.push(panels.map(p=>p.assetId).join(','));
+ await app.review.render(app.root,app.valid,{expand:true});
+ assert.deepEqual(seen,['old','new']);
+ const full=app.root.querySelectorAll('details')[0];full.open=true;full.ontoggle();
+ assert.deepEqual(seen,['old','new','one,old','one,new']);
+});
+
+test('live cover and submitted cover use separate authorized image sides',async()=>{
+ const app=setup({handler:a=>a==='publication-changes'?{changes:[{...record,kind:'file'}]}:{change:{
+   baseline:{state:{cover_file_id:'a'}},current:{state:{cover_file_id:'b'}},candidate:{after:{state:{cover_file_id:'c'}}}
+ }}});
+ const loads=[];app.context.ReaderWebtoon.render=(_el,panels,options)=>loads.push(options.load(panels[0]));
+ await app.review.render(app.root,app.valid,{expand:true});await Promise.all(loads);
+ assert.deepEqual(app.calls.filter(c=>c.action==='publication-image').map(c=>new URL(c.url,'https://app.test').searchParams.get('side')),['current','after']);
+});
+
+test('an already reviewed request is refreshed before showing any decision controls',async()=>{
+ let resolved=false;
+ const app=setup({handler:action=>{
+   if(action==='publication-changes')return {pending:resolved?0:1,done:resolved?1:0,changes:resolved?[]:[record]};
+   resolved=true;return {change:{resolved:'REJECT'}};
+ }});
+ await app.review.render(app.root,app.valid,{expand:true});
+ assert.ok(!button(app.root,'승인하고 반영'));assert.ok(button(app.root,'검토 완료 1건'));
+ assert.equal(app.calls.filter(c=>c.options).length,0);
+});
+
 test('publication comparison uses supplied public/request fields and text without exposing arbitrary snapshot properties',async()=>{
   const unsafe=structuredClone(change);unsafe.baseline.work.title='<img onerror=1>';unsafe.candidate.after.work.title='constructor';
   const app=setup({handler:action=>action==='publication-changes'?{changes:[{...record,title:'<svg onload=1>'}]}:{change:unsafe}});

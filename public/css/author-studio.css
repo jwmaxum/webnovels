@@ -248,3 +248,10 @@
   #view-creator .studio-episode-table td[data-label]:not(:last-child) { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.25rem; }
   #view-creator .studio-episode-table td[data-label]:not(:last-child)::before { content:attr(data-label); color:var(--text-secondary); font-weight:400; }
 }
+
+/* Author-only review history and resubmission. */
+#creatorWorksContainer .review-history-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-block: 10px; border-block-start: 1px solid var(--border-default); }
+#creatorWorksContainer .review-history-row > span { flex: 1 1 18rem; min-width: 0; overflow-wrap: anywhere; }
+#creatorWorksContainer .review-history-row p { margin: 4px 0 0; color: var(--text-secondary); white-space: pre-wrap; }
+#creatorWorksContainer .review-restore-note { border-inline-start: 3px solid var(--color-primary-800); padding: 10px 12px; background: var(--color-primary-50); color: var(--text-strong); overflow-wrap: anywhere; }
+#creatorWorksContainer .review-restore-note span { display: block; margin-block-start: 4px; white-space: pre-wrap; }

@@ -39,8 +39,15 @@
 #view-admin-cms .admin-change-comparison { display: block; margin-block: 20px; padding: 16px; border: 1px solid var(--border-default); border-radius: 10px; }
 #view-admin-cms .admin-change-comparison .cms-table { min-width: 560px; }
 #view-admin-cms .admin-change-values { padding: 12px; background: var(--bg-subtle); overflow-wrap: anywhere; }
-#view-admin-cms .admin-change-modified td { background: var(--selected-bg); }
-#view-admin-cms .admin-change-comparison td { white-space: pre-wrap; }
+#view-admin-cms .admin-change-comparison td { white-space: pre-wrap; overflow-wrap: anywhere; vertical-align: top; }
+#view-admin-cms .admin-change-comparison table { table-layout: fixed; width: 100%; }
+#view-admin-cms .admin-change-comparison th:first-child { width: 22%; overflow-wrap: anywhere; }
+#view-admin-cms .admin-change-modified del { color: var(--text-error); background: var(--color-error-bg); text-decoration: none; }
+#view-admin-cms .admin-change-modified ins { color: var(--text-success); background: var(--color-success-bg); text-decoration: none; }
+#view-admin-cms .admin-change-modified :is(del,ins) { display: block; padding: 6px 9px; border-inline-start: 3px solid currentColor; }
+#view-admin-cms .review-snapshots { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); gap: 16px; }
+#view-admin-cms .review-snapshots > section { min-width: 0; overflow-wrap: anywhere; }
+#view-admin-cms .review-snapshots img { max-width: 100%; height: auto; }
 #view-admin-cms .cms-curation { min-width: 240px; }
 #view-admin-cms .cms-permissions label { line-height: 1.6; }
 #view-admin-cms .beta-operations-panel { margin-block: 20px; padding: 20px; box-shadow: none; }

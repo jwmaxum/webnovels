@@ -19,6 +19,16 @@ function setup({author=true,role=null,status='APPROVED',result={works:[],nextCur
   const request=(path='',{method='GET',body,origin='https://app.test',key,bindings=env}={})=>api(new Request('https://app.test/api/v2/creator/works'+path,{method,headers:{Authorization:'Bearer real.jwt.token',...(origin?{Origin:origin}:{}),...(key?{'Idempotency-Key':key}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),bindings);
   return {calls,request};
 }
+test('review parent requires a valid UUID and active review, and passes the authenticated owner to SQL',async()=>{
+  const {request,calls}=setup({result:{reviewRequired:true,changeId:uid}});
+  const bindings={...env,AUTHOR_PUBLICATION_REVIEW_ENABLED:'true'},body={version:'7',title:'Edited',reviewOf:uid};
+  assert.equal((await request('/2',{method:'PATCH',body})).status,400);
+  assert.equal((await request('/2',{method:'PATCH',body:{...body,reviewOf:'not-id'},bindings})).status,400);
+  assert.equal((await request('/2',{method:'PATCH',body,bindings})).status,200);
+  const updates=calls.filter(c=>c.path.endsWith('/creator_works'));
+  assert.equal(updates.length,1);assert.equal(updates[0].body.p_user_id,uid);
+  assert.deepEqual(updates[0].body.p_data,body);
+});
 test('author-only gate: reader and admin cannot use creator identity; inactive author blocked',async()=>{
   for(const options of [{author:false},{author:false,role:'SUPER_ADMIN'},{status:'SUSPENDED'}]){
     const s=setup(options);assert.equal((await s.request()).status,403);assert.ok(!s.calls.some(c=>c.path.endsWith('/creator_works')));
