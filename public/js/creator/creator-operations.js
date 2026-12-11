@@ -115,6 +115,7 @@
           message.textContent=interfaceCopy('발행본을 열었습니다. 수정 중인 원고와 예약본은 반영되지 않습니다.');preview.focus();preview.scrollIntoView?.({block:'start'});
         }catch(error){if(current()){closePreview();message.textContent=interfaceCopy('발행본을 불러오지 못했습니다. ')+reportError(error);}}
       };
+      void window.WorkLanguages?.owner(root,workId,valid);
       let page=0;
       const render=()=>{
         if(!valid())return;

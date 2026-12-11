@@ -421,6 +421,7 @@
   }
   function episodeRow(ep, id, collection, finale = false) {
     const row = link('', `/read/${id}/${ep.episodeNumber}`, 'episode-row discovery-episode');
+    row.setAttribute('data-language-episode',String(ep.episodeNumber));
     const copy = () => window.ReaderI18n?.episode(id, ep) || ep;
     const title = message('span', () => (finale ? '[' + (window.StudioMenus?.text('Final episode') || t('완결')) + '] ' : '') + copy().title, 'discovery-episode-title');
     title.dir = 'auto';
@@ -450,6 +451,7 @@
       const rows = result.episodes.map((ep,i) => episodeRow(ep,id,collection,
         activeWork?.isCompleted && !result.nextCursor && i===result.episodes.length-1));
       if (append) el?.append(...rows); else el?.replaceChildren(...rows);
+      void window.WorkLanguages?.reader(id,()=>request===detailRequest&&id===detailId);
       if (!rows.length && !append) status(el, '공개된 회차가 없습니다.');
       episodeCursor = result.nextCursor; pager?.replaceChildren();
       if (episodeCursor) pager?.append(button('회차 더 보기', () => loadEpisodes(id, request, true)));
@@ -524,6 +526,7 @@
     $('detailEpisodePager')?.replaceChildren(); $('detailExternalLinks')?.replaceChildren();
     if($('detailShareLink')){$('detailShareLink').hidden=true;$('detailShareLink').removeAttribute('href');}
     ['detailTitle','detailAuthor','detailGenreBadge','detailRatingBadge','detailAiBadge','detailDescription','detailDates','detailPublicationStatus','detailContentType'].forEach(key => localized($(key), ''));
+    if ($('detailLanguages')) $('detailLanguages').hidden=true;
     if ($('detailOriginalLanguage')) $('detailOriginalLanguage').hidden = true;
     localized($('detailEpisodesHeading'), '공개 회차');
     if ($('detailCoverImg')) { $('detailCoverImg').removeAttribute('src'); localized($('detailCoverImg'), '', 'alt'); }
@@ -610,6 +613,7 @@
     }
     if ($('modalSearch')?.classList.contains('active')) search($('globalSearchInput')?.value || '');
   });
+  window.addEventListener?.('pageshow',event=>{if(event.persisted&&detailId&&activeWork){const id=detailId;void window.WorkLanguages?.reader(id,()=>id===detailId);}});
   window.toggleDiscoverExcludeTag = tag => toggleExcludeTag(tag);
   window.setDiscoverWeekday = day => setWeekday(day);
   window.toggleDiscoverNewBooster = () => toggleNewBooster();

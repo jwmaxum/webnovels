@@ -2,7 +2,7 @@
   'use strict';
   const path='/api/v2/creator/novel-translations';
   const languages={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية'};
-  const states={PROCESSING:'처리 중 · 중복 요청 차단',FAILED:'생성 실패 · 운영자 확인 필요',DRAFT:'검수 대기',APPROVED:'승인·공개'};
+
   function node(tag,text,classes){
     const el=document.createElement(tag);
     if(text)el.textContent=text;
@@ -91,6 +91,8 @@
     if(!root||work.content_type!=='NOVEL')return;
     const user=window.WebNovelsAuth.getActor()?.userId,workId=String(work.id);
     const live=()=>!!user&&root.isConnected&&window.WebNovelsAuth.getActor()?.userId===user;
+    const summary=root.querySelector('summary');
+    if(summary)window.WorkLanguages.label(summary,()=>window.WorkLanguages.t('queue'));
     const body=node('div'),status=node('p');status.setAttribute('role','status');
     root.append(body,status);
     const get=extra=>window.WebNovelsAuth.api(path+'?'+new URLSearchParams({workId,...extra}));
@@ -139,6 +141,50 @@
         say('');return;
       }
       body.append(node('p',(window.GlobalUI?.text('번역 동의 완료')||'Consent recorded')+' · '+(state.glossaryVersion?(window.GlobalUI?.text('용어집 버전')||'Glossary version')+' '+state.glossaryVersion:(window.GlobalUI?.text('기본 번역 용어 사용')||'Default terminology'))));
+const queue=node('section',null,'translation-queue');
+      const tools=window.WorkLanguages,{t,label:bind}=tools;
+      const heading=bind(node('h4'),()=>t('queue'));
+      queue.append(heading);body.append(queue);
+      let report;
+      try{report=await tools.review(workId);}catch{
+        if(!live()||seq!==epoch)return;
+        queue.append(bind(node('p'),()=>t('unavailable')));
+        bind(button('',()=>load(previous),queue),()=>t('refresh'));
+        return;
+      }
+      if(!live()||seq!==epoch)return;
+      if(report.pin){
+        const {episodeId,versionId,number}=report.pin;
+        queue.append(bind(node('p'),()=>t('CHANGED')+' · #'+number));
+        bind(button('',async()=>{
+          if(!window.confirm(t('changed'))){say('');return;}
+          await tools.review(workId,{action:'restart',episodeId,versionId});
+          await load({episodeId});
+        },queue,'btn btn-primary'),()=>t('restart'));
+        say('');return;
+      }
+      const needs=item=>['DRAFT','CHANGED','FAILED'].includes(item.status);
+      const waiting=report.items.filter(needs);
+      const tabs=node('div'),entries=node('div');queue.append(tabs,entries);
+      const filters=[];
+      function filter(pending){
+        for(const [b,value] of filters)b.setAttribute('aria-pressed',String(value===pending));
+        entries.replaceChildren();
+        for(const item of pending?waiting:report.items){
+          if(!languages[item.locale])continue;
+          const b=node('button',null,'btn btn-outline');b.type='button';
+          bind(b,()=>'#'+item.number+' · '+languages[item.locale]+' · '+t(item.status));
+          b.onclick=()=>choose(String(item.episodeId),item.locale);
+          entries.append(b);
+        }
+      }
+      for(const [key,pending,count] of [['attention',true,waiting.length],['all',false,report.items.length]]){
+        const b=bind(node('button',null,'btn btn-outline'),()=>t(key)+' · '+count);
+        b.type='button';b.onclick=()=>filter(pending);tabs.append(b);filters.push([b,pending]);
+      }
+      filter(waiting.length>0);
+      if(!previous&&waiting.length)previous=waiting[0];
+
       if(!state.episodes?.length){body.append(node('p','공개된 무료 회차가 없습니다.'));say('');return;}
       if(Number.isSafeInteger(state.remainingCharacters)){
         const limit=node('p');body.append(limit);
@@ -150,12 +196,35 @@
       const preferred=previous?.locale||window.ReaderI18n?.locale?.();
       if(Object.hasOwn(languages,preferred))locale.value=preferred;
       const editor=node('section');body.append(editor);
+      let selected=[episode.value,locale.value],dirty=false;
+      editor.addEventListener('input',()=>{dirty=true;});
+      function choose(id,lang){
+        if(busy||!live()||(dirty&&!window.confirm(t('discard')))){
+          [episode.value,locale.value]=selected;return;
+        }
+        episode.value=id;locale.value=lang;selected=[id,lang];dirty=false;
+        editor.replaceChildren();detail().catch(()=>say('회차 번역을 불러오지 못했습니다.'));
+      }
+      bind(button('',async()=>{if(!dirty||window.confirm(t('discard')))await load({episodeId:episode.value,locale:locale.value});else say('');},tabs),()=>t('refresh'));
       async function detail(){
         const revision=++epoch,selection={episodeId:episode.value,locale:locale.value};
         const data=await get(selection);
         if(!live()||revision!==epoch)return;
-        editor.replaceChildren();say('');
+        editor.replaceChildren();dirty=false;say('');
         const fresh=!data.job;
+        const item=report.items.find(i=>String(i.episodeId)===selection.episodeId&&i.locale===selection.locale);
+        if(item?.status==='CHANGED'){
+          const reference=node('section',null,'translation-reference');editor.append(reference);
+          bind(button('',async()=>{
+            const prior=await tools.review(workId,{action:'previous',...selection,versionId:data.versionId});
+            if(!live()||revision!==epoch)return;
+            reference.replaceChildren(bind(node('strong'),()=>t(prior.segments.length?'reference':'unavailable')));
+            for(const value of prior.segments){
+              const p=node('p',value);p.translate=false;p.lang=selection.locale;p.dir='auto';reference.append(p);
+            }
+            say('');
+          },reference),()=>t('previous'));
+        }
         if(fresh&&!state.generationEnabled){
           editor.append(node('p','현재 새 번역을 저장할 수 없습니다. 시범 설정과 남은 한도를 확인하세요.'));
           return;
@@ -211,13 +280,15 @@
             try{
               const translated=await translateHere(selection.locale,data.source,current,saved.terms,controller.signal);
               if(current()){
-                translated.forEach((value,i)=>{inputs[i].value=value;checkTerms(inputs[i],i);});
+                dirty=true;translated.forEach((value,i)=>{inputs[i].value=value;checkTerms(inputs[i],i);});
                 say('번역을 확인하고 초안을 저장하세요.');
               }
             }finally{clearTimeout(timer);stop.remove();inputs.forEach(input=>{input.readOnly=false;});}
           },editor);
           else editor.append(node('p','기기 번역을 사용할 수 없습니다. 직접 번역해 저장하세요.'));
-        }else editor.append(node('p',states[job.state]||'상태 확인 필요'));
+        }else {
+          editor.append(bind(node('p'),()=>t(item?.status||job.state)));
+        }
         if(!Array.isArray(job.segments)||!Array.isArray(data.source)||job.segments.length!==data.source.length)return;
         function checkTerms(input,index){
           const warning=input.closest('fieldset').querySelector('.term-warning');
@@ -227,7 +298,7 @@
           input.setAttribute('aria-describedby',warning.id);
         }
         const inputs=data.source.map((original,index)=>{
-          const group=node('fieldset',null,'studio-settings-required');
+          const group=node('fieldset',null,'studio-settings-required translation-pair');
           const source=node('p',original);source.lang='ko';source.dir='auto';source.translate=false;
           group.append(node('legend',index===0?'회차 제목':(window.GlobalUI?.text('텍스트')||'Passage')+' '+index),source);
           const label=node('label','번역문'),input=node('textarea',null,'form-control');
@@ -251,15 +322,16 @@
         }
         const edit=()=>({...selection,versionId:data.versionId,revision:job.revision,segments:inputs.map(input=>input.value.trim())});
         button('검수 초안 저장',async()=>{if(saved&&!readyTerms())return;await post('save',edit());await detail();say('검수 초안을 저장했습니다.');},editor);
+        editor.append(bind(node('p'),()=>t('verify')));
         const label=node('label'),reviewed=node('input');reviewed.type='checkbox';
         label.append(reviewed,document.createTextNode(' 원문과 번역을 대조하여 공개할 내용을 검수했습니다.'));editor.append(label);
         button('번역 승인·공개',async()=>{if(saved&&!readyTerms())return;
           const missing=(saved?.terms||[]).filter(t=>data.source.some((part,i)=>part.includes(t.source)&&!inputs[i].value.includes(t.target)));
           if(missing.length&&!window.confirm(window.GlobalUI.text('일부 문단에 지정한 번역어가 없습니다. 검토 후 그대로 공개할까요?')+'\n'+missing.map(t=>t.target).join(', ')))return;
           if(!reviewed.checked){say('검수 확인을 선택해주세요.');return;}
-          await post('approve',{...edit(),reviewed:true});await detail();say('번역을 공개했습니다.');},editor,'btn btn-primary');
+          await post('approve',{...edit(),reviewed:true});await load(selection);say(t('saved'));},editor,'btn btn-primary');
       }
-      const changed=()=>{if(busy)return;editor.replaceChildren();detail().catch(()=>say('회차 번역을 불러오지 못했습니다.'));};
+      const changed=()=>choose(episode.value,locale.value);
       episode.onchange=locale.onchange=changed;
       await detail();
     }

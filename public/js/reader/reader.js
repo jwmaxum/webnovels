@@ -1245,12 +1245,15 @@ window.openWorkDetailDirect = function(workId, shouldPushState = true, didRefres
   for(const id of ['btnDetailReadFirst','btnStickyRead']){const el=document.getElementById(id);if(el){el.disabled=!work.firstEpisodeNumber;el.textContent=work.firstEpisodeNumber?t('첫 공개 회차 읽기 ({number}화)',{number:work.firstEpisodeNumber}):t('공개 회차 없음');}}
   const heading=document.getElementById('detailEpisodesHeading');if(heading)heading.textContent=t('공개 회차 · {count}화',{count:sortedEpisodes.length});
   const status=document.getElementById('detailLoadStatus');if(status)status.textContent=t('작품 정보와 공개 회차를 표시했습니다.');
+  epList.setAttribute('data-language-work',String(work.id));
   epList.replaceChildren();
+  void window.WorkLanguages?.reader(work.id,()=>epList.getAttribute('data-language-work')===String(work.id));
   for(const ep of sortedEpisodes){
     const row=document.createElement('a');row.className='episode-row discovery-episode';row.href=`/read/${encodeURIComponent(work.id)}/${ep.episodeNumber}`;
     row.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button>0)return;event.preventDefault();window.openReaderDirect(work.id,ep.episodeNumber);};
     const shownEpisode = i18n?.episode(work.id, ep) ?? ep;
     for(const [text,cls,language]of [[t('{number}화',{number:ep.episodeNumber}),'discovery-episode-number'],[shownEpisode.title,'discovery-episode-title',shownEpisode.titleLanguage],[t(Number(ep.episodeNumber) <= 2 ? '회원 무료' : '포인트 열람'),'discovery-episode-meta']]){const span=document.createElement('span');span.textContent=text;span.className=cls;if(language){span.lang=language;span.dir='auto';}row.append(span);}
+    row.setAttribute('data-language-episode',String(ep.episodeNumber));
     epList.append(row);
   }
   if(!sortedEpisodes.length){const empty=document.createElement('p');empty.className='text-muted';empty.textContent=t('공개된 회차가 없습니다.');epList.append(empty);}
@@ -1537,7 +1540,12 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
   if(session){session.workId=String(work.id);session.episodeNumber=epNum;session.episode=ep;session.versionId=versionId;}
   const heading=document.getElementById('readerHeading');
   heading.setAttribute('tabindex','-1');
+  let declaredSource;
   function updateTitles(workInfo, episodeInfo) {
+    if(declaredSource){
+      workInfo={...workInfo,originalLanguage:declaredSource};
+      episodeInfo={...episodeInfo,originalLanguage:declaredSource};
+    }
     const shownWork = i18n?.work(workInfo) ?? workInfo;
     const shownEpisode = i18n?.episode(work.id, episodeInfo) ?? episodeInfo;
     const workTitle = document.getElementById('readerWorkTitle');
@@ -1553,7 +1561,7 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
     const sourceLanguage = document.getElementById('readerSourceLanguage');
     if (i18n && sourceLanguage) {
       const source = workInfo.originalLanguage ?? workInfo.localization?.sourceLocale ?? 'ko';
-      sourceLanguage.hidden = source === i18n.locale();
+      sourceLanguage.hidden = declaredSource===null&&!workInfo.originalLanguage&&!workInfo.localization?.sourceLocale || source === i18n.locale();
       sourceLanguage.textContent = t('원문 · {language}', {language: i18n.language(source)});
     }
     window.ReaderContent?.syncTranslation?.(document.getElementById('readerNovelTranslation'));
@@ -1563,6 +1571,15 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
   // 4. 웹툰 vs 웹소설 분기 렌더링
   const textBodyEl = document.getElementById('readerBody');
   const webtoonViewerEl = document.getElementById('readerWebtoonViewer');
+  if(!translationLocales.length&&window.WorkLanguages){
+    window.WorkLanguages.lookup(work.id).then(({source})=>{
+      if(!valid())return;
+      declaredSource=Object.hasOwn(window.WorkLanguages.names,source)?source:null;
+      const lang=declaredSource||work.originalLanguage||work.localization?.sourceLocale;
+      if(textBodyEl){textBodyEl.lang=lang||'und';textBodyEl.dir=lang==='ar'?'rtl':lang?'ltr':'auto';}
+      updateTitles(work,ep);
+    }).catch(()=>{});
+  }
   if (textBodyEl) { textBodyEl.lang = work.originalLanguage ?? work.localization?.sourceLocale ?? 'ko'; textBodyEl.dir = textBodyEl.lang === 'ar' ? 'rtl' : 'ltr'; }
 
   document.querySelector('.reader-container')?.classList.toggle('is-webtoon',!!loadedWebtoon?.panels?.length||work.contentType==='WEBTOON');

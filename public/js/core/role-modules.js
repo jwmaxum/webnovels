@@ -13,7 +13,7 @@
       '/js/creator/creator-publications.js?v=20261211bx2', '/js/creator/creator-recovery.js?v=123', '/js/creator/creator-files.js?v=20261211files',
       '/js/shared/settlement-transfer.js?v=20261211a', '/js/creator/creator-settlement.js?v=20261211b', '/js/shared/settlement-readiness.js?v=20261102op12', '/js/shared/payout-workflow.js?v=20261102op11', '/js/shared/payouts-test.js?v=20261102op11', '/js/creator/creator-dashboard.js?v=20261103op13', '/js/creator/creator.js?v=20261101r13',
       '/js/creator/creator-works.js?v=20261211bx2', '/js/creator/creator-distribution.js?v=124',
-      '/js/creator/creator-operations.js?v=20261211bx4'
+      '/js/creator/creator-operations.js?v=20261211bx5'
     ],
     admin: [
       '/js/creator/draft-diff.js?v=105',
@@ -54,7 +54,7 @@
       const user = actor().userId;
       const flight = (async () => {
         const sources = group === 'creator' && window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled === true
-          ? [...groups[group], '/js/creator/creator-novel-translations.js?v=20261212a'] : groups[group];
+          ? [...groups[group], '/js/creator/creator-novel-translations.js?v=20261211bx5'] : groups[group];
         for (const src of sources) {
           if (actor()?.userId !== user || !allowed(group)) throw new Error('MODULE_SESSION_CHANGED');
           await load(src);

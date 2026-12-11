@@ -200,7 +200,7 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
           path === '/api/v2/creator/operations') {
         return reply(await stage8Api({request,env,actor,db,readBody,fail}));
       }
-      if (['/api/v2/reader/translations','/api/v2/admin/translations','/api/v2/creator/translation-terms'].includes(path)) {
+      if (['/api/v2/reader/work-languages','/api/v2/creator/translation-review','/api/v2/reader/translations','/api/v2/admin/translations','/api/v2/creator/translation-terms'].includes(path)) {
         return reply(await globalPilot({request,url,env,actor,db,readBody,fail}));
       }
       if (path === '/api/v2/admin/workflow') {

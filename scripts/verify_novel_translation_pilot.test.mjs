@@ -37,6 +37,8 @@ before(async()=>{
  for(let i=0;i<2;i++)await db.exec(await read('database/launch/080_device_translation.sql'));
  for(let i=0;i<2;i++)await db.exec(await read('database/launch/081_global_pilot.sql'));
  for(let i=0;i<2;i++)await db.exec(await read('database/launch/082_pin_pilot_source.sql'));
+ await db.exec(await read('database/authoring/032_reader_catalog_localization.sql'));
+ for(let i=0;i<2;i++)await db.exec(await read('database/launch/086_translation_review.sql'));
  await db.exec(`
   insert into works(id,author_id,status,rating,title,description,genre,published_at)
    values(31,1,'PUBLISHED','ALL','시범 작품','공개 소개',array['판타지'],now()-interval '1 day');
@@ -158,11 +160,29 @@ test('reserves once across concurrent calls, reviews exact revision and serves o
  }
  await db.query('update authoring.novel_translation_works set pinned_episode=311,pinned_version=$1 where work_id=31',[version]);
  assert.equal((await catalog()).length,2);
+ const menu=async()=> (await db.query('select public.work_language_menu(31,false,true) r')).rows[0].r;
+ const dashboard=async(data=null,user=admin)=>(await db.query('select public.author_translation_review($1,31,false,$2) r',[user,data])).rows[0].r;
+ assert.equal((await menu()).source,'ko');assert.equal((await menu()).items.length,2);
+ assert.equal((await dashboard(null,reader)).status,404);
+ assert.equal((await dashboard()).items.filter(i=>i.status==='LIVE').length,2);
  await db.exec(`update authoring.publication_heads set version_id='${nextVersion}' where episode_id=311`);
  assert.deepEqual(await publicRows(),[]);
  assert.deepEqual(await catalog(),[]);assert.deepEqual((await api('state',work)).episodes,[]);
+ assert.deepEqual((await menu()).items,[]);
+ const pin=(await dashboard()).pin;assert.equal(pin.versionId,nextVersion);
+ const restart={action:'restart',episodeId:'311',versionId:nextVersion};
+ assert.equal((await dashboard({...restart,episodeId:'312'})).status,409);
+ assert.equal((await dashboard({...restart,versionId:version})).status,409);
+ assert.equal((await dashboard(restart)).items.filter(i=>i.status==='CHANGED').length,2);
+ const previous={...restart,action:'previous',locale:'en'};
+ assert.equal((await dashboard(previous)).segments[0],'Title');
+ assert.equal((await dashboard(previous,reader)).status,404);
+ assert.deepEqual((await dashboard({...previous,versionId:version})).segments,[]);
+ assert.deepEqual(await publicRows(),[]);assert.deepEqual((await menu()).items,[]);
  await db.exec(`update authoring.publication_heads set version_id='${version}' where episode_id=311`);
- await api('withdraw',work);assert.deepEqual(await catalog(),[]);assert.deepEqual(await publicRows(),[]);assert.deepEqual(await publicRows('311','ar'),[]);
+ assert.equal((await dashboard({...restart,versionId:version})).items.filter(i=>i.status==='DRAFT').length,2);
+ assert.deepEqual(await publicRows(),[]);
+ await api('withdraw',work);assert.equal((await dashboard(previous)).status,404);assert.deepEqual(await catalog(),[]);assert.deepEqual(await publicRows(),[]);assert.deepEqual(await publicRows('311','ar'),[]);
 });
 
 test('translated formatted text keeps marks and plain line structure without HTML rendering',async()=>{
@@ -247,6 +267,9 @@ test('pilot API validates origin, roles, locale, glossary and public projection'
   db:async name=>name==='rpc/pilot_catalog'?[{workId:'31',locale:'ar',segments:['private']}]:{ok:true}
  });
  const catalog='/api/v2/reader/translations',cms='/api/v2/admin/translations',terms='/api/v2/creator/translation-terms?workId=31&locale=ar';
+ await assert.rejects(run('/api/v2/creator/translation-review?workId=31'),{status:403});
+ await assert.rejects(run('/api/v2/reader/work-languages?workId=31&workId=32'),{status:400});
+ await assert.rejects(run('/api/v2/creator/translation-review?workId=31',{who:{author:{status:'APPROVED'}},data:{action:'restart',episodeId:'311',versionId:version,approved:true}}),{status:400});
  assert.equal('segments' in (await run(catalog)).items[0],false);
  await assert.rejects(run(catalog,{bindings:{}}),{status:503});
  await assert.rejects(run(cms,{who:{admin:{role:'SUB_ADMIN',is_active:true,permissions:[]}}}),{status:403});
@@ -266,4 +289,60 @@ test('device glossary prefers longer names and refuses damaged tokens',async()=>
  assert.equal(localized.restore('2026.03.09, '+digits),'2026.03.09, Chunhyang');
  assert.throws(()=>p.restore('lost'));
  assert.throws(()=>p.restore(p.masked+p.masked));
+});
+
+test('BX-05 private language labels and review RPCs enforce service grants',async()=>{
+ for(const role of ['anon','authenticated']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query('select public.work_language_menu(31,false,true)'),/permission denied/);
+   await assert.rejects(db.query('select public.author_translation_review($1,31,false,null)',[admin]),/permission denied/);
+   await assert.rejects(db.query('select * from authoring.translation_rechecks'),/permission denied/);
+  }finally{await db.exec('reset role');}
+ }
+ await db.exec('set role service_role');
+ try{
+  await assert.rejects(db.query('select * from authoring.work_languages'),/permission denied/);
+  assert.deepEqual((await db.query('select public.work_language_menu(31,false,false) r')).rows[0].r.items,[]);
+  assert.equal((await db.query('select public.author_translation_review($1,31,false,null) r',[admin])).rows[0].r.source,'ko');
+ }finally{await db.exec('reset role');}
+});
+test('BX-05 work language links only target approved episodes, follow locale and ignore stale responses',async()=>{
+ const nodes=[],events={};let locale='en',resolveOld;
+ const make=()=>{const el={dataset:{},children:[],append(n){this.children.push(n)},replaceChildren(){this.children=[]},
+  setAttribute(k,v){this[k]=v},after(n){this.line=n},remove(){this.removed=true}};nodes.push(el);return el;};
+ const panel=make(),a=make(),b=make(),list=make();a.dataset.languageEpisode='1';b.dataset.languageEpisode='2';
+ list.querySelectorAll=q=>q==='[data-language-episode]'?[a,b]:[a.line,b.line].filter(Boolean);
+ const document={getElementById:id=>({detailLanguages:panel,detailEpisodeList:list})[id],createElement:make,querySelectorAll:()=>nodes};
+ const window={ReaderI18n:{locale:()=>locale},addEventListener:(k,fn)=>events[k]=fn};
+ const context={window,document,fetch:async url=>url.endsWith('31')?new Promise(r=>{resolveOld=r}):{ok:true,json:async()=>({source:'ko',items:[{number:1,locale:'ar'},{number:1,locale:'ar'},{number:2,locale:'invalid'}]})}};
+ vm.runInNewContext(await read('public/js/core/work-languages.js'),context);
+ const tools=window.WorkLanguages,old=tools.reader('31',()=>true);
+ await tools.reader('32',()=>true);resolveOld({ok:true,json:async()=>({source:'ja',items:[]})});await old;
+ assert.match(panel.children[0].textContent,/한국어/);
+ assert.equal(a.line.children.length,2);assert.equal(a.line.children[1].href,'/read/32/1#translation=ar');
+ assert.equal(b.line.children[0].textContent,'Original only');
+ for(locale of ['ko','ja','zh-Hans','ar','en','fr']){
+  events['reader:localechange']();assert.equal(b.line.children[0].textContent,tools.t('none'));
+  for(const k of ['queue','restart','CHANGED','LIVE','previous','verify'])assert.notEqual(tools.t(k),k);
+ }
+ assert.equal(tools.t('queue'),'Translation review');
+ context.fetch=async()=>({ok:true,json:async()=>({source:'ko',items:[]})});
+ await tools.reader('32',()=>true);assert.equal(a.line.removed,true);
+ assert.equal(panel.children[1].textContent,'Original only');
+});
+
+test('BX-05 authors can fill unknown source once, never overwrite a published label or access another author',async()=>{
+ await db.exec('begin');
+ try{
+  await db.exec('update authoring.novel_translation_works set selected=false where work_id=31');
+  const set=async(user,locale)=>(await db.query('select public.author_translation_review($1,31,false,$2) r',[user,{action:'source',locale}])).rows[0].r;
+  assert.equal((await set(reader,'ar')).status,404);
+  assert.equal((await set(admin,'invalid')).status,409);
+  assert.equal((await set(admin,'ar')).source,'ar');
+  assert.equal((await set(admin,'en')).status,409);
+  assert.equal((await db.query('select public.work_language_menu(31,false,true) r')).rows[0].r.source,'ar');
+  await db.exec("update authoring.work_state set visibility='PRIVATE' where work_id=31");
+  assert.equal((await db.query('select public.work_language_menu(31,false,true) r')).rows[0].r.status,404);
+ }finally{await db.exec('rollback');}
 });

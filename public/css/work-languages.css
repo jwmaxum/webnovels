@@ -1,0 +1,49 @@
+.work-language:not([hidden]), .episode-languages, .translation-queue > div {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.4rem .85rem;
+  min-inline-size:0;
+  overflow-wrap:anywhere;
+}
+.work-language { margin-block:.5rem; font-size:.925rem; }
+.work-language label { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
+.work-language label > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.episode-languages { margin-block:.15rem .6rem; padding-inline:.6rem; }
+.episode-languages a {
+  display:inline-flex;
+  min-height:44px;
+  align-items:center;
+  color:var(--color-primary-800,#8f357c);
+  font-weight:650;
+  text-decoration:underline;
+  text-underline-offset:.2em;
+}
+.translation-queue { padding-block:.6rem; border-block-end:1px solid var(--border-default); }
+.translation-queue > div { margin-block:.45rem; }
+.translation-queue button[aria-pressed=true] { color:white; background:var(--color-primary-800,#8f357c); }
+#cwNovelTranslations :is(button,select), .work-language :is(button,select) {
+  min-height:44px;
+  max-inline-size:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#cwNovelTranslations :is(section,fieldset,label,textarea,select,p) { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
+#cwNovelTranslations .translation-pair {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:.6rem 1rem;
+  margin:.65rem 0;
+  padding:.8rem;
+  text-align:start;
+}
+#cwNovelTranslations .translation-pair legend { max-inline-size:100%; }
+#cwNovelTranslations .translation-pair textarea { min-height:7rem; resize:vertical; }
+.translation-reference p { white-space:pre-wrap; }
+.translation-reference:has(strong) { max-block-size:24rem; overflow:auto; padding:1rem; background:var(--bg-subtle,#f9fafa); }
+:is(.translation-queue,.episode-languages,.work-language) :focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+@media (max-width:680px) {
+  #cwNovelTranslations .translation-pair { grid-template-columns:minmax(0,1fr); padding:.55rem; }
+  #cwNovelTranslations :is(select,textarea), .work-language select { font-size:1rem; }
+  .translation-queue button { flex:1 1 9rem; }
+}

@@ -6,7 +6,8 @@ const exact=(data,fields)=>data&&typeof data==='object'&&!Array.isArray(data)&&
 export async function globalPilot({request,url,env,actor,db,readBody,fail}){
  const v2=novelTranslationV2Enabled(env);
  const active=v2||novelTranslationEnabled(env);
- if(!active&&!(request.method==='GET'&&url.pathname==='/api/v2/admin/translations'))fail(503,'TRANSLATION_PILOT_DISABLED');
+ const menu=url.pathname==='/api/v2/reader/work-languages',review=url.pathname==='/api/v2/creator/translation-review';
+ if(!active&&!menu&&!review&&!(request.method==='GET'&&url.pathname==='/api/v2/admin/translations'))fail(503,'TRANSLATION_PILOT_DISABLED');
  const write=request.method==='POST';
  if(!write&&request.method!=='GET')fail(405,'METHOD_NOT_ALLOWED');
  const invalid=()=>fail(400,'INVALID_FIELD');
@@ -17,6 +18,30 @@ export async function globalPilot({request,url,env,actor,db,readBody,fail}){
   if(!result||typeof result!=='object')fail(503,'TRANSLATION_UNAVAILABLE');
   return result;
  };
+ if(menu||review){
+  const id=url.searchParams.get('workId');
+  if([...url.searchParams].length!==1||!id||!/^[1-9]\d{0,18}$/.test(id)||BigInt(id)>9223372036854775807n)invalid();
+  if(menu){
+   if(write)fail(405,'METHOD_NOT_ALLOWED');
+   const result=await rpc('work_language_menu',{p_work:id,p_v2:v2,p_active:active});
+   return {source:result.source,items:active?result.items.map(({number,locale})=>({number,locale})):[]};
+  }
+  const who=await actor();
+  if(who.author?.status!=='APPROVED')fail(403,'AUTHOR_FORBIDDEN');
+  const data=write?await readBody(request):null;
+  if(write){
+   if(data?.action==='source'){
+    if(!exact(data,['action','locale'])||!['ko',...NOVEL_TRANSLATION_LOCALES].includes(data.locale))invalid();
+   }else{
+    const fields=['action','episodeId','versionId'];
+    if(data?.action==='previous'&&NOVEL_TRANSLATION_LOCALES.includes(data.locale))fields.push('locale');
+    else if(data?.action!=='restart')invalid();
+    if(!active||!exact(data,fields)||typeof data.episodeId!=='string'||!/^[1-9]\d{0,18}$/.test(data.episodeId)||!uuid(data.versionId))invalid();
+   }
+  }
+  const result=await rpc('author_translation_review',{p_user:who.userId,p_work:id,p_v2:v2,p_data:data});
+  return active?result:{source:result.source,items:[],pin:null};
+ }
  if(url.pathname==='/api/v2/reader/translations'){
   if(write)fail(405,'METHOD_NOT_ALLOWED');
   if(url.search)invalid();
