@@ -182,3 +182,17 @@ test('POST /api/v2/reader/analytics/referral enforces same-origin, validates cha
   assert.equal(calls[0].body.p_data.sourceChannel, 'NEW_BOOSTER');
   assert.equal(calls[0].body.p_data.sourceDetail, 'cohort14');
 });
+
+test('serial report only accepts author-owned inputs and server-selected privacy and settlement switches',async()=>{
+ const calls=[],root='/api/v2/creator/analytics/overview?report=operations';
+ const api=createSecureApi({fetchImpl:makeFetch({rpcHandler:(fn,body)=>{calls.push({fn,body});return Response.json({works:[]});}})});
+ const cfg={...baseEnv,SETTLEMENT_LEDGER_V2_ENABLED:'true'};
+ for(const invalid of ['&p_user=x','&month=2026-13','&page=01','&page=100001','&report=operations','&workId=0','&p_measure=true']){
+  assert.equal((await api(jsonReq(root+invalid),cfg)).status,400);
+ }
+ assert.equal((await api(jsonReq(root,{auth:false}),cfg)).status,401);
+ const readerApi=createSecureApi({fetchImpl:makeFetch({isAuthor:false,rpcHandler:()=>{throw Error('unexpected RPC');}})});
+ assert.equal((await readerApi(jsonReq(root),cfg)).status,403);assert.equal(calls.length,0);
+ assert.equal((await api(jsonReq(root+'&month=2025-12&workId=40&page=1&episodePage=2'),cfg)).status,200);
+ assert.deepEqual(calls[0],{fn:'creator_serial_report',body:{p_user:uid,p_month:'2025-12',p_work:'40',p_page:1,p_episode_page:2,p_measure:false,p_finance:true}});
+});

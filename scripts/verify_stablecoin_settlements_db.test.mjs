@@ -719,3 +719,57 @@ test('BX-04 owner episode totals conserve bundle rounding and never expose buyer
   assert.ok(!JSON.stringify(result).includes(limited));
  }finally{await db.exec('rollback;reset role');}
 });
+
+test('author report reconciles paid units, seven-day cohorts, review decisions, subscriber balance and real paid statements',async()=>{
+ await db.exec('reset role');
+ await db.query('insert into authoring.reader_favorites(user_id,work_id) values($1,$2) on conflict do nothing',[limited,workId]);
+ const migration=await source('launch/093_author_serial_analytics');
+ await db.exec(migration);await db.exec(migration);
+ const report=async(user=reader,ym='2002-01',wid=workId,measure=false,finance=true)=>(await one(
+  'select public.creator_serial_report($1,$2,$3,0,0,$4,$5) r',[user,ym,wid,measure,finance])).r;
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  if(role!=='service_role')await assert.rejects(report(),/permission denied/);
+  else {assert.equal((await report(limited)).status,403);assert.equal((await report(reader,null,2147000000)).status,404);}
+  await assert.rejects(db.query('select * from authoring.work_follow_counts'),/permission denied/);await db.exec('reset role');
+ }
+ await db.exec('begin');
+ try{
+  const ids=Array.from({length:6},()=>crypto.randomUUID());
+  await db.query('insert into auth.users(id) select unnest($1::uuid[])',[ids]);
+  const initial=(await report(reader,null)).trend.at(-1);
+  assert.ok(initial.total>=1);assert.equal(initial.joined,0);
+  await db.query('delete from authoring.reader_favorites where work_id=$1 and user_id=$2',[workId,limited]);
+  await db.query('insert into authoring.reader_favorites(user_id,work_id) values($1,$2),($3,$2),($4,$2) on conflict do nothing',[limited,workId,ids[0],reader]);
+  const latest=(await report(reader,null)).trend.at(-1);
+  assert.deepEqual([latest.joined,latest.left,latest.total],[2,1,initial.total+1]);
+  await seedSale('2002-01',101);
+  await db.exec('alter table public.episodes add column if not exists published_at timestamptz');
+  const next=(await one("insert into public.episodes(work_id,episode_number,title,status,is_free,access_policy,published_at) values($1,4,'Next','PUBLISHED',false,'PAID','2001-01-01') returning id",[workId])).id;
+  const events=async(users,ep,day,type)=>db.query("insert into authoring.reader_events_v2(user_id,episode_id,work_id,event_type,bucket,created_at) select u,$1,$2,$3,$4::timestamptz,$4::timestamptz from unnest($5::uuid[]) u",[ep,workId,type,day,users]);
+  await events([...ids,reader],episodeId,'2002-01-01','OPEN');await events(ids,episodeId,'2002-01-01','COMPLETE');
+  await events(ids,episodeId,'2002-01-02','OPEN');await events(ids,next,'2002-01-03','OPEN');
+  for(const [i,reason] of [' Missing   credit ','missing credit'].entries()){
+   const c=await one("insert into authoring.publication_changes(user_id,work_id,kind,arguments,baseline,candidate,created_at) values($1,$2,'work',jsonb_build_object('report',$3::int),'{}','{}','2002-01-15T00:00:00Z') returning id",[reader,workId,i]);
+   await db.query("insert into authoring.publication_change_decisions(change_id,admin_user_id,decision,reason,result,created_at) values($1,$2,'REJECT',$3,'{}','2002-01-15T02:00:00Z')",[c.id,admin,reason]);
+  }
+  const r=await report(),w=r.works.find(x=>x.id===String(workId));
+  assert.deepEqual([w.views,w.purchases,w.earned],['18','1','75']);
+  assert.equal(r.dropout[episodeId],0);assert.equal(r.measuring,false);assert.equal(r.revisit[episodeId],undefined);
+  assert.deepEqual(r.trend,[]);assert.equal(r.reviews.hours,2);assert.deepEqual(r.reviews.reasons,[{reason:'missing credit',times:2}]);
+  assert.ok(BigInt(r.settlement.estimatedKrw)<=75n);assert.deepEqual(r.settlement.paid,[]);
+  assert.equal((await report(reader,'2002-01',workId,false,false)).settlement,null);
+  // The disposable fixture can lack the optional growth module. Provide its opt-in contract only there.
+  if(!(await one("select to_regprocedure('growth.measurement_eligible(uuid,timestamptz)') is not null ok")).ok){
+   await db.exec("create schema if not exists growth;create table if not exists growth.preferences(user_id uuid primary key,measurement_since timestamptz);alter table growth.preferences add column if not exists measurement_since timestamptz;create function growth.measurement_eligible(uuid,timestamptz) returns boolean language sql as 'select exists(select from growth.preferences where user_id=$1 and measurement_since<=$2)'");
+  }
+  const prefCols=(await db.query("select column_name from information_schema.columns where table_schema='growth' and table_name='preferences'")).rows.map(x=>x.column_name);
+  const flags=['consent','measurement_consent'].filter(x=>prefCols.includes(x));
+  await db.query('insert into growth.preferences(user_id,measurement_since'+flags.map(x=>','+x).join('')+") select u,'2001-01-01'"+flags.map(()=>',true').join('')+' from unnest($1::uuid[]) u',[ids]);
+  const measured=await report(reader,'2002-01',workId,true);assert.equal(measured.revisit[episodeId],100);
+  assert.equal(measured.dropout[next],undefined);assert.equal((await one('select authoring.serial_rate(6,1) r')).r,null);
+  const paidMonth=(await one("select to_char(paid_at at time zone 'Asia/Seoul','YYYY-MM') ym from authoring.settlement_statements where author_id=$1 and status='PAID' and stablecoin_transfer is not null limit 1",[authorId])).ym;
+  assert.ok((await report(reader,paidMonth)).settlement.paid.some(p=>/^\d+$/.test(p.amountAtomic)&&p.currency));
+  for(const id of ids)assert.ok(!JSON.stringify(measured).includes(id));
+ }finally{await db.exec('rollback;reset role');}
+});

@@ -220,3 +220,32 @@ test('creator-operations.js analytics() renders funnel (with <5 suppression), co
   await ctx.CreatorOperations.analytics(container, '10', 7);
   assert.equal(calls.length, beforeCalls);
 });
+
+test('serial dashboard shows exact labels, keeps zero separate from missing data and ignores stale responses',async()=>{
+ const code=await read('public/js/creator/creator-serial-report.js'),requests=[];
+ class ReportNode extends Element {
+  append(...nodes){super.append(...nodes.map(x=>typeof x==='string'?Object.assign(new Element('text'),{textContent:x}):x));}
+  removeAttribute(k){delete this.attributes[k];}
+ }
+ const all=(n)=>[n,...(n.children||[]).flatMap(all)];
+ const report={month:'2025-01',works:[{id:'12',title:'<Manuscript>',views:'0',purchases:'2',earned:'75'}],workCount:1,workId:'12',
+  episodes:[{id:'3',number:1,title:'First'}],episodeCount:1,measuring:false,revisit:{},dropout:{3:0},
+  trend:[{day:'2025-01-17',joined:2,left:1,total:9}],coverage:'2025-01-02T04:00:00Z',reviews:{count:2,hours:0,reasons:[{reason:'Check credits',times:2}]},
+  settlement:{estimatedKrw:'75',quotedAtomic:'1234567',currency:'USDC',paid:[{month:'2024-12',paidAt:'2025-01-04',amountAtomic:'9999999999999999999',currency:'USDT',network:'TRON'}]}};
+ let locale='en',current=true,onLang;
+ const c={document:{createElement:t=>new ReportNode(t)},ReaderI18n:{locale:()=>locale},URLSearchParams,Intl,
+  addEventListener:(event,cb)=>{onLang=cb;},WebNovelsAuth:{api:url=>new Promise(resolve=>requests.push({url,resolve}))}};
+ c.window=c;vm.createContext(c);vm.runInContext(code,c);const host=new ReportNode(),mount=c.CreatorSerialReport.mount(host,()=>current);
+ requests[0].resolve(report);await mount;
+ assert.match(host.textContent,/Episode readership/);assert.match(host.textContent,/0%—/);
+ assert.match(host.textContent,/1\.234567 USDC/);assert.match(host.textContent,/9999999999999\.999999 USDT/);
+ assert.equal(all(host).filter(n=>n.tagName==='PROGRESS').length,4);
+ for(const [l,h] of [['ko','연재 성과와 정산'],['ja','連載実績と精算'],['zh-Hans','连载表现与结算'],['ar','أداء الأعمال والمستحقات']]){
+  locale=l;onLang();assert.ok(host.textContent.includes(h));
+ }
+ const month=all(host).find(n=>n.type==='month');month.value='2025-02';month.onchange();month.value='2025-03';month.onchange();
+ requests[2].resolve({...report,month:'2025-03',works:[{...report.works[0],title:'New title'}]});
+ await new Promise(r=>setImmediate(r));requests[1].resolve(report);await new Promise(r=>setImmediate(r));
+ assert.match(host.textContent,/New title/);assert.equal(month.value,'2025-03');
+ current=false;c.CreatorSerialReport.reset();onLang();assert.match(host.textContent,/New title/);
+});

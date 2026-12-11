@@ -307,3 +307,26 @@
 #creatorWorksContainer .review-history-row p { margin: 4px 0 0; color: var(--text-secondary); white-space: pre-wrap; }
 #creatorWorksContainer .review-restore-note { border-inline-start: 3px solid var(--color-primary-800); padding: 10px 12px; background: var(--color-primary-50); color: var(--text-strong); overflow-wrap: anywhere; }
 #creatorWorksContainer .review-restore-note span { display: block; margin-block-start: 4px; white-space: pre-wrap; }
+
+/* The numeric labels are the chart legend and remain readable without color. */
+#creatorHomeContent .creator-serial-report { margin-block: 1rem; padding: clamp(.65rem,2vw,1.25rem); border: 1px solid var(--border-default,#ecedee); border-radius: .6rem; min-inline-size: 0; }
+#creatorHomeContent .creator-serial-report h3,#creatorHomeContent .creator-serial-report h4 { margin-block: .75rem .35rem; overflow-wrap:anywhere; }
+#creatorHomeContent .creator-serial-report label,#creatorHomeContent .creator-serial-report nav { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+#creatorHomeContent .creator-serial-report p { margin-block:.4rem; }
+#creatorHomeContent .creator-serial-report table { inline-size:100%; }
+#creatorHomeContent .creator-serial-report caption { text-align:start; font-weight:700; padding-block:.65rem .25rem; }
+#creatorHomeContent .creator-serial-report th,#creatorHomeContent .creator-serial-report td { text-align:start; overflow-wrap:anywhere; }
+#creatorHomeContent .creator-serial-report [aria-pressed="true"] { font-weight:700; border-color:currentColor; }
+#creatorHomeContent .creator-serial-report nav:not(:empty) { margin-block:.55rem; }
+#creatorHomeContent .creator-serial-report summary { cursor:pointer; padding-block:.45rem; }
+#creatorHomeContent .creator-serial-report progress { accent-color:var(--color-primary-800,#8f357c); }
+#creatorHomeContent .creator-serial-report .serial-value { display:grid; gap:.2rem; font-variant-numeric:tabular-nums; }
+#creatorHomeContent .creator-serial-report .serial-value progress { width:100%; min-width:2rem; max-width:9rem; height:.38rem; }
+#creatorHomeContent .creator-serial-report .serial-trend { display:flex; align-items:end; gap:2px; }
+#creatorHomeContent .creator-serial-report .serial-trend progress { writing-mode:vertical-lr; direction:rtl; width:min(1rem,2.5%); height:2.6rem; }
+@media (max-width:40rem) {
+  #creatorHomeContent .creator-serial-report { padding:.5rem; }
+  #creatorHomeContent .creator-serial-report .author-table-scroll { overflow-x:auto; }
+  #creatorHomeContent .creator-serial-report .author-earnings-table { min-width:0; }
+  #creatorHomeContent .creator-serial-report th,#creatorHomeContent .creator-serial-report td { padding:.3rem; }
+}

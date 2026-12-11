@@ -2,6 +2,9 @@
 // (episode retention funnel, rental/own/bundle/WUF conversions, and referral channels).
 // Zero node:* imports.
 
+import { measurementEnabled } from './growth-api.mjs';
+import { settlementLedgerV2Enabled } from './settlement-ledger-api.mjs';
+
 const POSITIVE_ID_RE = /^[1-9]\d{0,18}$/;
 const ALLOWED_PERIODS = new Set(['7', '14', '30', '90']);
 const ALLOWED_CHANNELS = new Set([
@@ -41,6 +44,19 @@ export async function creatorAnalyticsApi({ request, env, actor, db, readBody, f
     if (who.author?.status !== 'APPROVED') fail(403, 'AUTHOR_REQUIRED');
 
     const keys = [...url.searchParams.keys()];
+    if (url.searchParams.get('report') === 'operations') {
+      const q = url.searchParams;
+      if (keys.some(k => !['report','month','workId','page','episodePage'].includes(k) || q.getAll(k).length !== 1)
+          || (q.has('month') && !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(q.get('month')))
+          || (q.has('workId') && !validBigint(q.get('workId')))
+          || ['page','episodePage'].some(k => q.has(k) && (!/^(0|[1-9]\d{0,5})$/.test(q.get(k)) || Number(q.get(k)) > 100000))) {
+        fail(400, 'INVALID_ANALYTICS_QUERY');
+      }
+      return unwrapRpc(await db('rpc/creator_serial_report', {}, { method: 'POST', body: {
+        p_user: who.userId, p_month: q.get('month'), p_work: q.get('workId'), p_page: Number(q.get('page')),
+        p_episode_page: Number(q.get('episodePage')), p_measure: measurementEnabled(env), p_finance: settlementLedgerV2Enabled(env)
+      }}), fail);
+    }
     if (keys.some(k => k !== 'periodDays' || url.searchParams.getAll(k).length !== 1)) {
       fail(400, 'INVALID_ANALYTICS_QUERY');
     }

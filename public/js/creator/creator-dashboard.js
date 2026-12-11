@@ -17,6 +17,7 @@
   };
   const api=(action,data)=>window.WebNovelsAuth.api('/api/v2/creator/dashboard?action='+action,data?{method:'POST',body:JSON.stringify(data)}:undefined);
   function reset({withinStudio=false}={}){
+    window.CreatorSerialReport?.reset();
     if(withinStudio) window.CreatorReviewLive?.leavePanel();
     else window.CreatorReviewLive?.stop();
     window.LiveCommerce?.reset();window.SettlementReadiness?.reset();generation++;window.CreatorSettlement?.reset();window.AuthorPayoutsTest?.leave();ids.forEach(id=>document.getElementById(id)?.replaceChildren());}
@@ -95,7 +96,13 @@
       if(window.WEBNOVELS_CONFIG?.publicationChangeReviewEnabled===true)
         void window.CreatorReviewInbox?.mount(state.root.querySelector('#creatorReviewInbox'),state.valid);
       window.GrowthStudio?.creator(state.root,data.recentWorks);
-      if(analyticsV2())await renderAnalyticsOverview(state,30);
+      if(analyticsV2()){
+        if(window.CreatorSerialReport) {
+          const report=mk('section');state.root.append(report);
+          void window.CreatorSerialReport.mount(report,state.valid);
+        }
+        await renderAnalyticsOverview(state,30);
+      }
     }catch(e){failed(state,e,home);}
   }
   async function earnings(month='',page=0,legacy=false){
