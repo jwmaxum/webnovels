@@ -50,7 +50,8 @@
   if(netBytes>134217728){message('원본 합계는 회차당 128 MiB까지입니다.');return;}
   const newId=crypto.randomUUID();
   files.set(newId,file);cacheThumbnail(newId,file);
-  assets.push({id:newId,name:file.name,bytes:file.size,state:'LOCAL',uiFailed:false});
+  const replacement={id:newId,name:file.name,bytes:file.size,state:'LOCAL',uiFailed:false,replaceTargetId:targetAssetId};
+  assets.push(replacement);if(window.SerialTools){c.batch=true;draw();await remember(c,[replacement]);c.batch=false;if(!same(c))return;if(replacement.state==='CANCELLED'){draw();return;}}
   draw();
   return process(c,newId,false,targetAssetId);
  }
@@ -64,11 +65,73 @@
   }catch(e){if(same(c)&&thumbnailRequests.get(asset.id)===token)message('이미지를 확인하지 못했습니다. 이미지 확인을 눌러 다시 시도해주세요.');}
   finally{if(same(c)&&thumbnailRequests.get(asset.id)===token){thumbnailRequests.delete(asset.id);draw();}}
  }
+const t=k=>window.SerialTools.t(k);
+ function capacity(){
+  const ids=manifest().assetIds;
+  const included=assets.filter(a=>a.state!=='CANCELLED'&&(ids.includes(a.id)||files.has(a.id)||running.has(a.id)));
+  return {count:included.length,bytes:included.reduce((n,a)=>n+Number(a.bytes||0),0)};
+ }
+ async function remember(c,items){
+  if(!window.SerialTools)return;
+  const order=items.map(a=>a.id);
+  try{await window.SerialTools.cache.save(c,items.map(a=>({asset:{...a,order},file:files.get(a.id)})));}
+  catch{c.noCache=true;}
+ }
+ function forget(c,id){window.SerialTools?.cache.remove(c,id).catch(()=>{c.noCache=true;});}
+ async function recover(c){
+  try{
+   const rows=await window.SerialTools.cache.load(c);
+   if(!same(c))return;
+   for(const {asset:a,file} of rows){
+    for(const [i,id] of a.order.entries()){
+     const peer=assets.find(x=>x.id===id);
+     if(peer)Object.assign(peer,{batchId:a.batchId,queueOrder:i});
+    }
+    let live=assets.find(x=>x.id===a.id);
+    if(live?.state==='CANCELLED'||manifest().assetIds.includes(a.id)){forget(c,a.id);continue;}
+    if(!live){live={...a,state:'LOCAL'};assets.push(live);}
+    Object.assign(live,{uiFailed:true,recovered:true,replaceTargetId:a.replaceTargetId});
+    files.set(a.id,file);
+   }
+  }catch{c.noCache=true;}
+ }
+ function retryable(){
+  return assets.filter(a=>a.state!=='CANCELLED'&&files.has(a.id)&&(a.uiFailed||a.state!=='READY'));
+ }
+ async function resume(c){
+  if(!same(c)||c.readOnly||busy(c))return;
+  c.batch=true;draw();
+  try{
+   for(const a of retryable()){
+    if(!same(c))return;
+    if(a.state==='CANCELLED'||a.cancelRequested)continue;
+    try{await process(c,a.id,true);}catch(e){if(same(c))message(error(e));}
+   }
+  }finally{c.batch=false;if(same(c))draw();}
+ }
+ function chooseTall(c){
+  const picker=node('input');picker.type='file';picker.accept='image/jpeg,image/png';
+  picker.onchange=async()=>{
+   const file=picker.files?.[0];if(!file||!same(c)||busy(c)||c.readOnly)return;
+   let parts;c.batch=true;draw();
+   try{const used=capacity();parts=await window.SerialTools.split(file,100-used.count,134217728-used.bytes);}
+   catch{if(same(c))message(t('limit'));}
+   finally{c.batch=false;if(same(c))draw();}
+   if(same(c)&&parts&&window.confirm(parts.length+' · '+t('parts')))await select(parts);
+  };
+  picker.click();
+ }
+
  function draw(){
   if(!context||!same(context)||!$('creatorWebtoonList'))return;const c=context,m=manifest(),list=$('creatorWebtoonList');list.replaceChildren();list.setAttribute('aria-busy',String(busy(c)));
+  if(c.resume){const pending=retryable();c.resume.hidden=!pending.length;c.resume.disabled=c.split.disabled=c.readOnly||!c.loaded||busy(c);c.local.textContent=t(c.noCache?'offline':'local');c.resume.textContent=t('retry')+' ('+pending.length+')';c.split.textContent=t('split');c.split.title=t('limit');}
   c.input.disabled=c.readOnly||!c.loaded||busy(c);c.sort.disabled=c.readOnly||busy(c);
   const ordered=[...m.assetIds.map(id=>assets.find(a=>a.id===id)||{id,name:'원본 정보 불러오는 중',state:'UNKNOWN'}),...assets.filter(a=>!m.assetIds.includes(a.id)&&a.state!=='CANCELLED')];
   c.summary.textContent=`회차에 포함 ${m.assetIds.length}개 · 업로드·처리 대기 ${ordered.filter(asset=>!['READY','UNKNOWN'].includes(asset.state)).length}개${busy(c)?' · 순서대로 처리 중':''}`;
+  if(c.resume){
+   const used=capacity();
+   c.summary.textContent=t('ready')+' '+m.assetIds.length+' · '+t('pending')+' '+retryable().length+' · '+used.count+'/100 · '+(used.bytes/1048576).toFixed(1)+'/128 MiB';
+  }
   for(const [position,asset] of ordered.entries()){
    const row=node('div'),index=m.assetIds.indexOf(asset.id),number=node('span',String(position+1));row.className='webtoon-asset studio-webtoon-row';number.className='studio-webtoon-number';number.setAttribute('aria-label',(position+1)+'번째 이미지');row.append(node('strong',asset.name),number);
    const thumb=thumbnails.has(asset.id)?node('img'):copyNode('span','미리보기 없음');thumb.className='studio-webtoon-thumb';if(thumbnails.has(asset.id)){thumb.loading='lazy';thumb.decoding='async';thumb.src=thumbnails.get(asset.id);thumb.alt='';thumb.title=asset.name;thumb.onerror=()=>{if(!same(c)||thumbnails.get(asset.id)!==thumb.src)return;revokeThumbnail(asset.id);message('이미지를 표시하지 못했습니다. 이미지 확인 또는 세로 미리보기로 다시 확인해주세요.');draw();};}row.append(thumb);
@@ -85,7 +148,7 @@
     const input=node('input');input.type='file';input.accept='image/jpeg,image/png';input.onchange=()=>{const file=input.files[0];if(file&&same(c)&&!busy(c)){if(!['image/jpeg','image/png'].includes(file.type)||file.size>8388608){message('JPEG/PNG 파일을 각각 8 MiB 이하로 선택해주세요.');return;}files.set(asset.id,file);cacheThumbnail(asset.id,file);process(c,asset.id).catch(e=>{if(same(c))message(error(e));});}};input.click();
    },locked));
    else if(['UPLOADED','PROCESSING','FAILED'].includes(asset.state))row.append(button('이어서 처리',()=>process(c,asset.id),locked));
-   if(!['READY','UNKNOWN','CANCELLED'].includes(asset.state))row.append(button('업로드 취소',async()=>{asset.cancelRequested=true;if(asset.state==='LOCAL'&&!running.has(asset.id)){asset.state='CANCELLED';files.delete(asset.id);revokeThumbnail(asset.id);draw();return;}try{await api(c,'cancel',asset.id,{method:'POST'});}catch(e){asset.cancelRequested=false;const latest=await api(c,'','');if(same(c)){Object.assign(asset,latest.assets.find(a=>a.id===asset.id)||{});draw();}throw e;}if(!same(c))return;asset.state='CANCELLED';files.delete(asset.id);revokeThumbnail(asset.id);draw();},c.readOnly));
+   if(!['READY','UNKNOWN','CANCELLED'].includes(asset.state))row.append(button('업로드 취소',async()=>{asset.cancelRequested=true;if(asset.state==='LOCAL'&&!running.has(asset.id)){asset.state='CANCELLED';forget(c,asset.id);files.delete(asset.id);revokeThumbnail(asset.id);draw();return;}try{await api(c,'cancel',asset.id,{method:'POST'});}catch(e){asset.cancelRequested=false;const latest=await api(c,'','');if(same(c)){Object.assign(asset,latest.assets.find(a=>a.id===asset.id)||{});draw();}throw e;}if(!same(c))return;asset.state='CANCELLED';forget(c,asset.id);files.delete(asset.id);revokeThumbnail(asset.id);draw();},c.readOnly));
    if(asset.state==='READY'&&!thumbnails.has(asset.id)&&asset.panels?.length)row.append(button(thumbnailRequests.has(asset.id)?'이미지 확인 중':'이미지 확인',()=>thumbnail(c,asset),thumbnailRequests.has(asset.id)));
    if(asset.state==='READY')row.append(button('원본 다운로드',async()=>{const blob=await api(c,'original',asset.id,{responseType:'blob'});if(!same(c))return;const href=URL.createObjectURL(blob),a=node('a');a.href=href;a.download=asset.name;a.click();setTimeout(()=>URL.revokeObjectURL(href),1000);}));
    for(const control of row.children)if(control.tagName==='BUTTON')control.setAttribute('aria-label',asset.name+' '+control.textContent);
@@ -108,7 +171,7 @@
     if(!same(c)||asset.cancelRequested||asset.state==='CANCELLED')return;Object.assign(asset,result.asset);draw();
     if(asset.state==='FAILED'||!['READY','CANCELLED'].includes(asset.state)&&asset.state===before.state&&asset.cursor===before.cursor){message('이미지 처리가 완료되지 않았습니다. 잠시 후 이어서 처리를 눌러주세요.');break;}
    }
-   if(same(c)&&!asset.cancelRequested&&asset.state==='READY'){files.delete(id);if(replaceTargetId)replaceAssetInManifest(replaceTargetId,id);else attach(id);message(replaceTargetId?'선택한 컷을 새 이미지로 교체했습니다. 순서를 확인하고 원고를 저장하세요.':'이미지 처리가 완료되었습니다. 순서를 확인하고 원고를 저장하세요.');}
+   if(same(c)&&!asset.cancelRequested&&asset.state==='READY'){replaceTargetId=replaceTargetId||asset.replaceTargetId;if(replaceTargetId)replaceAssetInManifest(replaceTargetId,id);else attach(id);if(!manifest().assetIds.includes(id)){asset.uiFailed=true;return;}files.delete(id);forget(c,id);message(replaceTargetId?'선택한 컷을 새 이미지로 교체했습니다. 순서를 확인하고 원고를 저장하세요.':'이미지 처리가 완료되었습니다. 순서를 확인하고 원고를 저장하세요.');}
   }catch(e){if(same(c)&&!asset.cancelRequested&&asset.state!=='CANCELLED'){asset.uiFailed=true;asset.uiErrorMessage=asset.name+' · '+error(e);}throw e;}
   finally{if(same(c)&&running.get(id)===token){running.delete(id);draw();}}
  }
@@ -127,6 +190,7 @@
    const id=crypto.randomUUID();files.set(id,file);cacheThumbnail(id,file);assets.push({id,name:file.name,bytes:file.size,state:'LOCAL',batchId,queueOrder:queued.length,uiFailed:false});queued.push(id);
   }
   draw();
+  if(queued.length&&window.SerialTools)await remember(c,queued.map(id=>assets.find(a=>a.id===id)));
   for(const id of queued){
    if(!same(c))return;
    const asset=assets.find(a=>a.id===id);if(asset?.state==='CANCELLED')continue;
@@ -166,9 +230,16 @@
   }
   root.append(participants);
   const status=node('p');status.id='creatorWebtoonMessage';status.setAttribute('role','status');const summary=node('p');summary.className='studio-webtoon-summary';const list=node('div');list.id='creatorWebtoonList';root.append(status,summary,list);Object.assign(current,{input,sort,summary});
+  if(window.SerialTools&&!readOnly){
+   current.local=node('small');current.local.setAttribute('role','status');
+   current.resume=button(t('retry'),()=>resume(current),true);
+   current.split=button(t('split'),()=>chooseTall(current),true);
+   current.resume.hidden=true;
+   root.insertBefore(current.local,status);root.insertBefore(current.split,status);root.insertBefore(current.resume,status);
+  }
   const preview=node('div');preview.className='webtoon-preview';preview.hidden=true;
   root.append(button('세로 미리보기',async()=>{preview.hidden=false;previewDispose=await renderPreview(preview,editor().getFileContext(),()=>same(current));}),preview);
-  try{const result=await api(current,'','');if(turn!==epoch||!same(current))return;assets=result.assets;current.loaded=true;input.disabled=readOnly;draw();
+  try{const result=await api(current,'','');if(turn!==epoch||!same(current))return;assets=result.assets;if(!readOnly&&window.SerialTools)await recover(current);if(!same(current))return;current.loaded=true;input.disabled=readOnly;draw();
    if(!c.snapshot.webtoon&&c.revision!=='0')message('기존 웹툰 자료는 보존됩니다. 외부 이미지 주소는 자동으로 가져오지 않습니다. 원본 파일을 선택해 새 이미지 원고로 저장해주세요.');
   }catch(e){if(same(current)){message(error(e));root.append(button('목록 다시 불러오기',()=>mount(work,c,readOnly)));}}
  }
@@ -184,5 +255,6 @@
   }catch(e){stop();throw e;}
  }
  function focusUpload(){const root=$('creatorWebtoon');root?.scrollIntoView?.({block:'start'});const input=root?.querySelector?.('input[type="file"]');if(input&&!input.disabled){input.focus();input.click();}else{const text='작품을 선택하고 이미지 업로드 연결 상태를 확인해주세요.';message(text);window.showToast?.(text);}}
+ window.addEventListener?.('reader:localechange',()=>{if(context?.loaded)draw();});
  window.CreatorWebtoon={empty,mount,reset,renderPreview,move,select,replaceCut,focusUpload,hasPending:()=>!!context&&(context.batch||files.size>0||running.size>0)};
 })();

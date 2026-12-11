@@ -115,3 +115,42 @@ test('cancelling a queued file is counted separately and an old batch cannot ove
  const late=gate();app.context.WebNovelsAuth.api=async(path,options)=>path.includes('/upload/')?late.promise:{assets:[]};const old=app.context.CreatorWebtoon.select([file('이전1.png'),file('이전2.png')]);await ticks();
  app.context.CreatorWebtoon.reset();app.setAccount('author-b');Object.assign(app.draft,{userId:'author-b',workId:'20',id:'draft-b'});await app.mount();const before=app.message();late.reject(Error('network'));await old;assert.equal(app.message(),before);assert.doesNotMatch(app.list().textContent,/이전[12]/);
 });
+test('BX-04 retry after remount keeps original order, uses the same upload id and skips completed files',async()=>{
+ const saved=new Map(),server=[],attempts=[];
+ const app=await fixture({api:async(path,options)=>{
+  if(!path.includes('/upload/'))return {assets:copy(server)};
+  const id=path.split('/upload/')[1].split('?')[0];attempts.push(id);
+  if(attempts.length===1)throw Error('network');
+  const asset=ready(id,options.body.name);server.push(asset);return {asset};
+ }});
+ app.get('creatorWebtoon').insertBefore=function(child){this.append(child)};
+ app.context.SerialTools={t:k=>k,cache:{
+  save:async(c,items)=>items.forEach(x=>saved.set(x.asset.id,copy(x))),
+  load:async()=>[...saved.values()],remove:async(c,id)=>saved.delete(id)
+ }};
+ await app.mount();
+ await app.context.CreatorWebtoon.select([file('1.png'),file('2.png')]);
+ assert.equal(saved.size,1);await app.mount();
+ const resume=app.nodes.findLast(n=>n.tag==='button'&&n.textContent==='retry (1)');
+ await resume.onclick();
+ assert.deepEqual(attempts,[attempts[0],attempts[1],attempts[0]]);
+ assert.deepEqual(copy(app.draft.snapshot.webtoon.assetIds),attempts.slice(0,2));
+ assert.equal(saved.size,0);
+});
+
+test('BX-04 tall image slicing preserves all rows, checks capacity and releases bitmap',async()=>{
+ let closed=0;const offsets=[];
+ const context={window:{CreatorFileImage:{dimensions:()=>({type:"image/png"})}},File,createImageBitmap:async()=>({width:500,height:6100,close(){closed++}}),
+  document:{createElement:()=>({getContext:()=>({drawImage:(_,x,y)=>offsets.push(-y)}),toBlob(cb){cb(new Blob(['x']))}})}};
+ vm.runInNewContext(await readFile(new URL('../public/js/creator/serial-tools.js',import.meta.url),'utf8'),context);
+ const tools=context.window.SerialTools;
+ const parts=await tools.split(new File(['x'],'long.png',{type:'image/png'}),3,30);
+ assert.deepEqual(offsets,[0,3000,6000]);assert.equal(parts[2].name,'long-003.png');
+ await assert.rejects(tools.split(new File(['x'],'long.png',{type:'image/png'}),2,30),/LIMIT/);
+ await assert.rejects(tools.split(new File(['x'],'long.png',{type:'image/png'}),3,1),/LIMIT/);
+ assert.equal(closed,3);
+ for(const lang of ['en','ko','ja','zh-Hans','ar']){
+  context.window.ReaderI18n={locale:()=>lang};
+  for(const k of ['sales','earned','start','plan','split','retry','local'])assert.ok(tools.t(k));
+ }
+});

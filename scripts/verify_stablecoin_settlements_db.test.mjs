@@ -464,3 +464,25 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
  assert.equal((await rpc(admin,'approve',{statementId:statement.id})).error,'PAYOUT_REISSUE_REQUIRED');
  await run65();
 });
+test('BX-04 owner episode totals conserve bundle rounding and never expose buyer identity',async()=>{
+ await db.exec('reset role;begin');
+ try{
+  await db.exec('create table if not exists authoring.finale_versions(version_id uuid primary key)');
+  const migration=await source('launch/085_author_episode_income');
+  await db.exec(migration);await db.exec(migration);
+  const other=(await one("insert into public.episodes(work_id,episode_number,title,status,is_free,access_policy) values($1,904,'Other','PUBLISHED',false,'PAID') returning id",[workId])).id;
+  const get=async user=>(await one('select public.creator_episode_workspace($1,$2,null) r',[user,workId])).r;
+  const before=(await get(reader)).episodes.find(x=>x.id===String(episodeId));
+  await db.query("insert into authoring.bundle_orders(auth_user_id,work_id,bundle_kind,grant_type,episode_ids,list_points,discount_points,paid_points,idempotency_key,created_at) values($1,$2,'BUNDLE_ALL','OWN',array[$3,$4]::bigint[],200,99,101,gen_random_uuid(),'2001-01-10')",[limited,workId,episodeId,other]);
+  for(const role of ['anon','authenticated','service_role']){
+    assert.equal((await one("select has_function_privilege($1,'authoring.episode_income(bigint)','execute') allowed",[role])).allowed,false);
+  }
+  await db.exec('set role service_role');
+  assert.ok((await get(limited)).error);
+  const result=await get(reader),first=result.episodes.find(x=>x.id===String(episodeId)),second=result.episodes.find(x=>x.id===String(other));
+  assert.equal(+first.purchase_count,+before.purchase_count+1);assert.equal(second.purchase_count,'1');
+  assert.equal(+first.earned_points-Number(before.earned_points)+Number(second.earned_points),75);
+  assert.equal(second.earned_points,'37');assert.equal(second.scheduled_final,false);
+  assert.ok(!JSON.stringify(result).includes(limited));
+ }finally{await db.exec('rollback;reset role');}
+});

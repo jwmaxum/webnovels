@@ -42,7 +42,7 @@ function fixture(responses=[{episodes:[row()]}]){
 test('episode CMS is a semantic table with exact large counts, dates, accessible title actions and no invented count on absent data',async()=>{
   const app=fixture([{episodes:[row({title:'<script>악성 제목</script>'}),row({id:'2',episode_number:2,status:'DRAFT',has_head:false,member_read_count:null,published_at:null})]}]);
   await app.ui.episodes(app.root,wid);assert.equal(app.calls[0].path,'/api/v2/creator/works/'+wid+'/episodes');
-  const table=app.root.querySelector('table');assert.equal(table.getAttribute('aria-describedby'),'coEpisodeMetricHelp');assert.equal(table.querySelectorAll('th').length,5);
+  const table=app.root.querySelector('table');assert.equal(table.getAttribute('aria-describedby'),'coEpisodeMetricHelp');assert.equal(table.querySelectorAll('th').length,7);
   const rows=app.root.querySelector('#coEpisodeRows').childNodes;assert.equal(rows.length,2);assert.match(rows[0].textContent,/9,007,199,254,740,997/);assert.match(rows[0].textContent,/2026/);
   assert.match(rows[1].textContent,/확인 필요/);assert.match(rows[1].textContent,/발행 기록 없음/);assert.equal(app.root.querySelectorAll('script').length,0);
   assert.match(rows[0].querySelector('button').getAttribute('aria-label'),/발행한 본문 보기/);assert.match(app.root.querySelector('#coEpisodeMetricHelp').textContent,/비회원 열람은 포함하지 않습니다/);
@@ -112,4 +112,15 @@ test('author can confirm completion only on the highest public episode',async()=
   app.context.confirm=()=>true;await button[0].onclick();
   assert.equal(app.calls[1].path,'/api/v2/creator/publications/finish/'+eid+'?workId='+wid);
   assert.match(app.root.querySelector('#coEpisodeRows').textContent,/Final episode/);
+});
+test('BX-04 shows first-three guidance, earnings, next schedule and blocks premature completion',async()=>{
+ const app=fixture([{episodes:[row({purchase_count:'4',earned_points:'300'}),row({id:'2',episode_number:2,status:'DRAFT',schedule_status:'PENDING',due_at:'2027-01-01T00:00:00Z'})]}]);
+ vm.runInContext(await readFile(new URL('../public/js/creator/serial-tools.js',import.meta.url),'utf8'),app.context);
+ await app.ui.episodes(app.root,wid,'ONGOING');
+ const panel=app.root.querySelector('#coSeries');
+ assert.match(panel.textContent,/1\/3/);assert.match(panel.textContent,/Next release/);
+ assert.match(app.root.querySelector('#coEpisodeRows').textContent,/300 P/);
+ assert.ok(app.root.querySelectorAll('button').some(b=>b.textContent==='Mark as complete'&&b.disabled));
+ await panel.querySelectorAll('button').find(b=>b.textContent.includes('Next release')).onclick();
+ assert.equal(app.publications[0][1].focusEpisodeId,'2');
 });

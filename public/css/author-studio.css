@@ -224,3 +224,22 @@
   padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 8px; cursor: pointer;
 }
 #modalCreatorPublication #publicationFinalHelp { display: block; margin-inline-start: 1.6rem; color: var(--text-secondary); }
+/* Series controls keep publication actions and the next release above the filters. */
+#view-creator .co-series {
+  display:flex; flex-wrap:wrap; align-items:center; gap:.5rem;
+  padding-block:.7rem; margin-block-end:.65rem; border-block-end:1px solid var(--border-default);
+}
+#view-creator .co-series small { flex-basis:100%; color:var(--text-secondary); line-height:1.5; }
+#view-creator .co-series button { white-space:normal; overflow-wrap:anywhere; min-height:44px; }
+#view-creator .studio-episode-table { text-align:start; }
+#view-creator .studio-episode-table :is(th,td) { padding:.65rem .5rem; text-align:start; overflow-wrap:anywhere; }
+#view-creator .studio-episode-table .co-number { font-variant-numeric:tabular-nums; font-weight:650; }
+#creatorWebtoon > small[role=status] { display:block; margin-block:.5rem; }
+@media (max-width: 860px) {
+  #view-creator .studio-episode-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  #view-creator .studio-episode-table :is(tbody,.co-episode) { display:block; }
+  #view-creator .studio-episode-table .co-episode { margin-block:.6rem; padding:.65rem; border:1px solid var(--border-default); border-radius:.5rem; }
+  #view-creator .studio-episode-table .co-episode td { display:block; padding:.22rem 0; border:0; }
+  #view-creator .studio-episode-table td[data-label]:not(:last-child) { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.25rem; }
+  #view-creator .studio-episode-table td[data-label]:not(:last-child)::before { content:attr(data-label); color:var(--text-secondary); font-weight:400; }
+}

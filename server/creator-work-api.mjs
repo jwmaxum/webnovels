@@ -24,7 +24,10 @@ async function episodeWorkspace({request,url,id,episodeId,who,env,db,fail}) {
     if(result?.workId!==id || !['NOVEL','WEBTOON'].includes(result.contentType)||!Array.isArray(result.episodes))
       fail(503,'EPISODE_WORKSPACE_UNAVAILABLE');
     return {workId:id,contentType:result.contentType,episodes:result.episodes.map(row=>({
-      ...episodeProjection(row,fail),has_head:row.has_head===true,
+      ...episodeProjection(row,fail),
+      ...(decimal(row.purchase_count,true)&&decimal(row.earned_points,true)
+        ?{purchase_count:row.purchase_count,earned_points:row.earned_points,scheduled_final:row.scheduled_final===true}:{}),
+      has_head:row.has_head===true,
       scheduled_at:row.scheduled_at,schedule_status:row.schedule_status,due_at:row.due_at,generation:row.generation
     }))};
   }

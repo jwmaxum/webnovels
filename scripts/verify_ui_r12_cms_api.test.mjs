@@ -24,9 +24,9 @@ function setup({result={workId:wid,contentType:'NOVEL',episodes:[summary()]},aut
 }
 
 test('owner CMS list passes verified Auth UUID and exact bigint work ID, preserves count precision, whitelists response and disables caching',async()=>{
-  const app=setup({result:{workId:wid,contentType:'NOVEL',episodes:[summary({private_account:'never serialize'})],secret:'never serialize'}});
+  const app=setup({result:{workId:wid,contentType:'NOVEL',episodes:[summary({purchase_count:'5',earned_points:'375',scheduled_final:true,private_account:'never serialize'})],secret:'never serialize'}});
   const response=await app.request();assert.equal(response.status,200);const value=await response.json();
-  assert.equal(value.episodes[0].member_read_count,'9007199254740997');assert.equal(value.episodes[0].id,eid);assert.equal(value.workId,wid);
+  assert.equal(value.episodes[0].purchase_count,'5');assert.equal(value.episodes[0].earned_points,'375');assert.equal(value.episodes[0].scheduled_final,true);assert.equal(value.episodes[0].member_read_count,'9007199254740997');assert.equal(value.episodes[0].id,eid);assert.equal(value.workId,wid);
   assert.deepEqual(app.calls.at(-1).body,{p_user:uid,p_work:wid,p_episode:null});assert.ok(!JSON.stringify(value).includes('never serialize'));
   assert.match(response.headers.get('Cache-Control'),/no-store/);
 });

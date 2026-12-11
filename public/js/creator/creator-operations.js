@@ -9,6 +9,8 @@
   const actor=()=>window.WebNovelsAuth?.getActor();
   const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const text=(parent,tag,value)=>{const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;};
+  let refreshSeries=null;
+  window.addEventListener?.('reader:localechange',()=>refreshSeries?.());
   let turn=0;
   let analyticsTurn=0;
   let publishedPreviewDispose=null;
@@ -74,12 +76,14 @@
       let completed=serialState==='COMPLETED',finishing=false;
       const tr=(key,values)=>window.StudioMenus?.text(key,values)||key;
 
-      root.innerHTML='<label data-global-copy>회차 검색 <input id="coEpisodeSearch" class="form-control" type="search"></label>'+
+      const pending=rows.filter(r=>['PENDING','RUNNING'].includes(r.schedule_status)).sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at));
+      const t=k=>window.SerialTools?.t(k)||k;
+      root.innerHTML='<section id="coSeries" class="co-series"></section><label data-global-copy>회차 검색 <input id="coEpisodeSearch" class="form-control" type="search"></label>'+
         '<label data-global-copy>상태 <select id="coEpisodeFilter" class="form-control"><option value="all">전체</option>'+
         '<option value="PUBLISHED">공개</option><option value="DRAFT">비공개</option>'+
-        '<option value="PENDING">예약</option><option value="FAILED">실패</option></select></label>'+
+        '<option value="PENDING">예약</option><option value="RUNNING" data-global-copy>발행 처리 중</option><option value="FAILED">실패</option></select></label>'+
         '<p id="coEpisodeMetricHelp" data-global-copy>회원 열람수는 로그인한 독자의 시간당 중복을 제외한 열람 횟수입니다. 비회원 열람은 포함하지 않습니다. 최종 발행일은 현재 발행본의 반영 시각(한국 시간)입니다.</p>'+
-        '<div class="studio-episode-table-wrap"><table class="studio-episode-table" aria-describedby="coEpisodeMetricHelp"><caption>회차별 발행 현황과 독자 열람</caption><thead><tr><th scope="col" data-global-copy>회차·제목</th><th scope="col" data-global-copy>최종 발행일</th><th scope="col" data-global-copy>회원 열람수</th><th scope="col" data-global-copy>상태</th><th scope="col" data-global-copy>관리</th></tr></thead><tbody id="coEpisodeRows"></tbody></table></div>'+
+        '<div class="studio-episode-table-wrap"><table class="studio-episode-table" aria-describedby="coEpisodeMetricHelp"><caption>회차별 발행 현황과 독자 열람</caption><thead><tr><th scope="col" data-global-copy>회차·제목</th><th scope="col" id="coDate">최종 발행일</th><th scope="col" data-global-copy>회원 열람수</th><th scope="col" id="coSales"></th><th scope="col" id="coIncome"></th><th scope="col" data-global-copy>상태</th><th scope="col" data-global-copy>관리</th></tr></thead><tbody id="coEpisodeRows"></tbody></table></div>'+
         '<nav class="studio-work-actions" aria-label="회차 목록 페이지"><button type="button" class="btn btn-outline" id="coEpisodePrevious" data-global-copy>이전 50회차</button><span id="coEpisodePage" role="status"></span><button type="button" class="btn btn-outline" id="coEpisodeNext" data-global-copy>다음 50회차</button></nav><p id="coEpisodeMessage" role="status"></p>'+
         '<section id="coPublishedPreview" class="studio-published-preview" aria-labelledby="coPublishedTitle" tabindex="-1" hidden><button type="button" class="btn btn-outline" id="coPublishedClose" data-global-copy>발행본 닫기</button><h4 id="coPublishedTitle"></h4><p id="coPublishedMeta"></p><div id="coPublishedBody" class="reader-content"></div><div id="coPublishedComment"></div></section>';
       const list=root.querySelector('#coEpisodeRows'),message=root.querySelector('#coEpisodeMessage');
@@ -114,6 +118,34 @@
       let page=0;
       const render=()=>{
         if(!valid())return;
+        const panel=root.querySelector('#coSeries');
+        if(panel&&window.SerialTools){
+          panel.replaceChildren();
+          root.querySelector('#coDate').textContent=t('date');
+          root.querySelector('#coSales').textContent=t('sales');
+          root.querySelector('#coIncome').textContent=t('earned');
+          const action=(label,fn,primary=false)=>{
+            const b=text(panel,'button',label);b.type='button';b.className=primary?'btn btn-primary':'btn btn-outline';
+            b.onclick=async()=>{if(!valid())return;try{await fn();}catch(e){if(valid())message.textContent=reportError(e);}};
+          };
+          const count=rows.filter(r=>r.status==='PUBLISHED').length;
+          const finale=pending.find(r=>r.scheduled_final);
+          if(completed)text(panel,'strong',t('done'));
+          else if(!finale&&count<3)text(panel,'strong',t('start')+' · '+count+'/3');
+          if(!completed&&!finale)action(t('write'),()=>document.getElementById('cwDrafts')?.click(),true);
+          action(t('plan'),()=>document.getElementById('cwPublications')?.click());
+          for(const r of new Set([pending[0],finale].filter(Boolean))){
+            const date=new Date(r.due_at).toLocaleString(window.ReaderI18n?.locale?.()||'en',{timeZone:'Asia/Seoul'});
+            action((r.scheduled_final?t('final'):t('next'))+' · #'+r.episode_number+' · '+date+' KST',()=>window.CreatorPublications.open(workId,{focusEpisodeId:String(r.id)}));
+          }
+          const failed=rows.filter(r=>r.schedule_status==='FAILED').length;
+          if(failed)action(t('check')+' · '+failed,()=>{
+            root.querySelector('#coEpisodeSearch').value='';
+            root.querySelector('#coEpisodeFilter').value='FAILED';page=0;render();root.querySelector('#coEpisodeFilter').focus();
+          });
+          if(!completed&&!finale&&count<3)text(panel,'small',t('guide'));
+          text(panel,'small',t('note'));
+        }
         const q=root.querySelector('#coEpisodeSearch').value.toLowerCase().trim();
         const filter=root.querySelector('#coEpisodeFilter').value;
         const filtered=rows.filter(r=>(filter==='all'||(r.schedule_status||r.status)===filter)&&
@@ -125,19 +157,26 @@
         for(const row of filtered.slice(page*50,(page+1)*50)){
           const item=document.createElement('tr');item.className='co-episode';
           const state=row.schedule_status||row.status;
-          const titleCell=text(item,'td',''),title=text(titleCell,row.has_head?'button':'span',`${row.episode_number}화 · ${row.title}`);
-          if(row.has_head){title.type='button';title.className='studio-episode-title';title.setAttribute('aria-label',`${row.episode_number}화 ${row.title} 발행한 본문 보기`);title.onclick=()=>showPublished(row,title);}
-          text(item,'td',publicationDate(row.published_at));text(item,'td',readCount(row.member_read_count));
-          text(item,'td',({PUBLISHED:'공개',DRAFT:'비공개',PENDING:'예약',FAILED:'예약 실패',RUNNING:'발행 처리 중',CANCELLED:'예약 취소'}[state]||state));
+          const titleCell=text(item,'td',''),title=text(titleCell,row.has_head?'button':'span',window.SerialTools?'#'+row.episode_number+' · '+row.title:`${row.episode_number}화 · ${row.title}`);
+          if(row.has_head){title.type='button';title.className='studio-episode-title';title.setAttribute('translate','no');title.setAttribute('aria-label',window.SerialTools?t('view')+' · '+title.textContent:`${row.episode_number}화 ${row.title} 발행한 본문 보기`);title.onclick=()=>showPublished(row,title);}
+          const date=row.due_at||row.published_at;
+          const locale=window.ReaderI18n?.locale?.()||'en';
+          text(item,'td',window.SerialTools?(date?new Date(date).toLocaleString(locale,{timeZone:'Asia/Seoul'})+' KST':'—'):publicationDate(row.published_at));
+          text(item,'td',window.SerialTools?(/^\d+$/.test(row.member_read_count)?BigInt(row.member_read_count).toLocaleString(locale):'—'):readCount(row.member_read_count));
+          for(const [key,value] of [['sales',row.purchase_count],['earned',row.earned_points]]){
+            const cell=text(item,'td',/^\d+$/.test(value)?BigInt(value).toLocaleString(locale)+(key==='earned'?' P':''):'—');
+            cell.className='co-number';cell.setAttribute('data-label',t(key));
+          }
+          text(item,'td',window.SerialTools&&['PUBLISHED','DRAFT','PENDING','FAILED','RUNNING','CANCELLED'].includes(state)?t(state):({PUBLISHED:'공개',DRAFT:'비공개',PENDING:'예약',FAILED:'예약 실패',RUNNING:'발행 처리 중',CANCELLED:'예약 취소'}[state]||state));
           const actions=text(text(item,'td',''),'div','');actions.className='studio-episode-actions';
           if(row===lastPublic && serialState){
             if(completed)text(titleCell,'strong',' · '+tr('Final episode'));
             else {
               const finish=text(actions,'button',tr('Mark as complete'));
               finish.type='button';finish.className='btn btn-outline btn-sm';finish.setAttribute('data-finale-action','');
-              finish.disabled=finishing;
+              finish.disabled=finishing||pending.length>0;
               finish.onclick=async()=>{
-                if(!valid()||finishing||completed||!window.confirm(tr('Complete this series with episode {n}? The published content will stay unchanged.',{n:row.episode_number})))return;
+                if(!valid()||finishing||completed||pending.length||!window.confirm(tr('Complete this series with episode {n}? The published content will stay unchanged.',{n:row.episode_number})))return;
                 finishing=true;finish.disabled=true;
                 try{
                   const response=await window.WebNovelsAuth.api('/api/v2/creator/publications/finish/'+encodeURIComponent(row.id)+'?workId='+encodeURIComponent(workId),{
@@ -192,10 +231,12 @@
               finally{if(valid()){submitting=false;toggle.disabled=false;}}
             };
           }
+          if(window.SerialTools)['date','reads','sales','earned','state','manage'].forEach((key,i)=>item.childNodes[i+1].setAttribute('data-label',t(key)));
           list.append(item);
         }
-        if(!list.childNodes.length){const empty=text(list,'tr','');text(empty,'td','해당 회차가 없습니다.').setAttribute('colspan','5');}
+        if(!list.childNodes.length){const empty=text(list,'tr','');text(empty,'td','해당 회차가 없습니다.').setAttribute('colspan','7');}
       };
+      refreshSeries=()=>{if(valid())render();};
       root.querySelector('#coEpisodeSearch').oninput=()=>{page=0;render();};
       root.querySelector('#coEpisodeFilter').onchange=()=>{page=0;render();};
       root.querySelector('#coEpisodePrevious').onclick=()=>{if(valid()&&page>0){page--;render();}};
@@ -395,5 +436,5 @@
       if(valid())container.textContent=interfaceCopy('애널리틱스를 불러오지 못했습니다. ')+reportError(error);
     }
   }
-  window.CreatorOperations=Object.freeze({active,api,home,episodes,serial,reactions,analytics,reset(){turn++;analyticsTurn++;clearPublishedPreview();}});
+  window.CreatorOperations=Object.freeze({active,api,home,episodes,serial,reactions,analytics,reset(){refreshSeries=null;turn++;analyticsTurn++;clearPublishedPreview();}});
 })();

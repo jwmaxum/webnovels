@@ -195,6 +195,21 @@ test('distribution, serial state and cover commits cannot bypass review',async()
  assert.equal((await query('select public.creator_works($1,\'get\',$2) result',[admin,w])).work.cover_image,null);
  assert.equal((await decide(cover.changeId)).decision,'APPROVE');
  assert.equal((await query('select public.creator_files($1,\'commit\',$2,$3) result',[admin,w,file])).state,'COMMITTED');
+ const current=async()=>(await query("select public.creator_works($1,'get',$2) result",[admin,w])).work;
+ const visible=id=>query("select public.creator_files(null,'public-cover',null,$1) result",[id]);
+ const first=await current(),oldId=first.cover_image.split('/').pop();
+ assert.equal((await visible(oldId)).key,preview.path);
+ const replacement=uid();
+ await query("select public.creator_files($1,'prepare',$2,$3,$4) result",[admin,w,replacement,j({...payload,version:first.version,filename:'replacement.png',derivativeSha:'c'.repeat(64)})]);
+ const pending=await query("select public.creator_files($1,'commit',$2,$3) result",[admin,w,replacement]);
+ const candidate=await query("select public.admin_publication_changes($1,'image',$2) result",[admin,j({changeId:pending.changeId,side:'after'})]);
+ const nextId=(await db.query('select derivative_id from authoring.file_jobs where id=$1',[replacement])).rows[0].derivative_id;
+ assert.equal((await current()).cover_image,first.cover_image);
+ assert.equal((await visible(nextId)).status,404);
+ assert.equal((await decide(pending.changeId)).decision,'APPROVE');
+ assert.equal((await current()).cover_image,'/api/v2/creator/files/public-cover/'+nextId);
+ assert.equal((await visible(nextId)).key,candidate.path);
+ assert.equal((await visible(oldId)).status,404);
 });
 test('published rating changes use review and preserve the old rating until approval',async()=>{
  const w=await work(),id=uid();await draft(w,id);await pub(w,id);
