@@ -834,3 +834,83 @@ test('author report reconciles paid units, seven-day cohorts, review decisions, 
   for(const id of ids)assert.ok(!JSON.stringify(measured).includes(id));
  }finally{await db.exec('rollback;reset role');}
 });
+
+test('work metadata approvals compare submitted changes and preserve later publication activity',async()=>{
+ const created=(await one("select public.creator_works($1,'create',null,$2,$3) r",
+   [reader,JSON.stringify({title:'Metadata review',contentType:'NOVEL'}),crypto.randomUUID()])).r.work;
+ const book=created.id;
+ const author=async(action,data={},who=reader)=>(await one('select public.creator_works($1,$2,$3,$4) r',
+   [who,action,book,JSON.stringify(data)])).r;
+ const get=async()=>(await author('get')).work;
+ const review=async(id,decision,who=admin)=>(await one('select public.admin_publication_changes($1,$2,$3) r',
+   [who,decision?'decide':'detail',JSON.stringify(decision?{changeId:id,decision,reason:'Compared the current version'}:{changeId:id})])).r;
+ const pending=async(id)=>(await one('select public.admin_review_queue($1,$2,false,0) r',[admin,book])).r.changes.find(row=>row.id===id);
+ const addEpisode=number=>db.query("insert into public.episodes(work_id,episode_number,title,status,is_free,access_policy) values($1,$2,$3,'PUBLISHED',true,'FREE')",[book,number,'Chapter '+number]);
+ const persisted=async()=>(await one('select w.status,w.is_completed,w.tags,w.ai_usage_type,w.description,w.title,w.cover_image,s.serial_state,s.version::text from public.works w join authoring.work_state s on s.work_id=w.id where w.id=$1',[book]));
+ const setup=await author('update',{version:created.version,description:'Submission synopsis',genre:['Fantasy'],rating:'ALL',ai_usage_type:'NONE'});
+ assert.ok(setup.work,JSON.stringify(setup));
+ await db.query("update public.works set status='PUBLISHED' where id=$1",[book]);
+ await db.query("update authoring.work_state set visibility='PUBLIC' where work_id=$1",[book]);
+ await db.query('insert into authoring.publication_history(work_id) values ($1) on conflict do nothing',[book]);
+ await addEpisode(1);
+ const base=await get();
+ const form={version:base.version,title:base.title,description:base.description,genre:base.genre,
+   rating:base.rating,serial_state:base.serial_state,tags:['drama','mystery'],ai_usage_type:'ASSISTED'};
+ assert.ok((await author('update',form,limited)).error);
+ const request=await author('update',form);
+ assert.equal(request.reviewRequired,true,JSON.stringify(request));
+ const id=request.changeId;
+ const originalInputs=async()=>(await one('select arguments,baseline,candidate from authoring.publication_changes where id=$1',[id]));
+ const submitted=await originalInputs();
+ await addEpisode(2);
+ await db.query("update public.works set status='COMPLETED',is_completed=true,title='Final title',description='Final synopsis',cover_image='/covers/final.webp' where id=$1",[book]);
+ await db.query("update authoring.work_state set serial_state='COMPLETED',version=version+1,updated_at=now() where work_id=$1",[book]);
+ const final=await persisted();
+ // Existing requests from launch-095 falsely conflicted when a later episode completed the work.
+ assert.equal((await pending(id)).baselineChanged,true);
+ assert.equal((await review(id,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
+ const sql=await source('launch/096_work_metadata_review');
+ await db.exec(sql);await db.exec(sql);
+ for(const role of ['anon','authenticated','service_role']){
+   await db.exec('set role '+role);
+   try{await assert.rejects(db.query("select authoring.work_review_patch(null,'{}')"),/permission denied/);}
+   finally{await db.exec('reset role');}
+ }
+ assert.equal((await pending(id)).baselineChanged,false);
+ assert.equal((await review(id)).change.baselineChanged,false);
+ assert.equal((await review(id,'APPROVE',reader)).status,403);
+ const approved=await review(id,'APPROVE');
+ assert.equal(approved.decision,'APPROVE',JSON.stringify(approved));
+ assert.deepEqual(await persisted(),{...final,tags:form.tags,ai_usage_type:form.ai_usage_type,version:String(BigInt(final.version)+1n)});
+ assert.deepEqual(await originalInputs(),submitted);
+ assert.equal((await one('select count(*)::int n from public.episodes where work_id=$1 and status=$2',[book,'PUBLISHED'])).n,2);
+ assert.equal(await pending(id),undefined);
+ assert.deepEqual(await review(id,'APPROVE'),approved);
+ const again=await author('update',{version:(await get()).version,tags:['adventure'],ai_usage_type:'GENERATED'});
+ await db.query("update public.works set tags=array['historical'] where id=$1",[book]);
+ const conflicting=await persisted();
+ assert.equal((await pending(again.changeId)).baselineChanged,true);
+ assert.equal((await review(again.changeId)).change.baselineChanged,true);
+ assert.equal((await review(again.changeId,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
+ assert.deepEqual(await persisted(),conflicting);
+ assert.equal((await review(again.changeId,'REJECT')).decision,'REJECT');
+ const redundant=await author('update',{version:(await get()).version,tags:['historical','romance']});
+ await db.query("update public.works set tags=array['historical','romance'] where id=$1",[book]);
+ const alreadyApplied=await persisted();
+ assert.equal((await review(redundant.changeId,'APPROVE')).result.alreadyApplied,true);
+ assert.deepEqual(await persisted(),alreadyApplied);
+ const restricted=await author('update',{version:(await get()).version,description:'Requested synopsis'});
+ await db.exec('begin');
+ try{
+   await db.query("update authoring.work_state set moderation_state='RESTRICTED',moderation_reason='Content report' where work_id=$1",[book]);
+   assert.equal((await pending(restricted.changeId)).baselineChanged,true);
+   assert.equal((await review(restricted.changeId,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
+   assert.equal((await persisted()).description,alreadyApplied.description);
+ }finally{await db.exec('rollback');}
+ const deletion=await author('trash',{version:(await get()).version});
+ assert.ok(deletion.reviewRequired,JSON.stringify(deletion));
+ await addEpisode(3);
+ assert.equal((await review(deletion.changeId)).change.baselineChanged,true);
+ assert.equal((await review(deletion.changeId,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
+ assert.equal((await get()).trashed_at,null);
+});
