@@ -411,6 +411,8 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     create publication supabase_realtime;`);
   const activitySql=await source('launch/092_author_review_activity');
   await db.exec(activitySql);await db.exec(activitySql);
+  const coverSql=await source('launch/095_first_cover_and_review');
+  await db.exec(coverSql);await db.exec(coverSql);
   const queryFeed=async(query='',episode=null,days=null,summary=false)=>(await one(
     "select public.creator_review_feed($1,'all',0,'[]',$2,$3,$4,$5) r",[reader,query,episode,days,summary])).r;
   const compare=async(id,who=reader,side=null,panel=null)=>(await one(
@@ -432,6 +434,8 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     else await assert.rejects(inbox(),/permission denied/);
     for(const fn of ['review_context','review_retry_fields'])
       await assert.rejects(db.query('select authoring.'+fn+'(null)'),/permission denied/);
+    await assert.rejects(db.query('select authoring.has_registered_cover(null,null)'),/permission denied/);
+    await assert.rejects(db.query('select authoring.review_baseline_changed(null,null)'),/permission denied/);
     await db.exec('reset role');
   }
   await db.exec('begin');
@@ -549,7 +553,24 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     assert.equal((await compare(nextChapter.changeId,reader,'before',crypto.randomUUID())).status,404);
     const uploadId=crypto.randomUUID();
     const files=async (action,key,payload={},who=reader)=>(await one("select public.creator_files($1,$2,$3,$4,$5) r",[who,action,book,key,JSON.stringify(payload)])).r;
-    const version=(await one('select version::text v from authoring.work_state where work_id=$1',[book])).v;
+    const bookInfo=async()=>(await one("select public.creator_works($1,'get',$2) r",[reader,book])).r.work;
+    const pendingCoverCount=async()=>(await one("select count(*)::int n from authoring.publication_changes where work_id=$1 and kind='file'",[book])).n;
+    const firstJob=crypto.randomUUID(),initialVersion=(await bookInfo()).version;
+    const initialPayload={kind:'COVER',version:initialVersion,filename:'first.png',size:1000,sha256:'a'.repeat(64),derivativeSha:'b'.repeat(64),derivativeSize:500};
+    await db.query("update public.works set cover_image='/images/cover-placeholder.png?v=1' where id=$1",[book]);
+    assert.equal((await bookInfo()).hasRegisteredCover,false);
+    await files('prepare',firstJob,initialPayload);
+    const raceJob=crypto.randomUUID();await files('prepare',raceJob,initialPayload);
+    assert.ok((await files('commit',firstJob,{},limited)).error);
+    const installed=await files('commit',firstJob);
+    assert.equal(installed.state,'COMMITTED',JSON.stringify(installed));
+    assert.equal((await files('commit',firstJob)).result.coverFileId,installed.result.coverFileId);
+    assert.equal((await files('commit',raceJob)).error,'WORK_CONFLICT');
+    assert.equal(await pendingCoverCount(),0);
+    assert.equal((await bookInfo()).hasRegisteredCover,true);
+    const publicCover=async(id)=>(await one("select public.creator_files(null,'public-cover',null,$1) r",[id])).r;
+    assert.equal((await publicCover(installed.result.coverFileId)).bucket,'authoring-covers');
+    const version=(await bookInfo()).version;
     await files('prepare',uploadId,{kind:'COVER',version,filename:'proposal.png',size:1000,sha256:'a'.repeat(64),derivativeSha:'b'.repeat(64),derivativeSize:500});
     const coverRequest=await files('commit',uploadId);assert.ok(coverRequest.changeId,JSON.stringify(coverRequest));
     const sourceId=(await one('select file_id from authoring.file_jobs where user_id=$1 and id=$2',[reader,uploadId])).file_id;
@@ -570,6 +591,46 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
     assert.ok(!JSON.stringify(covers).includes('bucket'));
     assert.equal((await compare(submitted.changeId,reader,'after')).bucket,'authoring-covers');
     assert.ok((await compare(submitted.changeId,limited,'before')).error);
+    const waitingDerivative=(await one('select derivative_id from authoring.file_jobs where id=$1',[replacement])).derivative_id;
+    assert.equal((await publicCover(waitingDerivative)).status,404);
+    await db.query('update authoring.work_state set version=version+1 where work_id=$1',[book]);
+    await db.query("update public.works set title='New title while the cover is pending' where id=$1",[book]);
+    const pendingQueue=async()=>(await one('select public.admin_review_queue($1,$2,false,0) r',[admin,book])).r;
+    assert.equal((await pendingQueue()).changes.find(row=>row.id===submitted.changeId).baselineChanged,false);
+    assert.equal((await review(submitted.changeId)).change.baselineChanged,false);
+    assert.equal((await review(submitted.changeId,'APPROVE')).decision,'APPROVE');
+    assert.equal((await review(submitted.changeId,'APPROVE')).decision,'APPROVE');
+    assert.equal((await bookInfo()).title,'New title while the cover is pending');
+    assert.equal((await bookInfo()).cover_image,'/api/v2/creator/files/public-cover/'+waitingDerivative);
+    assert.equal((await publicCover(waitingDerivative)).bucket,'authoring-covers');
+    assert.equal((await publicCover(installed.result.coverFileId)).status,404);
+    const privateBook=(await one("select public.creator_works($1,'create',null,$2,$3) r",[reader,JSON.stringify({title:'Private cover',contentType:'WEBTOON'}),crypto.randomUUID()])).r.work;
+    const privateFiles=async(action,key,data={})=>(await one('select public.creator_files($1,$2,$3,$4,$5) r',[reader,action,privateBook.id,key,JSON.stringify(data)])).r;
+    const privateJob=crypto.randomUUID();
+    await privateFiles('prepare',privateJob,{...initialPayload,version:privateBook.version});
+    const privateFirst=await privateFiles('commit',privateJob);
+    assert.equal(privateFirst.state,'COMMITTED');
+    assert.equal((await publicCover(privateFirst.result.coverFileId)).status,404);
+    const privateProposal=crypto.randomUUID();
+    await privateFiles('prepare',privateProposal,{...initialPayload,version:privateFirst.result.version});
+    const privateRequest=await privateFiles('commit',privateProposal);assert.ok(privateRequest.reviewRequired);
+    await db.query("update public.works set cover_image='/images/legacy-custom.jpg' where id=$1",[privateBook.id]);
+    assert.equal((await review(privateRequest.changeId)).change.baselineChanged,true);
+    assert.equal((await review(privateRequest.changeId,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
+    assert.equal((await review(privateRequest.changeId,'REJECT')).decision,'REJECT');
+    const legacy=(await one("select public.creator_works($1,'create',null,$2,$3) r",[reader,JSON.stringify({title:'Existing first-cover request'}),crypto.randomUUID()])).r.work;
+    const firstPendingJob=crypto.randomUUID();
+    const legacyFiles=async(action,payload={})=>(await one('select public.creator_files($1,$2,$3,$4,$5) r',[reader,action,legacy.id,firstPendingJob,JSON.stringify(payload)])).r;
+    await legacyFiles('prepare',{...initialPayload,version:legacy.version});
+    // The pre-migration policy rehearsed this same commit and left it awaiting a decision.
+    const oldRequest=(await one("select authoring.review_before_purge('file',$1,$2,$3,true) r",
+      [reader,legacy.id,JSON.stringify({action:'commit',id:firstPendingJob,data:{}})])).r;
+    assert.ok(oldRequest.changeId);
+    await db.query('update authoring.work_state set version=version+1 where work_id=$1',[legacy.id]);
+    assert.equal((await legacyFiles('commit')).changeId,oldRequest.changeId);
+    assert.equal((await one('select cover_image from public.works where id=$1',[legacy.id])).cover_image,null);
+    assert.equal((await review(oldRequest.changeId)).change.baselineChanged,false);
+    assert.equal((await review(oldRequest.changeId,'APPROVE')).decision,'APPROVE');
     for(let i=0;i<21;i++)await edit({version:(await owner()).work.version,description:'Proposal '+i});
     const selected=(await one("select public.creator_works($1,'get',$2,$3) r",[reader,workId,JSON.stringify({reviewId:first.changeId})])).r;
     assert.equal(selected.changeRequests[0].id,first.changeId);

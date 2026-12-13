@@ -201,7 +201,7 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
       for(const item of changes) {
         const card=node(section,'article');card.className='workflow-card';
         node(card,'h4',item.title+' · '+(Object.hasOwn(labels,item.kind)?labels[item.kind]():copy('Change','변경 검토','変更','变更','تغيير')));
-        node(card,item.baselineChanged?'strong':'p',decisionLabel(item));
+        const decisionStatus=node(card,item.baselineChanged?'strong':'p',decisionLabel(item));
         const submitted=node(card,'p',copy('Submitted','접수','受付','提交','تاريخ الطلب')+' '+new Date(item.createdAt).toLocaleString(locale())+' · ');
         node(submitted,'bdi','#'+item.id.slice(0,8)).dir='ltr';
         if(done)node(card,'p',[item.decidedAt&&(item.decision==='ALREADY_APPLIED'?copy('Confirmed','확인 시각','確認日時','确认时间','وقت التحقق')+' ':'')+new Date(item.decidedAt).toLocaleString(locale()),item.reason].filter(Boolean).join(' · '));
@@ -215,19 +215,23 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
             if(!item.decision&&change.resolved)return refresh(interfaceCopy('이미 처리된 요청입니다.'));
             comparison(body,change,item);
             previewsFor(body,change,item,current);
-            const stale=change.baselineChanged??item.baselineChanged;
             if(item.decision)return;
-            if(stale)node(body,'p',copy('The published version changed after submission. To avoid overwriting it, return this request with a reason and ask the author to resubmit.','접수 후 공개본이 변경되어 승인할 수 없습니다. 변경 내용을 확인한 뒤 반려 사유에 새 요청이 필요함을 안내하세요.','申請後に公開版が変更されました。理由を添えて差し戻し、再申請を依頼してください。','提交后公开版本已变更，无法批准。请说明原因并请作者重新提交。','تغيّرت النسخة المنشورة بعد الطلب. أعد الطلب مع توضيح السبب واطلب من المؤلف إعادة التقديم.')).setAttribute('role','note');
-            else if(item.kind==='file')node(body,'p','새 표지의 원본 파일과 크롭 결과를 확인한 뒤 승인하세요.');
+            let stale=change.baselineChanged??item.baselineChanged;
+            decisionStatus.textContent=decisionLabel({...item,baselineChanged:stale});
+            if(!stale&&item.kind==='file')node(body,'p',interfaceCopy('새 표지의 원본 파일과 크롭 결과를 확인한 뒤 승인하세요.'));
             const label=node(body,'label',interfaceCopy('검토 사유 (3~500자)')),reason=node(label,'textarea');reason.maxLength=500;reason.minLength=3;reason.required=true;
+            const staleNote=node(body,'p',copy('Approval is unavailable because the published version changed. Return the request with a reason so the author can resubmit.','접수 후 공개본이 변경되어 승인할 수 없습니다. 반려 사유를 작성하면 작가가 수정 후 재요청할 수 있습니다.','申請後に公開版が変更されたため承認できません。理由を添えて差し戻すと作者が再申請できます。','提交后公开版本已变更，无法批准。请注明原因并退回，以便作者重新提交。','تعذرت الموافقة لأن النسخة المنشورة تغيّرت. أعد الطلب مع ذكر السبب ليتمكن المؤلف من تقديمه مجددًا.'));
+            staleNote.id='review-baseline-'+item.id;staleNote.hidden=!stale;staleNote.setAttribute('role','alert');
             const feedback=node(body,'p','');feedback.setAttribute('role','status');let pending=null,busy=false;
+            const actions=node(body,'div');actions.className='review-switch';
             for(const [decision,text]of [['APPROVE','승인하고 반영'],['REJECT','반려·공개본 유지']]) {
-              if(stale&&decision==='APPROVE')continue;
-              const commit=node(body,'button',interfaceCopy(text));commit.type='button';commit.className='btn btn-outline';commit.dataset.reviewDecision=decision;
+              const approve=decision==='APPROVE';
+              const commit=node(actions,'button',interfaceCopy(text));commit.type='button';commit.className=approve?'btn btn-primary':'btn btn-outline';commit.dataset.reviewDecision=decision;
+              if(approve&&stale){commit.disabled=true;commit.setAttribute('aria-describedby',staleNote.id);}
               commit.onclick=async()=>{
-                if(busy||!current())return;
-                if(!pending){if(reason.value.trim().length<3||reason.value.trim().length>500){feedback.textContent=interfaceCopy('검토 사유를 3~500자로 입력해주세요.');return;}pending={changeId:item.id,decision,reason:reason.value.trim()};}
-                busy=true;body.querySelectorAll('button,textarea').forEach(e=>e.disabled=true);
+                if(busy||commit.disabled||!current())return;
+                if(!pending){if(reason.value.trim().length<3||reason.value.trim().length>500){feedback.textContent=interfaceCopy('검토 사유를 3~500자로 입력해주세요.');reason.focus?.();return;}pending={changeId:item.id,decision,reason:reason.value.trim()};}
+                busy=true;reason.disabled=true;actions.querySelectorAll('button').forEach(e=>e.disabled=true);
                 try{
                   const saved=await api('publication-decision',pending,true);if(!current())return;
                   if(saved?.decision!==pending.decision)throw Error('UNCONFIRMED_DECISION');
@@ -238,9 +242,15 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
                 catch(e){if(current()){
                   if(e.code==='DECISION_CONFLICT')return refresh(copy('This request has already been resolved.','이미 처리된 요청입니다.','処理済みの申請です。','此申请已处理。','تمت معالجة هذا الطلب بالفعل.'));
                   if([400,403,404,409].includes(e.status))pending=null;
-                  feedback.textContent=e.code==='REVIEW_BASELINE_CHANGED'||e.code==='DRAFT_REVISION_CONFLICT'?interfaceCopy('검토 기준이 변경되었습니다. 이 요청을 반려하고 작가에게 최신 버전으로 다시 요청하도록 안내해주세요.'):e.status===403?interfaceCopy('검토 권한이 변경되었습니다. 다시 로그인해 확인해주세요.'):interfaceCopy('처리 결과를 확인하지 못했습니다. 같은 결정으로 재시도해주세요.');
+                  const conflict=e.code==='REVIEW_BASELINE_CHANGED'||e.code==='DRAFT_REVISION_CONFLICT';
+                  if(conflict){stale=true;staleNote.hidden=false;decisionStatus.textContent=decisionLabel({...item,baselineChanged:true});}
+                  feedback.textContent=conflict?'':e.status===403?interfaceCopy('검토 권한이 변경되었습니다. 다시 로그인해 확인해주세요.'):interfaceCopy('처리 결과를 확인하지 못했습니다. 같은 결정으로 재시도해주세요.');
                   reason.disabled=!!pending||e.status===403;
-                  body.querySelectorAll('button').forEach(button=>button.disabled=e.status===403||!!pending&&button.dataset.reviewDecision!==pending.decision);
+                  actions.querySelectorAll('button').forEach(button=>{
+                    const staleApproval=stale&&button.dataset.reviewDecision==='APPROVE';
+                    button.disabled=e.status===403||staleApproval||!!pending&&button.dataset.reviewDecision!==pending.decision;
+                    if(staleApproval)button.setAttribute('aria-describedby',staleNote.id);
+                  });
                 }}
                 finally{busy=false;}
               };

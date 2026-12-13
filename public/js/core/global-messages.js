@@ -1,5 +1,7 @@
 // Fixed interface copy: Korean source, English, Japanese, Simplified Chinese, Arabic.
 window.GlobalMessages = [
+  ["첫 표지는 저장하면 바로 등록됩니다.","Your first cover is applied as soon as you save it.","最初の表紙は保存するとすぐに反映されます。","首次上传的封面保存后立即生效。","يُعتمد الغلاف الأول فور حفظه."],
+  ["새 표지는 관리자 승인 후 기존 표지를 대체합니다.","Your new cover replaces the current one after admin approval.","新しい表紙は管理者の承認後に現在の表紙と差し替えられます。","管理员批准后，新封面将替换当前封面。","يحل الغلاف الجديد محل الغلاف الحالي بعد موافقة الإدارة."],
   ["검토 알림","Review alerts","審査通知","审核通知","إشعارات المراجعة"],
   ["작품명 또는 회차 제목","Work or episode title","作品名またはエピソード名","作品名或章节标题","عنوان العمل أو الحلقة"],
   ["미처리 기간","Time awaiting review","審査待ち期間","待审核时长","مدة انتظار المراجعة"],

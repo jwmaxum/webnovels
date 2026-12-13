@@ -45,7 +45,7 @@ test('comparison uses the current version, excludes untouched fields and highlig
  assert.match(table.querySelectorAll('del')[0].textContent,/L2  Old line/);
  assert.match(table.querySelectorAll('ins')[0].textContent,/L2  <em>New line<\/em>/);
  assert.equal(app.root.querySelectorAll('em').length,0);
- assert.ok(!button(app.root,'승인하고 반영'));assert.ok(button(app.root,'반려·공개본 유지'));
+ assert.equal(button(app.root,'승인하고 반영').disabled,true);assert.equal(button(app.root,'반려·공개본 유지').disabled,false);
  const full=app.root.querySelectorAll('details')[0];
  assert.doesNotMatch(full.textContent,/Same intro/);full.open=true;full.ontoggle();
  assert.match(full.textContent,/Same intro/);
@@ -136,11 +136,36 @@ test('stale requests allow a reasoned return only and a concurrent decision refr
    throw Object.assign(Error('resolved'),{code:'DECISION_CONFLICT',status:409});
  }});
  await app.review.render(app.root,app.valid,{workId:'10',expand:true});
- assert.match(app.root.textContent,/재확인 필요/);assert.ok(!button(app.root,'승인하고 반영'));
+ assert.match(app.root.textContent,/재확인 필요/);
+ const approve=button(app.root,'승인하고 반영'),note=app.root.querySelectorAll('p').find(p=>p.id===approve.attributes['aria-describedby']);
+ assert.equal(approve.disabled,true);assert.equal(note.hidden,false);
  app.root.querySelectorAll('textarea')[0].value='최신 버전으로 다시 요청해주세요';
+ await approve.onclick();assert.equal(app.calls.filter(c=>c.action==='publication-decision').length,0);
  await button(app.root,'반려·공개본 유지').onclick();
  assert.match(app.root.textContent,/이미 처리된 요청/);assert.ok(button(app.root,'검토 완료 1건'));
  assert.match(app.calls.at(-1).url,/workId=10/);assert.equal(app.root.querySelectorAll('article').length,0);
+});
+
+test('a valid cover can be approved from fresh detail; a conflicting write preserves the review reason and permits only return',async()=>{
+ const app=setup({handler:(action,opts)=>{
+   if(action==='publication-changes')return {changes:[{...record,kind:'file',baselineChanged:true}]};
+   if(action==='publication-change')return {change:{...change,baselineChanged:false}};
+   if(JSON.parse(opts.body).decision==='APPROVE')throw Object.assign(Error('changed'),{status:409,code:'REVIEW_BASELINE_CHANGED'});
+   return {decision:'REJECT'};
+ }});
+ await app.review.render(app.root,app.valid,{expand:true});
+ const approve=button(app.root,'승인하고 반영'),reject=button(app.root,'반려·공개본 유지'),reason=app.root.querySelectorAll('textarea')[0];
+ assert.match(approve.className,/btn-primary/);assert.equal(approve.disabled,false);
+ await approve.onclick();
+ assert.equal(app.calls.filter(c=>c.action==='publication-decision').length,0);
+ reason.value='최근 공개된 표지를 확인해주세요';
+ await approve.onclick();
+ assert.equal(approve.disabled,true);assert.equal(reject.disabled,false);assert.equal(reason.disabled,false);
+ assert.equal(reason.value,'최근 공개된 표지를 확인해주세요');
+ assert.equal(app.root.querySelectorAll('p').find(p=>p.id===approve.attributes['aria-describedby']).hidden,false);
+ await approve.onclick();
+ await reject.onclick();
+ assert.deepEqual(app.calls.filter(c=>c.action==='publication-decision').map(c=>JSON.parse(c.options.body).decision),['APPROVE','REJECT']);
 });
 
 test('the last request leaving a page returns to the preceding valid page',async()=>{

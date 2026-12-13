@@ -44,6 +44,16 @@
  async function api(action,args={}){return window.WebNovelsAuth.api('/api/v2/creator/files'+(action?'/'+action:'')+(args.id?'/'+args.id:'')+'?workId='+args.workId,
   ['import','cover','cancel'].includes(action)?{method:'POST',headers:args.key?{'Idempotency-Key':args.key}:{},body:JSON.stringify(args.body||{})}:{});}
  const queue=new CreatorFileQueue({store:DraftStore,api,actor,onChange:()=>{if(work&&actor()?.userId===work.userId)render();}});
+ const firstCoverPolicy='첫 표지는 저장하면 바로 등록됩니다.';
+ const replacementPolicy='새 표지는 관리자 승인 후 기존 표지를 대체합니다.';
+ function hasCover(work){
+  if(typeof work.hasRegisteredCover==='boolean')return work.hasRegisteredCover;
+  const image=String(work.cover_image||'').trim();
+  return Boolean(image&&!/^\/images\/cover-placeholder\.png(?:[?#].*)?$/i.test(image));
+ }
+ function coverAction(){
+  $('creatorCoverSave').textContent=interfaceCopy(hasCover(work)?'표지 변경 검토 요청':'표지 저장');
+ }
  function assertOpen(turn,user){if(turn!==epoch||actor()?.userId!==user)throw Error('SESSION_CHANGED');}
  function button(label,fn){const b=document.createElement('button');b.type='button';b.setAttribute('data-global-copy','');b.textContent=label;b.className='btn btn-outline btn-sm';b.onclick=safe(fn);return b;}
  function showSection(value){
@@ -70,11 +80,10 @@
   }
   const pending=changes.filter(item=>!item.decision).length,latest=reviewId
    ?changes.reduce((last,item)=>!last||item.createdAt>last.createdAt?item:last,null):changes[0];
-  const policy=pending ? '최근 표지 변경 요청 중 '+pending+'건이 관리자 검토 대기 중입니다. 승인되면 독자 화면에 반영됩니다.'
-   : work.hasPublicationHistory?'발행 이력이 있는 작품입니다. 관리자가 승인하면 새 표지가 공개됩니다.':'저장하면 이 작품의 표지가 변경됩니다.';
+  const policy=interfaceCopy(pending?'표지 변경이 관리자 검토 대기 중입니다.':hasCover(work)?replacementPolicy:firstCoverPolicy);
   const decision=latest?.decision==='APPROVE'?'승인·반영 완료':latest?.decision==='REJECT'?'반려':'';
   $('creatorCoverPolicy').textContent=policy+(decision?interfaceCopy(' 최근 요청 결과: ')+decision+(latest.reason?' · '+latest.reason:''):'');
-  $('creatorCoverSave').textContent=work.hasPublicationHistory?interfaceCopy('표지 변경 검토 요청'):interfaceCopy('표지 저장');
+  coverAction();
   $('creatorCoverSave').disabled=true;
   const retryCover=reviewId&&initialSection==='cover'&&changes.find(item=>item.id===reviewId&&item.decision==='REJECT');
   if(retryCover?.retry?.fields?.fileId)work.reviewOf=reviewId;
@@ -173,6 +182,9 @@
    $('creatorCoverPolicy').textContent=interfaceCopy('표지 변경이 관리자 검토 대기 중입니다.');
   }else if(job.state==='COMMITTED'){
    work.version=job.result.version;
+   work.hasRegisteredCover=true;
+   coverAction();
+   $('creatorCoverPolicy').textContent=interfaceCopy(replacementPolicy);
    window.CreatorWorks?.coverSaved?.(work.id,job.result.coverFileId,work.version,user);
    $('creatorFilesMessage').textContent=interfaceCopy('새 표지를 작품에 반영했습니다.');
   }else if(job.error){message({code:job.error});}

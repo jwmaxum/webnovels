@@ -40,7 +40,7 @@ for (const reviewed of [false, true]) {
   const previous=c.WebNovelsAuth.api;
   let changes=[];
   c.WebNovelsAuth.api=async(path,options)=>{
-   if(path.includes('/works/'))return {work:{id:'10',version:'7',hasPublicationHistory:reviewed},changeRequests:changes};
+   if(path.includes('/works/'))return {work:{id:'10',version:'7',hasPublicationHistory:!reviewed,cover_image:reviewed?'/covers/previous.jpg':'/images/cover-placeholder.png?v=1'},changeRequests:changes};
    if(path.includes('/files/cover?')){
     writes.push(JSON.parse(options.body));
     return reviewed?{reviewRequired:true,changeId:'change-1'}:{coverFileId:'file-1',version:'8'};
@@ -53,11 +53,13 @@ for (const reviewed of [false, true]) {
   get('creatorCoverCanvas').toBlob=done=>done(new Blob(['cropped']));
   await c.CreatorFiles.open('10',{section:'cover'});
   assert.equal(get('creatorCoverSave').disabled,true);
+  assert.equal(get('creatorCoverSave').textContent,reviewed?'표지 변경 검토 요청':'표지 저장');
   await get('creatorCoverInput').onchange({target:{files:[file('cover.png','original')]}});
   await Promise.all([get('creatorCoverSave').onclick(),get('creatorCoverSave').onclick()]);
   assert.equal(writes.length,1);assert.equal(writes[0].version,'7');
   assert.equal([...saved.values()][0].state,reviewed?'IN_REVIEW':'COMMITTED');
   assert.equal(get('creatorCoverSave').disabled,true);
+  assert.equal(get('creatorCoverSave').textContent,'표지 변경 검토 요청');
   assert.deepEqual(updates,reviewed?[]:[['10','file-1','8','u']]);
   assert.match(get('creatorFilesMessage').textContent,reviewed?/접수했습니다/:/반영했습니다/);
   if(reviewed){
