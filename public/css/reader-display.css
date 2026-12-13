@@ -74,6 +74,30 @@
   #view-home .reader-display-block { margin-bottom: 28px; }
 }
 
+#freeBetaNotice .home-pricing-toggle { display: none; }
+@media (max-width: 600px) {
+  body[data-active-view="view-home"]:not(.portal-fullscreen-mode) #freeBetaNotice:has(.home-pricing-toggle) {
+    margin-block: 8px; padding: 0 12px; gap: 0 10px;
+  }
+  body[data-active-view="view-home"] #freeBetaNotice .home-pricing-toggle {
+    display: flex; order: -1; align-items: center; justify-content: space-between;
+    gap: 8px; width: 100%; min-height: 44px; padding: 6px 0;
+    background: transparent; border: 0; color: inherit; font: inherit; font-weight: 650; text-align: start;
+  }
+  .home-pricing-toggle::after { content: ""; flex: none; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .home-pricing-toggle[aria-expanded="true"]::after { transform: rotate(225deg); }
+  body[data-active-view="view-home"] #freeBetaNotice:has(.home-pricing-toggle) > strong,
+  body[data-active-view="view-home"] #freeBetaNotice:has(.home-pricing-toggle[aria-expanded="false"]) > :is(p,a) { display: none; }
+  #freeBetaNotice:has(.home-pricing-toggle[aria-expanded="true"]) > a { padding-block: 8px; }
+  body[data-active-view="view-home"] #view-home { padding-block-start: 12px; }
+  #view-home .reader-home-intro { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
+  #view-home .reader-home-intro h1 { font-size: 20px; margin: 0; }
+  #view-home .reader-home-intro p { display: none; }
+  #view-home .reader-display-section-head { flex-flow: row wrap; align-items: center; gap: 4px 8px; margin-bottom: 8px; }
+  #view-home #readerDisplayFeatured { display: flex; flex-direction: column; }
+  #view-home #readerDisplayFeatured > p.text-muted { order: 1; margin: 8px 0 0; }
+}
+
 /* Isolated guest preview has no surrounding navigation rail. */
 body[data-active-view="view-home"] #readerMain.home-preview-main { display:block; width:100%; max-width:1200px; margin:0 auto; padding:16px; }
 #workShareDialog {

@@ -367,7 +367,7 @@ const DISCOVER_TAG_ALIASES = {
 };
 
 const discoverFilterState = {
-  type: 'NOVEL',
+  type: 'ALL',
   genre: 'ALL',
   status: 'ALL',       // 'ALL' | 'ONGOING' | 'COMPLETED'
   epRange: 'ALL',      // 'ALL' | '1-25' | '26-100' | '101+'
@@ -379,17 +379,21 @@ const discoverFilterState = {
 let discoverRenderDebounceTimer = null;
 
 window.updateDiscoverTypeControls = function(type) {
-  const webtoon = type === 'WEBTOON';
+  const selectedType = type || 'ALL';
   const heading = document.getElementById('discoverHeading');
-  if (heading) heading.textContent = webtoon ? (globalThis.window?.GlobalUI?.literal ?? String)('웹툰 작품 탐색') : '웹소설 작품 탐색';
+  if (heading) {
+    const key = selectedType === 'ALL' ? 'static.exploreAll' : selectedType === 'NOVEL' ? 'static.novelDiscover' : 'static.webtoons';
+    heading.setAttribute('data-i18n', key);
+    heading.textContent = window.ReaderI18n?.t(key) || ({ALL:'Browse all works', NOVEL:'Browse novels', WEBTOON:'Webtoons'})[selectedType];
+  }
   document.querySelectorAll('[data-discover-type]').forEach(button => {
-    const selected = button.dataset.discoverType === (webtoon ? 'WEBTOON' : 'NOVEL');
+    const selected = button.dataset.discoverType === selectedType;
     button.classList.toggle('active', selected);
     button.setAttribute('aria-pressed', String(selected));
   });
 };
 window.setDiscoverType = function(type, navigate = true) {
-  const value = type === 'WEBTOON' ? 'WEBTOON' : 'NOVEL';
+  const value = ['NOVEL', 'WEBTOON'].includes(type) ? type : 'ALL';
   if (window.ReaderDiscovery?.active()) return window.ReaderDiscovery.filter('type', value);
   discoverFilterState.type = value;
   window.updateDiscoverTypeControls(value);
@@ -542,7 +546,9 @@ function renderDiscoverWorks(explicitGenre = null) {
   const { genre, status, epRange, rating, sortBy, tags } = discoverFilterState;
 
   let filtered = getPublishedWorks().filter(w => {
-    if ((w.contentType || w.content_type || 'NOVEL') !== discoverFilterState.type) return false;
+    const type = w.contentType || w.content_type || 'NOVEL';
+    if (type === 'WEBTOON' && window.WEBNOVELS_CONFIG?.webtoonServiceEnabled !== true) return false;
+    if (discoverFilterState.type !== 'ALL' && type !== discoverFilterState.type) return false;
     // 1. Genre filter
     if (genre !== 'ALL' && genre !== '전체') {
       if (genre === '19+ 성인') {

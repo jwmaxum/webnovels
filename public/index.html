@@ -53,7 +53,7 @@
   <link rel="stylesheet" href="/css/admin-members.css?v=20261101op02">
   <link rel="stylesheet" href="/css/admin-display.css?v=20261204f">
   <link rel="stylesheet" href="/css/wallet-profile.css?v=20261211wp">
-  <link rel="stylesheet" href="/css/reader-display.css?v=20261211bx6">
+  <link rel="stylesheet" href="/css/reader-display.css?v=20261213all">
   <link rel="stylesheet" href="/css/points-test.css?v=20261102op04">
   <link rel="stylesheet" href="/css/topups-test.css?v=20261102op05">
   <link rel="stylesheet" href="/css/live-commerce.css?v=20261104op15">
@@ -245,7 +245,7 @@
         <section id="view-home" class="main-view active">
           <div class="reader-home-intro">
             <div><h1 data-i18n="static.homeHeadline">오늘, 어떤 이야기를 읽을까요?</h1><p data-i18n="static.homeIntro">웹소설부터 웹툰까지, 새로운 이야기를 만나보세요.</p></div>
-            <a href="/discover?type=NOVEL" class="btn btn-outline" onclick="return handleReaderRouteClick(event)" data-i18n="static.exploreAll">전체 작품 탐색</a>
+            <a href="/discover?type=ALL" class="btn btn-outline" onclick="return handleReaderRouteClick(event)" data-i18n="static.exploreAll">전체 작품 탐색</a>
           </div>
           <div id="personalReaderHome" hidden></div>
           <div id="homeCatalogStatus" class="reader-catalog-status" role="status" aria-live="polite"></div>
@@ -401,14 +401,15 @@
           <section id="translationShelf" hidden></section>
           <div class="section-header discover-header">
             <div>
-              <h1 id="discoverHeading">웹소설 작품 탐색</h1>
+              <h1 id="discoverHeading" data-i18n="static.exploreAll">Browse all works</h1>
               <p class="text-muted" data-i18n="static.discoverIntro">검색, 장르 필터, 정렬로 다음에 읽을 작품을 빠르게 찾으세요.</p>
             </div>
             <button type="button" class="btn btn-outline" id="btnDiscoverSearch"><i data-lucide="search" aria-hidden="true"></i> <span data-i18n="static.jumpSearch">검색창으로 이동</span></button>
           </div>
 
           <nav class="discovery-type-tabs" aria-label="작품 종류" data-i18n-aria-label="static.workType">
-            <button type="button" class="pill active" data-discover-type="NOVEL" aria-pressed="true" onclick="setDiscoverType('NOVEL')" data-i18n="static.novels">Novels</button>
+            <button type="button" class="pill active" data-discover-type="ALL" aria-pressed="true" onclick="setDiscoverType('ALL')" data-i18n="static.all">All</button>
+            <button type="button" class="pill" data-discover-type="NOVEL" aria-pressed="false" onclick="setDiscoverType('NOVEL')" data-i18n="static.novels">Novels</button>
             <button type="button" class="pill" data-discover-type="WEBTOON" aria-pressed="false" onclick="setDiscoverType('WEBTOON')" data-i18n="static.webtoons">Webtoons</button>
           </nav>
           <form id="discoverySearchForm" class="discovery-search" hidden onsubmit="ReaderDiscovery.submit(event)">
@@ -416,7 +417,7 @@
             <input id="discoverQuery" type="search" maxlength="100" autocomplete="off" placeholder="작품이나 작가를 입력하세요" data-i18n-placeholder="static.enterTitleOrAuthor">
             <button type="submit" class="btn btn-primary" data-i18n="static.search">Search</button>
             <select id="discoverType" aria-label="작품 종류" hidden onchange="ReaderDiscovery.filter('type', this.value)" data-i18n-aria-label="static.workType">
-              <option value="NOVEL" data-i18n="static.novels">Novels</option><option value="WEBTOON" data-i18n="static.webtoons">Webtoons</option>
+              <option value="ALL" data-i18n="static.all">All</option><option value="NOVEL" data-i18n="static.novels">Novels</option><option value="WEBTOON" data-i18n="static.webtoons">Webtoons</option>
             </select>
           </form>
           <p id="discoverQueryStatus" class="sr-only" role="status" aria-live="polite"></p>
@@ -2640,10 +2641,10 @@
   </div>
 
   <!-- Core Architecture Modules -->
-  <script src="/js/core/reader-static-messages.js?v=20261211share"></script>
+  <script src="/js/core/reader-static-messages.js?v=20261213all"></script>
   <script src="/js/core/reader-feature-messages.js?v=20261201points"></script>
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
-  <script src="/js/core/reader-arabic-messages.js?v=20261211share"></script>
+  <script src="/js/core/reader-arabic-messages.js?v=20261213all"></script>
   <script src="/js/core/reader-i18n.js?v=20261211a"></script>
   <script src="/js/core/global-messages.js?v=20261212rev92"></script>
   <script src="/js/core/global-ui.js?v=20261212a"></script>
@@ -2653,7 +2654,7 @@
   <script src="/js/core/discovery-insights.js?v=20261211bx6"></script>
   <script src="/js/core/work-languages.js?v=20261211bx5"></script>
   <script src="/js/core/role-modules.js?v=20261212s93"></script>
-  <script src="/js/core/router.js?v=20261128s40"></script>
+  <script src="/js/core/router.js?v=20261213all"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
   <script src="/js/reader/translation-shelf.js?v=1"></script>
@@ -2668,11 +2669,11 @@
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
   <script src="/js/reader/reader-collection.js?v=20261211bx6"></script>
   <script src="/js/reader/work-share.js?v=20261211share"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261211bx6"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261213all"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261204j"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
-  <script src="/js/reader/reader.js?v=20261211bx5"></script>
+  <script src="/js/reader/reader.js?v=20261213all"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261211bx3"></script>
   <script src="/js/reader/reader-hub.js?v=116"></script>
   <script src="/js/reader/reader-notifications.js?v=20261204m"></script>
@@ -2839,7 +2840,7 @@
   <script src="/js/core/wallet-connect.js?v=20261211wp"></script>
   <script src="/js/core/auth-ui.js?v=20261130s48"></script>
   <script src="/js/core/service-status.js?v=114"></script>
-  <script src="/js/core/free-beta-ui.js?v=20261204e"></script>
+  <script src="/js/core/free-beta-ui.js?v=20261213all"></script>
   <script src="/js/core/file-picker.js?v=20261211files"></script>
   <script src="/app.js?v=20261211bx2"></script>
 </body>

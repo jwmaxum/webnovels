@@ -35,14 +35,26 @@
      notice.setAttribute('aria-label', t('episodePricingNotice', '회차 이용 안내'));
      notice.setAttribute('data-i18n-aria-label', 'static.episodePricingNotice');
      notice.appendChild(element('strong', '회차 이용 안내', 'free-beta-badge', 'episodePricingNotice'));
-     notice.appendChild(element('p', '회원은 웹소설·웹툰의 1~2화를 무료로 읽을 수 있습니다. 3화부터는 작품별 포인트로 회차를 구매합니다.', null, 'episodePricingIntro'));
+     const description=element('p', '회원은 웹소설·웹툰의 1~2화를 무료로 읽을 수 있습니다. 3화부터는 작품별 포인트로 회차를 구매합니다.', null, 'episodePricingIntro');
+     description.id='homePricingDescription';
+     notice.appendChild(description);
     }else{
      notice.setAttribute('aria-label', t('freeBetaNotice', '무료 베타 안내'));
      notice.setAttribute('data-i18n-aria-label', 'static.freeBetaNotice');
      notice.appendChild(element('strong', '무료 베타', 'free-beta-badge', 'freeBeta'));
      notice.appendChild(element('p', '무료 회차를 감상할 수 있습니다. 유료 회차는 포인트로 열람하세요.', null, 'freeBetaIntro'));
     }
-    const link=element('a', '문의·오류 제보', null, 'reportIssue');link.href='mailto:ultodangto1@gmail.com';notice.appendChild(link);host.prepend(notice);}
+    const link=element('a', '문의·오류 제보', null, 'reportIssue');link.href='mailto:ultodangto1@gmail.com';notice.appendChild(link);
+    if(pointsReading()){
+     link.id='homePricingHelp';
+     const toggle=element('button','회원 1~2화 무료 · 3화부터 포인트','home-pricing-toggle','homePricingSummary');
+     toggle.type='button';
+     toggle.setAttribute('aria-controls','homePricingDescription homePricingHelp');
+     toggle.setAttribute('aria-expanded','false');
+     toggle.onclick=()=>toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));
+     notice.appendChild(toggle);
+    }
+    host.prepend(notice);}
   }
   const intro=document.querySelector('#authForm-signup-author > p');
   if(intro)intro.textContent=interfaceCopy('작가는 이메일 확인과 저작권 동의 후 필명으로 가입합니다. 정산 시 본인 지갑을 등록하세요. 별도 이메일 ID·필명 가입과 계정별 웹소설·웹툰 연재가 가능합니다.');

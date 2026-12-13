@@ -128,7 +128,7 @@ export async function stage16Catalog({url,env,actor,db,fail}) {
     if(data.q.length>100||/[\x00-\x1f\x7f]/.test(data.q)||data.genre.length>40||/[\x00-\x1f\x7f]/.test(data.genre)||
       !['ALL','ONGOING','COMPLETED'].includes(data.status)||!['ALL','1-25','26-100','101+'].includes(data.epRange)||
       !['ALL','ALL_AGES','AGE_15','AGE_19'].includes(data.rating)||
-      !['latest','new','popular','views','episodes'].includes(data.sort)||!['NOVEL','WEBTOON'].includes(data.type)||
+      !['latest','new','popular','views','episodes'].includes(data.sort)||!['ALL','NOVEL','WEBTOON'].includes(data.type)||
       data.tags.length>10||data.tags.some(tag=>!tag||tag.length>40||/[\x00-\x1f\x7f]/.test(tag)))fail(400,'INVALID_QUERY');
     if(data.sort==='views')data.sort='popular';
   }
@@ -148,6 +148,7 @@ export async function stage16Catalog({url,env,actor,db,fail}) {
       data.cursor={key:cursor.key,id:cursor.id};data.asOf=cursor.asOf;
     }
   }
+  if(action==='list'&&data.type==='ALL'&&!webtoon)data.type='NOVEL';
   const result=localizedSearch
     ?await rpc('reader_catalog_localized_search',{p_locale:locale,p_query:data,p_webtoon:webtoon})
     :adultMode

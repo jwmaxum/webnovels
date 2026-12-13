@@ -39,6 +39,16 @@ function setup(handler,{webtoon=true}={}) {
 }
 const reply = value => Response.json(value);
 
+test('home browse link and direct discovery both request the combined catalog',async()=>{
+  for(const search of ['?type=ALL','']){
+    const app=setup(()=>reply({works:[work('10'),work('20',{content_type:'WEBTOON'})],nextCursor:null}));
+    await app.ui.discover(search);
+    assert.equal(app.requests.at(-1).url.searchParams.get('type'),'ALL');
+    assert.equal(app.nodes.discoverType.value,'ALL');
+    assert.deepEqual(app.nodes.discoverWorksGrid.children.map(card=>card.href),['/works/10','/works/20']);
+  }
+});
+
 test('one actual work is shown once across home shelves and no invented ranking or episode route is emitted',async()=>{
   const item=work('10',{title:'<img onerror=alert(1)>',author:'<script>author</script>',status:'COMPLETED'});
   const app=setup(url=>reply(url.searchParams.get('action')==='home'?home({recommended:[item,item],spotlight:[item],popular:[item],new:[item],completed:[item]}):{works:[item]}));

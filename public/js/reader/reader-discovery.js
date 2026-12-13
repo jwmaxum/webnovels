@@ -109,7 +109,9 @@
     }
   }
   function values(params) {
-    const result = Object.fromEntries(params); delete result.tag; delete result.excludeTag;
+    const result = Object.fromEntries(params);
+    result.type ||= 'ALL';
+    delete result.tag; delete result.excludeTag;
     const tags = [...new Set(params.getAll('tag'))].sort(); if (tags.length) result.tag = tags;
     if (v2Active()) {
       const excludeTags = [...new Set(params.getAll('excludeTag'))].sort();
@@ -124,7 +126,12 @@
   }
   function summaries() {
     const el = $('discoverActiveFilters'); if (!el) return;
-    el.replaceChildren(message('span', currentQuery.get('type') === 'WEBTOON' ? '웹툰' : '웹소설', 'discovery-type-summary'));
+    const formatLabel = () => {
+      if (currentQuery.get('type') === 'WEBTOON') return t('웹툰');
+      if (currentQuery.get('type') === 'NOVEL') return t('웹소설');
+      return window.ReaderI18n?.t('static.all') || 'All';
+    };
+    el.replaceChildren(message('span', formatLabel, 'discovery-type-summary'));
     const labels = { q: '검색', genre: '장르', status: '상태', rating: '등급', epRange: '회차', sort: '정렬' };
     const names = { ONGOING: '연재 중', COMPLETED: '완결', ALL_AGES: '전체이용가', AGE_15: '15세 이상', AGE_19: '19세 이상', latest: '최신 공개순', new: '첫 공개순', popular: '최근 7일 독자순', views: '최근 7일 독자순', episodes: '회차 많은순', new_booster: '신작 14일 부스터' };
     for (const key of Object.keys(labels)) {
@@ -159,7 +166,7 @@
     }
   }
   function syncControls() {
-    window.updateDiscoverTypeControls?.(currentQuery.get('type') || 'NOVEL');
+    window.updateDiscoverTypeControls?.(currentQuery.get('type') || 'ALL');
     const groups = [['discoverGenreFilters','genre','ALL'], ['filterStatusGroup','status','ALL'],
       ['filterEpRangeGroup','epRange','ALL'], ['filterRatingGroup','rating','ALL']];
     for (const [id, key, fallback] of groups) for (const el of $(id)?.querySelectorAll('button') || []) {
@@ -191,7 +198,7 @@
     localized($('activeTagsCounter'), () => t('선택된 태그: {count}개', { count: currentQuery.getAll('tag').length }));
     if ($('selectDiscoverSort')) $('selectDiscoverSort').value = currentQuery.get('sort') || 'latest';
     if ($('discoverQuery')) $('discoverQuery').value = currentQuery.get('q') || '';
-    if ($('discoverType')) $('discoverType').value = currentQuery.get('type') || 'NOVEL';
+    if ($('discoverType')) $('discoverType').value = currentQuery.get('type') || 'ALL';
     if ($('inputSearchHeader')) $('inputSearchHeader').value = currentQuery.get('q') || '';
     if ($('inputSearchMobile')) $('inputSearchMobile').value = currentQuery.get('q') || '';
     summaries(); window.syncReaderNavigation?.();
@@ -199,7 +206,7 @@
   async function discoverV2(query) {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(query)) {
-      if (value == null || value === '' || value === 'ALL') continue;
+      if (value == null || value === '' || (value === 'ALL' && key !== 'type')) continue;
       if (Array.isArray(value)) value.forEach(item => params.append(key, item));
       else params.set(key, String(value));
     }
@@ -570,7 +577,7 @@
     configure();
     const request = ++searchRequest; clearTimeout(searchTimer);
     const sort = $('searchSortSelect')?.value || 'latest';
-    const type = new URLSearchParams(window.location.search).get('type') === 'WEBTOON' ? 'WEBTOON' : 'NOVEL';
+    const type = new URLSearchParams(window.location.search).get('type') || 'ALL';
     status($('searchResults'), '검색 중입니다.');
     searchTimer = setTimeout(async () => {
       try {
@@ -630,5 +637,5 @@
   window.setDiscoverWeekday = day => setWeekday(day);
   window.toggleDiscoverNewBooster = () => toggleNewBooster();
   window.ReaderDiscovery = Object.freeze({ renderCatalogHome, active, home, discover, detail, genre, search, filter, toggleTag, toggleExcludeTag, setWeekday, toggleNewBooster, leave, parse, values, path,
-    reset: () => window.navigateTo('/discover?type=' + (currentQuery.get('type') === 'WEBTOON' ? 'WEBTOON' : 'NOVEL')), submit: event => { event?.preventDefault(); filter('q', $('discoverQuery')?.value.trim() || ''); } });
+    reset: () => window.navigateTo('/discover?type=' + (currentQuery.get('type') || 'ALL')), submit: event => { event?.preventDefault(); filter('q', $('discoverQuery')?.value.trim() || ''); } });
 })();

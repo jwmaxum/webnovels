@@ -104,6 +104,23 @@ test('text writer compatibility preserves webtoon references and cannot inject t
  const current=await query('select public.creator_drafts($1,$2,$3,$4) result',[admin,'get',w,d]);assert.deepEqual(current.draft.webtoon.assetIds,[a.id]);
 });
 
+test('all formats share one ordered cursor and keep unpublished works out', async () => {
+ const migration = await readFile(new URL('../database/launch/094_discover_all_formats.sql',import.meta.url),'utf8');
+ await db.exec(migration); await db.exec(migration);
+ const toon = await published(), novel = await work('NOVEL'), draft = uid(), unpublished = await work('NOVEL');
+ const saved = await query('select public.creator_drafts($1,$2,$3,$4,$5,$6) result',
+   [admin,'save',novel,draft,json({title:'First',content:'An opening chapter.',authorComment:'',expectedRevision:'0'}),uid()]);
+ assert.ok(saved.draft,json(saved)); const released=await publish(novel,draft); assert.ok(released.publication,json(released));
+ const list = (type, extra={}) => query("select public.stage18_catalog('list',$1) result",[json({type,sort:'episodes',limit:50,...extra})]);
+ const combined = await list('ALL');
+ const ids = combined.works.map(w=>w.id);
+ assert.deepEqual(new Set(ids),new Set([...(await list('NOVEL')).works,...(await list('WEBTOON')).works].map(w=>w.id)));
+ assert.ok(ids.includes(novel)&&ids.includes(toon.w)&&!ids.includes(unpublished));
+ const first=await list('ALL',{limit:1});
+ const next=await list('ALL',{cursor:first.nextCursor,asOf:first.ranking.asOf});
+ assert.deepEqual([...first.works,...next.works].map(w=>w.id),ids);
+});
+
 test('legacy enum work type columns accept the same creation API without changing existing IDs',async()=>{
  await db.exec("create type public.stage18_test_type as enum('NOVEL','WEBTOON'); alter table public.works alter content_type drop default; alter table public.works alter content_type type public.stage18_test_type using content_type::public.stage18_test_type; alter table public.works alter content_type set default 'NOVEL'");
  const w=await work();assert.equal((await query('select public.creator_works($1,$2,$3) result',[admin,'get',w])).work.content_type,'WEBTOON');

@@ -17,6 +17,7 @@ before(async () => {
   const migration = await read('database/authoring/032_reader_catalog_localization.sql');
   await db.exec(migration);
   await db.exec(migration);
+  await db.exec(await read('database/launch/094_discover_all_formats.sql'));
   await db.exec(`
     insert into works(id,author_id,status,rating,title,description,genre,tags,published_at)
      values (30,1,'PUBLISHED','ALL','원제 30','공개 소개',array['판타지'],array['성장'],now()-interval '2 days'),
@@ -48,6 +49,7 @@ const search = (locale, q, extra = {}) => row('select public.reader_catalog_loca
   JSON.stringify({q, sort:'episodes', type:'NOVEL', genre:'ALL', status:'ALL', rating:'ALL', epRange:'ALL', tags:[], limit:24, ...extra})]);
 
 test('localized search uses literal native-script and folded matches before stable page limits', async () => {
+  assert.deepEqual((await search('ja','冒険',{type:'ALL'})).works.map(work => work.id), ['30','31']);
   assert.deepEqual((await search('ja','冒険')).works.map(work => work.id), ['30','31']);
   assert.deepEqual((await search('ja','abc')).works.map(work => work.id), ['30','31']);
   assert.deepEqual((await search('ja','%_')).works.map(work => work.id), ['30','31']);
@@ -89,6 +91,7 @@ test('metadata RPC exposes only public current-head approvals through service-ro
   await db.query('update works set description=$1 where id=30', ['수정된 소개']);
   await db.query('update authoring.publication_heads set version_id=$1 where episode_id=301', [newer]);
   assert.deepEqual(await translations('ja',['30'],['301']), {works:[],episodes:[]});
+  assert.deepEqual((await search('ja','冒険',{type:'ALL'})).works.map(work => work.id), ['31']);
   assert.deepEqual((await search('ja','冒険')).works.map(work => work.id), ['31']);
   assert.deepEqual((await search('ja','第一話')).works, []);
 });
@@ -116,6 +119,8 @@ test('catalog locale is allowlisted, cursor-bound, additive, and safe without da
     await assert.rejects(request(query,true),{status:400});
   }
   const fallback = await request('action=list&locale=ja&q=원제',false);
+  const novelsOnly = await request('action=list&type=ALL',false);
+  assert.equal(novelsOnly.calls[0].options.body.p_query.type,'NOVEL');
   assert.deepEqual(fallback.calls.map(call=>call.route), ['rpc/stage16_catalog']);
   assert.equal(fallback.calls[0].options.body.p_query.locale,undefined);
 

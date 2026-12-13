@@ -52,6 +52,12 @@ DB의 공통 predicate는 기존 work_state 공개 상태, 미휴지통·CLEAR �
 
 롤백은 새 발견 플래그를 끄며 이전 공개 목록/활동 경로는 유지한다. 새 위치 필드·공개본·기존 max progress·링크/권리 선언/이력을 삭제하거나 기본값으로 덮어쓰지 않는다. 다음 개발은 17단계 관리자 검수·제재·감사·출시 운영 흐름이다.
 
+## 전체 작품 탐색
+
+홈의 ‘전체 작품 탐색’은 `/discover?type=ALL`로 연결한다. 독자가 `/discover`를 직접 열어도 공개 웹소설과 웹툰이 함께 표시된다. 유형 탭은 검색어와 정렬을 유지하고 커서를 초기화한다. 일반 목록은 두 유형을 같은 정렬 키로 페이지 분할한다. 웹툰 서비스가 꺼져 있으면 전체 목록에는 웹소설만 포함한다.
+
+기존 API 호출에서 `type`을 생략하면 웹소설 기본값을 유지한다. [094 마이그레이션](../../database/launch/094_discover_all_formats.sql)은 설치된 카탈로그 함수의 유형 조건을 확장한다. 나중에 언어별 검색 등 선택 기능의 이전 버전 SQL을 설치할 때는 094도 다시 적용한다.
+
 ## 조사 근거
 
 새 검색·페이지·링크 의존성은 추가하지 않고 기존 RPC/검증기를 확장했다. PostgreSQL의 [LIMIT/정렬 기준](https://www.postgresql.org/docs/current/queries-limit.html), [row 비교의 null 처리](https://www.postgresql.org/docs/current/functions-comparisons.html), [LIKE escape](https://www.postgresql.org/docs/current/functions-matching.html)를 확인했다. 공식 문서 웹 채널은 사용 가능했으며 npm/gh 실행 채널은 현재 PATH에 없었다. 기존 설치된 PGlite와 Node를 합성 검증에 사용한다.

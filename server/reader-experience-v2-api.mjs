@@ -2,6 +2,8 @@
 // precision reader discovery (exclude tags, weekday schedule, 14-day new booster),
 // in-app reader notifications, and comment spoiler blur flags. No node:* imports.
 
+import { webtoonEnabled } from './webtoon-api.mjs';
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const POSITIVE_ID_RE = /^[1-9]\d{0,18}$/;
 
@@ -59,6 +61,7 @@ export async function readerExperienceV2Api({ request, env, actor, db, readBody,
       const val = sp.get(key);
       if (val != null && val !== '') pQuery[key] = val;
     }
+    if (pQuery.type === 'ALL' && !webtoonEnabled(env)) pQuery.type = 'NOVEL';
     const tags = sp.getAll('tag').map(v => v.trim()).filter(Boolean);
     if (tags.length) pQuery.tags = tags;
     const excludeTags = sp.getAll('excludeTag').map(v => v.trim()).filter(Boolean);

@@ -316,6 +316,7 @@
     freeBeta: ['무료 베타', 'Free beta', '無料ベータ', '免费测试版'],
     freeBetaNotice: ['무료 베타 안내', 'Free beta notice', '無料ベータのお知らせ', '免费测试版公告'],
     freeBetaIntro: ['무료 회차를 감상할 수 있습니다. 유료 회차는 포인트로 열람하세요.', 'Read free episodes or use points for paid episodes.', '無料話を楽しみ、有料話はポイントでお読みください。', '免费章节可直接阅读，付费章节可使用积分解锁。'],
+    homePricingSummary: ['회원 1~2화 무료 · 3화부터 포인트', 'Members read 1–2 free · Points from episode 3', '会員は2話まで無料・3話からポイント', '会员前两章免费 · 第三章起使用积分'],
     episodePricingNotice: ['회차 이용 안내', 'Episode pricing', '各話の利用料金', '章节阅读说明'],
     episodePricingIntro: ['회원은 웹소설·웹툰의 1~2화를 무료로 읽을 수 있습니다. 3화부터는 작품별 포인트로 회차를 구매합니다.', 'Members can read episodes 1 and 2 of each novel or webtoon for free. From episode 3, use points to unlock each episode at the price set for that series.', '会員は各ウェブ小説・ウェブトゥーンの第1話と第2話を無料で読めます。第3話からは作品ごとに設定されたポイントで各話を購入できます。', '会员可免费阅读每部网络小说和网络漫画的第1、2话。从第3话起，使用积分按作品设定的价格购买章节。'],
     reportIssue: ['문의·오류 제보', 'Help & issue reports', 'お問い合わせ・不具合報告', '帮助与问题反馈'],

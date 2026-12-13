@@ -49,6 +49,14 @@ test('the points-enabled reader notice uses the current episode policy in every 
    assert.ok(dictionary[key],locale+' '+key);assert.equal(element.textContent,dictionary[key]);assert.equal(element['data-i18n'],key);
   }
   assert.equal(notice['aria-label'],dictionary['static.episodePricingNotice']);
+  const toggle=notice.children.find(child=>child.className==='home-pricing-toggle');
+  assert.ok(dictionary['static.homePricingSummary'],locale);
+  assert.equal(toggle.textContent,dictionary['static.homePricingSummary']);
+  assert.equal(toggle['aria-controls'],notice.children.slice(1,3).map(child=>child.id).join(' '));
+  toggle.getAttribute=key=>toggle[key];
+  assert.equal(toggle['aria-expanded'],'false');
+  toggle.onclick();assert.equal(toggle['aria-expanded'],'true');
+  toggle.onclick();assert.equal(toggle['aria-expanded'],'false');
   f.listeners.get('click')({target:{closest:()=>({})},preventDefault(){},stopImmediatePropagation(){}});
   assert.equal(toasts[0],dictionary['static.betaFeatureUnavailable']);
   assert.ok(dictionary['static.company']);

@@ -21,7 +21,7 @@ function syncReaderNavigation(viewId = window.currentActiveView, search = window
   const selected = viewId === 'view-home' ? 'home' : viewId === 'view-recommendations' ? 'recommendations' : viewId === 'view-mypage' ? 'library' :
     viewId === 'view-discover' ? (['popular', 'views'].includes(params.get('sort')) ? 'ranking' :
       params.get('sort') === 'new' ? 'new' : params.get('status') === 'COMPLETED' ? 'completed' :
-        params.get('type') === 'WEBTOON' ? 'webtoon' : 'novel') : null;
+        params.get('type') === 'WEBTOON' ? 'webtoon' : params.get('type') === 'NOVEL' ? 'novel' : null) : null;
   document.querySelectorAll('[data-reader-route]').forEach(link => {
     const key = link.dataset?.readerRoute || link.getAttribute('data-reader-route');
     const active = key === 'discover' ? viewId === 'view-discover' : key === selected;
@@ -69,7 +69,7 @@ function submitReaderSearch(event) {
   if (/^\/discover\/?$/i.test(window.location.pathname)) {
     window.ReaderDiscovery.filter('q', query); return false;
   }
-  const params = new URLSearchParams({ type: new URLSearchParams(window.location.search).get('type') === 'WEBTOON' ? 'WEBTOON' : 'NOVEL' });
+  const params = new URLSearchParams({ type: new URLSearchParams(window.location.search).get('type') || 'ALL' });
   if (query) params.set('q', query);
   navigateTo('/discover?' + params); return false;
 }
