@@ -179,6 +179,28 @@ test('production dialog keyboard handling excludes hidden and disabled controls,
   context.closeAllModals();assert.equal(document.activeElement,invoker);assert.equal(outer.hidden,true);
 });
 
+test('reopening member sign-in starts on email with browser and QR choices collapsed',()=>{
+  const {document,Element,context}=fixture({authenticated:false});
+  vm.runInContext(read('public/js/core/ui-utils.js'),context);
+  const login=document.getElementById('authTab-login'),signup=document.getElementById('authTab-signup');
+  const wallet=document.getElementById('walletLoginBox'),qr=new Element('details');
+  document.getElementById('walletPairLogin').append(qr);
+  login.click=()=>{
+    login.setAttribute('aria-selected','true');
+    signup.setAttribute('aria-selected','false');
+  };
+  context.openModal('modalAuth');
+  wallet.open=true;qr.open=true;
+  signup.setAttribute('aria-selected','true');login.setAttribute('aria-selected','false');
+  const nickname=document.getElementById('signupNickname');nickname.value='Unfinished signup';
+  context.closeModal('modalAuth');
+  context.openModal('modalAuth');
+  assert.equal(login.getAttribute('aria-selected'),'true');
+  assert.equal(signup.getAttribute('aria-selected'),'false');
+  assert.equal(wallet.open,false);assert.equal(qr.open,false);
+  assert.equal(nickname.value,'Unfinished signup');
+});
+
 test('dialog fallback keeps keyboard access when all controls are disabled and a removed nested invoker cannot receive restored focus',()=>{
   const app=fixture(),{document,Element,context}=app;vm.runInContext(read('public/js/core/ui-utils.js'),context);
   const outer=new Element('div'),inner=new Element('div'),first=new Element('button'),nested=new Element('button');outer.id='fallbackOuter';inner.id='fallbackInner';outer.append(first);inner.append(nested);document.body.append(outer,inner);

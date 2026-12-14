@@ -115,6 +115,12 @@ body :is(.cdg-section-head,.reader-work-grid,.library-list) :is(h2,h3,h4) { line
   background: var(--color-primary-50);
   scroll-margin-block: 6rem;
 }
+#view-mypage .library-search:not([hidden]) { display: grid; gap: 4px; margin-block: 8px; }
+#view-mypage .library-search label { font-weight: 600; }
+#view-mypage .library-search > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#view-mypage .library-search input { flex: 1 1 12rem; min-width: 0; max-width: 32rem; min-height: 44px; font: inherit; }
+#view-mypage .library-search button { min-height: 44px; }
+#view-mypage .library-search [hidden] { display: none; }
 @media (max-width: 768px) {
   #detailSavedNotice:not([hidden]) {
     position: fixed;

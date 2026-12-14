@@ -22,6 +22,23 @@ test('anonymous catalog uses only the service RPC and requires both rollout gate
   await assert.rejects(invoke('/api/v2/catalog',{settings:{...env,READER_SERVICE_ENABLED:'false'}}),
     {code:'READER_SERVICE_NOT_ACTIVATED'});
 });
+test('favorite title search is read-only and passes only the signed-in reader to the paged RPC', async()=>{
+  const path='https://example.test/api/v2/reader/hub?action=search-favorites&q=100%25_&locale=ja&offset=20';
+  const result={works:[{id:'40',title:'100%_ Story'}],hasMore:false};
+  const calls=[];
+  const run=(url=path,method='GET',identity=who,settings={...env,READER_METADATA_LOCALIZATION_ENABLED:'true'})=>
+    stage8Api({request:new Request(url,{method}),env:settings,actor:async()=>identity,fail,
+      db:async(name,params,options)=>{calls.push([name,options.body]);return result;}});
+  assert.deepEqual(await run(),result);
+  assert.deepEqual(calls.pop(),['rpc/search_reader_favorites',{p_user:who.userId,p_query:'100%_',p_offset:20,p_locale:'ja',p_webtoon:false}]);
+  await run(path,'GET',who,env); assert.equal(calls.pop()[1].p_locale,null);
+  for(const tail of ['&q=other','&userId=other','&offset=0','&action=activity']) await assert.rejects(run(path+tail),{code:'INVALID_QUERY'});
+  await assert.rejects(run(path.replace('offset=20','offset=-2')),{code:'INVALID_QUERY'});
+  await assert.rejects(run(path.replace('locale=ja','locale=es')),{code:'INVALID_LOCALE'});
+  await assert.rejects(run(path,'POST'),{status:405});
+  await assert.rejects(run(path,'GET',{userId:who.userId}),{status:403});
+  assert.equal(calls.length,0);
+});
 test('public catalog lists free and paid episode metadata with no manuscript or author note',async()=>{
   const work={id:'10',status:'PUBLISHED',rating:'ALL',content_type:'NOVEL',genre:['판타지']};
   const episode={id:'100',work_id:'10',episode_number:1,status:'PUBLISHED',is_free:true,access_policy:'FREE',content:'private',author_comment:'private'};

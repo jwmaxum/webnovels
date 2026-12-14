@@ -44,7 +44,17 @@ window.openModal = openModal;
 
 // 특정 모달 닫기
 function closeModal(id) {
-  if (id === 'modalAuth') window.ReaderWorkActions?.cancelLogin();
+  if (id === 'modalAuth') {
+    window.ReaderWorkActions?.cancelLogin();
+    // Start the next sign-in with email, while keeping any unfinished signup fields.
+    const loginTab = document.getElementById('authTab-login');
+    if (loginTab?.getAttribute('aria-selected') === 'false') loginTab.click();
+    const walletOptions = document.getElementById('walletLoginBox');
+    if (walletOptions) {
+      walletOptions.open = false;
+      for (const disclosure of walletOptions.querySelectorAll('details')) disclosure.open = false;
+    }
+  }
   const m = document.getElementById(id);
   if (m) {
     m.classList.remove('active'); m.hidden = true;

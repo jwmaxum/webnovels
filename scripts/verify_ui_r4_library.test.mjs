@@ -17,12 +17,14 @@ class Element{
 }
 function fixture(data={readingHistory:[],favorites:[],subscriptions:[]}){
   let account='reader-a',activity=async()=>data;const requests=[],opens=[],nodes=Object.fromEntries(['libraryContinueList','libraryFavoritesList','libraryAuthorsList','libraryLoadStatus','statReadingCount','statFavoriteCount','statAuthorCount','statCreatorCount'].map(id=>[id,new Element()]));
+  const events=new Map();
   const context={Math,Number,Date,Set,Map,Promise,URLSearchParams,WebNovelsAuth:{getActor:()=>account?{userId:account,reader:{id:'profile-'+account}}:null},
+    addEventListener:(type,handler)=>events.set(type,handler),
     document:{getElementById:id=>nodes[id]||null,createElement:tag=>new Element(tag)},ReaderHub:{activity:()=>activity()},
     ReaderCatalog:{active:()=>true,async work(id){requests.push({action:'work',id});return {id:String(id),title:'작품 '+id};},async reading(id,number){requests.push({action:'reading',id,number});return {work:{id:String(id),title:'작품 '+id},episode:{episodeNumber:Number(number)}};}},
     openReaderDirect:(id,number)=>opens.push({id,number}),openWorkDetailDirect:id=>opens.push({id}),getPublishedWorks(){throw Error('No full catalog fallback');}};
   context.window=context;vm.createContext(context);vm.runInContext(source,context,{filename:'reader-position.js'});
-  return {context,nodes,requests,opens,library:context.ReaderLibrary,setAccount:value=>account=value,setActivity:value=>activity=value};
+  return {context,nodes,requests,opens,library:context.ReaderLibrary,setAccount:value=>account=value,setActivity:value=>activity=value,emit:type=>events.get(type)?.()};
 }
 
 function savedRoute(app, tab, query, active=true){
@@ -34,6 +36,108 @@ function savedRoute(app, tab, query, active=true){
   app.nodes['libraryTab-'+tab]=panel;
   return panel;
 }
+
+function addSearch(app) {
+  let sequence = 0;
+  const timers = new Map();
+  app.context.setTimeout = fn => {timers.set(++sequence,fn);return sequence;};
+  app.context.clearTimeout = key => timers.delete(key);
+  const fields = {};
+  for (const tab of ['Favorite','Author']) {
+    const field = new Element(), input = new Element('input'), clear = new Element('button');
+    input.id = 'library'+tab+'Search';input.value='';input.closest=()=>field;
+    app.nodes[input.id]=input;app.nodes['library'+tab+'Clear']=clear;
+    field.hidden=true;clear.hidden=true;
+    fields[tab.toLowerCase()]={field,input,clear,write(value){input.value=value;input.oninput?.();}};
+  }
+  return {...fields,async flush(){
+    const scheduled=[...timers.values()];timers.clear();
+    for (const fn of scheduled) fn();
+    await tick();
+  }};
+}
+
+test('private library filters work independently with Unicode, localized and original titles; clearing restores the list and focus',async()=>{
+  const app=fixture({readingHistory:[],favorites:['10','20'],subscriptions:[{authorId:'5',name:'Ｍiyu'},{authorId:'6',name:'Maya'}]});
+  const search=addSearch(app),pending=deferred();app.setActivity(()=>pending.promise);
+  app.context.ReaderI18n={locale:()=>'en',t:key=>key,work:work=>({...work,title:work.localization?.title||work.title})};
+  app.context.ReaderCatalog.work=async id=>id==='10'?{id,title:'원작',localization:{title:'Café'}}:{id,title:'Fox'};
+  const loading=app.library.render();assert.ok(search.favorite.field.hidden&&search.author.field.hidden);
+  pending.resolve({readingHistory:[],favorites:['10','20'],subscriptions:[{authorId:'5',name:'Ｍiyu'},{authorId:'6',name:'Maya'}]});
+  await loading;assert.ok(!search.favorite.field.hidden&&!search.author.field.hidden);
+  search.favorite.write(' CAFE\u0301 ');assert.equal(app.nodes.libraryFavoritesList.textContent,'Café');
+  search.author.write('mIY');assert.equal(app.nodes.libraryAuthorsList.textContent,'Ｍiyu');
+  search.favorite.write('원작');assert.equal(app.nodes.libraryFavoritesList.textContent,'Café');
+  search.favorite.write('not saved');assert.equal(app.nodes.libraryFavoritesList.textContent,'static.noFavoriteMatches');
+  assert.equal(app.nodes.libraryAuthorsList.textContent,'Ｍiyu');
+  search.author.write('unfollowed');assert.equal(app.nodes.libraryAuthorsList.textContent,'static.noAuthorMatches');
+  assert.equal(search.favorite.clear.hidden,false);search.favorite.clear.onclick();assert.ok(search.favorite.input.focused);
+  assert.equal(search.favorite.clear.hidden,true);assert.equal(app.nodes.libraryFavoritesList.children.length,2);
+  assert.equal(app.nodes.libraryAuthorsList.textContent,'static.noAuthorMatches');search.author.clear.onclick();
+  assert.equal(app.nodes.libraryAuthorsList.children.length,2);assert.equal(app.requests.length,0);
+  app.library.reset();assert.ok(search.favorite.field.hidden&&search.author.field.hidden);
+});
+
+test('large favorite searches use bounded server pages and ignore stale replies, nonmembers and duplicate rows',async()=>{
+  const ids=Array.from({length:80},(_,i)=>String(i+1));
+  const app=fixture({readingHistory:[],favorites:ids,subscriptions:[]}),search=addSearch(app),calls=[],wait=deferred();
+  savedRoute(app,'favorites','?work=4');
+  app.context.ReaderHub.searchFavorites=async (query,locale,offset)=>{
+    calls.push({query,locale,offset});
+    if(query==='old')return wait.promise;
+    if(offset===0)return {works:[{id:'57',title:'Needle'},{id:'900',title:'Other reader'}],hasMore:true};
+    return {works:[{id:'57',title:'Needle'},{id:'73',title:'Needle 2'}],hasMore:false};
+  };
+  await app.library.render();
+  search.favorite.write('o');search.favorite.write('old');await search.flush();
+  search.favorite.write('N');search.favorite.write('ＮEEDLE');await search.flush();
+  const list=app.nodes.libraryFavoritesList;
+  assert.deepEqual(calls,[{query:'old',locale:'en',offset:0},{query:'ＮEEDLE',locale:'en',offset:0}]);
+  assert.equal(list.children[0].textContent,'Needle');assert.equal(list.children[0].focused,undefined);
+  await list.children.at(-1).onclick();assert.equal(calls.at(-1).offset,2);
+  assert.deepEqual(list.children.map(el=>el.textContent),['Needle','Needle 2']);
+  wait.resolve({works:[{id:'6',title:'Late reply'}],hasMore:false});await tick();
+  assert.deepEqual(list.children.map(el=>el.textContent),['Needle','Needle 2']);
+  assert.equal(app.requests.length,20);
+  search.favorite.clear.onclick();assert.equal(list.children.length,21);
+  assert.equal(list.children[0].focused,undefined);assert.ok(search.favorite.input.focused);
+});
+
+test('failed searches retry the same query, direct saved links supersede filters and account changes discard late results',async()=>{
+  const ids=Array.from({length:30},(_,i)=>String(i+1)), app=fixture({readingHistory:[],favorites:ids,subscriptions:[]});
+  const search=addSearch(app),queued=deferred();let count=0;
+  app.context.ReaderHub.searchFavorites=async query=>{
+    if(query==='late')return queued.promise;
+    if(++count===1)throw error(503);
+    return {works:[{id:'24',title:'Found'}],hasMore:false};
+  };
+  await app.library.render();search.favorite.write('find');await search.flush();
+  assert.equal(app.nodes.libraryFavoritesList.getAttribute('aria-busy'),'false');
+  await app.nodes.libraryFavoritesList.children.at(-1).onclick();
+  assert.equal(app.nodes.libraryFavoritesList.textContent,'Found');
+  savedRoute(app,'favorites','?work=11');await app.library.render();
+  assert.equal(search.favorite.input.value,'');assert.ok(app.nodes.libraryFavoritesList.children[0].focused);
+  search.favorite.write('late');await search.flush();
+  app.setAccount('reader-b');app.setActivity(async()=>({readingHistory:[],favorites:['7'],subscriptions:[]}));
+  await app.library.render();queued.resolve({works:[{id:'7',title:'Old account'}],hasMore:false});await tick();
+  assert.equal(search.favorite.input.value,'');assert.equal(app.nodes.libraryFavoritesList.textContent,'작품 7');
+  assert.equal(app.nodes.libraryFavoritesList.children[0].focused,undefined);
+});
+
+test('a locale change reruns active searches without redirecting focus or accepting an old-language response',async()=>{
+  const app=fixture({readingHistory:[],favorites:Array.from({length:25},(_,i)=>String(i+1)),subscriptions:[]});
+  const search=addSearch(app),english=deferred(),requested=[];let locale='en';
+  app.context.ReaderI18n={locale:()=>locale,t:key=>key,work:work=>work};
+  app.context.ReaderHub.searchFavorites=async(query,language)=>{
+    requested.push([query,language]);return language==='en'?english.promise:{works:[{id:'24',title:'푸른 달'}],hasMore:false};
+  };
+  savedRoute(app,'favorites','?work=24');await app.library.render();
+  search.favorite.write('달');await search.flush();
+  locale='ko';app.emit('reader:localechange');await tick();await search.flush();
+  assert.deepEqual(requested,[['달','en'],['달','ko']]);assert.equal(search.favorite.input.value,'달');
+  english.resolve({works:[{id:'24',title:'Blue moon'}],hasMore:false});await tick();
+  assert.equal(app.nodes.libraryFavoritesList.textContent,'푸른 달');assert.equal(app.nodes.libraryFavoritesList.children[0].focused,undefined);
+});
 
 test('a saved work outside the initial page is displayed and focused when its requested tab becomes visible',async()=>{
   const app=fixture({readingHistory:[],favorites:Array.from({length:60},(_,i)=>String(i+1)),subscriptions:[]});

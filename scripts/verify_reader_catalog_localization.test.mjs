@@ -2,7 +2,7 @@ import test, {after, before} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
-import {setup} from './fixtures/stage17-db.mjs';
+import {setup, reader, admin} from './fixtures/stage17-db.mjs';
 import {stage16Catalog} from '../server/stage16-api.mjs';
 
 const read = file => readFile(new URL('../' + file, import.meta.url), 'utf8');
@@ -18,6 +18,7 @@ before(async () => {
   await db.exec(migration);
   await db.exec(migration);
   await db.exec(await read('database/launch/094_discover_all_formats.sql'));
+  await db.exec(await read('database/launch/098_favorite_title_search.sql'));
   await db.exec(`
     insert into works(id,author_id,status,rating,title,description,genre,tags,published_at)
      values (30,1,'PUBLISHED','ALL','원제 30','공개 소개',array['판타지'],array['성장'],now()-interval '2 days'),
@@ -45,6 +46,40 @@ before(async () => {
 after(async () => db?.close());
 const row = async (sql, values) => (await db.query(sql, values)).rows[0]?.value;
 const translations = (locale, works, episodes) => row('select public.reader_catalog_translations($1,$2,$3,true) value', [locale, works, episodes]);
+
+test('favorite title search covers saved works across pages and only current approved titles for that reader', async () => {
+  const find = (q, locale=null, offset=0, user=reader) => row('select public.search_reader_favorites($1,$2,$3,$4,false) value',[user,q,locale,offset]);
+  await db.exec('begin');
+  try {
+    await db.exec(
+      "insert into works(id,author_id,status,rating,title,genre) select id,1,'PUBLISHED','ALL','Ｓｅｒｉｅｓ ' || id, array['판타지'] from generate_series(401,425) id;" +
+      "insert into authoring.work_state(work_id,author_id,visibility) select id,1,'PUBLIC' from generate_series(401,425) id;" +
+      "insert into authoring.reader_favorites(user_id,work_id) select '"+reader+"', id from generate_series(401,424) id;" +
+      "update works set rating='AGE_19' where id=424;" +
+      "insert into authoring.reader_work_translations(work_id,locale,source_locale,source_title,source_description,title,approval_ref)" +
+      " select id,'ja','en',title,description,'銀河100%_' || id,'test' from works where id in (401,402,425);" +
+      "update works set description='updated' where id=402; set local role service_role;"
+    );
+    const a=await find('serIES'), b=await find('series',null,20);
+    assert.equal(a.works.length,20); assert.equal(a.hasMore,true);
+    assert.deepEqual(b.works.map(w=>w.id),['403','402','401']); assert.equal(b.hasMore,false);
+    assert.equal(a.works[0].id,'423');
+    const matches=await find('100%_', 'ja');
+    assert.deepEqual(matches.works,[{id:'401',title:'Ｓｅｒｉｅｓ 401',localization:{locale:'ja',sourceLocale:'en',title:'銀河100%_401'}}]);
+    assert.deepEqual((await find('銀河')).works,[]);
+    assert.deepEqual((await find('銀河','en')).works,[]);
+    const other=await find('series',null,0,admin);
+    assert(other.error==='READER_REQUIRED'||other.works.length===0);
+    assert.equal((await find(' ')).error,'INVALID_QUERY');
+    await db.exec('reset role; alter table authoring.reader_work_translations rename to translations_not_installed; set local role service_role');
+    assert.equal((await find('series','ja')).works.length,20);
+    assert.deepEqual((await find('銀河','ja')).works,[]);
+    await db.exec('reset role; set local role authenticated');
+    await assert.rejects(find('series'),{code:'42501'});
+  } finally { await db.exec('rollback'); }
+  await db.exec('set role anon');
+  try {await assert.rejects(find('series'),{code:'42501'});} finally {await db.exec('reset role');}
+});
 const search = (locale, q, extra = {}) => row('select public.reader_catalog_localized_search($1,$2,true) value', [locale,
   JSON.stringify({q, sort:'episodes', type:'NOVEL', genre:'ALL', status:'ALL', rating:'ALL', epRange:'ALL', tags:[], limit:24, ...extra})]);
 

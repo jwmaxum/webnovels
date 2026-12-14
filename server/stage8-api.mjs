@@ -1,5 +1,6 @@
 import {webtoonEnabled} from './webtoon-api.mjs';
 // Stage 8 service-only operations. The actor comes from the verified Auth session.
+import { readerLocale, readerMetadataLocalizationEnabled } from './reader-catalog-localization.mjs';
 import { discoveryEnabled, stage16Catalog, validReadingPosition } from './stage16-api.mjs';
 const DECIMAL = /^[1-9]\d{0,18}$/;
 const validId = value => DECIMAL.test(value || '') && BigInt(value) <= 9223372036854775807n;
@@ -40,6 +41,26 @@ export async function stage8Api({request,env,actor,db,readBody,fail}) {
       (reader?env.READER_SERVICE_ENABLED!=='true':env.AUTHOR_OPERATIONS_ENABLED!=='true'))
     fail(503,reader?'READER_SERVICE_NOT_ACTIVATED':'AUTHOR_OPERATIONS_NOT_ACTIVATED');
   const action=url.searchParams.get('action') || (reader?'activity':'home');
+  if (reader && action === 'search-favorites') {
+    if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
+    const params = url.searchParams;
+    if ([...params.keys()].some(key => !['action','q','locale','offset'].includes(key) || params.getAll(key).length !== 1))
+      fail(400, 'INVALID_QUERY');
+    const rawQuery = params.get('q') || '', query = rawQuery.trim(), offset = params.get('offset') ?? '0';
+    if (!query || [...rawQuery].length > 100 || /\p{Cc}/u.test(rawQuery) ||
+        !/^(0|[1-9]\d{0,9})$/.test(offset) || Number(offset) > 2147483647) fail(400, 'INVALID_QUERY');
+    const locale = readerLocale(params, fail);
+    const who = await actor();
+    if (who.reader?.status !== 'ACTIVE') fail(403, 'READER_REQUIRED');
+    const result = await db('rpc/search_reader_favorites', {}, {method:'POST', body:{
+      p_user:who.userId, p_query:query, p_locale:readerMetadataLocalizationEnabled(env, locale) ? locale : null,
+      p_offset:Number(offset), p_webtoon:webtoonEnabled(env)
+    }});
+    if (result?.error) fail(result.status === 403 ? 403 : 400, result.error);
+    if (!Array.isArray(result?.works) || result.works.length > 20 || typeof result.hasMore !== 'boolean')
+      fail(503, 'CATALOG_UNAVAILABLE');
+    return result;
+  }
   const allowed=reader?READER_ACTIONS:CREATOR_ACTIONS;
   if (!allowed.has(action) || [...url.searchParams.keys()].some(k=>!['action','workId','episodeId'].includes(k)))
     fail(400,'INVALID_ACTION');

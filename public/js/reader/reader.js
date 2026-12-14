@@ -222,7 +222,10 @@ async function renderHomeWorks() {
         const author = document.createElement('p'); author.className = 'small text-muted'; author.textContent = getAuthorName(work);
         const status = work.isCompleted || work.is_completed || work.status === 'COMPLETED' ? '완결' : work.status === 'PAUSED' ? '휴재' : '연재 중';
         const state = document.createElement('p'); state.className = 'small';
-        state.textContent = i18n?.t('{status} · 공개 {count}화', {status: t(status), count: i18n.number(work.episodes.length)}) ?? `${status} · 공개 ${work.episodes.length}화`;
+        const rating = work.rating === 'AGE_19' || work.genre === '성인' ? '19세 이상' : work.rating === 'AGE_15' ? '15세 이상' : '전체이용가';
+        const count = work.episodes.length;
+        const episodes = i18n?.t(count === 1 ? '공개 1화' : '공개 {count}화', { count }) ?? `공개 ${count}화`;
+        state.textContent = [t(status), t(rating), episodes].join(' · ');
         info.append(title, author, state); card.append(cover, info); grid.append(card);
       }
       if (!selected.length) { const message = document.createElement('p'); message.className = 'text-muted'; message.textContent = t(empty); grid.append(message); }
@@ -886,9 +889,9 @@ window.openAuthorWorksDirect = function(authorName) {
 };
 
 async function renderLibraryContent(skipRemote = false) {
-  if (window.ReaderCatalog?.active() || (window.ReaderHub?.active() && window.ReaderLibrary?.savedTarget?.())) return window.ReaderLibrary.render();
-  const appealTab=document.querySelector('[data-library-tab="appeals"]');
+  const appealTab=document.querySelector?.('[data-library-tab="appeals"]');
   if(appealTab)appealTab.hidden=!(window.WebNovelsAppeals?.active()&&window.WebNovelsAuth?.getActor()?.reader);
+  if (window.ReaderLibrary && (window.ReaderCatalog?.active() || window.ReaderHub?.active())) return window.ReaderLibrary.render();
   const continueContainer = document.getElementById('libraryContinueList');
   const favoriteContainer = document.getElementById('libraryFavoritesList');
   const authorContainer = document.getElementById('libraryCreatorsList') || document.getElementById('libraryAuthorsList');

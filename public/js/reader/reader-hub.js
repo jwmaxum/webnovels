@@ -10,8 +10,11 @@
     if (!id||!actor()?.reader) throw Error('READER_REQUIRED');
     return id;
   }
-  async function api(action,{workId,episodeId}={},data) {
+  async function api(action,{workId,episodeId,q,locale,offset}={},data) {
     const query=new URLSearchParams({action});
+    if(action==='search-favorites'){
+      query.set('q',q);query.set('locale',locale);query.set('offset',String(offset));
+    }
     if(workId!=null)query.set('workId',String(workId));
     if(episodeId!=null)query.set('episodeId',String(episodeId));
     if(action==='comments') {
@@ -48,6 +51,7 @@
     return result;
   }
   function reset(){owner=null;state=null;flight=null;generation++;activitySequence++;}
-  window.ReaderHub=Object.freeze({active,activity,change,api,reset,
+  const searchFavorites=(q,locale,offset=0)=>api('search-favorites',{q,locale,offset});
+  window.ReaderHub=Object.freeze({active,activity,change,api,reset,searchFavorites,
     get cached(){return owner===actor()?.userId?state:null;}});
 })();

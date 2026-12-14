@@ -69,6 +69,8 @@
 (function() {
   'use strict';
   let generation = 0, renderedLimit = 20, savedRow = null;
+  let searchAccount = null;
+  const searchIds = {favorites: 'libraryFavoriteSearch', authors: 'libraryAuthorSearch'};
   const user = () => window.WebNovelsAuth?.getActor()?.userId || null;
   const missing = error => error?.status === 404 || /^(?:NOT_FOUND|PUBLIC_WORK_NOT_FOUND|PUBLIC_EPISODE_NOT_FOUND|WORK_NOT_FOUND|EPISODE_NOT_FOUND)$/.test(error?.code || error?.message || '');
   const node = (tag, text, className) => { const el=document.createElement(tag); if(text!=null)el.textContent=text;if(className)el.className=className;return el; };
@@ -107,6 +109,36 @@
     const status=localized(node('p'),text);status.setAttribute('role','status');container.replaceChildren(status);
     if(retry){const button=localized(node('button',null,'btn btn-outline'),'다시 시도');button.type='button';button.onclick=retry;container.append(button);}
   }
+  const normalizeSearch = value => String(value ?? '').normalize('NFKC').trim().toLowerCase();
+  function searchInput(tab) {
+    return document.getElementById(searchIds[tab]);
+  }
+  function bindSearch(input, handler) {
+    if (!input) return;
+    const clear = document.getElementById(input.id.replace(/Search$/, 'Clear'));
+    const update = () => {
+      if (clear) clear.hidden = !handler || !input.value;
+    };
+    update();
+    input.oninput = handler ? () => { update(); handler(); } : null;
+    if (clear) clear.onclick = handler ? () => {
+      input.value = '';
+      update();
+      input.focus();
+      handler();
+    } : null;
+    const field = input.closest('[data-library-search]');
+    if (field) field.hidden = !handler;
+  }
+  function prepareSearch(account, target) {
+    for (const tab of Object.keys(searchIds)) {
+      const input = searchInput(tab);
+      if (!input) continue;
+      if (account !== searchAccount || (target?.tab === tab && document.activeElement !== input)) input.value = '';
+      if (!account || account !== searchAccount) bindSearch(input, null);
+    }
+    searchAccount = account;
+  }
   function savedTarget() {
     if (window.currentActiveView !== 'view-mypage') return null;
     const tab = /^\/library\/(favorites|authors)\/?$/.exec(window.location?.pathname || '')?.[1];
@@ -132,17 +164,112 @@
     row.scrollIntoView({block: 'center', behavior: 'instant'});
   }
 
+  function authorList(container, subscriptions, valid, markSaved) {
+    const input = searchInput('authors');
+    if (!subscriptions.length && input) input.value = '';
+    function draw(initial) {
+      if (!valid()) return;
+      const query = normalizeSearch(input?.value);
+      if (savedRow?.tab === 'authors') savedRow = null;
+      container.replaceChildren();
+      for (const author of subscriptions) {
+        if (query && !normalizeSearch(author.name).includes(query)) continue;
+        const row = node('p', author.name, 'library-author-card');
+        container.append(row);
+        if (!query) markSaved(row, 'authors', author.authorId, initial);
+      }
+      if (!container.children.length) message(container, query ? 'static.noAuthorMatches' : '구독 중인 작가가 없습니다.');
+    }
+    draw(true);
+    bindSearch(input, subscriptions.length ? () => draw(false) : null);
+  }
+
+  function favoriteList(container, initialWorks, ids, limit, valid, markSaved, more) {
+    const input = searchInput('favorites');
+    if (!ids.length && input) input.value = '';
+    const members = new Set(ids);
+    const locale = window.ReaderI18n?.locale?.() || 'en';
+    let revision = 0, timer;
+    function draw(works, query, initial) {
+      if (savedRow?.tab === 'favorites') savedRow = null;
+      container.replaceChildren();
+      for (const work of works) {
+        const button = title(node('button', null, 'library-row'), work);
+        button.type = 'button';
+        button.onclick = () => { if (valid()) window.openWorkDetailDirect(work.id); };
+        container.append(button);
+        if (!query) markSaved(button, 'favorites', work.id, initial);
+      }
+      if (!container.children.length) message(container, query ? 'static.noFavoriteMatches' : '등록된 공개 관심 작품이 없습니다.');
+      container.setAttribute('aria-busy', 'false');
+    }
+    function search(initial = false) {
+      if (!valid()) return;
+      const version = ++revision;
+      if (timer) clearTimeout(timer);
+      const entered = input?.value?.trim() || '';
+      const query = normalizeSearch(entered);
+      if (!query) {
+        draw(initialWorks, '', initial);
+        more(container, ids.length > limit);
+        return;
+      }
+      const current = () => valid() && revision === version && normalizeSearch(input.value) === query;
+      if (ids.length <= limit || !window.ReaderCatalog?.active()) {
+        const works = ids.length <= limit ? initialWorks : getPublishedWorks().filter(work => members.has(String(work.id)));
+        draw(works.filter(work => [work.title, window.ReaderI18n?.work(work)?.title]
+          .some(name => normalizeSearch(name).includes(query))), query, false);
+        return;
+      }
+
+      const results = new Map();
+      async function page(offset) {
+        if (!current()) return;
+        container.setAttribute('aria-busy', 'true');
+        try {
+          const result = await window.ReaderHub.searchFavorites(entered, locale, offset);
+          if (!current()) return;
+          for (const work of result.works) {
+            if (members.has(String(work.id))) results.set(String(work.id), work);
+          }
+          draw(results.values(), query, false);
+          if (result.hasMore && result.works.length) {
+            const button = localized(node('button', null, 'btn btn-outline library-more'), '서재 더 보기');
+            button.type = 'button';
+            button.onclick = () => {
+              if (button.disabled || !current()) return;
+              button.disabled = true;
+              return page(offset + result.works.length);
+            };
+            container.append(button);
+          }
+        } catch {
+          if (!current()) return;
+          message(container, '관심 작품 목록을 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.', () => page(offset));
+          container.setAttribute('aria-busy', 'false');
+        }
+      }
+      if (savedRow?.tab === 'favorites') savedRow = null;
+      message(container, '서재를 불러오는 중입니다.');
+      container.setAttribute('aria-busy', 'true');
+      timer = setTimeout(() => { void page(0); }, 200);
+    }
+    bindSearch(input, ids.length ? () => search() : null);
+    search(true);
+  }
+
   async function render(limit=20, focusTarget=true) {
     renderedLimit = limit;
     const ticket=++generation, account=user();
     const valid=()=>ticket===generation&&account===user();
     const target = savedTarget();
     savedRow = null;
-    function markSaved(row, tab, id) {
+    prepareSearch(window.WebNovelsAuth?.getActor()?.reader ? account : null, focusTarget ? target : null);
+    function markSaved(row, tab, id, initial) {
       if (target?.tab !== tab || target.id !== String(id)) return;
       row.classList.add('library-saved-target');
       if (tab === 'authors') row.tabIndex = -1;
-      savedRow = {row, tab, id: target.id, account, focused: !focusTarget};
+      savedRow = {row, tab, id: target.id, account, focused: !focusTarget || !initial};
       revealSavedRow();
     }
     window.ReaderCollection?.library(valid);
@@ -174,10 +301,10 @@
         const index = ids.indexOf(target.id);
         if (index > 0) ids.unshift(...ids.splice(index, 1));
       }
-      if(authors){authors.replaceChildren();for(const author of activity.subscriptions||[]){
-        const row=node('p',author.name,'library-author-card');authors.append(row);markSaved(row,'authors',author.authorId);
+      if(authors){
+        authorList(authors,activity.subscriptions||[],valid,markSaved);
+        authors.setAttribute('aria-busy','false');
       }
-        if(!authors.children.length)message(authors,'구독 중인 작가가 없습니다.');authors.setAttribute('aria-busy','false');}
       count(groups[2],(activity.subscriptions||[]).length);
       let failed=false;
       try {
@@ -211,22 +338,17 @@
             catch(error){if(error?.status===403||missing(error))return null;throw error;}
           })));if(!valid())return;
         }
-        if(favorites){
-          favorites.replaceChildren();
-          for(const work of favoriteWorks.filter(Boolean)){
-            const button=title(node('button',null,'library-row'),work);button.type='button';
-            button.onclick=()=>{if(valid())window.openWorkDetailDirect(work.id);};favorites.append(button);markSaved(button,'favorites',work.id);
-          }
-          if(!favorites.children.length)message(favorites,'등록된 공개 관심 작품이 없습니다.');
-          more(favorites,ids.length>limit);
-        }
+        if(favorites) favoriteList(favorites,favoriteWorks.filter(Boolean),ids,limit,valid,markSaved,more);
         count(groups[1],ids.length);
       } catch(error) {
-        if(!valid())return;failed=true;message(favorites,'관심 작품 목록을 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.',retry);
-      } finally {if(valid())favorites?.setAttribute('aria-busy','false');}
+        if(!valid())return;failed=true;bindSearch(searchInput('favorites'),null);
+        message(favorites,'관심 작품 목록을 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.',retry);
+        favorites?.setAttribute('aria-busy','false');
+      }
       if(valid())notice(failed?'일부 서재 목록을 불러오지 못했습니다. 각 목록에서 다시 시도해 주세요.':'서재를 표시했습니다.');
     } catch(error) {
       if(valid()){
+        for (const tab of Object.keys(searchIds)) bindSearch(searchInput(tab),null);
         for(const el of [recent,favorites,authors]){message(el,'서재를 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.',retry);el?.setAttribute('aria-busy','false');}
         notice('서재를 불러오지 못했습니다. 다시 시도할 수 있습니다.');
       }
@@ -234,6 +356,7 @@
   }
   function reset(){
     generation++;renderedLimit=20;savedRow=null;
+    prepareSearch(null, null);
     const shelf=document.getElementById('readerCollection');
     if(shelf){shelf.replaceChildren();shelf.hidden=true;}
     document.getElementById('collectionSummary')?.replaceChildren();
@@ -245,7 +368,7 @@
     localized(document.getElementById('libraryLoadStatus'),'');
   }
   window.addEventListener?.('reader:localechange', () => {
-    if (window.currentActiveView === 'view-mypage' && window.ReaderCatalog?.active()) void render(renderedLimit, false);
+    if (window.currentActiveView === 'view-mypage' && (window.ReaderCatalog?.active() || window.ReaderHub?.active?.())) void render(renderedLimit, false);
   });
   window.ReaderLibrary=Object.freeze({resolve,latest,render,reset,savedTarget,revealSavedRow});
 })();

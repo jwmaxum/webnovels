@@ -84,10 +84,32 @@ test('legacy home uses real published chapters, supports both types and does not
   const start=reader.indexOf('async function renderHomeWorks()');vm.runInContext(reader.slice(start,reader.indexOf('// --- 2. 탐색',start)),context);
   await context.renderHomeWorks();assert.equal(nodes.recentNovelsGrid.children.length,1);assert.equal(nodes.webtoonsGrid.children.length,1);
   const card=nodes.recentNovelsGrid.children[0];assert.equal(card.children[1].children[0].textContent,works[0].title);
-  assert.match(card.children[1].children[2].textContent,/완결 · 공개 1화/);assert.equal(card.children[1].children.length,3);
+  assert.equal(card.children[1].children[2].textContent,'완결 · 전체이용가 · 공개 1화');assert.equal(card.children[1].children.length,3);
   card.onclick({button:0,preventDefault(){}});assert.equal(routes[0],'/works/11');
   context.WEBNOVELS_CONFIG.webtoonServiceEnabled=false;await context.renderHomeWorks();assert.match(nodes.webtoonsGrid.textContent,/준비 중/);
-  works.length=0;await context.renderHomeWorks();assert.match(nodes.recentNovelsGrid.children[0].textContent,/표시할 작품이 없습니다/);
+  context.getPublishedWorks=()=>[];
+  await context.renderHomeWorks();assert.match(nodes.recentNovelsGrid.children[0].textContent,/표시할 작품이 없습니다/);
+  context.getPublishedWorks=()=>works;
+  context.WEBNOVELS_CONFIG.webtoonServiceEnabled=true;
+  works[1].episodes=Array.from({length:10},(_,id)=>({id}));
+  works[1].rating='AGE_15';
+  Object.assign(context,{addEventListener(){},dispatchEvent(){},CustomEvent});
+  context.document.querySelectorAll=()=>[];
+  for(const name of ['reader-feature-messages','reader-shell-messages','reader-arabic-messages','reader-i18n']){
+    vm.runInContext(await read('public/js/core/'+name+'.js'),context);
+  }
+  for(const [locale,single,ten] of [
+    ['en','Completed · All ages · 1 published episode','Ongoing · Ages 15+ · 10 published episodes'],
+    ['ko','완결 · 전체이용가 · 공개 1화','연재 중 · 15세 이상 · 공개 10화'],
+    ['ja','完結 · 全年齢 · 公開1話','連載中 · 15歳以上 · 公開10話'],
+    ['zh-Hans','已完结 · 全年龄 · 已发布1章','连载中 · 15岁以上 · 已发布10章'],
+    ['ar','مكتمل · لجميع الأعمار · حلقة واحدة منشورة','مستمر · من عمر 15 عامًا · عدد الحلقات المنشورة: 10']
+  ]){
+    context.ReaderI18n.setLocale(locale);
+    await context.renderHomeWorks();
+    assert.equal(nodes.recentNovelsGrid.children[0].children[1].children[2].textContent,single);
+    assert.equal(nodes.webtoonsGrid.children[0].children[1].children[2].textContent,ten);
+  }
 });
 
 test('changing catalog type keeps the current query through the shared URL filter',()=>{

@@ -59,7 +59,7 @@
   <link rel="stylesheet" href="/css/live-commerce.css?v=20261104op15">
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
-  <link rel="stylesheet" href="/css/compact.css?v=20261214shelf">
+  <link rel="stylesheet" href="/css/compact.css?v=20261214search">
   <link rel="stylesheet" href="/css/collection.css?v=20261206d">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261204h">
   <link rel="stylesheet" href="/css/global-ui.css?v=20261211a">
@@ -1255,10 +1255,20 @@
                 <div class="library-list" id="libraryContinueList"></div>
               </div>
               <div class="library-tab-panel" id="libraryTab-favorites" role="tabpanel" aria-labelledby="library-tab-favorites">
+                <div class="library-search" data-library-search hidden>
+                  <label for="libraryFavoriteSearch" data-i18n="static.searchFavoriteTitles">Search by work title</label>
+                  <div><input type="search" id="libraryFavoriteSearch" maxlength="100" autocomplete="off" aria-controls="libraryFavoritesList">
+                    <button type="button" class="btn btn-outline" id="libraryFavoriteClear" data-i18n="static.clearLibrarySearch" hidden>Clear search</button></div>
+                </div>
                 <button type="button" class="btn btn-outline" id="libraryManageFavorites" hidden>Manage favorites</button>
                 <div class="library-list" id="libraryFavoritesList"></div>
               </div>
               <div class="library-tab-panel" id="libraryTab-authors" role="tabpanel" aria-labelledby="library-tab-authors">
+                <div class="library-search" data-library-search hidden>
+                  <label for="libraryAuthorSearch" data-i18n="static.searchFollowedNames">Search by pen name</label>
+                  <div><input type="search" id="libraryAuthorSearch" maxlength="100" autocomplete="off" aria-controls="libraryAuthorsList">
+                    <button type="button" class="btn btn-outline" id="libraryAuthorClear" data-i18n="static.clearLibrarySearch" hidden>Clear search</button></div>
+                </div>
                 <div class="library-author-grid" id="libraryAuthorsList"></div>
               </div>
               <div class="library-tab-panel" id="libraryTab-appeals" role="tabpanel" aria-labelledby="library-tab-appeals">
@@ -2653,16 +2663,16 @@
   </div>
 
   <!-- Core Architecture Modules -->
-  <script src="/js/core/reader-static-messages.js?v=20261214shelf"></script>
+  <script src="/js/core/reader-static-messages.js?v=20261214search"></script>
   <script src="/js/core/reader-feature-messages.js?v=20261214return"></script>
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
-  <script src="/js/core/reader-arabic-messages.js?v=20261214shelf"></script>
+  <script src="/js/core/reader-arabic-messages.js?v=20261214search"></script>
   <script src="/js/core/reader-i18n.js?v=20261211a"></script>
   <script src="/js/core/global-messages.js?v=20261213cover"></script>
   <script src="/js/core/global-ui.js?v=20261212a"></script>
   <script src="/js/core/studio-menus.js?v=20261211a"></script>
   <script src="/js/core/state.js?v=20261012"></script>
-  <script src="/js/core/ui-utils.js?v=20261214return"></script>
+  <script src="/js/core/ui-utils.js?v=20261214search"></script>
   <script src="/js/core/discovery-insights.js?v=20261211bx6"></script>
   <script src="/js/core/work-languages.js?v=20261211bx5"></script>
   <script src="/js/core/role-modules.js?v=20261214conflicts"></script>
@@ -2683,11 +2693,11 @@
   <script src="/js/reader/work-share.js?v=20261211share"></script>
   <script src="/js/reader/reader-discovery.js?v=20261214actions"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
-  <script src="/js/reader/reader-position.js?v=20261214shelf"></script>
+  <script src="/js/reader/reader-position.js?v=20261214search"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
-  <script src="/js/reader/reader.js?v=20261214shelf"></script>
+  <script src="/js/reader/reader.js?v=20261214search"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261211bx3"></script>
-  <script src="/js/reader/reader-hub.js?v=116"></script>
+  <script src="/js/reader/reader-hub.js?v=20261214search"></script>
   <script src="/js/reader/reader-work-actions.js?v=20261214shelf"></script>
   <script src="/js/reader/reader-notifications.js?v=20261204m"></script>
   <script src="/js/reader/growth-studio.js?v=122"></script>
