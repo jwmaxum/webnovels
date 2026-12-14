@@ -47,7 +47,7 @@ test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, 
 
   assert.ok(html.indexOf('id="walletSignatureNotice"') < html.indexOf('id="btnLinkEvmWallet"'));
   assert.match(html, /서명은 지갑 주소의 소유를 확인[^<]*출금이나 자산 전송 권한을 부여하지 않습니다/);
-  for (const file of ['router.js?v=20261214shelfback', 'crypto-wallet-topup.js?v=20261211bx3', 'auth-session.js?v=20261204e']) {
+  for (const file of ['router.js?v=20261214shelfback', 'crypto-wallet-topup.js?v=20261214wallet', 'auth-session.js?v=20261204e']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });
@@ -110,8 +110,16 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   ctx.WEBNOVELS_CONFIG.cryptoCommerceEnabled = true;
   await ctx.CryptoWalletTopup.render(root);
   assert.equal(root.hidden, false);
-  assert.match(root.textContent, /2026-11-28T18:00:00\+09:00/);
+  const kst = new Intl.DateTimeFormat('en', {dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Seoul'});
+  assert.ok(root.textContent.includes(kst.format(new Date('2026-11-28T18:00:00+09:00'))));
   assert.match(root.textContent, /<img onerror=1>TRX/);
+  const checkout = root.children[0].children.find(node => node.className === 'wallet-checkout');
+  const [fields, estimate] = checkout.children;
+  assert.ok(findById(fields, 'cryptoTierSelect'));
+  assert.ok(findById(fields, 'cryptoAssetSelect'));
+  assert.equal(findById(fields, 'cryptoSelectedRate').textContent, '1 TRX = ₩250');
+  assert.ok(findById(estimate, 'cryptoCreateOrderBtn'));
+  assert.match(estimate.textContent, /40.0000 TRX/);
 
   await findById(root, 'cryptoCreateOrderBtn').onclick();
   assert.equal(created.length, 1);

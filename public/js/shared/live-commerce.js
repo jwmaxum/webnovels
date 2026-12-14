@@ -21,7 +21,9 @@ let generation=0;const urls=new Set(),timers=new Set(),roots=new Set(),cleanups=
  function input(parent,label,type='text',value=''){const l=el(parent,'label',null,'form-group');el(l,'span',label);const n=el(l,'input',null,'form-input');n.type=type;n.value=value;n.required=true;if(type==='checkbox')n.className='';return n;}
  async function imageData(file){if(!file||!['image/png','image/jpeg'].includes(file.type)||file.size>150000)throw Error('INVALID_IMAGE');const bytes=new Uint8Array(await file.arrayBuffer());let str='';for(let i=0;i<bytes.length;i+=8192)str+=String.fromCharCode(...bytes.subarray(i,i+8192));return {mime:file.type,data:btoa(str)};}
  async function render(root,{role='reader',isCurrent=()=>true,workId=null,episodeNumber=null}={}){
-  reset();if(!root)return;if(!active()){root.textContent=interfaceCopy('포인트·정산 서비스는 아직 활성화되지 않았습니다.');return;}roots.add(root);const seq=generation,owner=window.WebNovelsAuth?.getActor()?.userId;let busy=false,offset=0,query='',policy=null,walletHeading=null,operationsOpen=false,operationOffset=0,operationFilter='ALL',operationQuery='',loadGeneration=0,allocationOpen=false,fundingDeposits=[];
+  reset();if(!root)return;
+  if(root.id==='liveCommerceReader')root.hidden=!active() && window.WEBNOVELS_CONFIG?.cryptoCommerceEnabled===true;
+  if(!active()){root.textContent=interfaceCopy('포인트·정산 서비스는 아직 활성화되지 않았습니다.');return;}roots.add(root);const seq=generation,owner=window.WebNovelsAuth?.getActor()?.userId;let busy=false,offset=0,query='',policy=null,walletHeading=null,operationsOpen=false,operationOffset=0,operationFilter='ALL',operationQuery='',loadGeneration=0,allocationOpen=false,fundingDeposits=[];
   const valid=()=>seq===generation&&active()&&isCurrent()&&owner===window.WebNovelsAuth?.getActor()?.userId;
   async function reload(){try{await load();}catch(e){if(valid())notice.textContent=errorText(e);}}
   root.replaceChildren();const section=el(root,'section',null,'live-commerce'),notice=copyLabel(section,'p','불러오는 중입니다.');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');const body=el(section,'div');

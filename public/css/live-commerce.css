@@ -14,3 +14,54 @@
 .crypto-deposit-instructions dl { margin: 0; }
 .crypto-deposit-instructions dd { margin: .15rem 0 .75rem; overflow-wrap: anywhere; font-weight: 650; }
 .crypto-deposit-instructions img { max-width: 100%; height: auto; image-rendering: pixelated; }
+
+#view-wallet .wallet-content {
+  box-sizing: border-box;
+  max-inline-size: 64rem;
+  margin-inline: auto;
+  padding: 0 clamp(1rem, 3vw, 1.5rem) 2rem;
+  display: grid;
+  gap: 1rem;
+}
+.wallet-content > .glass-panel {
+  min-inline-size: 0;
+  padding: clamp(1rem, 2.5vw, 2rem);
+  background: var(--bg-elevated);
+  overflow-wrap: anywhere;
+}
+.wallet-content > [hidden], .wallet-content > :empty { display: none; }
+.wallet-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1.5rem;
+}
+.wallet-summary h1 { margin: 0; font-size: clamp(1.4rem, 3vw, 1.9rem); line-height: 1.25; }
+.wallet-summary p { margin: .25rem 0 0; }
+.wallet-balance { display: grid; gap: .125rem; }
+.wallet-balance span, .wallet-fields label { font-weight: 650; color: var(--text-secondary); }
+.wallet-balance strong { font-size: 1.5rem; color: var(--selected-fg); font-variant-numeric: tabular-nums; }
+.wallet-checkout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem clamp(1rem, 3vw, 2rem);
+  align-items: start;
+}
+.wallet-fields, .wallet-estimate { min-inline-size: 0; display: grid; gap: .5rem; }
+.wallet-fields select + label { margin-block-start: .5rem; }
+.wallet-fields small { justify-self: start; font-variant-numeric: tabular-nums; }
+.wallet-content :is(select, input, button) { box-sizing: border-box; min-inline-size: 0; max-inline-size: 100%; }
+.wallet-estimate { padding: 1rem; background: var(--bg-subtle); border: 1px solid var(--border-default); border-radius: .5rem; }
+.wallet-estimate p { margin: 0; }
+.wallet-estimate p:empty { margin: 0; block-size: 0; }
+.wallet-estimate .btn { white-space: normal; min-block-size: 44px; block-size: auto; }
+.wallet-orders { margin-block-start: 1.25rem; padding-block-start: .75rem; border-block-start: 1px solid var(--border-default); }
+.wallet-orders > :first-child { margin-block-start: 0; }
+.wallet-orders > :last-child { margin-block-end: 0; }
+.wallet-orders .crypto-deposit-instructions { display: grid; gap: .75rem 1.5rem; align-items: center; }
+.wallet-orders .crypto-deposit-instructions img { justify-self: center; inline-size: min(100%, 12rem); }
+.wallet-orders .crypto-deposit-instructions p { grid-column: 1 / -1; margin: 0; }
+@media (min-width: 46rem) {
+  .wallet-orders .crypto-deposit-instructions:has(img) { grid-template-columns: minmax(0, 1fr) 12rem; }
+}

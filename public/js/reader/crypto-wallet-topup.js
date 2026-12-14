@@ -8,7 +8,10 @@
     element.setAttribute?.("data-global-copy","");
     return element;
   }
-
+  function writeCopy(node, source, values) {
+    if (window.GlobalUI?.write) window.GlobalUI.write(node, source, values);
+    else node.textContent = source.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+  }
 
   let generation = 0;
   let activeRoot = null;
@@ -104,14 +107,16 @@
 
     root.replaceChildren();
     const wrap = el(root, 'section', null, 'crypto-topup-section');
-    copyLabel(wrap, 'h2', '코인 포인트 충전 (No-PG · UTC+9 시세 반영)');
-    const status = copyLabel(wrap, 'p', '실시간 코인 시세(KST)를 불러오는 중입니다.', 'text-muted small');
-    status.setAttribute('role', 'status');
+    const header = el(wrap, 'header', null, 'wallet-summary');
+    const heading = el(header, 'div');
+    copyLabel(heading, 'h1', '코인 포인트 충전 (No-PG)');
 
     if (!owner) {
       copyLabel(wrap, 'p', '회원 지갑 연결 및 포인트 충전을 위해 먼저 로그인해주세요.');
       return;
     }
+    const status = copyLabel(heading, 'p', '실시간 코인 시세(KST)를 불러오는 중입니다.', 'text-muted small');
+    status.setAttribute('role', 'status');
 
     const flow=window.PurchaseReturn;
     const returnBox=flow?.current()?el(wrap,'div',null,'collection-quote'):null;
@@ -143,7 +148,10 @@
     }
     if (!valid()) return;
 
-    status.textContent = `시세 기준(KST): ${quotes.quotedAtKst}`;
+    const locale = window.ReaderI18n?.locale?.() || 'en';
+    const kstTime = new Intl.DateTimeFormat(locale, {dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Seoul'});
+    const formatKst = value => Number.isFinite(Date.parse(value)) ? kstTime.format(new Date(value)) : '—';
+    writeCopy(status, '시세 기준(KST) {time}', {time: formatKst(quotes.quotedAtKst)});
     quotes.assets=(quotes.assets||[]).filter(a=>a.network!=='BSC');
     if(!quotes.assets.length)status.textContent=interfaceCopy('현재 충전 가능한 자산의 시세가 없습니다. 잠시 후 다시 확인해 주세요.');
     const language=(window.ReaderI18n?.locale?.()||'ko').split('-')[0];
@@ -155,40 +163,53 @@
       ar:'لا ترسل عبر BNB Smart Chain (BEP-20). استخدم الشبكة المحددة في الطلب فقط.'
     };
     el(wrap,'p',networkWarning[language]||networkWarning.en,'reserve-warning');
-    let selectedTier = (quotes.tiers.find(t => t.recommended) || quotes.tiers[0]).code;
+    const selectedTier = (quotes.tiers.find(t => t.recommended) || quotes.tiers[0]).code;
     const delayed = asset => summary.watchDelayedNetworks?.includes(asset.network) ||
       (asset.code === 'ETH_ETH' && summary.ethNativeWatchReady !== true);
     let busy = false;
     let orderRevision = 0, unavailable = false;
 
-    const balCard = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
-    const balValue = el(balCard, 'strong', `현재 보유 포인트: ${Number(summary.balance || 0).toLocaleString('ko-KR')}P`);
+    const number = value => Number(value).toLocaleString(locale);
+    const balCard = el(header, 'div', null, 'wallet-balance');
+    copyLabel(balCard, 'span', '내 보유 포인트 잔액:');
+    const balValue = el(balCard, 'strong', number(summary.balance || 0) + 'P');
+    balValue.dir = 'ltr';
 
-    const controls = el(wrap, 'div', null, 'mb-3');
+    const checkout = el(wrap, 'div', null, 'wallet-checkout');
+    const controls = el(checkout, 'div', null, 'wallet-fields');
     copyLabel(controls, 'label', '충전 금액 티어 선택', 'small').htmlFor = 'cryptoTierSelect';
-    const tierSelect = el(controls, 'select', null, 'form-control mb-2');
+    const tierSelect = el(controls, 'select', null, 'form-control');
     tierSelect.id = 'cryptoTierSelect';
     for (const t of quotes.tiers) {
-      const opt = el(tierSelect, 'option', t.label);
+      const opt = el(tierSelect, 'option');
+      const bonus = t.bonusPoints > 0 && t.basePoints > 0 ? ' (+' + number(t.bonusPoints / t.basePoints * 100) + '%)' : '';
+      const tierText = '₩' + number(t.krwAmount) + ' · ' + number(t.totalPoints) + 'P' + bonus;
+      if (t.recommended) writeCopy(opt, '{tier} · 추천', {tier:tierText});
+      else opt.textContent = tierText;
       opt.value = t.code;
       if (t.code === selectedTier) opt.selected = true;
     }
 
     copyLabel(controls, 'label', '결제 코인 및 네트워크 선택', 'small').htmlFor = 'cryptoAssetSelect';
-    const assetSelect = el(controls, 'select', null, 'form-control mb-2');
+    const assetSelect = el(controls, 'select', null, 'form-control');
     assetSelect.id = 'cryptoAssetSelect';
+    const selectedRate = el(controls, 'small', '', 'text-muted');
+    selectedRate.id = 'cryptoSelectedRate';
+    selectedRate.dir = 'ltr';
+    assetSelect.setAttribute('aria-describedby', selectedRate.id);
+    const assetLabel = asset => asset.label + (delayed(asset) ? interfaceCopy(' · 입금 확인 지연') : '');
     const linkedTo = a => (summary.linkedWallets || []).some(w => w.chain === a.chain);
     const firstAvailable = quotes.assets.find(a => !delayed(a) && linkedTo(a)) || quotes.assets.find(a => !delayed(a));
     for (const a of quotes.assets) {
-      const opt = el(assetSelect, 'option', `${a.label} · 1 ${a.currency} = ₩${Number(quotes.prices[a.currency] || 0).toLocaleString('ko-KR')}${delayed(a) ? ' · 입금 확인 지연' : ''}`);
+      const opt = el(assetSelect, 'option', assetLabel(a));
       opt.disabled = !!delayed(a);
       opt.value = a.code;
       if (a === firstAvailable) opt.selected = true;
     }
 
     if(firstAvailable)assetSelect.value=firstAvailable.code;
-    const preview = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
-    const previewAmount = el(preview, 'p', '');
+    const preview = el(checkout, 'div', null, 'wallet-estimate');
+    const previewAmount = el(preview, 'strong', '');
     const previewTreasury = el(preview, 'p', '', 'small text-muted');
     const previewWallet = el(preview, 'p', '', 'small');
 
@@ -197,20 +218,23 @@
       const asset = quotes.assets.find(a => a.code === assetSelect.value) || quotes.assets[0];
       if(!asset)return;
       const price = quotes.prices[asset.currency];
+      selectedRate.textContent = price > 0 ? '1 ' + asset.currency + ' = ₩' + number(price) : '—';
       const linked = (summary.linkedWallets || []).filter(w => w.chain === asset.chain);
-      previewAmount.textContent = `예상 입금 수량: 약 ${formatUnitsApprox(tier.krwAmount, price, asset.decimals)} ${asset.currency} (${tier.totalPoints.toLocaleString('ko-KR')}P 지급)`;
+      writeCopy(previewAmount, '예상 입금 {amount} · {points}P 지급', {
+        amount: formatUnitsApprox(tier.krwAmount, price, asset.decimals) + ' ' + asset.currency,
+        points: number(tier.totalPoints)
+      });
       previewTreasury.textContent = interfaceCopy('정확한 입금 수량과 수취 주소는 충전 주문을 만들면 표시됩니다.');
-      previewWallet.textContent = linked.length
-        ? `매칭된 내 발신 지갑(${asset.chain}): ${linked.map(w => w.addressDisplay).join(', ')}`
-        : `⚠️ ${asset.chain} 체인의 연결된 회원 지갑이 없습니다. 내 서재에서 지갑을 먼저 연결해주세요.`;
+      if (linked.length) writeCopy(previewWallet, '내 발신 지갑 ({chain}) · {wallet}', {chain:asset.chain, wallet:linked.map(w => w.addressDisplay).join(', ')});
+      else writeCopy(previewWallet, '내 서재에서 {chain} 지갑을 먼저 연결해주세요.', {chain:asset.chain});
     };
     tierSelect.onchange = updatePreview;
     updatePreview();
 
-    const actionFeedback = el(wrap, 'p', '', 'small');
+    const actionFeedback = el(preview, 'p', '', 'small');
     actionFeedback.setAttribute('role', 'status');
 
-    const createBtn = copyLabel(wrap, 'button', '시세 고정 충전 주문 생성 (15분 유효)', 'btn btn-primary mb-3');
+    const createBtn = copyLabel(preview, 'button', '시세 고정 충전 주문 생성 (15분 유효)', 'btn btn-primary');
     const canOrder = () => {
       const asset=quotes.assets.find(a=>a.code===assetSelect.value);
       return !unavailable && !!asset && !delayed(asset) && linkedTo(asset);
@@ -232,7 +256,7 @@
     verifyBtn.type = 'button';
     verifyBtn.id = 'cryptoVerifyTxBtn';
 
-    const ordersList = el(wrap, 'div', null, 'mt-3');
+    const ordersList = el(wrap, 'div', null, 'wallet-orders');
     const tracked = o => Date.parse(o.createdAt) >= Date.parse(summary.watchStartedAt?.[o.network]);
     async function refreshOrders() {
       if (!valid()) return;
@@ -249,12 +273,12 @@
             for(const [i,a] of quotes.assets.entries()){
               const opt=assetSelect.children[i];
               opt.disabled=!!delayed(a);
-              opt.textContent=a.label+' · 1 '+a.currency+' = ₩'+Number(quotes.prices[a.currency]||0).toLocaleString('ko-KR')+(delayed(a)?interfaceCopy(' · 입금 확인 지연'):'');
+              opt.textContent=assetLabel(a);
             }
             updatePreview();createBtn.disabled=!canOrder();
             if(credited.length)actionFeedback.textContent=interfaceCopy('입금 확인 완료 · ')+credited.reduce((n,o)=>n+Number(o.totalPoints),0).toLocaleString('ko-KR')+interfaceCopy('P 지급');
 
-            balValue.textContent = `현재 보유 포인트: ${Number(summary.balance || 0).toLocaleString('ko-KR')}P`;
+            balValue.textContent = number(summary.balance || 0) + 'P';
           }
         } catch {
           if(valid()&&!busy&&revision===orderRevision){
@@ -289,7 +313,7 @@
       }
       copyLabel(ordersList, 'h3', '최근 코인 충전 주문 내역', 'small');
       for (const o of orders.slice(0, 10)) {
-        el(ordersList, 'p', `${o.quotedAtKst} · ${o.expectedAmountDecimal} ${o.currency} (${o.network}) · ${o.totalPoints}P · 상태: ${o.status}`, 'small');
+        el(ordersList, 'p', `${formatKst(o.quotedAtKst)} KST · ${o.expectedAmountDecimal} ${o.currency} (${o.network}) · ${number(o.totalPoints)}${interfaceCopy('P · 상태:')} ${o.status}`, 'small');
         if (o.status === 'PENDING') {
           if(flow?.current()&&flow.current().order!==String(o.id)){
             const choose=el(ordersList,'button',flow.text('choose'),'btn btn-outline btn-sm');
@@ -353,7 +377,7 @@
         if (!valid()) return;
         summary = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
         if (!valid()) return;
-        balValue.textContent = `현재 보유 포인트: ${Number(summary.balance || 0).toLocaleString('ko-KR')}P`;
+        balValue.textContent = number(summary.balance || 0) + 'P';
         renderOrders();
         actionFeedback.textContent = res.status === 'CREDITED'
           ? `입금 확인 완료: ${Number(res.pointsCredited || 0).toLocaleString('ko-KR')}P가 지급되었습니다.`
