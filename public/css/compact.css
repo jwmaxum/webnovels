@@ -61,9 +61,10 @@ body :is(.cdg-section-head,.reader-work-grid,.library-list) :is(h2,h3,h4) { line
 #view-admin-cms .trash-empty button[type=submit] { color:var(--text-on-primary); background:var(--color-primary-900); }
 
 :is(#btnDetailFavorite, #btnDetailSubscribe, #btnStickyHeart)[aria-pressed="true"] {
-  background: var(--color-primary-50);
-  border-color: var(--color-primary-800);
-  color: var(--color-primary-800);
+  --control-bg: var(--color-primary-50);
+  --control-hover: var(--color-primary-100);
+  --control-border: var(--color-primary-800);
+  --control-fg: var(--color-primary-800);
 }
 :is(#btnDetailFavorite, #btnStickyHeart)[aria-pressed="true"] svg { fill: currentColor; }
 :is(#btnDetailFavorite, #btnDetailSubscribe, #btnStickyHeart)[aria-busy="true"] { cursor: progress; }

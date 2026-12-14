@@ -55,6 +55,15 @@ test('detail/library/reader markup has unique IDs, real labels and no mock profi
   assert.equal(byId('readerRecommendHeading').childNodes[0].value,'편집 추천');assert.doesNotMatch(html,/이 작품과 함께 많이 본/);
 });
 
+test('selected reader actions supply the color tokens used by the shared outline button',async()=>{
+  const [base,compact]=await Promise.all(['public/styles.css','public/css/compact.css'].map(read));
+  const outline=base.match(/\.btn-outline\s*\{([^}]+)\}/)[1];
+  const selected=compact.match(/:is\(#btnDetailFavorite, #btnDetailSubscribe, #btnStickyHeart\)\[aria-pressed="true"\]\s*\{([^}]+)\}/)[1];
+  for(const [,token] of outline.matchAll(/var\((--control-[\w-]+)\)/g)) {
+    assert.ok(selected.includes(token+':'), 'Selected button must override '+token);
+  }
+});
+
 test('reading layout uses document scroll, keeps manuscript properties and reserves uncropped webtoon geometry',async()=>{
   assert.deepEqual((await transform(css,{loader:'css'})).warnings,[]);
   assert.match(css,/#view-reader\.full-screen-reader \{[^}]*position: relative;[^}]*inset: auto;[^}]*overflow: visible/);
