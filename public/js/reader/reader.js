@@ -783,13 +783,7 @@ async function saveReadingProgress(workId, epNum, progress, position, session = 
 
 async function toggleFavoriteWork(workId) {
   if (window.ReaderHub?.active()) {
-    try {
-      const activity=await window.ReaderHub.activity();
-      const adding=!activity.favorites.some(id=>String(id)===String(workId));
-      await window.ReaderHub.change('favorite',{workId},{enabled:adding});
-      updateFavoriteButtons(workId);
-      showToast(adding?(globalThis.window?.GlobalUI?.literal ?? String)('관심 작품에 등록했습니다.'):(globalThis.window?.GlobalUI?.literal ?? String)('관심 작품에서 해제했습니다.'));
-    } catch {showToast((globalThis.window?.GlobalUI?.literal ?? String)('관심 작품 변경에 실패했습니다. 다시 로그인하거나 재시도해주세요.'));}
+    if (String(workId) === String(activeWork?.id)) return window.ReaderWorkActions?.toggle('favorite',activeWork);
     return;
   }
   try {
@@ -808,38 +802,15 @@ async function toggleFavoriteWork(workId) {
 window.toggleFavoriteWork = toggleFavoriteWork;
 
 function updateFavoriteButtons(workId) {
-  const favs = window.ReaderHub?.active()
-    ? (window.ReaderHub.cached?.favorites||[])
-    : JSON.parse(localStorage.getItem('webnovels_favorites') || '[]');
-  const isFav = favs.some(id=>String(id)===String(workId));
-  const btnDetailFav = document.getElementById('btnDetailFavorite');
-  const btnStickyFav = document.getElementById('btnStickyHeart');
-
-  if (btnDetailFav) {
-    const label = isFav ? '관심등록 완료' : '관심등록';
-    btnDetailFav.innerHTML = isFav ? '<i data-lucide="heart" style="fill: #ef4444; color: var(--accent-danger);"></i>' : '<i data-lucide="heart"></i>';
-    btnDetailFav.append(document.createTextNode(' ' + (window.ReaderI18n?.t(label) ?? label)));
-  }
-  if (btnStickyFav) {
-    btnStickyFav.innerHTML = isFav 
-      ? '<i data-lucide="heart" style="fill: #ef4444; color: var(--accent-danger);"></i>'
-      : '<i data-lucide="heart"></i>';
-  }
-  if (window.lucide) window.lucide.createIcons();
+  if (window.ReaderHub?.active()) return window.ReaderWorkActions?.open(activeWork);
+  const favorites = JSON.parse(localStorage.getItem('webnovels_favorites') || '[]');
+  window.ReaderWorkActions?.paint('favorite',favorites.some(id => String(id) === String(workId)));
 }
 
 async function toggleSubscribeAuthor(authorData) {
   if (window.ReaderHub?.active()) {
-    const work=typeof authorData==='object'&&authorData?.authorId?authorData:activeWork;
-    if(!work?.authorId)return showToast((globalThis.window?.GlobalUI?.literal ?? String)('작가 ID를 확인할 수 없습니다.'));
-    try {
-      const activity=await window.ReaderHub.activity();
-      const adding=!activity.subscriptions.some(s=>String(s.authorId)===String(work.authorId));
-      await window.ReaderHub.change('subscribe',{workId:work.id},{enabled:adding});
-      updateSubscribeButtons(work);
-      showToast(adding?(globalThis.window?.GlobalUI?.literal ?? String)('작가를 구독했습니다.'):(globalThis.window?.GlobalUI?.literal ?? String)('구독을 취소했습니다.'));
-    } catch {showToast((globalThis.window?.GlobalUI?.literal ?? String)('구독 변경에 실패했습니다. 다시 시도해주세요.'));}
-    return;
+    const work = typeof authorData === 'object' ? authorData : activeWork;
+    return window.ReaderWorkActions?.toggle('subscribe',work);
   }
   try {
     const user = JSON.parse(localStorage.getItem('webnovels_user') || 'null');
@@ -858,19 +829,10 @@ async function toggleSubscribeAuthor(authorData) {
 window.toggleSubscribeAuthor = toggleSubscribeAuthor;
 
 function updateSubscribeButtons(authorData) {
-  const authorName = (typeof authorData === 'object' ? (authorData.penName || authorData.pen_name || authorData.name) : authorData) || '작자미상';
-  const subAuthors = JSON.parse((localStorage.getItem('webnovels_subscribed_creators') || localStorage.getItem('webnovels_subscribed_authors')) || '[]');
-  const isSubbed = window.ReaderHub?.active()
-    ? (window.ReaderHub.cached?.subscriptions||[]).some(s=>String(s.authorId)===String(authorData?.authorId||activeWork?.authorId))
-    : subAuthors.includes(authorName);
-  const btnSub = document.getElementById('btnDetailSubscribe');
-
-  if (btnSub) {
-    const label = isSubbed ? '작가 구독중' : '작가 구독';
-    btnSub.innerHTML = isSubbed ? '<i data-lucide="user-check" style="color: var(--primary-color);"></i>' : '<i data-lucide="user-plus"></i>';
-    btnSub.append(document.createTextNode(' ' + (window.ReaderI18n?.t(label) ?? label)));
-  }
-  if (window.lucide) window.lucide.createIcons();
+  if (window.ReaderHub?.active()) return window.ReaderWorkActions?.open(activeWork);
+  const name = typeof authorData === 'string' ? authorData : authorData?.penName || authorData?.pen_name || authorData?.name || getAuthorName(authorData);
+  const authors = JSON.parse(localStorage.getItem('webnovels_subscribed_creators') || localStorage.getItem('webnovels_subscribed_authors') || '[]');
+  window.ReaderWorkActions?.paint('subscribe',authors.includes(name));
 }
 
 // 구독 작가 클릭 시 해당 작가의 모든 연재 소설 리스트를 모달로 표시
@@ -1192,7 +1154,7 @@ window.openWorkDetailDirect = function(workId, shouldPushState = true, didRefres
   if (window.ReaderDiscovery?.active()) return window.ReaderDiscovery.detail(workId, shouldPushState);
   const i18n = window.ReaderI18n;
   const t = i18n?.t ?? ((key, values = {}) => key.replace(/\{(\w+)\}/g, (token, name) => values[name] ?? token));
-  activeWork=null;
+  activeWork = null; window.ReaderWorkActions?.reset();
   for(const id of ['btnDetailReadFirst','btnStickyRead']){const el=document.getElementById(id);if(el){el.disabled=true;el.textContent=t('공개 회차 확인 중');}}
   const targetId = String(workId);
   const work = getPublishedWorks().find(w => String(w.id) === targetId);
@@ -2230,6 +2192,7 @@ function getCurrentCreatorSession() {
 async function loadMyProfile() { await window.WebNovelsAuth.init(); }
 
 function updateMemberHeader(user) {
+  if (window.currentActiveView === 'view-work-detail' && typeof activeWork !== 'undefined' && activeWork) window.ReaderWorkActions?.open(activeWork);
   const actor = window.WebNovelsAuth?.getActor();
   const i18n = window.ReaderI18n;
   const t = i18n?.t ?? (key => key);

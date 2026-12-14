@@ -14,6 +14,24 @@ function documentTree(source){const errors=[],tree=parse(source,{onParseError:er
 const doc=documentTree(html);
 const inside=(node,parent)=>{for(let at=node;at;at=at.parentNode)if(at===parent)return true;return false;};
 
+test('login pairs visible labels and autofill fields, with wallet providers in one keyboard disclosure',()=>{
+  const form=doc.byId('authForm-login');
+  for(const [id,autocomplete] of [['loginEmail','username'],['loginPassword','current-password']]){
+    const input=doc.byId(id),group=input.parentNode;
+    assert.ok(inside(group,form)&&hasClass(group,'login-field'));
+    assert.ok(group.childNodes.some(node=>node.tagName==='label'&&attr(node,'for')===id));
+    assert.equal(attr(input,'autocomplete'),autocomplete);
+    assert.equal(attr(input,'name'),undefined);
+  }
+  assert.equal(attr(doc.byId('loginEmail'),'inputmode'),'email');
+  const wallet=doc.byId('walletLoginBox');
+  assert.equal(wallet.tagName,'details');
+  assert.equal(attr(wallet,'open'),undefined);
+  assert.equal(wallet.childNodes.find(node=>node.tagName)?.tagName,'summary');
+  for(const id of ['btnWalletLoginEvm','btnWalletLoginTron','btnWalletLoginSolana','walletPairLogin'])assert.ok(inside(doc.byId(id),wallet));
+  assert.ok(form.childNodes.findIndex(node=>attr(node,'type')==='submit')<form.childNodes.indexOf(wallet));
+});
+
 function authFixture(){
  const tabs=doc.nodes.filter(node=>attr(node,'data-auth-tab')).map(node=>{
   const classes=new Set((attr(node,'class')||'').split(/\s+/)),listeners=new Map(),attributes=Object.fromEntries(node.attrs.map(item=>[item.name,item.value]));

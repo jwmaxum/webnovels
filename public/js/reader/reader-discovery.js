@@ -537,7 +537,7 @@
     const request = ++detailRequest; detailId = String(id); episodeBusy = false; episodeCursor = null;
     if (push && window.location.pathname !== '/works/' + id) window.history.pushState({}, '', '/works/' + encodeURIComponent(id));
     $('collectionSummary')?.replaceChildren();
-    activeWork = null; status($('detailEpisodeList'), '작품 정보를 불러오는 중입니다.');
+    activeWork = null; window.ReaderWorkActions?.reset(); status($('detailEpisodeList'), '작품 정보를 불러오는 중입니다.');
     $('view-work-detail')?.setAttribute('aria-busy', 'true');
     $('detailEpisodeList')?.setAttribute('aria-busy', 'true');
     detailStatus('작품 정보를 불러오는 중입니다.');
@@ -590,7 +590,7 @@
     }, 200);
   }
   function leave(view) {
-    if (view !== 'view-work-detail') { ++detailRequest; detailId = null; episodeBusy = false; window.WorkShare?.reset(); resetMeta(); }
+    if (view !== 'view-work-detail') { ++detailRequest; detailId = null; episodeBusy = false; window.ReaderWorkActions?.reset(); window.WorkShare?.reset(); resetMeta(); }
     if (view !== 'view-discover') ++listRequest;
     if (view !== 'view-home') { ++homeRequest; ++genreRequest; window.GrowthStudio?.leaveHome(); }
   }

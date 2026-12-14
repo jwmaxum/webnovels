@@ -48,7 +48,7 @@ test('detail/library/reader markup has unique IDs, real labels and no mock profi
   assert(contains(byId('detailSynopsis'),byId('detailDescription')));assert.equal(attr(byId('detailCoverImg'),'src'),undefined);
   const text=node=>(node.childNodes||[]).map(child=>child.value||text(child)).join('');
   assert.equal(text(byId('myEmail')),'');assert.equal(text(byId('myNickname')),'회원 정보 확인 중');
-  assert.equal(attr(byId('btnReaderSettings'),'aria-label'),'읽기 환경 설정');assert.equal(attr(byId('btnStickyHeart'),'aria-label'),'관심 작품 등록');
+  assert.equal(attr(byId('btnReaderSettings'),'aria-label'),'읽기 환경 설정');assert.equal(attr(byId('btnStickyHeart'),'aria-label'),'Add to favorites');
   for(const name of ['continue','favorites','authors','appeals']){
     const tab=byId('library-tab-'+name),panel=byId('libraryTab-'+name);assert.equal(attr(tab,'role'),'tab');assert.equal(attr(tab,'aria-controls'),attr(panel,'id'));assert.equal(attr(panel,'aria-labelledby'),attr(tab,'id'));
   }

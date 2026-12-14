@@ -235,6 +235,16 @@ test('published display CSS is scoped, token-based, responsive and keyboard oper
   assert.doesNotMatch(css,/overflow(?:-x)?:\s*hidden[^}]*reader-display-grid/);assert.match(css,/\.legal-footer #readerDisplayFooterNote/);
 });
 
+test('mobile home pairs navigation with headings and keeps guest and member controls usable',()=>{
+ const css=read('public/css/reader-display.css');
+ const mobile=css.split('@media (max-width: 600px)').at(-1).split('/* Isolated guest preview')[0];
+ assert.match(mobile,/#view-home \.reader-home-intro, #readerDisplayFeatured \.reader-display-section-head\s*\{[^}]*display: grid[^}]*minmax\(0, 1fr\)/);
+ assert.match(mobile,/#view-home \.reader-home-intro \.btn,[^{]*\.reader-display-section-head \.btn\s*\{[^}]*min-block-size: 44px[^}]*white-space: normal/);
+ assert.match(mobile,/\.reader-notifications-wrap:has\(#readerNotificationsBell\[hidden\]\)\s*\{\s*display: none/);
+ assert.match(mobile,/\.reader-primary-nav a\s*\{\s*min-height: 44px/);
+ assert.match(mobile,/#readerDisplayFeatured \.reader-display-grid > \.reader-display-card:only-child\s*\{[^}]*minmax\(0, 1fr\)/);
+});
+
 test('BX-02 reserves each editorial cover once without mutating the CMS document',()=>{
  const app=fixture(()=>feed(),{view:'view-home'});
  const data=feed({home:{hero:null,featured:[work(32)],new:[work(40),work(32)],completed:[work(32)]}});

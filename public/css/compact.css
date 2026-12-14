@@ -59,3 +59,49 @@ body :is(.cdg-section-head,.reader-work-grid,.library-list) :is(h2,h3,h4) { line
 #view-creator .settlement-ledger-form [role=status] { unicode-bidi:plaintext; }
 #view-admin-cms .trash-empty .workflow-form { display:grid; gap:8px; max-width:44rem; grid-template-columns:minmax(0,1fr); }
 #view-admin-cms .trash-empty button[type=submit] { color:var(--text-on-primary); background:var(--color-primary-900); }
+
+:is(#btnDetailFavorite, #btnDetailSubscribe, #btnStickyHeart)[aria-pressed="true"] {
+  background: var(--color-primary-50);
+  border-color: var(--color-primary-800);
+  color: var(--color-primary-800);
+}
+:is(#btnDetailFavorite, #btnStickyHeart)[aria-pressed="true"] svg { fill: currentColor; }
+:is(#btnDetailFavorite, #btnDetailSubscribe, #btnStickyHeart)[aria-busy="true"] { cursor: progress; }
+
+#modalAuth .modal-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+}
+#modalAuth .modal-header h3 { font-size: 1.125rem; overflow-wrap: anywhere; }
+#modalAuth .modal-header .auth-language { margin: 0; }
+#modalAuth .auth-language select { max-inline-size: min(10rem, 32vw); min-height: 44px; }
+#modalAuth .modal-body { padding: 16px 20px; }
+#modalAuth #authForm-login { row-gap: 12px; }
+#modalAuth .login-field { display: grid; gap: 4px; min-inline-size: 0; }
+#modalAuth .login-field :is(label, input) { margin: 0; }
+#modalAuth .login-field input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+#modalAuth #authForm-login > button[type="submit"] { margin: 0; min-height: 44px; }
+#modalAuth .login-help-actions { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+#modalAuth .login-help-actions button { min-height: 44px; margin: 0; }
+#modalAuth #walletLoginBox { border-block-start: 1px solid var(--border-default); }
+#modalAuth #walletLoginBox > summary {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding-block: 10px;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+#modalAuth #walletLoginBox > summary:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+@media (max-width: 600px) {
+  #modalAuth :is(.modal-body, .modal-header) { padding: 12px; }
+  #modalAuth .auth-language span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+}

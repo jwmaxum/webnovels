@@ -53,13 +53,13 @@
   <link rel="stylesheet" href="/css/admin-members.css?v=20261101op02">
   <link rel="stylesheet" href="/css/admin-display.css?v=20261204f">
   <link rel="stylesheet" href="/css/wallet-profile.css?v=20261211wp">
-  <link rel="stylesheet" href="/css/reader-display.css?v=20261213all">
+  <link rel="stylesheet" href="/css/reader-display.css?v=20261214actions">
   <link rel="stylesheet" href="/css/points-test.css?v=20261102op04">
   <link rel="stylesheet" href="/css/topups-test.css?v=20261102op05">
   <link rel="stylesheet" href="/css/live-commerce.css?v=20261104op15">
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
-  <link rel="stylesheet" href="/css/compact.css?v=20261204g">
+  <link rel="stylesheet" href="/css/compact.css?v=20261214actions">
   <link rel="stylesheet" href="/css/collection.css?v=20261206d">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261204h">
   <link rel="stylesheet" href="/css/global-ui.css?v=20261211a">
@@ -593,11 +593,11 @@
                 <button class="btn btn-primary btn-lg" id="btnDetailReadFirst" disabled>
                   공개 회차 확인 중
                 </button>
-                <button class="btn btn-outline btn-lg" id="btnDetailFavorite">
-                  <i data-lucide="heart"></i> 관심등록
+                <button type="button" class="btn btn-outline btn-lg" id="btnDetailFavorite" aria-pressed="false">
+                  <i data-lucide="heart" aria-hidden="true"></i> <span class="reader-action-label">Add to favorites</span>
                 </button>
-                <button class="btn btn-outline btn-lg" id="btnDetailSubscribe">
-                  <i data-lucide="user-plus"></i> 작가 구독
+                <button type="button" class="btn btn-outline btn-lg" id="btnDetailSubscribe" aria-pressed="false">
+                  <i data-lucide="user-plus" aria-hidden="true"></i> <span class="reader-action-label">Follow author</span>
                 </button>
                 <button class="btn btn-outline btn-lg" id="btnDetailSupport" onclick="supportActiveWork()" style="display:none">
                   <i data-lucide="heart-handshake"></i> <span data-i18n="static.supportAuthor">작가 응원하기</span>
@@ -649,7 +649,7 @@
 
         <!-- Sticky Bottom CTA for Mobile (design.md Section 25) -->
         <div class="sticky-bottom-cta">
-          <button class="btn btn-icon btn-outline" id="btnStickyHeart" aria-label="관심 작품 등록"><i data-lucide="heart" aria-hidden="true"></i></button>
+          <button type="button" class="btn btn-icon btn-outline" id="btnStickyHeart" aria-label="Add to favorites" aria-pressed="false"><i data-lucide="heart" aria-hidden="true"></i></button>
           <button class="btn btn-primary btn-lg flex-1" id="btnStickyRead" disabled>공개 회차 확인 중</button>
         </div>
       </section>
@@ -1883,9 +1883,6 @@
       <div class="modal-dialog glass-panel" role="dialog" aria-modal="true" aria-labelledby="authModalHeading">
         <div class="modal-header">
           <h3 id="authModalHeading"><i data-lucide="user-circle" aria-hidden="true"></i> <span data-i18n="static.loginAndSignup">로그인·회원가입</span></h3>
-          <button type="button" class="btn btn-icon btn-ghost modal-close" aria-label="로그인·회원가입 닫기" data-i18n-aria-label="static.closeAuth"><i data-lucide="x" aria-hidden="true"></i></button>
-        </div>
-        <div class="modal-body">
           <label class="auth-language"><span data-i18n="static.pickLanguage">Language</span><select id="authLocale" data-reader-locale>
                 <option value="auto" data-i18n="static.languageAuto">Auto</option>
                 <option value="en" lang="en">English</option>
@@ -1894,6 +1891,9 @@
                 <option value="zh-Hans" lang="zh-Hans">简体中文</option>
                 <option value="ar" lang="ar" dir="rtl">العربية</option>
               </select></label>
+          <button type="button" class="btn btn-icon btn-ghost modal-close" aria-label="로그인·회원가입 닫기" data-i18n-aria-label="static.closeAuth"><i data-lucide="x" aria-hidden="true"></i></button>
+        </div>
+        <div class="modal-body">
           <div class="auth-tabs" role="tablist" aria-label="인증 탭" data-i18n-aria-label="static.authTabs">
             <button type="button" class="active" id="authTab-login" role="tab" aria-controls="authForm-login" aria-selected="true" data-auth-tab="login" data-i18n="static.login">Log in</button>
             <button type="button" id="authTab-signup" role="tab" aria-controls="authForm-signup" aria-selected="false" tabindex="-1" data-auth-tab="signup" data-i18n="static.readerSignup">독자 가입</button>
@@ -1901,15 +1901,21 @@
           </div>
           <form class="auth-form active" id="authForm-login" role="tabpanel" aria-labelledby="authTab-login">
             <p id="authLoginStatus" role="status" aria-live="polite" aria-atomic="true" hidden></p>
-            <label for="loginEmail" data-i18n="static.email">이메일</label>
-            <input type="email" id="loginEmail" class="form-control" autocomplete="username" aria-describedby="authLoginStatus" required>
-            <label for="loginPassword" data-i18n="static.password">비밀번호</label>
-            <input type="password" id="loginPassword" class="form-control"  autocomplete="current-password" required>
+            <div class="login-field">
+              <label for="loginEmail" data-i18n="static.email">Email</label>
+              <input type="email" id="loginEmail" class="form-control" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" dir="ltr" aria-describedby="authLoginStatus" required>
+            </div>
+            <div class="login-field">
+              <label for="loginPassword" data-i18n="static.password">Password</label>
+              <input type="password" id="loginPassword" class="form-control" autocomplete="current-password" required>
+            </div>
             <button type="submit" class="btn btn-primary btn-lg w-full"><i data-lucide="log-in"></i> <span data-i18n="static.login">Log in</span></button>
-          <button type="button" class="btn btn-ghost" onclick="requestAuthReset()" data-i18n="static.resetEmail">비밀번호 재설정 메일 보내기</button>
-            <button type="button" class="btn btn-ghost" onclick="showAuthOnboarding()" data-i18n="static.finishSignup">이메일 확인 후 가입 마무리</button>
-            <div id="walletLoginBox" class="mt-3" hidden>
-              <p class="text-muted small mb-2" data-i18n="static.walletIntro">Sign in with a linked wallet</p>
+            <div class="login-help-actions">
+              <button type="button" class="btn btn-ghost" onclick="requestAuthReset()" data-i18n="static.resetEmail">Send password reset email</button>
+              <button type="button" class="btn btn-ghost" onclick="showAuthOnboarding()" data-i18n="static.finishSignup">Finish signup after verifying your email</button>
+            </div>
+            <details id="walletLoginBox" hidden>
+              <summary data-i18n="static.walletIntro">Sign in with a linked wallet</summary>
               <strong id="walletBrowserLogin"></strong>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" class="btn btn-primary btn-sm wallet-browser-action" id="btnWalletLoginEvm" onclick="window.WebNovelsWallet?.loginWithWallet('EVM')" data-i18n="static.walletEvm">AVAX/ETH/BNB Wallet Login</button>
@@ -1918,7 +1924,7 @@
               </div>
               <div id="walletPairLogin"></div>
               <p id="walletLoginStatus" class="text-muted small mt-2" role="status"></p>
-            </div>
+            </details>
           </form>
 
           <form class="auth-form" id="authForm-signup" role="tabpanel" aria-labelledby="authTab-signup">
@@ -2641,16 +2647,16 @@
   </div>
 
   <!-- Core Architecture Modules -->
-  <script src="/js/core/reader-static-messages.js?v=20261213all"></script>
+  <script src="/js/core/reader-static-messages.js?v=20261214actions"></script>
   <script src="/js/core/reader-feature-messages.js?v=20261201points"></script>
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
-  <script src="/js/core/reader-arabic-messages.js?v=20261213all"></script>
+  <script src="/js/core/reader-arabic-messages.js?v=20261214actions"></script>
   <script src="/js/core/reader-i18n.js?v=20261211a"></script>
   <script src="/js/core/global-messages.js?v=20261213cover"></script>
   <script src="/js/core/global-ui.js?v=20261212a"></script>
   <script src="/js/core/studio-menus.js?v=20261211a"></script>
   <script src="/js/core/state.js?v=20261012"></script>
-  <script src="/js/core/ui-utils.js?v=126"></script>
+  <script src="/js/core/ui-utils.js?v=20261214actions"></script>
   <script src="/js/core/discovery-insights.js?v=20261211bx6"></script>
   <script src="/js/core/work-languages.js?v=20261211bx5"></script>
   <script src="/js/core/role-modules.js?v=20261214conflicts"></script>
@@ -2669,13 +2675,14 @@
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
   <script src="/js/reader/reader-collection.js?v=20261211bx6"></script>
   <script src="/js/reader/work-share.js?v=20261211share"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261213all"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261214actions"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261204j"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
-  <script src="/js/reader/reader.js?v=20261213all"></script>
+  <script src="/js/reader/reader.js?v=20261214actions"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261211bx3"></script>
   <script src="/js/reader/reader-hub.js?v=116"></script>
+  <script src="/js/reader/reader-work-actions.js?v=20261214actions"></script>
   <script src="/js/reader/reader-notifications.js?v=20261204m"></script>
   <script src="/js/reader/growth-studio.js?v=122"></script>
   <script src="/js/reader/continue-reading.js?v=20261106ml01"></script>

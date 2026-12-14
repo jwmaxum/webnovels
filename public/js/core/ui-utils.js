@@ -11,7 +11,7 @@
 
 // Keyboard focus stays in the top dialog and returns to its invoking control.
 const modalFocusStack = [];
-const modalFocusables = modal => [...(modal.querySelectorAll?.('button, [href], input, select, textarea, [tabindex]') || [])]
+const modalFocusables = modal => [...(modal.querySelectorAll?.('button, [href], input, select, textarea, summary, [tabindex]') || [])]
   .filter(node => !node.disabled && !node.hidden && node.tabIndex !== -1 &&
     (!node.getClientRects || node.getClientRects().length));
 function focusModal(modal) {
@@ -33,7 +33,11 @@ function openModal(id) {
     m.tabIndex = -1;
     if (!m.getAttribute?.('role') && !m.querySelector?.('[role="dialog"]')) m.setAttribute?.('role', 'dialog');
     m.setAttribute?.('aria-modal', 'true');
-    focusModal(m);
+    const selectedTab = id === 'modalAuth' && m.querySelector?.('[data-auth-tab][aria-selected="true"]');
+    if (selectedTab) {
+      const useEmail = selectedTab.id === 'authTab-login' && window.matchMedia?.('(min-width: 601px) and (pointer: fine)')?.matches;
+      (useEmail ? document.getElementById('loginEmail') : selectedTab).focus();
+    } else focusModal(m);
   }
 }
 window.openModal = openModal;
