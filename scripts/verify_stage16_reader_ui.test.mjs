@@ -29,11 +29,11 @@ function fixture() {
       replaceChildren(...items){this.children=items;this.textContent='';this.innerHTML='';},
       setAttribute(name,value){this.attributes[name]=String(value);},removeAttribute(name){delete this.attributes[name];},
       getAttribute(name){return name==='data-paragraph-index'?this.dataset.paragraphIndex:this.attributes[name];},
-      addEventListener(name,fn){this[name]=fn;},focus(){},remove(){},
+      addEventListener(name,fn){this[name]=fn;},focus(){},remove(){},closest(){return null;},
       querySelector(){return null;},querySelectorAll(selector){return selector==='.reader-paragraph'?this.children.filter(x=>x.className==='reader-paragraph'):[];},
       getBoundingClientRect(){return {top:200-context.scrollY,bottom:2200-context.scrollY,height:2000};}};
   }
-  const node=id=>{if(!nodes.has(id))nodes.set(id,element());return nodes.get(id);};
+  const node=id=>{if(!nodes.has(id))nodes.set(id,Object.assign(element(),{id}));return nodes.get(id);};
   const works={};
   for(const workId of ['10','20'])works[workId]={id:workId,title:'작품 '+workId,genre:['판타지'],rating:'ALL',episodes:[],contentType:'NOVEL'};
   const context={console:{warn(){}},URL,URLSearchParams,TextEncoder,Uint8Array,Math,Number,Date,Promise,Map,Set,
@@ -159,6 +159,9 @@ test('library resolves uncached public works and renders stored names as text',a
   await f.context.ReaderLibrary.render();
   assert.match(f.node('libraryContinueList').children[0].children[1].textContent,/12%/);
   assert.equal(f.node('libraryFavoritesList').children[0].textContent,'작품 10');
+  assert.equal(f.node('libraryCreatorsList').children[0].textContent,'<img onerror=1>');
+  const search=f.node('libraryAuthorSearch');
+  search.value='IMG';search.oninput();
   assert.equal(f.node('libraryCreatorsList').children[0].textContent,'<img onerror=1>');
 });
 
