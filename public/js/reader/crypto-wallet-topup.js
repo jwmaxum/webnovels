@@ -21,7 +21,7 @@
 
   const ERROR_MESSAGES = {
     CRYPTO_COMMERCE_NOT_ACTIVATED: '암호화폐 충전 기능이 아직 활성화되지 않았습니다.',
-    MEMBER_WALLET_REQUIRED: '선택한 체인의 회원 지갑을 먼저 연결·매칭해주세요. (내 서재 → Web3 지갑 연결)',
+    MEMBER_WALLET_REQUIRED: '선택한 네트워크의 지갑을 연결한 뒤 주문하세요.',
     PRICE_ORACLE_UNAVAILABLE: 'UTC+9 실시간 코인 시세를 불러오지 못했습니다. 잠시 후 다시 시도해주세요.',
     CHAIN_RPC_UNAVAILABLE: '블록체인 네트워크 노드에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.',
     CRYPTO_ASSET_DISABLED: '이 자산은 신규 충전에 사용할 수 없습니다. 충전 화면을 새로고침하고 다른 자산을 선택해 주세요.',
@@ -45,7 +45,8 @@
   }
 
   function errorText(err) {
-    return ERROR_MESSAGES[err?.code] || window.WebNovelsAuth?.message?.(err) || err?.message || '요청을 처리하지 못했습니다.';
+    if (Object.hasOwn(ERROR_MESSAGES, err?.code)) return interfaceCopy(ERROR_MESSAGES[err.code]);
+    return window.WebNovelsAuth?.message?.(err) || err?.message || '요청을 처리하지 못했습니다.';
   }
 
   const networkNames = { ETH: 'Ethereum Mainnet', BSC: 'BNB Smart Chain', AVAX_C: 'Avalanche C-Chain', SOLANA: 'Solana Mainnet', TRON: 'Tron Mainnet' };
@@ -163,7 +164,19 @@
       ar:'لا ترسل عبر BNB Smart Chain (BEP-20). استخدم الشبكة المحددة في الطلب فقط.'
     };
     el(wrap,'p',networkWarning[language]||networkWarning.en,'reserve-warning');
-    const selectedTier = (quotes.tiers.find(t => t.recommended) || quotes.tiers[0]).code;
+    // This history entry remembers only the selection. Wallet ownership always comes from the server.
+    const saved = window.history?.state?.walletSelection;
+    const choice = saved?.owner === owner ? saved : null;
+    function rememberSelection(value) {
+      try {
+        const state = {...window.history.state};
+        if (value) state.walletSelection = {owner, tier: tierSelect.value, asset: assetSelect.value};
+        else delete state.walletSelection;
+        window.history.replaceState(state, '');
+      } catch { /* The mounted form also keeps the selection when history is unavailable. */ }
+    }
+    const selectedTier = choice ? quotes.tiers.find(t => t.code === choice.tier)
+      : quotes.tiers.find(t => t.recommended) || quotes.tiers[0];
     const delayed = asset => summary.watchDelayedNetworks?.includes(asset.network) ||
       (asset.code === 'ETH_ETH' && summary.ethNativeWatchReady !== true);
     let busy = false;
@@ -187,8 +200,9 @@
       if (t.recommended) writeCopy(opt, '{tier} · 추천', {tier:tierText});
       else opt.textContent = tierText;
       opt.value = t.code;
-      if (t.code === selectedTier) opt.selected = true;
     }
+    tierSelect.value = selectedTier?.code || '';
+    const currentTier = () => quotes.tiers.find(t => t.code === tierSelect.value);
 
     copyLabel(controls, 'label', '결제 코인 및 네트워크 선택', 'small').htmlFor = 'cryptoAssetSelect';
     const assetSelect = el(controls, 'select', null, 'form-control');
@@ -199,7 +213,8 @@
     assetSelect.setAttribute('aria-describedby', selectedRate.id);
     const assetLabel = asset => asset.label + (delayed(asset) ? interfaceCopy(' · 입금 확인 지연') : '');
     const linkedTo = a => (summary.linkedWallets || []).some(w => w.chain === a.chain);
-    const firstAvailable = quotes.assets.find(a => !delayed(a) && linkedTo(a)) || quotes.assets.find(a => !delayed(a));
+    const firstAvailable = choice ? quotes.assets.find(a => a.code === choice.asset && !delayed(a))
+      : quotes.assets.find(a => !delayed(a) && linkedTo(a)) || quotes.assets.find(a => !delayed(a));
     for (const a of quotes.assets) {
       const opt = el(assetSelect, 'option', assetLabel(a));
       opt.disabled = !!delayed(a);
@@ -207,16 +222,37 @@
       if (a === firstAvailable) opt.selected = true;
     }
 
-    if(firstAvailable)assetSelect.value=firstAvailable.code;
+    assetSelect.value = firstAvailable?.code || '';
+    const selectedAsset = () => quotes.assets.find(a => a.code === assetSelect.value);
     const preview = el(checkout, 'div', null, 'wallet-estimate');
     const previewAmount = el(preview, 'strong', '');
     const previewTreasury = el(preview, 'p', '', 'small text-muted');
     const previewWallet = el(preview, 'p', '', 'small');
+    const linkBox = el(preview, 'div', null, 'wallet-checkout-link');
+    const notice = el(linkBox, 'p', label('walletSignNotice', 'Sign to verify address ownership. This does not authorize a transfer.'), 'small');
+    notice.id = 'cryptoLinkNotice';
+    notice.setAttribute('data-i18n', 'static.walletSignNotice');
+    const connectBtn = copyLabel(linkBox, 'button', '브라우저 지갑 연결', 'btn btn-primary');
+    connectBtn.type = 'button';
+    connectBtn.id = 'cryptoLinkWallet';
+    connectBtn.setAttribute('aria-describedby', notice.id);
+    const qrBox = el(linkBox, 'div');
+    const pairing = window.WebNovelsPairing;
+    const qrBtn = pairing?.ready() ? pairing.mount(qrBox, () => connect(true), true) : null;
+    if (qrBtn) {
+      qrBtn.id = 'cryptoLinkWalletQr';
+      qrBtn.setAttribute('aria-describedby', notice.id);
+    }
+    const linkingEnabled = () => window.WEBNOVELS_CONFIG?.walletAuthEnabled === true && !!window.WebNovelsWallet?.linkWallet;
 
     const updatePreview = () => {
-      const tier = quotes.tiers.find(t => t.code === tierSelect.value) || quotes.tiers[0];
-      const asset = quotes.assets.find(a => a.code === assetSelect.value) || quotes.assets[0];
-      if(!asset)return;
+      const tier = currentTier();
+      const asset = selectedAsset();
+      if (!asset || !tier) {
+        selectedRate.textContent = previewTreasury.textContent = previewWallet.textContent = '';
+        previewAmount.textContent = interfaceCopy('충전 금액과 사용 가능한 네트워크를 선택하세요.');
+        return;
+      }
       const price = quotes.prices[asset.currency];
       selectedRate.textContent = price > 0 ? '1 ' + asset.currency + ' = ₩' + number(price) : '—';
       const linked = (summary.linkedWallets || []).filter(w => w.chain === asset.chain);
@@ -226,23 +262,39 @@
       });
       previewTreasury.textContent = interfaceCopy('정확한 입금 수량과 수취 주소는 충전 주문을 만들면 표시됩니다.');
       if (linked.length) writeCopy(previewWallet, '내 발신 지갑 ({chain}) · {wallet}', {chain:asset.chain, wallet:linked.map(w => w.addressDisplay).join(', ')});
-      else writeCopy(previewWallet, '내 서재에서 {chain} 지갑을 먼저 연결해주세요.', {chain:asset.chain});
+      else if (linkingEnabled()) writeCopy(previewWallet, '주문에 사용할 {chain} 지갑을 연결하세요.', {chain:networkNames[asset.network] || asset.chain});
+      else previewWallet.textContent = interfaceCopy('지갑 연결 기능이 아직 활성화되지 않았습니다.');
     };
-    tierSelect.onchange = updatePreview;
-    updatePreview();
 
     const actionFeedback = el(preview, 'p', '', 'small');
     actionFeedback.setAttribute('role', 'status');
 
     const createBtn = copyLabel(preview, 'button', '시세 고정 충전 주문 생성 (15분 유효)', 'btn btn-primary');
     const canOrder = () => {
-      const asset=quotes.assets.find(a=>a.code===assetSelect.value);
-      return !unavailable && !!asset && !delayed(asset) && linkedTo(asset);
+      const asset = selectedAsset();
+      return !unavailable && !!currentTier() && !!asset && !delayed(asset) && linkedTo(asset);
     };
-    assetSelect.onchange=()=>{updatePreview();createBtn.disabled=busy||!canOrder();};
-    createBtn.disabled = !canOrder();
+    function updateControls() {
+      const asset = selectedAsset();
+      linkBox.hidden = !currentTier() || !asset || linkedTo(asset) || delayed(asset) || !linkingEnabled();
+      connectBtn.disabled = busy || unavailable || linkBox.hidden;
+      if (qrBtn) qrBtn.disabled = connectBtn.disabled;
+      tierSelect.disabled = assetSelect.disabled = busy;
+      createBtn.hidden = !linkBox.hidden;
+      createBtn.disabled = busy || !canOrder();
+    }
+    tierSelect.onchange = assetSelect.onchange = () => {
+      if (!valid() || busy) return;
+      rememberSelection(true);
+      actionFeedback.textContent = '';
+      updatePreview();
+      updateControls();
+    };
+    connectBtn.onclick = () => connect(false);
     createBtn.type = 'button';
     createBtn.id = 'cryptoCreateOrderBtn';
+    updatePreview();
+    updateControls();
 
     const verifyBox = el(wrap, 'div', null, 'glass-panel p-4 mb-3');
     copyLabel(verifyBox, 'h3', '입금 트랜잭션(txHash) 온체인 검증', 'small');
@@ -258,6 +310,61 @@
 
     const ordersList = el(wrap, 'div', null, 'wallet-orders');
     const tracked = o => Date.parse(o.createdAt) >= Date.parse(summary.watchStartedAt?.[o.network]);
+    function applySummary(latest) {
+      summary = latest;
+      unavailable = false;
+      for (const [i, asset] of quotes.assets.entries()) {
+        const opt = assetSelect.children[i];
+        opt.disabled = !!delayed(asset);
+        opt.textContent = assetLabel(asset);
+      }
+      balValue.textContent = number(summary.balance || 0) + 'P';
+      updatePreview();
+      updateControls();
+    }
+    async function connect(useQr) {
+      const asset = selectedAsset();
+      if (!valid() || busy || unavailable || !linkingEnabled() || !currentTier() || !asset || delayed(asset) || linkedTo(asset)) return;
+      busy = true;
+      orderRevision++;
+      rememberSelection(true);
+      updateControls();
+      actionFeedback.textContent = label('signing', 'Approve the ownership message in your wallet.');
+      let verified = false;
+      let confirmed = false;
+      try {
+        // A null label links a sending address without renaming it or selecting it as the profile wallet.
+        const result = await window.WebNovelsWallet.linkWallet(asset.chain, null, {
+          network: useQr ? asset.network : undefined, reportErrors: true, matches: valid
+        });
+        if (!valid()) return;
+        const wallet = result?.wallet;
+        verified = !!(wallet?.id && wallet.verifiedAt && wallet.chain === asset.chain);
+        if (!verified) throw Error('WALLET_MISMATCH');
+        const latest = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
+        if (!valid()) return;
+        applySummary(latest);
+        confirmed = latest.linkedWallets?.some(w => w.id === wallet.id && w.chain === asset.chain);
+        if (!confirmed) throw Error('WALLET_NOT_CONFIRMED');
+        actionFeedback.textContent = interfaceCopy('지갑 소유 확인이 완료되었습니다.');
+      } catch (error) {
+        if (!valid()) return;
+        if (verified) {
+          unavailable = true;
+          actionFeedback.textContent = interfaceCopy('인증된 지갑을 다시 확인하고 있습니다. 잠시 기다려 주세요.');
+        } else {
+          actionFeedback.textContent = window.WebNovelsWallet.explain(error);
+          if (error?.code === 'WALLET_PROVIDER_NOT_FOUND') pairing?.offer(qrBox, asset.chain);
+        }
+      } finally {
+        busy = false;
+        if (valid()) {
+          updateControls();
+          renderOrders();
+          if (confirmed && canOrder()) createBtn.focus?.();
+        }
+      }
+    }
     async function refreshOrders() {
       if (!valid()) return;
       if (!busy && !document.hidden) {
@@ -268,21 +375,12 @@
           if (!busy && revision === orderRevision) {
             const credited=(latest.recentOrders||[]).filter(o=>o.status==='CREDITED'&&summary.recentOrders?.some(old=>old.id===o.id&&old.status==='PENDING'));
             if(unavailable)actionFeedback.textContent=interfaceCopy('입금 확인 연결이 복구되었습니다.');
-            unavailable=false;
-            summary = latest;
-            for(const [i,a] of quotes.assets.entries()){
-              const opt=assetSelect.children[i];
-              opt.disabled=!!delayed(a);
-              opt.textContent=assetLabel(a);
-            }
-            updatePreview();createBtn.disabled=!canOrder();
+            applySummary(latest);
             if(credited.length)actionFeedback.textContent=interfaceCopy('입금 확인 완료 · ')+credited.reduce((n,o)=>n+Number(o.totalPoints),0).toLocaleString('ko-KR')+interfaceCopy('P 지급');
-
-            balValue.textContent = number(summary.balance || 0) + 'P';
           }
         } catch {
           if(valid()&&!busy&&revision===orderRevision){
-            unavailable=true;createBtn.disabled=true;
+            unavailable=true;updateControls();
             actionFeedback.textContent=interfaceCopy('입금 상태를 확인할 수 없습니다. 다시 송금하지 마세요. 자동으로 재조회합니다.');
           }
         }
@@ -336,7 +434,7 @@
       if (!valid() || busy || !canOrder()) return;
       orderRevision++;
       busy = true;
-      createBtn.disabled = true;
+      updateControls();
       actionFeedback.textContent = interfaceCopy('KST 시세를 고정하여 주문을 생성 중입니다...');
       try {
         const res = await window.WebNovelsAuth.api('/api/v2/crypto/orders', {
@@ -344,16 +442,27 @@
           body: JSON.stringify({ tierCode: tierSelect.value, assetCode: assetSelect.value })
         });
         if (!valid()) return;
+        rememberSelection(false);
         if(flow?.current()&&!flow.current().order)flow.bind(res.order);
         summary.recentOrders = [res.order, ...(summary.recentOrders || [])];
         renderOrders();
         actionFeedback.textContent = tracked(res.order) ? interfaceCopy('주문이 생성되었습니다. 아래 입금 안내에 따라 보내면 자동으로 확인합니다.')
           : `주문이 생성되었습니다. ${res.order.expectedAmountDecimal} ${res.order.currency}를 ${res.order.treasuryAddress}로 전송한 뒤 txHash를 검증하세요.`;
       } catch (err) {
-        if (valid()) actionFeedback.textContent = errorText(err);
+        if (!valid()) return;
+        actionFeedback.textContent = errorText(err);
+        if (err?.code === 'MEMBER_WALLET_REQUIRED') {
+          try {
+            const latest = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
+            if (valid()) applySummary(latest);
+          } catch {
+            if (valid()) unavailable = true;
+          }
+          if (valid()) renderOrders();
+        }
       } finally {
         busy = false;
-        if (valid()) createBtn.disabled = !canOrder();
+        if (valid()) updateControls();
       }
     };
 
@@ -367,6 +476,7 @@
       }
       busy = true;
       orderRevision++;
+      updateControls();
       verifyBtn.disabled = true;
       actionFeedback.textContent = interfaceCopy('블록체인 입금 내역과 발신 지갑을 검증하는 중입니다...');
       try {
@@ -375,9 +485,9 @@
           body: JSON.stringify({ orderId, txHash })
         });
         if (!valid()) return;
-        summary = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
+        const latest = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
         if (!valid()) return;
-        balValue.textContent = number(summary.balance || 0) + 'P';
+        applySummary(latest);
         renderOrders();
         actionFeedback.textContent = res.status === 'CREDITED'
           ? `입금 확인 완료: ${Number(res.pointsCredited || 0).toLocaleString('ko-KR')}P가 지급되었습니다.`
@@ -386,7 +496,7 @@
         if (valid()) actionFeedback.textContent = errorText(err);
       } finally {
         busy = false;
-        if (valid()) renderOrders();
+        if (valid()) { updateControls(); renderOrders(); }
       }
     };
   }

@@ -31,6 +31,14 @@ class Element {
   getAttribute(k) { return this.attrs[k] ?? null; }
 }
 
+function findById(node, id) {
+  if (node.id === id) return node;
+  for (const child of node.children) {
+    const match = findById(child, id);
+    if (match) return match;
+  }
+}
+
 test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, and cache-busted scripts', () => {
   const errors = [];
   const dom = parse(html, { onParseError: e => errors.push(e) });
@@ -47,7 +55,7 @@ test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, 
 
   assert.ok(html.indexOf('id="walletSignatureNotice"') < html.indexOf('id="btnLinkEvmWallet"'));
   assert.match(html, /서명은 지갑 주소의 소유를 확인[^<]*출금이나 자산 전송 권한을 부여하지 않습니다/);
-  for (const file of ['router.js?v=20261214shelfback', 'crypto-wallet-topup.js?v=20261214wallet', 'auth-session.js?v=20261204e']) {
+  for (const file of ['router.js?v=20261214shelfback', 'crypto-wallet-topup.js?v=20261214walletlink', 'auth-session.js?v=20261204e']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });
@@ -58,12 +66,6 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   const verified = [];
   let balance = 0;
   let autoMode = false, poll, recentOrders=[],watchDelayedNetworks=[];
-
-  const findById = (node, id) => {
-    if (node.id === id) return node;
-    for (const c of node.children || []) { const f = findById(c, id); if (f) return f; }
-    return null;
-  };
 
   const ctx = {
     Number, String, console, clearTimeout, setTimeout:fn=>{poll=fn;},
@@ -170,4 +172,107 @@ test('crypto-wallet-topup.js renders KST quotes safely, creates order, verifies 
   ctx.CryptoWalletTopup.reset();
   assert.equal(root.hidden, true);
   assert.equal(root.children.length, 0);
+});
+
+async function walletCheckout() {
+  const root = new Element(), calls = [], wallets = [];
+  const address = '0x' + 'a'.repeat(40);
+  const asset = (code, chain, network, currency) => ({code, chain, network, currency, label:code, decimals:6});
+  const quotes = {
+    quotedAtKst:'2026-12-14T18:00:00+09:00', prices:{USDT:1400,TRX:300},
+    tiers:[{code:'small',krwAmount:3000,totalPoints:3000,recommended:true},{code:'large',krwAmount:50000,totalPoints:55000}],
+    assets:[asset('trx','TRON','TRON','TRX'),asset('avax-usdt','EVM','AVAX_C','USDT')]
+  };
+  const state = {user:'reader1', confirmed:true, reject:false, delayed:false};
+  const history = {state:{other:1},replaceState(value){this.state=value;}};
+  const ctx = {TextEncoder, console, setTimeout:fn=>{state.poll=fn;},clearTimeout(){}, history,
+    WEBNOVELS_CONFIG:{cryptoCommerceEnabled:true,walletAuthEnabled:true,walletConnectProjectId:'1'.repeat(32)},
+    document:{createElement:t=>new Element(t),getElementById:()=>null},
+    WebNovelsAuth:{getActor:()=>({userId:state.user}), api:async(path, opts)=>{
+      const body = opts && JSON.parse(opts.body);
+      calls.push([path,body]);
+      if (path.endsWith('/summary')) return {linkedWallets:state.confirmed?[...wallets]:[],recentOrders:[],watchDelayedNetworks:state.delayed?['AVAX_C']:[]};
+      if (path.endsWith('/challenge')) return {challengeId:'proof',message:'Confirm address ownership'};
+      if (path.endsWith('/verify')) {
+        assert.equal(body.chain,'EVM');assert.equal(body.address,address);assert.equal(body.label,'');
+        const wallet = {id:'registered',verifiedAt:'2026-12-14',chain:'EVM',addressDisplay:address};
+        wallets.push(wallet);return {wallet};
+      }
+      if (path.endsWith('/wallets')) return {wallets};
+      if (path.endsWith('/orders')) {
+        if (!state.confirmed) throw Object.assign(Error('Wallet was removed'),{code:'MEMBER_WALLET_REQUIRED'});
+        return {order:{id:'created',status:'PENDING',network:'AVAX_C',currency:'USDT',totalPoints:55000}};
+      }
+      assert.fail(path);
+    }},
+    fetch:async()=>({ok:true,json:async()=>quotes}),
+    ethereum:{request:async({method})=>{
+      if (method==='eth_requestAccounts') return [address];
+      assert.equal(method,'personal_sign');
+      if(state.reject)throw Object.assign(Error('cancelled'),{code:4001});
+      if(state.waitForSignature)await state.waitForSignature;
+      return 'browser-proof';
+    }}
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  for (const p of ['public/js/core/wallet-pairing.js','public/js/core/wallet-connect.js']) vm.runInContext(await read(p),ctx);
+  ctx.WebNovelsPairing = {...ctx.WebNovelsPairing,sign:async(network,challenge)=>{
+    assert.equal(network,'AVAX_C');
+    const proof = await challenge(address);
+    return {address,challengeId:proof.challengeId,signature:'qr-proof',provider:'walletconnect'};
+  }};
+  vm.runInContext(topupSrc,ctx);
+  const render = () => ctx.CryptoWalletTopup.render(root);
+  await render();
+  const get = id => findById(root,id);
+  function select(id,value){const n=get(id);n.value=value;n.onchange();}
+  select('cryptoTierSelect','large');select('cryptoAssetSelect','avax-usdt');
+  return {state,calls,history,ctx,get,render,orders:()=>calls.filter(([path])=>path.endsWith('/orders'))};
+}
+
+for (const button of ['cryptoLinkWallet','cryptoLinkWalletQr']) {
+  test(button+' verifies the sending wallet in checkout, preserves the selection and waits for explicit order creation',async()=>{
+    const f=await walletCheckout();
+    await f.render();
+    assert.equal(f.get('cryptoTierSelect').value,'large');
+    assert.equal(f.get('cryptoAssetSelect').value,'avax-usdt');
+    const order=f.get('cryptoCreateOrderBtn'),connect=f.get(button);
+    assert.equal(order.disabled,true);assert.equal(connect.disabled,false);
+    await Promise.all([connect.onclick(),connect.onclick(),order.onclick()]);
+    assert.equal(f.calls.filter(([p])=>p.endsWith('/verify')).length,1);
+    assert.equal(f.orders().length,0);
+    assert.equal(order.hidden,false);assert.equal(order.disabled,false);
+    assert.equal(f.get('cryptoTierSelect').value,'large');assert.equal(f.get('cryptoAssetSelect').value,'avax-usdt');
+    await Promise.all([order.onclick(),order.onclick()]);
+    assert.deepEqual(f.orders(),[['/api/v2/crypto/orders',{tierCode:'large',assetCode:'avax-usdt'}]]);
+    assert.deepEqual({...f.history.state},{other:1});
+  });
+}
+
+test('cancel, delayed networks, account changes and missing confirmation cannot submit a checkout order',async()=>{
+  const f=await walletCheckout(),order=()=>f.get('cryptoCreateOrderBtn'),link=()=>f.get('cryptoLinkWallet').onclick();
+  f.state.reject=true;await link();
+  assert.equal(order().disabled,true);assert.equal(f.get('cryptoAssetSelect').value,'avax-usdt');
+  f.state.reject=false;f.state.confirmed=false;await link();
+  assert.equal(order().disabled,true);
+  f.state.confirmed=true;f.state.delayed=true;await f.state.poll();
+  assert.equal(order().disabled,true);
+  await order().onclick();assert.equal(f.orders().length,0);
+  f.state.delayed=false;await f.state.poll();assert.equal(order().disabled,false);
+  f.state.confirmed=false;await order().onclick();
+  assert.equal(order().disabled,true);assert.equal(f.get('cryptoLinkWallet').disabled,false);
+  assert.equal(f.get('cryptoTierSelect').value,'large');
+
+  const g=await walletCheckout();
+  let release;
+  g.state.waitForSignature=new Promise(resolve=>{release=resolve;});
+  const pending=g.get('cryptoLinkWallet').onclick();
+  await new Promise(resolve=>setImmediate(resolve));
+  g.state.user='other';release();await pending;
+  assert.equal(g.calls.filter(([p])=>p.endsWith('/verify')).length,0);
+  await g.render();
+  assert.equal(g.get('cryptoAssetSelect').value,'trx');
+  assert.equal(g.get('cryptoTierSelect').value,'small');
+  assert.equal(g.orders().length,0);
 });
