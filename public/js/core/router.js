@@ -9,6 +9,7 @@
 // ============================================================
 
 let routeRevision = 0;
+let pendingLibraryBack = null;
 
 // Reader navigation follows the accepted view, not the account's role.
 function syncReaderNavigation(viewId = window.currentActiveView, search = window.location.search) {
@@ -380,6 +381,39 @@ function navigateTo(path, pushState = true) {
 }
 window.navigateTo = navigateTo;
 
+// The shelf keeps its private search and focus in memory. History carries only its entry identifier.
+function openLibraryWorkDetail(workId, token) {
+  const id = String(workId);
+  if (currentActiveView !== 'view-mypage' || !/^\/library\/favorites\/?$/.test(window.location.pathname) ||
+      !/^[1-9]\d{0,18}$/.test(id) || !token || window.history.state?.libraryEntry !== token ||
+      !window.ReaderLibrary?.isReturnEntry?.(token, id)) return;
+  const path = '/works/' + id;
+  pendingLibraryBack = null;
+  try { window.history.pushState({path, libraryReturnEntry: token}, '', path); }
+  catch { window.location.assign(path); return; }
+  return resolveRoute(path);
+}
+window.openLibraryWorkDetail = openLibraryWorkDetail;
+
+function returnToLibraryFromWork() {
+  const token = window.history.state?.libraryReturnEntry;
+  const work = /^\/works\/([1-9]\d{0,18})\/?$/.exec(window.location.pathname);
+  if (!token || !work) return false;
+  if (window.ReaderLibrary?.isReturnEntry?.(token, work[1])) {
+    if (pendingLibraryBack !== token) {
+      pendingLibraryBack = token;
+      window.history.back();
+    }
+  } else {
+    // A reload or account change can discard the private snapshot.
+    const path = window.WebNovelsAuth?.getActor()?.reader ? '/library/favorites' : '/home';
+    window.history.replaceState({path}, '', path);
+    resolveRoute(path);
+  }
+  return true;
+}
+window.returnToLibraryFromWork = returnToLibraryFromWork;
+
 // One entry policy for password login, onboarding and a restored session.
 // Only the server-validated actor selects an account portal; names and cached roles do not.
 function openAccountHome({ restore = false } = {}) {
@@ -422,6 +456,8 @@ function initRouteHandler({ deferPublic = false } = {}) {
   } : openAccountHome({ restore: true });
 
   window.addEventListener('popstate', () => {
+    pendingLibraryBack = null;
+    window.ReaderLibrary?.restoreHistoryEntry?.();
     resolveRoute(window.location.pathname + window.location.search, false);
   });
   return initialRoute;

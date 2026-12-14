@@ -112,3 +112,58 @@ test('bootstrap binding does not route reader links twice and discover search fo
   assert.equal(f.genrePill.listeners.has('click'),false,'inline genre filter has no duplicate network action');
   f.nodes.get('btnDiscoverSearch').listeners.get('click')();assert.equal(f.nodes.get('discoverQuery').focused,true);assert.equal(f.modals.length,0);
 });
+
+function libraryDetailFixture(){
+  const shelf='/library/favorites?work=41', token='test-entry', f=fixture(shelf), {c}=f;
+  const pages=[{path:shelf,state:{libraryEntry:token}}], renders=[];
+  let index=0,backCalls=0;
+  c.history={
+    get state(){return pages[index].state;},
+    pushState(state,_title,path){pages.splice(++index,Infinity,{path,state});f.location(path);},
+    replaceState(state,_title,path){pages[index]={path,state};f.location(path);},
+    back(){backCalls++;}
+  };
+  c.ReaderLibrary={
+    isReturnEntry:(entry,id)=>entry===token&&String(id)==='42'&&c.WebNovelsAuth.getActor()?.userId==='reader-uuid',
+    restoreHistoryEntry:()=>renders.push(['restore',c.history.state?.libraryEntry])
+  };
+  c.renderLibraryContent=()=>renders.push(['library',c.location.search]);
+  c.openWorkDetailDirect=(id,push)=>{renders.push(['work',id,push]);c.switchWebNovelsView('view-work-detail',null,false);};
+  f.nodes.set('btnWorkDetailBack',element());f.runApp();c.bindWebNovelsEvents();c.initRouteHandler();
+  const traverse=step=>{
+    index+=step;f.location(pages[index].path);f.events.get('popstate')();
+  };
+  return {f,c,pages,renders,token,traverse,backCalls:()=>backCalls,appBack:()=>f.nodes.get('btnWorkDetailBack').listeners.get('click')()};
+}
+
+test('favorite result restores the original history entry before rendering; app back and browser forward do not push',()=>{
+  const {c,pages,renders,token,traverse,backCalls,appBack}=libraryDetailFixture();
+  c.openLibraryWorkDetail('42',token);
+  assert.equal(pages.length,2);
+  assert.deepEqual(Object.keys(pages[1].state).sort(),['libraryReturnEntry','path']);
+  assert.deepEqual(renders.at(-1),['work','42',false]);
+  appBack();appBack();assert.equal(backCalls(),1,'multiple taps enqueue one traversal');
+  traverse(-1);
+  assert.deepEqual(renders.slice(-2),[['restore',token],['library','?work=41']]);
+  assert.equal(c.history.state.libraryEntry,token);
+  traverse(1);
+  assert.deepEqual(renders.at(-1),['work','42',false]);
+  assert.equal(c.history.state.libraryReturnEntry,token);
+  traverse(-1);assert.equal(c.location.pathname,'/library/favorites');assert.equal(pages.length,2);
+});
+
+test('direct detail keeps ordinary back handling and a changed account cannot reuse a private shelf entry',()=>{
+  const {f,c,pages,token,backCalls,appBack}=libraryDetailFixture();
+  c.openLibraryWorkDetail('43',token);c.openLibraryWorkDetail('42','another-entry');
+  assert.equal(pages.length,1);
+  c.openLibraryWorkDetail('42',token);
+  f.setActor({userId:'second',reader:{id:'9'}});
+  appBack();
+  assert.equal(backCalls(),0);
+  assert.equal(c.location.pathname,'/library/favorites');
+  assert.equal(c.location.search,'');
+  assert.equal(c.history.state.libraryEntry,undefined);
+  c.history.replaceState(null,'','/works/42');
+  assert.equal(c.returnToLibraryFromWork(),false);
+  appBack();assert.equal(backCalls(),1,'the normal detail handler still runs');
+});

@@ -104,7 +104,7 @@ test('index.html retains valid markup, Stage 46 auth cache tags, and R6 app.js',
     '/js/core/auth-session.js?v=20261204e',
     '/js/core/auth-ui.js?v=20261214return',
     '/js/core/wallet-connect.js?v=20261214return',
-    '/app.js?v=20261214shelf'
+    '/app.js?v=20261214shelfback'
   ]) {
     assert.ok(html.includes(tag), `Missing ${tag}`);
   }

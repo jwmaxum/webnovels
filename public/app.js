@@ -227,6 +227,7 @@ function bindWebNovelsEvents() {
 
   // Work Detail Buttons
   document.getElementById('btnWorkDetailBack')?.addEventListener('click', () => {
+    if (window.returnToLibraryFromWork?.()) return;
     if (window.ReaderDiscovery?.active()) return window.history.back();
     if (typeof switchWebNovelsView === 'function') switchWebNovelsView(lastMainView || 'view-home');
   });

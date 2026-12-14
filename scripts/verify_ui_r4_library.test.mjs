@@ -57,6 +57,105 @@ function addSearch(app) {
   }};
 }
 
+function libraryHistory(app) {
+  const {context} = app, frames=[], scrolls=[], detail=[];
+  let sequence=0;
+  context.crypto={randomUUID:()=> 'entry-'+(++sequence)};
+  context.history={state:{path:'/library/favorites'},replaceState(next){this.state=next;}};
+  context.requestAnimationFrame=callback=>frames.push(callback);
+  context.scrollTo=({top})=>{scrolls.push(top);context.scrollY=top;};
+  context.openLibraryWorkDetail=(id,token)=>detail.push({id,token});
+  return {scrolls,detail,paint(){for(const callback of frames.splice(0))callback();}};
+}
+
+test('a return to the exact favorites history entry re-queries its search pages, then focuses the new row at its original viewport position',async()=>{
+  const ids=Array.from({length:50},(_,i)=>String(i+1));
+  const app=fixture({readingHistory:[],favorites:ids,subscriptions:[{authorId:'8',name:'Alice'}]});
+  const search=addSearch(app),history=libraryHistory(app), requests=[];
+  const panel=savedRoute(app,'favorites','?work=7');
+  let edition='old';
+  app.context.ReaderHub.searchFavorites=async(query,locale,offset)=>{
+    requests.push([query,offset]);
+    const works=offset ? [{id:'37',title:edition+' item'}] : [{id:'4',title:'First'},{id:'22',title:'Second'}];
+    return {works,hasMore:offset===0};
+  };
+  await app.library.render();search.author.write('Ali');search.favorite.write('Book');await search.flush();
+  await app.nodes.libraryFavoritesList.children.at(-1).onclick();
+  const oldRow=app.nodes.libraryFavoritesList.children[2];
+  oldRow.getBoundingClientRect=()=>({top:130});app.context.scrollY=650;oldRow.onclick();
+  const {token}=history.detail[0];assert.equal(history.detail[0].id,'37');
+  assert.deepEqual({...app.context.history.state},{path:'/library/favorites',libraryEntry:token});
+  assert.ok(app.library.isReturnEntry(token,37));assert.equal(app.library.isReturnEntry(token,22),false);
+  search.favorite.input.value='other';search.author.input.value='different';edition='fresh';
+  app.context.currentActiveView='view-work-detail';assert.ok(app.library.restoreHistoryEntry());
+  app.context.currentActiveView='view-mypage';panel.classList.remove('active');app.context.scrollY=100;
+  await app.library.render();await search.flush();history.paint();
+  const row=app.nodes.libraryFavoritesList.children[2];
+  assert.deepEqual(requests,[['Book',0],['Book',2],['Book',0],['Book',2]]);
+  assert.equal(row.textContent,'fresh item');assert.equal(search.author.input.value,'Ali');assert.equal(search.favorite.input.value,'Book');
+  assert.equal(row.focused,undefined);assert.equal(history.scrolls.length,0);row.getBoundingClientRect=()=>({top:550});
+  panel.classList.add('active');app.library.revealSavedRow('favorites');history.paint();
+  assert.ok(row.focused);assert.deepEqual(history.scrolls,[520]);assert.equal(oldRow.focused,undefined);
+  app.library.revealSavedRow('favorites');history.paint();assert.equal(history.scrolls.length,1);
+});
+
+test('a regular list restores the previously opened page count; a now unavailable work gets a safe fallback, never another work',async()=>{
+  const ids=Array.from({length:45},(_,i)=>String(i+1)),app=fixture({favorites:ids}),search=addSearch(app),history=libraryHistory(app);
+  savedRoute(app,'favorites','');
+  await app.library.render();await app.nodes.libraryFavoritesList.children.at(-1).onclick();
+  const originalRow=app.nodes.libraryFavoritesList.children[32];app.context.scrollY=430;originalRow.onclick();
+  const token=history.detail[0].token,work=app.context.ReaderCatalog.work;app.requests.length=0;
+  app.context.ReaderCatalog.work=id=>{if(String(id)==='33')throw error(403);return work(id);};
+  app.context.scrollY=0;assert.ok(app.library.restoreHistoryEntry());await app.library.render();history.paint();
+  assert.equal(app.requests.length,39);assert.equal(app.nodes.libraryFavoritesList.children.length,40);
+  assert.ok(!app.nodes.libraryFavoritesList.children.some(row=>row.focused));assert.ok(search.favorite.input.focused);
+  assert.deepEqual(history.scrolls,[430]);assert.ok(app.library.isReturnEntry(token,'33'));
+  app.setAccount('reader-b');assert.equal(app.library.isReturnEntry(token,'33'),false);
+  assert.equal(app.library.restoreHistoryEntry(),false);app.library.reset();app.setAccount('reader-a');
+  assert.equal(app.library.isReturnEntry(token,'33'),false);
+});
+
+test('unrelated URLs and entries do not inherit a previous search, and new user input cancels pending scroll restoration',async()=>{
+  const app=fixture({favorites:['8','9']}),search=addSearch(app),history=libraryHistory(app);
+  savedRoute(app,'favorites','');await app.library.render();search.favorite.write('8');
+  app.nodes.libraryFavoritesList.children[0].onclick();const origin=app.context.history.state;
+  app.context.location.search='?work=9';assert.equal(app.library.restoreHistoryEntry(),false);
+  app.context.location.search='';app.context.history.state={};assert.equal(app.library.restoreHistoryEntry(),false);
+  await app.library.render();assert.equal(search.favorite.input.value,'');
+  app.context.history.state=origin;assert.ok(app.library.restoreHistoryEntry());await app.library.render();
+  const previous=app.nodes.libraryFavoritesList.children[0];search.favorite.write('9');history.paint();
+  assert.deepEqual(history.scrolls,[]);assert.equal(previous.focused,undefined);
+  assert.equal(app.nodes.libraryFavoritesList.textContent,'작품 9');previous.onclick();
+  assert.equal(history.detail.length,1);
+  const reloaded=fixture({favorites:['8','9']});libraryHistory(reloaded);savedRoute(reloaded,'favorites','');reloaded.context.history.state=origin;
+  assert.equal(reloaded.library.restoreHistoryEntry(),false);
+});
+
+test('switching library tabs while a restored search is waiting cannot move focus or scroll back to favorites',async()=>{
+  const app=fixture({favorites:Array.from({length:26},(_,i)=>String(i+1))}),search=addSearch(app),history=libraryHistory(app);
+  const response={works:[{id:'25',title:'Book'}],hasMore:false}, pending=deferred();
+  app.context.ReaderHub.searchFavorites=async()=>response;
+  const favorites=savedRoute(app,'favorites','');
+  await app.library.render();search.favorite.write('book');await search.flush();
+  app.nodes.libraryFavoritesList.children[0].onclick();
+  app.context.ReaderHub.searchFavorites=()=>pending.promise;assert.ok(app.library.restoreHistoryEntry());
+  await app.library.render();await search.flush();
+  favorites.classList.remove('active');savedRoute(app,'authors','');app.context.history.state={};
+  app.library.revealSavedRow('authors');pending.resolve(response);await tick();history.paint();
+  assert.deepEqual(history.scrolls,[]);assert.ok(!app.nodes.libraryFavoritesList.children.some(row=>row.focused));
+});
+
+test('only recent source entries can restore private search context',async()=>{
+  const app=fixture({favorites:['8']}),history=libraryHistory(app);
+  savedRoute(app,'favorites','');addSearch(app);
+  for(let i=0;i<33;i++){
+    app.context.history.state={};await app.library.render();app.nodes.libraryFavoritesList.children[0].onclick();
+  }
+  const first=history.detail[0].token,second=history.detail[1].token;
+  assert.equal(app.library.isReturnEntry(first,'8'),false);assert.ok(app.library.isReturnEntry(second,'8'));
+  app.context.history.state={libraryEntry:first};assert.equal(app.library.restoreHistoryEntry(),false);
+});
+
 test('private library filters work independently with Unicode, localized and original titles; clearing restores the list and focus',async()=>{
   const app=fixture({readingHistory:[],favorites:['10','20'],subscriptions:[{authorId:'5',name:'Ｍiyu'},{authorId:'6',name:'Maya'}]});
   const search=addSearch(app),pending=deferred();app.setActivity(()=>pending.promise);

@@ -70,6 +70,9 @@
   'use strict';
   let generation = 0, renderedLimit = 20, savedRow = null;
   let searchAccount = null;
+  const historyEntries = new Map();
+  const historyLimit = 32;
+  let returning = null, searchEntry = null;
   const searchIds = {favorites: 'libraryFavoriteSearch', authors: 'libraryAuthorSearch'};
   const user = () => window.WebNovelsAuth?.getActor()?.userId || null;
   const missing = error => error?.status === 404 || /^(?:NOT_FOUND|PUBLIC_WORK_NOT_FOUND|PUBLIC_EPISODE_NOT_FOUND|WORK_NOT_FOUND|EPISODE_NOT_FOUND)$/.test(error?.code || error?.message || '');
@@ -120,8 +123,9 @@
       if (clear) clear.hidden = !handler || !input.value;
     };
     update();
-    input.oninput = handler ? () => { update(); handler(); } : null;
+    input.oninput = handler ? () => { returning = null; update(); handler(); } : null;
     if (clear) clear.onclick = handler ? () => {
+      returning = null;
       input.value = '';
       update();
       input.focus();
@@ -131,6 +135,11 @@
     if (field) field.hidden = !handler;
   }
   function prepareSearch(account, target) {
+    if (searchAccount && account !== searchAccount) {
+      historyEntries.clear();
+      returning = null;
+      searchEntry = null;
+    }
     for (const tab of Object.keys(searchIds)) {
       const input = searchInput(tab);
       if (!input) continue;
@@ -138,6 +147,67 @@
       if (!account || account !== searchAccount) bindSearch(input, null);
     }
     searchAccount = account;
+  }
+  const entryPath = () => (window.location?.pathname || '') + (window.location?.search || '') + (window.location?.hash || '');
+  function isReturnEntry(token, workId) {
+    const entry = historyEntries.get(token);
+    const actor = window.WebNovelsAuth?.getActor();
+    return Boolean(entry && actor?.reader && entry.account === actor.userId && entry.workId === String(workId));
+  }
+  function activeEntry() {
+    const entry = historyEntries.get(window.history?.state?.libraryEntry);
+    return entry && entry.path === entryPath() && isReturnEntry(entry.token, entry.workId) ? entry : null;
+  }
+  function restoreHistoryEntry() {
+    const entry = activeEntry();
+    returning = entry ? {entry, ready: false} : null;
+    return Boolean(entry);
+  }
+  function rememberFavorite(row, workId, limit, pages) {
+    if (window.currentActiveView !== 'view-mypage' || !/^\/library\/favorites\/?$/.test(window.location?.pathname || '')
+        || !window.WebNovelsAuth?.getActor()?.reader || !window.history?.replaceState || !window.crypto?.randomUUID) return null;
+    const previous = activeEntry();
+    const token = window.crypto.randomUUID();
+    try { window.history.replaceState({...window.history.state, libraryEntry: token}, ''); }
+    catch { return null; }
+    if (previous) historyEntries.delete(previous.token);
+    searchEntry = {
+      token, account: user(), path: entryPath(), workId: String(workId), limit, pages,
+      favoriteQuery: searchInput('favorites')?.value || '', authorQuery: searchInput('authors')?.value || '',
+      rowTop: row.getBoundingClientRect?.().top, scrollY: window.scrollY || 0
+    };
+    historyEntries.set(token, searchEntry);
+    if (historyEntries.size > historyLimit) historyEntries.delete(historyEntries.keys().next().value);
+    return token;
+  }
+  function restorePosition(selectedTab) {
+    const state = returning;
+    if (!state) return;
+    if (activeEntry() !== state.entry || (selectedTab && selectedTab !== 'favorites') || window.currentActiveView !== 'view-mypage') {
+      returning = null;
+      return;
+    }
+    const panel = document.getElementById('libraryTab-favorites');
+    if (!state.ready || state.scheduled || !panel?.classList.contains('active')) return;
+    const place = () => {
+      if (returning !== state || !state.valid() || activeEntry() !== state.entry || !panel.classList.contains('active')) return;
+      returning = null;
+      const {entry, row, container} = state;
+      let focus = row;
+      if (!focus) {
+        const input = searchInput('favorites');
+        focus = input && !input.closest('[data-library-search]')?.hidden ? input : container;
+        if (focus === container) focus.tabIndex = -1;
+      }
+      focus.focus({preventScroll: true});
+      const rowTop = row?.getBoundingClientRect?.().top;
+      const top = Number.isFinite(rowTop) && Number.isFinite(entry.rowTop)
+        ? (window.scrollY || 0) + rowTop - entry.rowTop : entry.scrollY;
+      window.scrollTo?.({top: Math.max(0, top), behavior: 'instant'});
+    };
+    state.scheduled = true;
+    if (window.requestAnimationFrame) window.requestAnimationFrame(place);
+    else place();
   }
   function savedTarget() {
     if (window.currentActiveView !== 'view-mypage') return null;
@@ -150,6 +220,7 @@
 
   // Either the tab or its member data may arrive first.
   function revealSavedRow(selectedTab) {
+    restorePosition(selectedTab);
     if (!savedRow) return;
     const {row, tab, id, account} = savedRow;
     const target = savedTarget();
@@ -184,24 +255,37 @@
     bindSearch(input, subscriptions.length ? () => draw(false) : null);
   }
 
-  function favoriteList(container, initialWorks, ids, limit, valid, markSaved, more) {
+  function favoriteList(container, initialWorks, ids, limit, valid, markSaved, more, restore) {
     const input = searchInput('favorites');
-    if (!ids.length && input) input.value = '';
+    if (!ids.length && input && !restore?.entry.favoriteQuery) input.value = '';
     const members = new Set(ids);
     const locale = window.ReaderI18n?.locale?.() || 'en';
-    let revision = 0, timer;
-    function draw(works, query, initial) {
+    let revision = 0, drawRevision = 0, timer;
+    function draw(works, query, initial, pages = 1) {
+      const drawing = ++drawRevision;
+      let returnRow = null;
       if (savedRow?.tab === 'favorites') savedRow = null;
       container.replaceChildren();
       for (const work of works) {
         const button = title(node('button', null, 'library-row'), work);
         button.type = 'button';
-        button.onclick = () => { if (valid()) window.openWorkDetailDirect(work.id); };
+        button.onclick = () => {
+          if (!valid() || (window.currentActiveView && window.currentActiveView !== 'view-mypage')
+              || drawing !== drawRevision || normalizeSearch(input?.value) !== query) return;
+          const token = rememberFavorite(button, work.id, limit, pages);
+          if (token && window.openLibraryWorkDetail) return window.openLibraryWorkDetail(work.id, token);
+          return window.openWorkDetailDirect(work.id);
+        };
         container.append(button);
+        if (restore && String(work.id) === restore.entry.workId) returnRow = button;
         if (!query) markSaved(button, 'favorites', work.id, initial);
       }
       if (!container.children.length) message(container, query ? 'static.noFavoriteMatches' : '등록된 공개 관심 작품이 없습니다.');
       container.setAttribute('aria-busy', 'false');
+      if (restore && returning === restore) {
+        Object.assign(restore, {ready: true, row: returnRow, container, valid});
+        restorePosition();
+      }
     }
     function search(initial = false) {
       if (!valid()) return;
@@ -223,6 +307,7 @@
       }
 
       const results = new Map();
+      let pages = 0;
       async function page(offset) {
         if (!current()) return;
         container.setAttribute('aria-busy', 'true');
@@ -232,8 +317,11 @@
           for (const work of result.works) {
             if (members.has(String(work.id))) results.set(String(work.id), work);
           }
-          draw(results.values(), query, false);
-          if (result.hasMore && result.works.length) {
+          pages++;
+          const hasMore = result.hasMore && result.works.length > 0;
+          if (restore && returning === restore && pages < restore.entry.pages && hasMore) return page(offset + result.works.length);
+          draw(results.values(), query, false, pages);
+          if (hasMore) {
             const button = localized(node('button', null, 'btn btn-outline library-more'), '서재 더 보기');
             button.type = 'button';
             button.onclick = () => {
@@ -254,19 +342,31 @@
       container.setAttribute('aria-busy', 'true');
       timer = setTimeout(() => { void page(0); }, 200);
     }
-    bindSearch(input, ids.length ? () => search() : null);
+    bindSearch(input, ids.length || input?.value ? () => search() : null);
     search(true);
   }
 
   async function render(limit=20, focusTarget=true) {
+    const entry = activeEntry();
+    const resume = returning && entry === returning.entry && window.currentActiveView === 'view-mypage';
+    // A repeated render supersedes pending data and layout callbacks for this entry.
+    const restore = resume ? {entry, ready: false} : null;
+    returning = restore;
+    if (restore) limit = entry.limit;
     renderedLimit = limit;
     const ticket=++generation, account=user();
-    const valid=()=>ticket===generation&&account===user();
+    const valid=()=>ticket===generation&&account===user()&&(!restore || (window.currentActiveView === 'view-mypage' && (returning !== restore || entry === activeEntry())));
     const target = savedTarget();
     savedRow = null;
-    prepareSearch(window.WebNovelsAuth?.getActor()?.reader ? account : null, focusTarget ? target : null);
+    prepareSearch(window.WebNovelsAuth?.getActor()?.reader ? account : null, focusTarget && !restore ? target : null);
+    if (window.currentActiveView === 'view-mypage' && (restore || (searchEntry && searchEntry !== entry))) {
+      const favorite = searchInput('favorites'), author = searchInput('authors');
+      if (favorite) favorite.value = restore?.entry.favoriteQuery || '';
+      if (author) author.value = restore?.entry.authorQuery || '';
+      searchEntry = restore?.entry || null;
+    }
     function markSaved(row, tab, id, initial) {
-      if (target?.tab !== tab || target.id !== String(id)) return;
+      if (restore || target?.tab !== tab || target.id !== String(id)) return;
       row.classList.add('library-saved-target');
       if (tab === 'authors') row.tabIndex = -1;
       savedRow = {row, tab, id: target.id, account, focused: !focusTarget || !initial};
@@ -338,7 +438,7 @@
             catch(error){if(error?.status===403||missing(error))return null;throw error;}
           })));if(!valid())return;
         }
-        if(favorites) favoriteList(favorites,favoriteWorks.filter(Boolean),ids,limit,valid,markSaved,more);
+        if(favorites) favoriteList(favorites,favoriteWorks.filter(Boolean),ids,limit,valid,markSaved,more,restore);
         count(groups[1],ids.length);
       } catch(error) {
         if(!valid())return;failed=true;bindSearch(searchInput('favorites'),null);
@@ -356,6 +456,7 @@
   }
   function reset(){
     generation++;renderedLimit=20;savedRow=null;
+    historyEntries.clear(); returning=null; searchEntry=null;
     prepareSearch(null, null);
     const shelf=document.getElementById('readerCollection');
     if(shelf){shelf.replaceChildren();shelf.hidden=true;}
@@ -370,5 +471,5 @@
   window.addEventListener?.('reader:localechange', () => {
     if (window.currentActiveView === 'view-mypage' && (window.ReaderCatalog?.active() || window.ReaderHub?.active?.())) void render(renderedLimit, false);
   });
-  window.ReaderLibrary=Object.freeze({resolve,latest,render,reset,savedTarget,revealSavedRow});
+  window.ReaderLibrary=Object.freeze({resolve,latest,render,reset,savedTarget,revealSavedRow,restoreHistoryEntry,isReturnEntry});
 })();
