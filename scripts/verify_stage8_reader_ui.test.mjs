@@ -126,3 +126,77 @@ test('reader cache and late responses never cross Auth account boundaries',async
   assert.equal(window.ReaderHub.cached.readingHistory[0].workId,'20');
   assert.equal(requests.length,2);
 });
+
+test('guest actions restore the original work and apply the selected action once after sign-in',async()=>{
+  for(const action of ['favorite','subscribe']){
+    const f=detailFixture({a:{favorites:[],subscriptions:[]}}),original=f.model.activeWork;
+    f.app.account=null;
+    await f.open();
+    await f.click(action);
+    const intent=f.ui.loginIntent();
+    assert.ok(intent);
+    assert.equal(f.writes.length,0);
+    f.app.account='a';
+    f.model.currentActiveView='view-mypage';
+    let navigations=0;
+    f.model.openWorkDetailDirect=async id=>{
+      assert.equal(id,original.id);
+      navigations++;
+      f.model.currentActiveView='view-work-detail';
+      f.model.activeWork=original;
+      await f.open();
+    };
+    const signedIn=f.model.WebNovelsAuth.getActor();
+    const applied=f.ui.resumeLogin(intent,signedIn);
+    f.ui.cancelLogin(); // The successful login closes its dialog.
+    assert.equal(f.ui.resumeLogin(intent,signedIn),applied);
+    await applied;
+    assert.equal(navigations,1);
+    assert.deepEqual(f.writes,[{account:'a',kind:action,workId:'10',enabled:true}]);
+    f.ui.reset();await f.open();
+    assert.equal(f.writes.length,1);
+  }
+});
+
+test('a saved favorite is kept, and a cancelled or superseded login cannot apply its selection',async()=>{
+  const f=detailFixture();
+  f.app.account=null;await f.open();await f.click('favorite');
+  const cancelled=f.ui.loginIntent();f.ui.cancelLogin();
+  await f.click('subscribe');const superseded=f.ui.loginIntent();
+  await f.click('favorite');const intent=f.ui.loginIntent();
+  assert.equal(f.ui.resumeLogin(intent,{userId:'a',reader:{}}),null);
+  f.app.account='a';const signedIn=f.model.WebNovelsAuth.getActor();
+  assert.equal(f.ui.resumeLogin(cancelled,signedIn),null);
+  assert.equal(f.ui.resumeLogin(superseded,signedIn),null);
+  assert.equal(f.ui.resumeLogin(intent,{userId:'b',reader:{}}),null);
+  await f.ui.resumeLogin(intent,signedIn);
+  assert.equal(f.writes.length,0);
+  assert.equal(f.nodes.btnDetailFavorite.attributes['aria-pressed'],'true');
+});
+
+test('password, browser wallet and WalletConnect sign-in continue the originating click before closing the dialog',async()=>{
+  const [auth,wallet]=await Promise.all(['auth-ui','wallet-connect'].map(file=>readFile(new URL('../public/js/core/'+file+'.js',import.meta.url),'utf8')));
+  for(const method of ['password','browser','qr']){
+    const f=detailFixture({a:{favorites:[],subscriptions:[]}});
+    f.app.account=null;
+    let home=0,closed=0;
+    f.model.openAccountHome=()=>{home++;};
+    f.model.closeAllModals=()=>{closed++;f.ui.cancelLogin();};
+    const signIn=()=>{f.app.account='a';return f.model.WebNovelsAuth.getActor();};
+    f.model.WebNovelsAuth.login=signIn;
+    f.model.WebNovelsAuth.loginWithWallet=signIn;
+    f.nodes.loginEmail={value:'reader@example.test'};f.nodes.loginPassword={value:'test-only'};
+    f.model.WEBNOVELS_CONFIG.walletAuthEnabled=true;
+    f.model.fetch=async()=>({ok:true,json:async()=>({challengeId:'fixture',message:'fixture'})});
+    f.model.TextEncoder=TextEncoder;
+    f.model.solana={connect:async()=>({publicKey:{toBase58:()=>'fixture-address'}}),signMessage:async()=>new Uint8Array(64)};
+    f.model.WebNovelsPairing={chain:()=>'SOLANA',sign:async(_,challenge)=>({...await challenge('fixture-address'),address:'fixture-address',signature:'fixture'})};
+    vm.runInContext(auth,f.model);vm.runInContext(wallet,f.model);
+    await f.open();await f.click('subscribe');
+    if(method==='password')await f.model.submitMemberLoginForm();
+    else await f.model.WebNovelsWallet.loginWithWallet('SOLANA',method==='qr'?'solana':undefined);
+    assert.equal(closed,1,method);
+    assert.equal(home,0,method);
+    assert.deepEqual(f.writes,[{account:'a',kind:'subscribe',workId:'10',enabled:true}],method);
+  }
+});

@@ -44,6 +44,7 @@ window.openModal = openModal;
 
 // 특정 모달 닫기
 function closeModal(id) {
+  if (id === 'modalAuth') window.ReaderWorkActions?.cancelLogin();
   const m = document.getElementById(id);
   if (m) {
     m.classList.remove('active'); m.hidden = true;

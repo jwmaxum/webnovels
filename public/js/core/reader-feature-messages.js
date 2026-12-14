@@ -185,8 +185,9 @@
     ['서재를 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.', 'Could not load your library. Check your connection and try again.', '本棚を読み込めませんでした。接続を確認して再試行してください。', '无法加载书架。请检查网络连接并重试。'],
     ['서재를 불러오지 못했습니다. 다시 시도할 수 있습니다.', 'Could not load your library. You can try again.', '本棚を読み込めませんでした。再試行できます。', '无法加载书架，可以重试。'],
   ];
-  const messages = { en: Object.create(null), ja: Object.create(null), 'zh-Hans': Object.create(null) };
+  const messages = { ko: Object.create(null), en: Object.create(null), ja: Object.create(null), 'zh-Hans': Object.create(null) };
   for (const [source, en, ja, zh] of rows) {
+    messages.ko[source] = source;
     messages.en[source] = en;
     messages.ja[source] = ja;
     messages['zh-Hans'][source] = zh;

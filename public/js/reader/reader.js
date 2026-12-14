@@ -2019,9 +2019,12 @@ async function handleMemberLogin() {
   const t = window.ReaderI18n?.t ?? (key => key);
   const signupStatus = document.getElementById('authLoginStatus');
   if (signupStatus) { signupStatus.removeAttribute?.('data-i18n'); signupStatus.textContent = ''; signupStatus.hidden = true; }
+  const intent = window.ReaderWorkActions?.loginIntent();
   try {
     const actor = await window.WebNovelsAuth.login(document.getElementById('loginEmail').value, document.getElementById('loginPassword').value);
+    const resumed = window.ReaderWorkActions?.resumeLogin(intent, actor);
     closeAllModals();
+    if (resumed) { await resumed; return; }
     await window.openAccountHome();
     if (window.WebNovelsAuth.getActor() === actor) showToast(t('로그인되었습니다.'));
   } catch (error) {

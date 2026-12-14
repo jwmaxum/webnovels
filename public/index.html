@@ -59,7 +59,7 @@
   <link rel="stylesheet" href="/css/live-commerce.css?v=20261104op15">
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
-  <link rel="stylesheet" href="/css/compact.css?v=20261214selected">
+  <link rel="stylesheet" href="/css/compact.css?v=20261214return">
   <link rel="stylesheet" href="/css/collection.css?v=20261206d">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261204h">
   <link rel="stylesheet" href="/css/global-ui.css?v=20261211a">
@@ -1910,21 +1910,21 @@
               <input type="password" id="loginPassword" class="form-control" autocomplete="current-password" required>
             </div>
             <button type="submit" class="btn btn-primary btn-lg w-full"><i data-lucide="log-in"></i> <span data-i18n="static.login">Log in</span></button>
-            <div class="login-help-actions">
-              <button type="button" class="btn btn-ghost" onclick="requestAuthReset()" data-i18n="static.resetEmail">Send password reset email</button>
-              <button type="button" class="btn btn-ghost" onclick="showAuthOnboarding()" data-i18n="static.finishSignup">Finish signup after verifying your email</button>
-            </div>
             <details id="walletLoginBox" hidden>
               <summary data-i18n="static.walletIntro">Sign in with a linked wallet</summary>
-              <strong id="walletBrowserLogin"></strong>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="btn btn-primary btn-sm wallet-browser-action" id="btnWalletLoginEvm" onclick="window.WebNovelsWallet?.loginWithWallet('EVM')" data-i18n="static.walletEvm">AVAX/ETH/BNB Wallet Login</button>
-                <button type="button" class="btn btn-primary btn-sm wallet-browser-action" id="btnWalletLoginTron" onclick="window.WebNovelsWallet?.loginWithWallet('TRON')" data-i18n="static.walletTron">Tron Wallet Login</button>
-                <button type="button" class="btn btn-primary btn-sm wallet-browser-action" id="btnWalletLoginSolana" onclick="window.WebNovelsWallet?.loginWithWallet('SOLANA')" data-i18n="static.walletSol">Solana Wallet Login</button>
+              <strong id="walletBrowserLogin">Browser wallet</strong>
+              <div class="wallet-login-methods" role="group" aria-labelledby="walletBrowserLogin">
+                <button type="button" class="btn btn-outline btn-sm wallet-browser-action" id="btnWalletLoginEvm" onclick="window.WebNovelsWallet?.loginWithWallet('EVM')" data-i18n="static.walletEvm">AVAX/ETH/BNB Wallet Login</button>
+                <button type="button" class="btn btn-outline btn-sm wallet-browser-action" id="btnWalletLoginTron" onclick="window.WebNovelsWallet?.loginWithWallet('TRON')" data-i18n="static.walletTron">Tron Wallet Login</button>
+                <button type="button" class="btn btn-outline btn-sm wallet-browser-action" id="btnWalletLoginSolana" onclick="window.WebNovelsWallet?.loginWithWallet('SOLANA')" data-i18n="static.walletSol">Solana Wallet Login</button>
               </div>
               <div id="walletPairLogin"></div>
               <p id="walletLoginStatus" class="text-muted small mt-2" role="status"></p>
             </details>
+            <div class="login-help-actions">
+              <button type="button" class="btn btn-ghost" onclick="requestAuthReset()" data-i18n="static.resetEmail">Send password reset email</button>
+              <button type="button" class="btn btn-ghost" onclick="showAuthOnboarding()" data-i18n="static.finishSignup">Finish signup after verifying your email</button>
+            </div>
           </form>
 
           <form class="auth-form" id="authForm-signup" role="tabpanel" aria-labelledby="authTab-signup">
@@ -2648,7 +2648,7 @@
 
   <!-- Core Architecture Modules -->
   <script src="/js/core/reader-static-messages.js?v=20261214actions"></script>
-  <script src="/js/core/reader-feature-messages.js?v=20261201points"></script>
+  <script src="/js/core/reader-feature-messages.js?v=20261214return"></script>
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
   <script src="/js/core/reader-arabic-messages.js?v=20261214actions"></script>
   <script src="/js/core/reader-i18n.js?v=20261211a"></script>
@@ -2656,7 +2656,7 @@
   <script src="/js/core/global-ui.js?v=20261212a"></script>
   <script src="/js/core/studio-menus.js?v=20261211a"></script>
   <script src="/js/core/state.js?v=20261012"></script>
-  <script src="/js/core/ui-utils.js?v=20261214actions"></script>
+  <script src="/js/core/ui-utils.js?v=20261214return"></script>
   <script src="/js/core/discovery-insights.js?v=20261211bx6"></script>
   <script src="/js/core/work-languages.js?v=20261211bx5"></script>
   <script src="/js/core/role-modules.js?v=20261214conflicts"></script>
@@ -2679,10 +2679,10 @@
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261204j"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
-  <script src="/js/reader/reader.js?v=20261214actions"></script>
+  <script src="/js/reader/reader.js?v=20261214return"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261211bx3"></script>
   <script src="/js/reader/reader-hub.js?v=116"></script>
-  <script src="/js/reader/reader-work-actions.js?v=20261214actions"></script>
+  <script src="/js/reader/reader-work-actions.js?v=20261214return"></script>
   <script src="/js/reader/reader-notifications.js?v=20261204m"></script>
   <script src="/js/reader/growth-studio.js?v=122"></script>
   <script src="/js/reader/continue-reading.js?v=20261106ml01"></script>
@@ -2844,8 +2844,8 @@
   <script src="/js/core/beta-support.js?v=20261204k"></script>
   <script id="wcBridge" src="/js/core/wallet-pairing.js?v=20261206c" data-integrity="sha384-wvZd64Z0rON7xTsIaF5vmRK1Mirte+vc9Op/j+OUgNdNdXc0fx4kz2zSc5J7my7K"></script>
   <script src="/js/core/wallet-profile.js?v=20261211wp"></script>
-  <script src="/js/core/wallet-connect.js?v=20261211wp"></script>
-  <script src="/js/core/auth-ui.js?v=20261130s48"></script>
+  <script src="/js/core/wallet-connect.js?v=20261214return"></script>
+  <script src="/js/core/auth-ui.js?v=20261214return"></script>
   <script src="/js/core/service-status.js?v=114"></script>
   <script src="/js/core/free-beta-ui.js?v=20261213all"></script>
   <script src="/js/core/file-picker.js?v=20261211files"></script>

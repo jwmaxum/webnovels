@@ -304,6 +304,7 @@
     }
     busy = true;
     setStatus('walletLoginStatus', tr('signing','지갑 서명 로그인을 확인합니다...'));
+    const intent = window.ReaderWorkActions?.loginIntent();
     try {
       const signed = await requestAddressAndSign(chain, async address => {
         const res = await fetch('/api/v2/auth/wallet/challenge', {
@@ -323,7 +324,9 @@
         signature: signed.signature
       });
       setStatus('walletLoginStatus', tr('signedIn','지갑 서명 로그인이 완료되었습니다.'));
+      const resumed = window.ReaderWorkActions?.resumeLogin(intent, actor);
       window.closeAllModals?.();
+      if (resumed) { await resumed; return actor; }
       await window.openAccountHome?.();
       window.showToast?.(tr('signedIn','지갑 서명 승인으로 로그인했습니다.'));
       return actor;

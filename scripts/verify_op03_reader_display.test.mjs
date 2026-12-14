@@ -37,8 +37,11 @@ class Element{
   querySelector(selector){return this.querySelectorAll(selector)[0]||null;}
   focus(){this.document.activeElement=this;}
 }
-function matches(node,selector){return selector==='[data-reader-route]'?!!node.dataset.readerRoute:selector==='[data-reader-label]'?Object.hasOwn(node.dataset,'readerLabel'):selector.startsWith('.')?node.classes.has(selector.slice(1)):node.tagName===selector.toUpperCase();}
-function fixture(handler=()=>feed(),{view='view-recommendations'}={}){
+function matches(node,selector){
+  if(selector==='[data-reader-localized]')return node.getAttribute('data-reader-localized')!==null;
+  return selector==='[data-reader-route]'?!!node.dataset.readerRoute:selector==='[data-reader-label]'?Object.hasOwn(node.dataset,'readerLabel'):selector.startsWith('.')?node.classes.has(selector.slice(1)):node.tagName===selector.toUpperCase();
+}
+function fixture(handler=()=>feed(),{view='view-recommendations',locale}={}){
   const document={ids:new Map(),activeElement:null};document.createElement=tag=>new Element(tag,document);document.body=document.createElement('body');
   document.getElementById=id=>document.ids.get(id)||null;document.querySelectorAll=selector=>document.body.querySelectorAll(selector);document.querySelector=selector=>document.body.querySelector(selector);
   const add=(id,tag='div',parent=document.body)=>{const node=document.createElement(tag);node.id=id;parent.append(node);return node;};
@@ -54,11 +57,38 @@ function fixture(handler=()=>feed(),{view='view-recommendations'}={}){
   const footer=add('legalFooter','footer');footer.classList.add('legal-footer');const company=add('companyIdentity','p',footer);company.textContent='기존 회사 정보';const legal=add('refundLink','a',footer);legal.href='/policies/refund/';legal.textContent='환불정책';add('readerDisplayFooterNote','p',footer);
   const requests=[],navigations=[];const context={document,URL,URLSearchParams,Response,Date,currentActiveView:view,location:new URL('https://webnovels.uk/recommendations'),console:{log(){},error(){},warn(){}},navigateTo:path=>navigations.push(path),
     fetch:async(url,init)=>{requests.push({url,init});const result=await handler(new URL(url,'https://webnovels.uk'),requests.length);return result instanceof Response?result:Response.json(result);}};
-  context.window=context;vm.createContext(context);vm.runInContext(source,context,{filename:'reader-display.js'});
+  context.window=context;vm.createContext(context);
+  if(locale){
+    const events=new EventTarget();
+    Object.assign(context,{navigator:{languages:[locale]},CustomEvent,addEventListener:events.addEventListener.bind(events),dispatchEvent:events.dispatchEvent.bind(events)});
+    for(const name of ['reader-feature-messages','reader-shell-messages','reader-arabic-messages','reader-i18n']){
+      vm.runInContext(read('public/js/core/'+name+'.js'),context,{filename:name+'.js'});
+    }
+  }
+  vm.runInContext(source,context,{filename:'reader-display.js'});
   return {context,document,nodes:document.ids,content,display,home,nav,footer,company,legal,protectedLink,requests,navigations,ui:context.ReaderDisplay,add};
 }
 const text=node=>node.textContent;
 const links=node=>node.querySelectorAll('a');
+
+test('mounted recommendation cards localize status, rating and singular/plural episode totals on language change',async()=>{
+  const selected=[work(2,{status:'COMPLETED'}),work(3,{status:'COMPLETED',content_type:'WEBTOON',episode_count:1})];
+  const app=fixture(()=>feed({home:{hero:null,featured:selected}}),{view:'view-home',locale:'ko-KR'});
+  await app.ui.home();
+  const cards=app.nodes.get('readerDisplayFeatured').querySelectorAll('.reader-display-card');
+  assert.equal(cards.length,2);
+  for(const [locale,prefix,many,one] of [
+    ['ko','완결 · 전체이용가','공개 10화','공개 1화'],
+    ['en','Completed · All ages','10 published episodes','1 published episode'],
+    ['ja','完結 · 全年齢','公開10話','公開1話'],
+    ['zh-Hans','已完结 · 全年龄','已发布10章','已发布1章'],
+    ['ar','مكتمل · لجميع الأعمار','عدد الحلقات المنشورة: 10','حلقة واحدة منشورة'],
+    ['ko','완결 · 전체이용가','공개 10화','공개 1화']
+  ]){
+    app.context.ReaderI18n.setLocale(locale);
+    assert.deepEqual(cards.map(card=>card.querySelectorAll('.reader-display-meta').at(-1).textContent),[many,one].map(count=>prefix+' · '+count));
+  }
+});
 
 test('recommendation page keeps24 server-selected novel/webtoon cards in administrator order beyond8 home positions',async()=>{
   const items=Array.from({length:24},(_value,index)=>work(24-index,{content_type:index%2?'WEBTOON':'NOVEL'})),app=fixture(()=>feed({items,total:50,hasMore:true,nextOffset:24}));
@@ -267,19 +297,20 @@ test('home displays both managed shelves and clears a removed title on refresh',
 });
 
 test('isolated preview shares the reader layout and cards without changing the actual home or navigation',()=>{
- const app=fixture(),frame=fixture(),doc=frame.document;
+ const app=fixture(undefined,{locale:'ko-KR'}),frame=fixture(),doc=frame.document;
  doc.createElement=tag=>{const n=new Element(tag,doc);n.ownerDocument=doc;return n;};
  for(const item of frame.nodes.values()){item.ownerDocument=doc;for(const link of item.querySelectorAll('a'))link.removeAttribute=()=>{};}
  const make=doc.createElement;doc.createElement=tag=>{const n=make(tag);n.removeAttribute=k=>delete n.attributes[k];return n;};
  let rendered=false;
  app.context.ReaderDiscovery={renderCatalogHome(find){rendered=true;find('recentNovelsGrid').textContent='Guest catalog';}};
- const data=feed({home:{hero:null,featured:[work(2),work(1)],new:[work(3)],completed:[work(4)]}});
+ const data=feed({home:{hero:null,featured:[work(2,{status:'COMPLETED'}),work(1)],new:[work(3)],completed:[work(4)]}});
  data.home.layout=['completed','notice','new','ranking','latest','recommendations','hero'];
  app.ui.previewHome(doc,data,[{},{}]);
  assert.deepEqual(frame.display.children.map(x=>x.id).filter(id=>/^readerDisplay(Completed|Notices|New|Ranking|Latest|Featured|Hero)$/.test(id)),
   ['readerDisplayCompleted','readerDisplayNotices','readerDisplayNew','readerDisplayRanking','readerDisplayLatest','readerDisplayFeatured','readerDisplayHero']);
  assert.ok(rendered);assert.equal(text(frame.nodes.get('recentNovelsGrid')),'Guest catalog');
  assert.match(text(frame.nodes.get('readerDisplayFeatured')),/작품 2.*작품 1/);
+ assert.match(text(frame.nodes.get('readerDisplayFeatured')),/완결 · 전체이용가 · 공개 10화/);
  assert.match(text(frame.nodes.get('readerDisplayCompleted')),/작품 4/);
  assert.equal(app.nodes.has('readerDisplayCompleted'),false);assert.equal(app.requests.length,0);
  assert.equal(app.context.currentActiveView,'view-recommendations');

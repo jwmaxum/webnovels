@@ -28,8 +28,20 @@ test('login pairs visible labels and autofill fields, with wallet providers in o
   assert.equal(wallet.tagName,'details');
   assert.equal(attr(wallet,'open'),undefined);
   assert.equal(wallet.childNodes.find(node=>node.tagName)?.tagName,'summary');
-  for(const id of ['btnWalletLoginEvm','btnWalletLoginTron','btnWalletLoginSolana','walletPairLogin'])assert.ok(inside(doc.byId(id),wallet));
-  assert.ok(form.childNodes.findIndex(node=>attr(node,'type')==='submit')<form.childNodes.indexOf(wallet));
+  const emailSubmit=form.childNodes.find(node=>attr(node,'type')==='submit');
+  assert.deepEqual(doc.nodes.filter(node=>inside(node,form)&&hasClass(node,'btn-primary')),[emailSubmit]);
+  const visibleOrder=form.childNodes.filter(node=>node.tagName);
+  assert.equal(visibleOrder[visibleOrder.indexOf(emailSubmit)+1],wallet);
+  const group=doc.byId('btnWalletLoginEvm').parentNode, qr=doc.byId('walletPairLogin');
+  assert.equal(attr(group,'role'),'group');
+  assert.equal(attr(group,'aria-labelledby'),'walletBrowserLogin');
+  assert.ok(inside(group,wallet)&&inside(qr,wallet)&&doc.nodes.indexOf(group)<doc.nodes.indexOf(qr));
+  for(const id of ['btnWalletLoginEvm','btnWalletLoginTron','btnWalletLoginSolana']){
+    const method=doc.byId(id);
+    assert.equal(method.parentNode,group);
+    assert.equal(attr(method,'type'),'button');
+    assert.ok(hasClass(method,'btn-outline'));
+  }
 });
 
 function authFixture(){

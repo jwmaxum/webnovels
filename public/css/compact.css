@@ -12,7 +12,6 @@ body :is(.cdg-section-head,.reader-work-grid,.library-list) :is(h2,h3,h4) { line
 #modalAuth button,#view-creator .settlement-ledger-form button,#view-admin-cms .workflow-card button {
   white-space: normal; overflow-wrap: anywhere; height: auto;
 }
-#modalAuth #walletLoginBox > div > button { flex: 1 1 100%; }
 #view-admin-cms .admin-workspace-header { margin-bottom: 10px; gap: 5px 12px; }
 #view-admin-cms .admin-workspace-header p { margin-top: 3px; line-height: 1.45; }
 #view-admin-cms #adminOperationsNav.admin-primary-nav { gap: 3px; }
@@ -93,6 +92,12 @@ body :is(.cdg-section-head,.reader-work-grid,.library-list) :is(h2,h3,h4) { line
 #modalAuth .login-help-actions { display: flex; flex-wrap: wrap; gap: 2px 8px; }
 #modalAuth .login-help-actions button { min-height: 44px; margin: 0; }
 #modalAuth #walletLoginBox { border-block-start: 1px solid var(--border-default); }
+#modalAuth .wallet-login-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 6px;
+}
+#modalAuth .wallet-login-methods button { min-inline-size: 0; min-block-size: 44px; padding-inline: 8px; }
 #modalAuth #walletLoginBox > summary {
   box-sizing: border-box;
   min-height: 44px;

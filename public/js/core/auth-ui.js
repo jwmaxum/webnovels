@@ -190,10 +190,13 @@ window.handleAdminLogoutProcess = async function() { return window.handleMemberL
     if (submitBtn) submitBtn.disabled = true;
     form?.setAttribute?.('aria-busy', 'true');
     setLoginStatus('로그인 정보를 확인하고 있습니다...', false);
+    const intent = window.ReaderWorkActions?.loginIntent();
     try {
       const actor = await window.WebNovelsAuth.login(email, password);
       setLoginStatus('', false);
+      const resumed = window.ReaderWorkActions?.resumeLogin(intent, actor);
       window.closeAllModals?.();
+      if (resumed) { await resumed; return; }
       await window.openAccountHome?.();
       if (window.WebNovelsAuth.getActor() === actor) window.showToast?.(t('로그인되었습니다.'));
     } catch (error) {

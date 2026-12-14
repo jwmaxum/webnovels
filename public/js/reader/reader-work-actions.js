@@ -3,6 +3,7 @@
   'use strict';
 
   let detail = null;
+  let pendingLogin = null;
   const actions = {
     favorite: {
       controls: ['btnDetailFavorite', 'btnStickyHeart'], off: '관심등록', on: '관심등록 완료', remove: 'static.removeFavorite',
@@ -105,7 +106,47 @@
 
   function reset() {
     detail = null;
+    if (!actor()?.userId && window.currentActiveView !== 'view-work-detail') cancelLogin();
     if (window.ReaderHub?.active()) render(null);
+  }
+
+  function cancelLogin() {
+    pendingLogin = null;
+  }
+
+  // Capture the choice at the start of this sign-in, before an external wallet prompt.
+  function loginIntent() {
+    return !actor()?.userId && window.currentActiveView === 'view-work-detail' &&
+      typeof activeWork !== 'undefined' && String(activeWork?.id) === pendingLogin?.workId ? pendingLogin : null;
+  }
+
+  function resumeLogin(intent, signedIn) {
+    if (!intent || !signedIn?.reader || !signedIn.userId || signedIn.userId !== readerId()) return null;
+    if (intent.userId === signedIn.userId && intent.completion) return intent.completion;
+    if (intent !== pendingLogin) return null;
+    cancelLogin();
+    intent.userId = signedIn.userId;
+    intent.completion = applyLoginChoice(intent);
+    return intent.completion;
+  }
+
+  async function applyLoginChoice(intent) {
+    const {workId, action, userId} = intent;
+    if (window.currentActiveView !== 'view-work-detail' || typeof activeWork === 'undefined' || String(activeWork?.id) !== workId) {
+      await window.openWorkDetailDirect?.(workId);
+    }
+    if (readerId() !== userId || window.currentActiveView !== 'view-work-detail' ||
+        typeof activeWork === 'undefined' || String(activeWork?.id) !== workId) return;
+    await open(activeWork);
+    const state = detail;
+    if (!state || !isCurrent(state) || state.workId !== workId || state.userId !== userId) return;
+    if (!state.saved) await readStatus(state, true);
+    if (!isCurrent(state)) return;
+    if (!state.saved) {
+      toast(actions[action].error);
+      return;
+    }
+    if (!state.busy && (action !== 'subscribe' || state.authorId)) await applySelection(state, action, true);
   }
 
   async function toggle(action, work) {
@@ -114,6 +155,8 @@
     const userId = readerId();
     if (!userId) {
       if (!actor()?.userId) {
+        if (!/^[1-9]\d{0,18}$/.test(String(work.id))) return;
+        pendingLogin = {workId: String(work.id), action};
         document.getElementById('authTab-login')?.click();
         window.openModal?.('modalAuth');
       }
@@ -126,6 +169,10 @@
     if (!state.saved) { await readStatus(state, true); return; }
 
     const enabled = state.retry?.action === action ? state.retry.enabled : !state.saved[action];
+    return applySelection(state, action, enabled);
+  }
+
+  async function applySelection(state, action, enabled) {
     state.busy = true;
     render(state);
     try {
@@ -161,5 +208,5 @@
     if (isCurrent(state)) toast(state.saved[action] ? actions[action].added : actions[action].removed);
   }
 
-  window.ReaderWorkActions = Object.freeze({open, reset, toggle, paint});
+  window.ReaderWorkActions = Object.freeze({open, reset, toggle, paint, loginIntent, resumeLogin, cancelLogin});
 })();
