@@ -80,6 +80,17 @@ body :is(.cdg-section-head,.reader-work-grid,.library-list) :is(h2,h3,h4) { line
 #modalAuth .auth-language select { max-inline-size: min(10rem, 32vw); min-height: 44px; }
 #modalAuth .modal-body { padding: 16px 20px; }
 #modalAuth #authForm-login { row-gap: 12px; }
+#authWorkIntent:not([hidden]) {
+  display: grid;
+  gap: 2px;
+  padding: 6px 10px;
+  border-inline-start: 3px solid var(--color-primary-800);
+  background: var(--color-primary-50);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+#authWorkIntent bdi { justify-self: start; min-inline-size: 0; font-weight: 700; }
 #modalAuth .login-field { display: grid; gap: 4px; min-inline-size: 0; }
 #modalAuth .login-field :is(label, input) { margin: 0; }
 #modalAuth .login-field input {

@@ -17,7 +17,9 @@ function detailFixture(db={a:{favorites:['10'],subscriptions:[]},b:{favorites:[]
   const nodes=Object.fromEntries(['btnDetailFavorite','btnDetailSubscribe','btnStickyHeart'].map(id=>[id,new Control()]));
   const writes=[],toasts=[],modals=[];
   const app={account:'a',reads:0,readFails:false,failNextRead:false,post:null};
-  const model={URLSearchParams,activeWork:{id:'10',authorId:'4'},currentActiveView:'view-work-detail',
+  const events=new EventTarget();
+  const model={URLSearchParams,CustomEvent,addEventListener:events.addEventListener.bind(events),dispatchEvent:events.dispatchEvent.bind(events),
+    activeWork:{id:'10',authorId:'4'},currentActiveView:'view-work-detail',
     document:{getElementById:id=>nodes[id],createElement:()=>new Control()},
     WEBNOVELS_CONFIG:{readerServiceEnabled:true},openModal:id=>modals.push(id),showToast:s=>toasts.push(s)};
   model.WebNovelsAuth={getActor:()=>app.account?{userId:app.account,reader:{}}:null,api:async(path,options)=>{
@@ -156,6 +158,42 @@ test('guest actions restore the original work and apply the selected action once
     f.ui.reset();await f.open();
     assert.equal(f.writes.length,1);
   }
+});
+
+test('sign-in context shows the current action and approved work title across locale changes, then clears on close',async()=>{
+  const f=detailFixture(),notice=f.nodes.authWorkIntent=new Control();
+  f.model.document.querySelectorAll=()=>[];
+  for(const file of ['reader-static-messages','reader-arabic-messages','reader-i18n']){
+    const script=await readFile(new URL('../public/js/core/'+file+'.js',import.meta.url),'utf8');
+    vm.runInContext(script,f.model);
+  }
+  f.app.account=null;
+  Object.assign(f.model.activeWork,{title:'달과 바다',originalLanguage:'ko',localization:{locale:'en',title:'Moon & <Sea>'}});
+  await f.click('favorite');
+  const intent=f.ui.loginIntent();
+  assert.equal(notice.hidden,false);
+  assert.equal(notice.children[0].textContent,'Moon & <Sea>');
+  assert.equal(notice.children[1].textContent,'Sign in to add this work to your favorites.');
+  f.model.ReaderI18n.setLocale('ko');
+  assert.equal(notice.children[0].textContent,'달과 바다');
+  assert.equal(notice.children[1].textContent,'로그인하면 이 작품을 즐겨찾기에 추가합니다.');
+  assert.equal(f.ui.loginIntent(),intent);
+  await f.click('subscribe');
+  assert.equal(notice.children[1].textContent,'로그인하면 이 작품의 작가를 팔로우합니다.');
+  for(const [locale,expected] of [['ja','フォロー'],['zh-Hans','关注'],['ar','متابعة']]){
+    f.model.ReaderI18n.setLocale(locale);
+    assert.ok(notice.children[1].textContent.includes(expected));
+  }
+  f.model.activeWork.localization={locale:'ar',title:'القمر والبحر'};
+  await f.open();
+  assert.equal(notice.children[0].textContent,'القمر والبحر');
+  assert.equal(notice.children[0].lang,'ar');
+  assert.equal(notice.children[0].dir,'auto');
+  f.ui.cancelLogin();
+  f.model.ReaderI18n.setLocale('en');
+  assert.equal(notice.hidden,true);
+  assert.equal(notice.children.length,0);
+  assert.equal(f.writes.length,0);
 });
 
 test('a saved favorite is kept, and a cancelled or superseded login cannot apply its selection',async()=>{

@@ -17,7 +17,9 @@
   const english = {
     '관심등록': 'Add to favorites', '관심등록 완료': 'In favorites', '작가 구독': 'Follow author', '작가 구독중': 'Following author',
     'static.removeFavorite': 'Remove from favorites', 'static.unfollowAuthor': 'Unfollow author',
-    'static.retryWorkActions': 'Check saved status again'
+    'static.retryWorkActions': 'Check saved status again',
+    'static.loginToFavoriteWork': 'Sign in to add this work to your favorites.',
+    'static.loginToFollowAuthor': 'Sign in to follow the author of this work.'
   };
   const t = key => window.ReaderI18n?.t(key) ?? english[key] ?? key;
   const actor = () => window.WebNovelsAuth?.getActor();
@@ -93,6 +95,10 @@
   function open(work) {
     if (!window.ReaderHub?.active() || !work?.id) return;
     const workId = String(work.id), authorId = String(work.authorId || work.author_id || ''), userId = readerId();
+    if (pendingLogin) {
+      if (pendingLogin.workId !== workId) cancelLogin();
+      else renderLoginIntent();
+    }
     if (detail?.workId === workId && detail.authorId === authorId && detail.userId === userId) {
       render(detail);
       return detail.loading;
@@ -112,12 +118,32 @@
 
   function cancelLogin() {
     pendingLogin = null;
+    renderLoginIntent();
   }
 
   // Capture the choice at the start of this sign-in, before an external wallet prompt.
   function loginIntent() {
     return !actor()?.userId && window.currentActiveView === 'view-work-detail' &&
       typeof activeWork !== 'undefined' && String(activeWork?.id) === pendingLogin?.workId ? pendingLogin : null;
+  }
+
+  function renderLoginIntent() {
+    const context = document.getElementById('authWorkIntent');
+    if (!context) return;
+    const intent = loginIntent();
+    context.hidden = !intent;
+    if (!intent) {
+      context.replaceChildren();
+      return;
+    }
+    const work = window.ReaderI18n?.work?.(activeWork) ?? activeWork;
+    const title = document.createElement('bdi');
+    title.dir = 'auto';
+    if (work.titleLanguage) title.lang = work.titleLanguage;
+    title.textContent = work.title || '#' + intent.workId;
+    const action = document.createElement('span');
+    action.textContent = t(intent.action === 'favorite' ? 'static.loginToFavoriteWork' : 'static.loginToFollowAuthor');
+    context.replaceChildren(title, action);
   }
 
   function resumeLogin(intent, signedIn) {
@@ -158,7 +184,9 @@
         if (!/^[1-9]\d{0,18}$/.test(String(work.id))) return;
         pendingLogin = {workId: String(work.id), action};
         document.getElementById('authTab-login')?.click();
+        renderLoginIntent();
         window.openModal?.('modalAuth');
+        return;
       }
       toast('로그인이 필요합니다.');
       return;
@@ -208,5 +236,6 @@
     if (isCurrent(state)) toast(state.saved[action] ? actions[action].added : actions[action].removed);
   }
 
+  window.addEventListener?.('reader:localechange', renderLoginIntent);
   window.ReaderWorkActions = Object.freeze({open, reset, toggle, paint, loginIntent, resumeLogin, cancelLogin});
 })();

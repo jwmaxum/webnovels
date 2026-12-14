@@ -84,6 +84,8 @@
     "static.removeFavorite": "إزالة من المفضلة",
     "static.unfollowAuthor": "إلغاء متابعة المؤلف",
     "static.retryWorkActions": "التحقق مجددًا من الحالة المحفوظة",
+    "static.loginToFavoriteWork": "سجّل الدخول لإضافة هذا العمل إلى المفضلة.",
+    "static.loginToFollowAuthor": "سجّل الدخول لمتابعة مؤلف هذا العمل.",
     "static.adultFilter": "تصفية محتوى البالغين",
     "static.adultGenre": "للبالغين 19+",
     "static.adultVerification": "يلزم التحقق من العمر",
