@@ -8,20 +8,84 @@ const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{reso
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const error=status=>Object.assign(Error(status===404?'WORK_NOT_FOUND':'CATALOG_UNAVAILABLE'),{status});
 class Element{
-  constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.attrs={};this._text='';}
+  constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.attrs={};this._text='';this.classList=new Set();this.classList.remove=name=>this.classList.delete(name);}
   set textContent(value){this._text=String(value??'');this.children=[];}get textContent(){return this._text+this.children.map(child=>child.textContent).join('');}
   set innerHTML(_){throw Error('Stored names must not become HTML');}append(...children){this.children.push(...children);}replaceChildren(...children){this._text='';this.children=[...children];}
   setAttribute(key,value){this.attrs[key]=String(value);}getAttribute(key){return this.attrs[key]??null;}
+  focus(){this.focused=true;}
+  scrollIntoView(){this.scrolled=true;}
 }
 function fixture(data={readingHistory:[],favorites:[],subscriptions:[]}){
   let account='reader-a',activity=async()=>data;const requests=[],opens=[],nodes=Object.fromEntries(['libraryContinueList','libraryFavoritesList','libraryAuthorsList','libraryLoadStatus','statReadingCount','statFavoriteCount','statAuthorCount','statCreatorCount'].map(id=>[id,new Element()]));
-  const context={Math,Number,Date,Set,Map,Promise,WebNovelsAuth:{getActor:()=>account?{userId:account,reader:{id:'profile-'+account}}:null},
+  const context={Math,Number,Date,Set,Map,Promise,URLSearchParams,WebNovelsAuth:{getActor:()=>account?{userId:account,reader:{id:'profile-'+account}}:null},
     document:{getElementById:id=>nodes[id]||null,createElement:tag=>new Element(tag)},ReaderHub:{activity:()=>activity()},
     ReaderCatalog:{active:()=>true,async work(id){requests.push({action:'work',id});return {id:String(id),title:'작품 '+id};},async reading(id,number){requests.push({action:'reading',id,number});return {work:{id:String(id),title:'작품 '+id},episode:{episodeNumber:Number(number)}};}},
     openReaderDirect:(id,number)=>opens.push({id,number}),openWorkDetailDirect:id=>opens.push({id}),getPublishedWorks(){throw Error('No full catalog fallback');}};
   context.window=context;vm.createContext(context);vm.runInContext(source,context,{filename:'reader-position.js'});
   return {context,nodes,requests,opens,library:context.ReaderLibrary,setAccount:value=>account=value,setActivity:value=>activity=value};
 }
+
+function savedRoute(app, tab, query, active=true){
+  app.context.currentActiveView='view-mypage';
+  app.context.location={pathname:'/library/'+tab,search:query};
+  const panel=new Element();
+  panel.classList.contains=name=>panel.classList.has(name);
+  if(active)panel.classList.add('active');
+  app.nodes['libraryTab-'+tab]=panel;
+  return panel;
+}
+
+test('a saved work outside the initial page is displayed and focused when its requested tab becomes visible',async()=>{
+  const app=fixture({readingHistory:[],favorites:Array.from({length:60},(_,i)=>String(i+1)),subscriptions:[]});
+  const panel=savedRoute(app,'favorites','?work=57',false);
+  await app.library.render();
+  const row=app.nodes.libraryFavoritesList.children[0];
+  assert.equal(row.textContent,'작품 57');
+  assert.ok(row.classList.has('library-saved-target'));
+  assert.equal(app.requests.length,20);
+  assert.equal(row.focused,undefined);
+  panel.classList.add('active');app.library.revealSavedRow('favorites');
+  assert.ok(row.focused&&row.scrolled);
+  assert.equal(app.opens.length,0);
+  await app.nodes.libraryFavoritesList.children.at(-1).onclick();
+  assert.equal(app.nodes.libraryFavoritesList.children[0].focused,undefined);
+  assert.equal(new Set(app.nodes.libraryFavoritesList.children.map(el=>el.textContent)).size,41);
+});
+
+test('a saved author arriving after tab selection is identified by author ID even when pen names match',async()=>{
+  const app=fixture({readingHistory:[],favorites:[],subscriptions:[{authorId:'18',name:'A'},{authorId:'19',name:'A'}]});
+  savedRoute(app,'authors','?author=19');
+  app.library.revealSavedRow('authors');await app.library.render();
+  const [first,second]=app.nodes.libraryAuthorsList.children;
+  assert.equal(first.focused,undefined);assert.equal(first.classList.has('library-saved-target'),false);
+  assert.ok(second.focused&&second.scrolled);assert.equal(second.tabIndex,-1);
+  app.context.location.pathname='/library/favorites';app.context.location.search='';
+  app.library.revealSavedRow('favorites');
+  assert.equal(second.classList.has('library-saved-target'),false);
+});
+
+test('unowned or unpublished targets, invalid links and superseded routes cannot highlight a member row',async()=>{
+  for(const query of ['?work=20','?work=10&work=20','?work=1e1','?author=10']){
+    const app=fixture({readingHistory:[],favorites:['10'],subscriptions:[]});
+    savedRoute(app,'favorites',query);
+    await app.library.render();
+    assert.deepEqual(app.requests,[{action:'work',id:'10'}]);
+    assert.ok(app.nodes.libraryFavoritesList.children.every(el=>!el.focused&&!el.classList.has('library-saved-target')));
+  }
+  const app=fixture({readingHistory:[],favorites:['10','20'],subscriptions:[]});
+  savedRoute(app,'favorites','?work=20');
+  const original=app.context.ReaderCatalog.work;
+  app.context.ReaderCatalog.work=async id=>{if(id==='20')throw error(403);return original(id);};
+  await app.library.render();
+  assert.equal(app.nodes.libraryFavoritesList.children[0].textContent,'작품 10');
+  assert.ok(app.nodes.libraryFavoritesList.children.every(el=>!el.focused&&!el.classList.has('library-saved-target')));
+  const pending=deferred();
+  app.context.ReaderCatalog.work=id=>id==='20'?pending.promise:original(id);
+  const stale=app.library.render();await tick();
+  app.context.location.pathname='/library/authors';app.context.location.search='';
+  pending.resolve({id:'20',title:'이전 대상'});await stale;
+  assert.ok(app.nodes.libraryFavoritesList.children.every(el=>!el.focused&&!el.classList.has('library-saved-target')));
+});
 
 test('favorites-only pagination is reachable inside its own panel and actual author count is synchronized',async()=>{
   const app=fixture({readingHistory:[],favorites:Array.from({length:25},(_,i)=>String(10+i)),subscriptions:[{name:'비즈피어'},{name:'작가 2'}]});

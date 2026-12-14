@@ -129,6 +129,42 @@ test('reader cache and late responses never cross Auth account boundaries',async
   assert.equal(requests.length,2);
 });
 
+test('confirmed additions link to the saved work or author, and removal, failed writes and account changes clear the receipt',async()=>{
+  const f=detailFixture({a:{favorites:[],subscriptions:[]},b:{favorites:[],subscriptions:[]}});
+  for(const id of ['detailSavedNotice','detailSavedLink','detailSavedDismiss','detailSavedMessage'])f.nodes[id]=new Control();
+  const notice=f.nodes.detailSavedNotice,link=f.nodes.detailSavedLink;
+  notice.hidden=true;
+  const routes=[];
+  f.model.handleReaderRouteClick=()=>routes.push(link.attributes.href);
+  await f.open();
+  await f.click('favorite');
+  assert.equal(notice.hidden,false);
+  assert.equal(f.nodes.detailSavedMessage.textContent,'Added to favorites.');
+  link.onclick({});
+  assert.deepEqual(routes,['/library/favorites?work=10']);
+  assert.equal(f.writes.length,1);
+  await f.click('favorite');
+  assert.equal(notice.hidden,true);
+  assert.equal(link.attributes.href,undefined);
+  f.app.post=()=>{throw Error('write rejected');};
+  await f.click('subscribe');
+  assert.equal(notice.hidden,true);
+  f.app.post=null;
+  f.app.account=null;await f.open();await f.click('subscribe');
+  const intent=f.ui.loginIntent();f.app.account='a';
+  await f.ui.resumeLogin(intent,f.model.WebNovelsAuth.getActor());
+  assert.equal(link.attributes.href,'/library/authors?author=4');
+  assert.equal(f.nodes.detailSavedMessage.textContent,'Following author.');
+  f.app.account='b';
+  let blocked=false;
+  link.onclick({preventDefault(){blocked=true;}});
+  assert.equal(blocked,true);assert.equal(notice.hidden,true);
+  await f.open();await f.click('favorite');f.nodes.detailSavedDismiss.onclick();
+  assert.equal(notice.hidden,true);
+  await f.click('subscribe');f.ui.reset();
+  assert.equal(link.attributes.href,undefined);
+});
+
 test('guest actions restore the original work and apply the selected action once after sign-in',async()=>{
   for(const action of ['favorite','subscribe']){
     const f=detailFixture({a:{favorites:[],subscriptions:[]}}),original=f.model.activeWork;

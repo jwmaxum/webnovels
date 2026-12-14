@@ -179,6 +179,8 @@
     retryWorkActions: ['저장 상태 다시 확인', 'Check saved status again', '保存状態を再確認', '重新检查保存状态'],
     loginToFavoriteWork: ['로그인하면 이 작품을 즐겨찾기에 추가합니다.', 'Sign in to add this work to your favorites.', 'ログインすると、この作品がお気に入りに追加されます。', '登录后将把这部作品加入收藏。'],
     loginToFollowAuthor: ['로그인하면 이 작품의 작가를 팔로우합니다.', 'Sign in to follow the author of this work.', 'ログインすると、この作品の作者をフォローします。', '登录后将关注这部作品的作者。'],
+    viewInMyLibrary: ['내 서재에서 보기', 'View in my library', '本棚で見る', '在我的书架中查看'],
+    dismissSaveNotice: ['저장 안내 닫기', 'Dismiss save confirmation', '保存のお知らせを閉じる', '关闭保存提示'],
     followAuthor: ['작가 구독', 'Follow author', '作家をフォロー', '关注作者'],
     supportAuthor: ['작가 응원하기', 'Support author', '作家を応援', '支持作者'],
     topSupporters: ['이 작품의 명예의 전당 (Top Supporters)', 'Top supporters', 'この作品のトップサポーター', '作品支持榜'],

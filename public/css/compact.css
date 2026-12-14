@@ -91,6 +91,38 @@ body :is(.cdg-section-head,.reader-work-grid,.library-list) :is(h2,h3,h4) { line
   line-height: 1.45;
 }
 #authWorkIntent bdi { justify-self: start; min-inline-size: 0; font-weight: 700; }
+#detailSavedNotice:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  grid-column: 1 / -1;
+  padding-inline: 12px 4px;
+  border: 1px solid var(--border-default);
+  border-inline-start: 3px solid var(--color-primary-800);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+#detailSavedMessage { flex: 1 1 auto; overflow-wrap: anywhere; }
+#detailSavedLink, #detailSavedDismiss { display: inline-flex; align-items: center; min-height: 44px; }
+#detailSavedLink { color: var(--color-primary-800); font-weight: 650; text-decoration: underline; }
+#detailSavedDismiss { justify-content: center; min-width: 44px; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; }
+#detailSavedDismiss svg { width: 18px; height: 18px; }
+#view-mypage .library-saved-target {
+  outline: 2px solid var(--color-primary-800);
+  outline-offset: -2px;
+  background: var(--color-primary-50);
+  scroll-margin-block: 6rem;
+}
+@media (max-width: 768px) {
+  #detailSavedNotice:not([hidden]) {
+    position: fixed;
+    inset-inline: 12px;
+    bottom: calc(148px + env(safe-area-inset-bottom, 0px));
+    z-index: 55;
+  }
+}
 #modalAuth .login-field { display: grid; gap: 4px; min-inline-size: 0; }
 #modalAuth .login-field :is(label, input) { margin: 0; }
 #modalAuth .login-field input {

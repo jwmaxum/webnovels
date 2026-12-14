@@ -68,7 +68,7 @@
 
 (function() {
   'use strict';
-  let generation = 0, renderedLimit = 20;
+  let generation = 0, renderedLimit = 20, savedRow = null;
   const user = () => window.WebNovelsAuth?.getActor()?.userId || null;
   const missing = error => error?.status === 404 || /^(?:NOT_FOUND|PUBLIC_WORK_NOT_FOUND|PUBLIC_EPISODE_NOT_FOUND|WORK_NOT_FOUND|EPISODE_NOT_FOUND)$/.test(error?.code || error?.message || '');
   const node = (tag, text, className) => { const el=document.createElement(tag); if(text!=null)el.textContent=text;if(className)el.className=className;return el; };
@@ -107,10 +107,44 @@
     const status=localized(node('p'),text);status.setAttribute('role','status');container.replaceChildren(status);
     if(retry){const button=localized(node('button',null,'btn btn-outline'),'다시 시도');button.type='button';button.onclick=retry;container.append(button);}
   }
-  async function render(limit=20) {
+  function savedTarget() {
+    if (window.currentActiveView !== 'view-mypage') return null;
+    const tab = /^\/library\/(favorites|authors)\/?$/.exec(window.location?.pathname || '')?.[1];
+    if (!tab) return null;
+    const params = new URLSearchParams(window.location.search);
+    const ids = params.getAll(tab === 'favorites' ? 'work' : 'author');
+    return ids.length === 1 && /^[1-9]\d{0,18}$/.test(ids[0]) ? {tab, id: ids[0]} : null;
+  }
+
+  // Either the tab or its member data may arrive first.
+  function revealSavedRow(selectedTab) {
+    if (!savedRow) return;
+    const {row, tab, id, account} = savedRow;
+    const target = savedTarget();
+    if (target?.tab !== tab || target.id !== id || user() !== account || (selectedTab && selectedTab !== tab)) {
+      row.classList.remove('library-saved-target');
+      savedRow = null;
+      return;
+    }
+    if (savedRow.focused || !document.getElementById('libraryTab-' + tab)?.classList.contains('active')) return;
+    savedRow.focused = true;
+    row.focus({preventScroll: true});
+    row.scrollIntoView({block: 'center', behavior: 'instant'});
+  }
+
+  async function render(limit=20, focusTarget=true) {
     renderedLimit = limit;
     const ticket=++generation, account=user();
     const valid=()=>ticket===generation&&account===user();
+    const target = savedTarget();
+    savedRow = null;
+    function markSaved(row, tab, id) {
+      if (target?.tab !== tab || target.id !== String(id)) return;
+      row.classList.add('library-saved-target');
+      if (tab === 'authors') row.tabIndex = -1;
+      savedRow = {row, tab, id: target.id, account, focused: !focusTarget};
+      revealSavedRow();
+    }
     window.ReaderCollection?.library(valid);
     const recent=document.getElementById('libraryContinueList'), favorites=document.getElementById('libraryFavoritesList');
     const authors=document.getElementById('libraryCreatorsList')||document.getElementById('libraryAuthorsList');
@@ -121,7 +155,7 @@
     const more=(container,available)=>{
       if(!container||!available)return;
       const button=localized(node('button',null,'btn btn-outline library-more'),'서재 더 보기');button.type='button';
-      button.onclick=()=>{if(valid())return render(limit+20);};container.append(button);
+      button.onclick=()=>{if(valid())return render(limit+20,false);};container.append(button);
     };
     for(const ids of groups)count(ids,'—');
     if(!account||!window.WebNovelsAuth?.getActor()?.reader){
@@ -136,7 +170,13 @@
         if(unique.has(String(item.workId)))return false;unique.add(String(item.workId));return true;
       });
       const ids=[...new Set((activity.favorites||[]).map(String))];
-      if(authors){authors.replaceChildren();for(const author of activity.subscriptions||[])authors.append(node('p',author.name,'library-author-card'));
+      if (target?.tab === 'favorites') {
+        const index = ids.indexOf(target.id);
+        if (index > 0) ids.unshift(...ids.splice(index, 1));
+      }
+      if(authors){authors.replaceChildren();for(const author of activity.subscriptions||[]){
+        const row=node('p',author.name,'library-author-card');authors.append(row);markSaved(row,'authors',author.authorId);
+      }
         if(!authors.children.length)message(authors,'구독 중인 작가가 없습니다.');authors.setAttribute('aria-busy','false');}
       count(groups[2],(activity.subscriptions||[]).length);
       let failed=false;
@@ -175,7 +215,7 @@
           favorites.replaceChildren();
           for(const work of favoriteWorks.filter(Boolean)){
             const button=title(node('button',null,'library-row'),work);button.type='button';
-            button.onclick=()=>{if(valid())window.openWorkDetailDirect(work.id);};favorites.append(button);
+            button.onclick=()=>{if(valid())window.openWorkDetailDirect(work.id);};favorites.append(button);markSaved(button,'favorites',work.id);
           }
           if(!favorites.children.length)message(favorites,'등록된 공개 관심 작품이 없습니다.');
           more(favorites,ids.length>limit);
@@ -193,7 +233,7 @@
     }
   }
   function reset(){
-    generation++;renderedLimit=20;
+    generation++;renderedLimit=20;savedRow=null;
     const shelf=document.getElementById('readerCollection');
     if(shelf){shelf.replaceChildren();shelf.hidden=true;}
     document.getElementById('collectionSummary')?.replaceChildren();
@@ -205,7 +245,7 @@
     localized(document.getElementById('libraryLoadStatus'),'');
   }
   window.addEventListener?.('reader:localechange', () => {
-    if (window.currentActiveView === 'view-mypage' && window.ReaderCatalog?.active()) void render(renderedLimit);
+    if (window.currentActiveView === 'view-mypage' && window.ReaderCatalog?.active()) void render(renderedLimit, false);
   });
-  window.ReaderLibrary=Object.freeze({resolve,latest,render,reset});
+  window.ReaderLibrary=Object.freeze({resolve,latest,render,reset,savedTarget,revealSavedRow});
 })();

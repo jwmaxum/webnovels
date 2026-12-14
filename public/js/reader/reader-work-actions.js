@@ -31,6 +31,47 @@
       typeof activeWork !== 'undefined' && String(activeWork?.id) === state.workId;
   }
 
+  function clearSavedNotice() {
+    const notice = document.getElementById('detailSavedNotice');
+    if (!notice || notice.hidden) return;
+    notice.hidden = true;
+    const link = document.getElementById('detailSavedLink');
+    link.removeAttribute('href');
+    link.onclick = null;
+    document.getElementById('detailSavedDismiss').onclick = null;
+    const message = document.getElementById('detailSavedMessage');
+    message.removeAttribute('data-i18n');
+    message.textContent = '';
+  }
+
+  function showSavedNotice(state, action) {
+    const notice = document.getElementById('detailSavedNotice');
+    const favorite = action === 'favorite';
+    const id = favorite ? state.workId : state.authorId;
+    if (!notice || !/^[1-9]\d{0,18}$/.test(id)) {
+      toast(actions[action].added);
+      return;
+    }
+    const link = document.getElementById('detailSavedLink');
+    link.setAttribute('href', favorite ? '/library/favorites?work=' + id : '/library/authors?author=' + id);
+    link.onclick = event => {
+      if (!isCurrent(state) || !state.saved?.[action]) {
+        event.preventDefault();
+        clearSavedNotice();
+        return;
+      }
+      return window.handleReaderRouteClick?.(event);
+    };
+    document.getElementById('detailSavedDismiss').onclick = () => {
+      clearSavedNotice();
+      document.getElementById(actions[action].controls[0])?.focus?.({preventScroll: true});
+    };
+    notice.hidden = false;
+    const message = document.getElementById('detailSavedMessage');
+    if (window.ReaderI18n) window.ReaderI18n.text(message, actions[action].added);
+    else message.textContent = favorite ? 'Added to favorites.' : 'Following author.';
+  }
+
   function paint(action, selected, {busy = false, disabled = false, unknown = false} = {}) {
     const config = actions[action];
     const label = t(selected ? config.on : config.off);
@@ -103,6 +144,7 @@
       render(detail);
       return detail.loading;
     }
+    clearSavedNotice();
     detail = {workId, authorId, userId, saved: null, busy: false, retry: null};
     if (!userId) { render(detail); return; }
     // Refresh a previously cached library on re-entry, sharing an initial in-flight read.
@@ -112,6 +154,7 @@
 
   function reset() {
     detail = null;
+    clearSavedNotice();
     if (!actor()?.userId && window.currentActiveView !== 'view-work-detail') cancelLogin();
     if (window.ReaderHub?.active()) render(null);
   }
@@ -201,6 +244,7 @@
   }
 
   async function applySelection(state, action, enabled) {
+    clearSavedNotice();
     state.busy = true;
     render(state);
     try {
@@ -233,7 +277,10 @@
       state.busy = false;
       if (isCurrent(state)) render(state);
     }
-    if (isCurrent(state)) toast(state.saved[action] ? actions[action].added : actions[action].removed);
+    if (!isCurrent(state)) return;
+    if (state.saved[action] !== enabled) toast(actions[action].error);
+    else if (enabled) showSavedNotice(state, action);
+    else toast(actions[action].removed);
   }
 
   window.addEventListener?.('reader:localechange', renderLoginIntent);

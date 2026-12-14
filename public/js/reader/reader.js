@@ -886,7 +886,7 @@ window.openAuthorWorksDirect = function(authorName) {
 };
 
 async function renderLibraryContent(skipRemote = false) {
-  if(window.ReaderCatalog?.active())return window.ReaderLibrary.render();
+  if (window.ReaderCatalog?.active() || (window.ReaderHub?.active() && window.ReaderLibrary?.savedTarget?.())) return window.ReaderLibrary.render();
   const appealTab=document.querySelector('[data-library-tab="appeals"]');
   if(appealTab)appealTab.hidden=!(window.WebNovelsAppeals?.active()&&window.WebNovelsAuth?.getActor()?.reader);
   const continueContainer = document.getElementById('libraryContinueList');

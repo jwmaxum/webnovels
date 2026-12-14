@@ -318,10 +318,9 @@ function resolveRoute(pathname, isInitial = false) {
   if (parts[0] === 'library' || hash === '#library') {
     let subTab = parts[1] || 'continue'; // continue, favorites, authors
     if (subTab === 'creators') subTab = 'authors';
-    switchWebNovelsView('view-mypage', null, false);
     if (typeof openLibraryTabDirect === 'function') {
       openLibraryTabDirect(subTab, false);
-    }
+    } else switchWebNovelsView('view-mypage', null, false);
     return;
   }
 
