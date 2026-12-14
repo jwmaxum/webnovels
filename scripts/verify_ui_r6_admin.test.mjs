@@ -30,6 +30,103 @@ function setup({permissions=['CONTENT_REVIEW'],handler,superAdmin=false}={}){
 }
 const button=(root,label)=>root.querySelectorAll('button').find(node=>node.textContent===label);
 
+const conflictSection=root=>root.querySelectorAll('section').find(n=>n.className==='review-conflicts');
+const conflictingDetail=()=>({
+ ...structuredClone(change),baselineChanged:true,
+ conflictFields:[
+   {field:'description',before:'Old synopsis',current:'<b>Latest synopsis</b>',requested:'x'.repeat(1700)},
+   {field:'tags',before:['old'],current:[],requested:['<tag>','new']},
+   {field:'ai_confirmed',before:false,current:true,requested:false},
+   {field:'bank_info',before:'secret',current:'secret',requested:'secret'},
+   {field:'title',before:'x',current:{value:'secret'},requested:'x'},
+   {field:'genre',before:['secret'],requested:['secret']}
+ ]
+});
+
+test('stale metadata shows only reported conflict fields with three labelled text values',async()=>{
+ const response=conflictingDetail();
+ const app=setup({handler:a=>a==='publication-changes'?{changes:[record]}:{change:response}});
+ await app.review.render(app.root,app.valid,{expand:true});
+ const view=conflictSection(app.root);
+ assert.ok(view.attributes['aria-labelledby']);
+ assert.deepEqual(view.querySelectorAll('h5').map(n=>n.textContent),['작품 소개','태그','AI 사용 표시 확인']);
+ const lists=view.querySelectorAll('dl');
+ for(const list of lists){
+   assert.equal(list.className,'review-conflict-values');
+   assert.deepEqual(list.querySelectorAll('dt').map(n=>n.textContent),['접수 당시','현재 공개본','요청값']);
+   assert.ok(list.querySelectorAll('dd').every(n=>n.dir==='auto'&&n.attributes.translate==='no'));
+ }
+ assert.deepEqual(lists[0].querySelectorAll('dd').map(n=>n.textContent),['Old synopsis','<b>Latest synopsis</b>','x'.repeat(1700)]);
+ assert.deepEqual(lists[1].querySelectorAll('dd').map(n=>n.textContent),['old','—','<tag> · new']);
+ assert.deepEqual(lists[2].querySelectorAll('dd').map(n=>n.textContent),['아니요','예','아니요']);
+ assert.equal(view.querySelectorAll('b').length,0);assert.doesNotMatch(view.textContent,/secret/);
+ assert.ok(app.root.querySelectorAll('table').every(n=>!n.textContent.includes('작품 소개')));
+ for(const [locale,heading] of [['en','Conflicting fields'],['ja','競合している項目'],['zh-Hans','冲突字段'],['ar','الحقول المتعارضة']]){
+   app.context.ReaderI18n.locale=()=>locale;
+   app.root.replaceChildren();
+   await app.review.render(app.root,app.valid,{expand:true});
+   assert.equal(conflictSection(app.root).querySelectorAll('h4')[0].textContent,heading);
+ }
+});
+
+test('healthy, legacy, protected, resolved and non-metadata requests never invent conflict evidence',async()=>{
+ for(const [item,patch] of [
+   [record,{baselineChanged:false}],[record,{conflictFields:undefined}],[record,{current:{state:{moderation_state:'RESTRICTED'}}}],
+   [record,{current:{state:{trashed_at:'2026-01-01'}}}],[{...record,decision:'REJECT'},{}],[{...record,kind:'file'},{}],
+   [record,{arguments:{action:'trash'}}]
+ ]){
+   const app=setup({handler:a=>a==='publication-changes'?{changes:[item]}:{change:{...conflictingDetail(),...patch}}});
+   await app.review.render(app.root,app.valid,{expand:true,queue:item.decision?'done':'pending'});
+   assert.equal(conflictSection(app.root),undefined);
+ }
+});
+
+test('an approval race reloads fresh evidence, retries a failed read, and preserves the reason for return',async()=>{
+ let reads=0,returned=false;
+ const app=setup({handler:(a,opts)=>{
+   if(a==='publication-changes')return {changes:returned?[]:[record]};
+   if(a==='publication-change'){
+     if(++reads===2)throw Error('network');
+     return {change:reads===1?change:conflictingDetail()};
+   }
+   if(JSON.parse(opts.body).decision==='APPROVE')throw Object.assign(Error('stale'),{code:'REVIEW_BASELINE_CHANGED',status:409});
+   returned=true;return {decision:'REJECT'};
+ }});
+ await app.review.render(app.root,app.valid,{expand:true});
+ const approve=button(app.root,'승인하고 반영'),reject=button(app.root,'반려·공개본 유지'),reason=app.root.querySelectorAll('textarea')[0];
+ reason.value='Keep my review note';
+ await approve.onclick();
+ assert.equal(reads,2);assert.equal(approve.disabled,true);assert.equal(reject.disabled,false);
+ assert.equal(reason.value,'Keep my review note');assert.equal(conflictSection(app.root),undefined);
+ await button(app.root,'비교 다시 불러오기').onclick();
+ assert.ok(conflictSection(app.root));assert.equal(reads,3);
+ assert.equal(reason.value,'Keep my review note');assert.equal(app.calls.filter(c=>c.options).length,1);
+ await reject.onclick();
+ assert.deepEqual(JSON.parse(app.calls.findLast(c=>c.options).options.body),{changeId:id,decision:'REJECT',reason:'Keep my review note'});
+});
+
+test('permissions lost during a conflict refresh clear previously opened values and suppress late evidence',async()=>{
+ for(const localRevocation of [true,false]){
+   let reads=0;const delayed=deferred();
+   const app=setup({handler:a=>{
+     if(a==='publication-changes')return {changes:[record]};
+     if(a==='publication-change')return ++reads===1?{change}:delayed.promise;
+     throw Object.assign(Error('stale'),{code:'REVIEW_BASELINE_CHANGED',status:409});
+   }});
+   await app.review.render(app.root,app.valid,{expand:true});
+   app.root.querySelectorAll('textarea')[0].value='Private note';
+   const write=button(app.root,'승인하고 반영').onclick();
+   await new Promise(resolve=>setImmediate(resolve));assert.equal(reads,2);
+   if(localRevocation){
+     app.setActor({userId:'next-account',admin:null});delayed.resolve({change:conflictingDetail()});
+   }else delayed.reject(Object.assign(Error('permission'),{status:403}));
+   await write;assert.match(app.root.textContent,/권한/);
+   assert.equal(app.root.querySelectorAll('article').length,0);
+   assert.equal(app.root.querySelectorAll('textarea').length,0);
+   assert(!app.root.textContent.includes('synopsis'));
+ }
+});
+
 test('comparison uses the current version, excludes untouched fields and highlights only changed lines',async()=>{
  const item={...record,kind:'publication',action:'publish'};
  const live={title:'Live',content:'Same intro\nOld line\nSame ending',authorComment:'unchanged'};

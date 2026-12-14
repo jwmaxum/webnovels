@@ -50,8 +50,56 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
     return [format('del',left),format('ins',right)];
   }
 
+  const metadataLabels={title:'작품명',description:'작품 소개',genre:'장르',tags:'태그',rating:'이용등급',ai_usage_type:'AI 사용'};
+  const confirmationLabels={
+    rating_confirmed:()=>copy('Age rating confirmation','이용등급 확인','年齢区分の確認','年龄分级确认','تأكيد التصنيف العمري'),
+    ai_confirmed:()=>copy('AI disclosure confirmation','AI 사용 표시 확인','AI利用表示の確認','AI 使用披露确认','تأكيد الإفصاح عن استخدام الذكاء الاصطناعي')
+  };
+  const isWorkUpdate=(item,change)=>item.kind==='work'&&(change.arguments?.action??item.action)==='update';
+  function comparisonConflicts(root,change,item){
+    const shown=new Set();
+    if(item.decision||change.resolved||!isWorkUpdate(item,change)||change.baselineChanged!==true||
+      change.current?.state?.trashed_at||change.current?.state?.moderation_state&&change.current.state.moderation_state!=='CLEAR'||
+      !Array.isArray(change.conflictFields))return shown;
+    let section;
+    for(const entry of change.conflictFields){
+      const key=entry?.field;
+      if(typeof key!=='string')continue;
+      const confirmation=Object.hasOwn(confirmationLabels,key);
+      if((!confirmation&&!Object.hasOwn(metadataLabels,key))||shown.has(key))continue;
+      const values=['before','current','requested'];
+      if(!values.every(side=>{
+        if(!Object.hasOwn(entry,side))return false;
+        const v=entry[side];
+        if(v===null)return true;
+        if(confirmation)return typeof v==='boolean';
+        return key==='genre'||key==='tags'?Array.isArray(v)&&v.every(x=>typeof x==='string'):typeof v==='string';
+      }))continue;
+      if(!section){
+        section=node(root,'section');section.className='review-conflicts';
+        const heading=node(section,'h4',copy('Conflicting fields','충돌한 항목','競合している項目','冲突字段','الحقول المتعارضة'));
+        heading.id='review-conflicts-'+item.id;section.setAttribute('aria-labelledby',heading.id);
+      }
+      shown.add(key);
+      const field=node(section,'div');field.className='review-conflict-field';
+      node(field,'h5',confirmation?confirmationLabels[key]():interfaceCopy(metadataLabels[key]));
+      const list=node(field,'dl');list.className='review-conflict-values';
+      for(const [side,label] of [
+        ['before',copy('At submission','접수 당시','申請時','提交时','عند تقديم الطلب')],
+        ['current',copy('Currently published','현재 공개본','現在の公開版','当前公开版本','النسخة المنشورة حاليًا')],
+        ['requested',copy('Requested','요청값','申請内容','请求值','القيمة المطلوبة')]
+      ]){
+        const group=node(list,'div');node(group,'dt',label);
+        const v=entry[side],text=typeof v==='boolean'?(v?copy('Yes','예','はい','是','نعم'):copy('No','아니요','いいえ','否','لا')):value(v,key==='rating'||key==='ai_usage_type');
+        const cell=node(group,'dd',text);cell.dir='auto';cell.setAttribute('translate','no');
+      }
+    }
+    return shown;
+  }
+
   function comparison(root,change,item){
     const base=change.baseline||{},live=change.current||base,after=change.candidate?.after||{},data=change.arguments?.data||{};
+    const conflicts=comparisonConflicts(root,change,item);
     const section=node(root,'section');section.className='admin-change-comparison';
     node(section,'h4',interfaceCopy('변경된 항목만 보기'));
     const fields=[];
@@ -64,7 +112,7 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
       ['work',[['title','작품명'],['description','작품 소개'],['genre','장르'],['tags','태그'],['content_type','작품 종류'],['rating','이용등급'],['ai_usage_type','AI 사용']]],
       ['state',[['visibility','공개 여부'],['serial_state','연재 상태'],['moderation_state','운영 제한'],['trashed_at','휴지통 이동']]]
     ])for(const [key,label] of keys){
-      if(!Object.hasOwn(after[group]||{},key)||equal(base[group]?.[key],after[group][key]))continue;
+      if(conflicts.has(key)||!Object.hasOwn(after[group]||{},key)||equal(base[group]?.[key],after[group][key]))continue;
       add(label,live[group]?.[key],after[group][key],['content_type','rating','ai_usage_type','serial_state','visibility','moderation_state'].includes(key));
     }
     if(item.kind==='distribution'){
@@ -107,7 +155,8 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
       }
     }
     if(!fields.length){
-      if(item.kind!=='file')node(section,'p',interfaceCopy('추가로 변경된 항목이 없습니다.'));
+      if(conflicts.size)section.hidden=true;
+      else if(item.kind!=='file')node(section,'p',interfaceCopy('추가로 변경된 항목이 없습니다.'));
       return;
     }
     const scroll=node(section,'div');scroll.className='cms-table-wrap';scroll.tabIndex=0;scroll.setAttribute('role','region');scroll.setAttribute('aria-label',interfaceCopy('변경 요청 비교표'));
@@ -163,9 +212,19 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
   }
   async function render(root,valid,{pendingOnly=false,queue='pending',offset=0,workId,onDecision,expand=false,mount,notice}={}) {
     if(window.WEBNOVELS_CONFIG?.publicationChangeReviewEnabled!==true)return;
-    reset();const turn=generation,user=actor()?.userId,current=()=>turn===generation&&actor()?.userId===user&&allowed()&&valid();
+    reset();const turn=generation,user=actor()?.userId;
     if(!allowed()){node(root,'p','공개 후 변경 검토 권한이 필요합니다.');return;}
     const section=mount||node(root,'section');section.replaceChildren();section.hidden=false;
+    function revokeAccess(){
+      if(turn!==generation)return;
+      reset();section.replaceChildren();section.setAttribute('aria-busy','false');
+      if(valid())node(section,'p',interfaceCopy('검토 권한이 변경되었습니다. 다시 로그인해 확인해주세요.')).setAttribute('role','alert');
+    }
+    function current(){
+      if(turn!==generation)return false;
+      if(actor()?.userId!==user||!allowed()){revokeAccess();return false;}
+      return valid();
+    }
     section.className='co-panel admin-publication-review';node(section,'h3',copy('Changes to published works','발행 후 수정·삭제 검토','公開後の変更・削除審査','发布后修改与删除审核','مراجعة تغييرات الأعمال المنشورة'));
     node(section,'p',copy('Authors publish new episodes directly. Existing content stays live until a change is approved.','새 회차는 작가가 직접 발행합니다. 변경 승인 전까지 기존 공개본을 유지합니다.','新しい話は作者が直接公開します。変更が承認されるまで現在の公開版が維持されます。','作者可直接发布新章节。变更获批前保留当前公开版本。','ينشر المؤلفون الحلقات الجديدة مباشرة. يبقى المحتوى الحالي حتى اعتماد التغيير.'));
     if(notice){const note=node(section,'p',notice);note.setAttribute('role','status');note.tabIndex=-1;note.focus?.();}
@@ -213,7 +272,7 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
           try{
             const {change}=await api('publication-change',{changeId:item.id});if(!current())return;body.replaceChildren();
             if(!item.decision&&change.resolved)return refresh(interfaceCopy('이미 처리된 요청입니다.'));
-            comparison(body,change,item);
+            const comparisonHost=node(body,'div');comparison(comparisonHost,change,item);
             previewsFor(body,change,item,current);
             if(item.decision)return;
             let stale=change.baselineChanged??item.baselineChanged;
@@ -222,8 +281,43 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
             const label=node(body,'label',interfaceCopy('검토 사유 (3~500자)')),reason=node(label,'textarea');reason.maxLength=500;reason.minLength=3;reason.required=true;
             const staleNote=node(body,'p',copy('Approval is unavailable because the published version changed. Return the request with a reason so the author can resubmit.','접수 후 공개본이 변경되어 승인할 수 없습니다. 반려 사유를 작성하면 작가가 수정 후 재요청할 수 있습니다.','申請後に公開版が変更されたため承認できません。理由を添えて差し戻すと作者が再申請できます。','提交后公开版本已变更，无法批准。请注明原因并退回，以便作者重新提交。','تعذرت الموافقة لأن النسخة المنشورة تغيّرت. أعد الطلب مع ذكر السبب ليتمكن المؤلف من تقديمه مجددًا.'));
             staleNote.id='review-baseline-'+item.id;staleNote.hidden=!stale;staleNote.setAttribute('role','alert');
-            const feedback=node(body,'p','');feedback.setAttribute('role','status');let pending=null,busy=false;
+            const feedback=node(body,'p','');feedback.setAttribute('role','status');let pending=null,busy=false,reloading=false;
+            const retryBox=node(body,'div');
             const actions=node(body,'div');actions.className='review-switch';
+            function syncActions(){
+              reason.disabled=busy||!!pending;
+              for(const control of actions.querySelectorAll('button')){
+                const cannotApprove=stale&&control.dataset.reviewDecision==='APPROVE';
+                control.disabled=busy||reloading||cannotApprove||!!pending&&control.dataset.reviewDecision!==pending.decision;
+                if(cannotApprove)control.setAttribute('aria-describedby',staleNote.id);
+                else control.removeAttribute?.('aria-describedby');
+              }
+            }
+            async function reloadConflict(){
+              if(reloading||!current())return;
+              reloading=true;syncActions();retryBox.replaceChildren();comparisonHost.replaceChildren();
+              comparisonHost.setAttribute('aria-busy','true');
+              feedback.textContent=copy('Checking the current version…','현재 공개본을 확인하고 있습니다.','現在の公開版を確認中…','正在核对当前公开版本…','جارٍ التحقق من النسخة المنشورة حاليًا…');
+              try{
+                const {change:fresh}=await api('publication-change',{changeId:item.id});
+                if(!current())return;
+                if(fresh.resolved){card.hidden=true;return refresh(interfaceCopy('이미 처리된 요청입니다.'));}
+                comparison(comparisonHost,fresh,item);
+                stale=fresh.baselineChanged!==false;staleNote.hidden=!stale;
+                decisionStatus.textContent=decisionLabel({...item,baselineChanged:stale});
+                feedback.textContent=copy('Comparison updated.','비교 내용을 갱신했습니다.','比較内容を更新しました。','对比已更新。','تم تحديث المقارنة.');
+              }catch(e){
+                if(!current())return;
+                if(e.status===401||e.status===403)return revokeAccess();
+                if(e.status===404){card.hidden=true;return refresh();}
+                feedback.textContent=copy('Could not load the latest comparison.','최신 비교 내용을 불러오지 못했습니다.','最新の比較内容を読み込めませんでした。','无法加载最新对比。','تعذّر تحميل أحدث مقارنة.');
+                const retry=node(retryBox,'button',copy('Retry comparison','비교 다시 불러오기','比較を再読み込み','重新加载对比','إعادة تحميل المقارنة'));
+                retry.type='button';retry.className='btn btn-outline';retry.onclick=()=>{if(!busy)return reloadConflict();};
+              }finally{
+                reloading=false;
+                if(current()&&!card.hidden){comparisonHost.setAttribute('aria-busy','false');syncActions();}
+              }
+            }
             for(const [decision,text]of [['APPROVE','승인하고 반영'],['REJECT','반려·공개본 유지']]) {
               const approve=decision==='APPROVE';
               const commit=node(actions,'button',interfaceCopy(text));commit.type='button';commit.className=approve?'btn btn-primary':'btn btn-outline';commit.dataset.reviewDecision=decision;
@@ -231,7 +325,7 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
               commit.onclick=async()=>{
                 if(busy||commit.disabled||!current())return;
                 if(!pending){if(reason.value.trim().length<3||reason.value.trim().length>500){feedback.textContent=interfaceCopy('검토 사유를 3~500자로 입력해주세요.');reason.focus?.();return;}pending={changeId:item.id,decision,reason:reason.value.trim()};}
-                busy=true;reason.disabled=true;actions.querySelectorAll('button').forEach(e=>e.disabled=true);
+                busy=true;syncActions();
                 try{
                   const saved=await api('publication-decision',pending,true);if(!current())return;
                   if(saved?.decision!==pending.decision)throw Error('UNCONFIRMED_DECISION');
@@ -241,21 +335,20 @@ const equal=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
                 }
                 catch(e){if(current()){
                   if(e.code==='DECISION_CONFLICT')return refresh(copy('This request has already been resolved.','이미 처리된 요청입니다.','処理済みの申請です。','此申请已处理。','تمت معالجة هذا الطلب بالفعل.'));
-                  if([400,403,404,409].includes(e.status))pending=null;
+                  if(e.status===401||e.status===403)return revokeAccess();
+                  if([400,404,409].includes(e.status))pending=null;
                   const conflict=e.code==='REVIEW_BASELINE_CHANGED'||e.code==='DRAFT_REVISION_CONFLICT';
                   if(conflict){stale=true;staleNote.hidden=false;decisionStatus.textContent=decisionLabel({...item,baselineChanged:true});}
-                  feedback.textContent=conflict?'':e.status===403?interfaceCopy('검토 권한이 변경되었습니다. 다시 로그인해 확인해주세요.'):interfaceCopy('처리 결과를 확인하지 못했습니다. 같은 결정으로 재시도해주세요.');
-                  reason.disabled=!!pending||e.status===403;
-                  actions.querySelectorAll('button').forEach(button=>{
-                    const staleApproval=stale&&button.dataset.reviewDecision==='APPROVE';
-                    button.disabled=e.status===403||staleApproval||!!pending&&button.dataset.reviewDecision!==pending.decision;
-                    if(staleApproval)button.setAttribute('aria-describedby',staleNote.id);
-                  });
+                  if(conflict&&approve&&isWorkUpdate(item,change))await reloadConflict();
+                  else feedback.textContent=conflict?'':interfaceCopy('처리 결과를 확인하지 못했습니다. 같은 결정으로 재시도해주세요.');
                 }}
-                finally{busy=false;}
+                finally{busy=false;if(current()&&!card.hidden)syncActions();}
               };
             }
-          }catch{if(current()){body.textContent=interfaceCopy('변경 내용을 불러오지 못했습니다. 다시 시도해주세요.');button.disabled=false;}}
+          }catch(e){if(current()){
+            if(e.status===401||e.status===403)return revokeAccess();
+            body.textContent=interfaceCopy('변경 내용을 불러오지 못했습니다. 다시 시도해주세요.');button.disabled=false;
+          }}
           finally{if(current())body.setAttribute('aria-busy','false');}
         };
         if(expand&&item===changes[0])await button.onclick();

@@ -871,13 +871,20 @@ test('work metadata approvals compare submitted changes and preserve later publi
  assert.equal((await review(id,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
  const sql=await source('launch/096_work_metadata_review');
  await db.exec(sql);await db.exec(sql);
+ const conflictSql=await source('launch/097_work_review_conflicts');
+ await db.exec(conflictSql);await db.exec(conflictSql);
  for(const role of ['anon','authenticated','service_role']){
    await db.exec('set role '+role);
-   try{await assert.rejects(db.query("select authoring.work_review_patch(null,'{}')"),/permission denied/);}
+   try{
+     await assert.rejects(db.query("select authoring.work_review_patch(null,'{}')"),/permission denied/);
+     await assert.rejects(db.query("select * from authoring.analyze_work_review(null,'{}',true)"),/permission denied/);
+     await assert.rejects(db.query("select authoring.review_context(null)"),/permission denied/);
+   }
    finally{await db.exec('reset role');}
  }
  assert.equal((await pending(id)).baselineChanged,false);
  assert.equal((await review(id)).change.baselineChanged,false);
+ assert.deepEqual((await review(id)).change.conflictFields,[]);
  assert.equal((await review(id,'APPROVE',reader)).status,403);
  const approved=await review(id,'APPROVE');
  assert.equal(approved.decision,'APPROVE',JSON.stringify(approved));
@@ -891,12 +898,23 @@ test('work metadata approvals compare submitted changes and preserve later publi
  const conflicting=await persisted();
  assert.equal((await pending(again.changeId)).baselineChanged,true);
  assert.equal((await review(again.changeId)).change.baselineChanged,true);
+ assert.deepEqual((await review(again.changeId)).change.conflictFields,
+   [{field:'tags',before:form.tags,current:['historical'],requested:['adventure']}]);
+ assert.equal((await review(again.changeId,undefined,limited)).status,403);
+ assert.equal((await pending(again.changeId)).conflictFields,undefined);
+ await db.exec('begin');
+ try{
+   await db.query("update auth.users set banned_until=now()+interval '1 day' where id=$1",[reader]);
+   assert.deepEqual((await review(again.changeId)).change.conflictFields,[]);
+ }finally{await db.exec('rollback');}
  assert.equal((await review(again.changeId,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
  assert.deepEqual(await persisted(),conflicting);
  assert.equal((await review(again.changeId,'REJECT')).decision,'REJECT');
+ assert.deepEqual((await review(again.changeId)).change.conflictFields,[]);
  const redundant=await author('update',{version:(await get()).version,tags:['historical','romance']});
  await db.query("update public.works set tags=array['historical','romance'] where id=$1",[book]);
  const alreadyApplied=await persisted();
+ assert.deepEqual((await review(redundant.changeId)).change.conflictFields,[]);
  assert.equal((await review(redundant.changeId,'APPROVE')).result.alreadyApplied,true);
  assert.deepEqual(await persisted(),alreadyApplied);
  const restricted=await author('update',{version:(await get()).version,description:'Requested synopsis'});
@@ -904,6 +922,7 @@ test('work metadata approvals compare submitted changes and preserve later publi
  try{
    await db.query("update authoring.work_state set moderation_state='RESTRICTED',moderation_reason='Content report' where work_id=$1",[book]);
    assert.equal((await pending(restricted.changeId)).baselineChanged,true);
+   assert.deepEqual((await review(restricted.changeId)).change.conflictFields,[]);
    assert.equal((await review(restricted.changeId,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
    assert.equal((await persisted()).description,alreadyApplied.description);
  }finally{await db.exec('rollback');}
@@ -911,6 +930,44 @@ test('work metadata approvals compare submitted changes and preserve later publi
  assert.ok(deletion.reviewRequired,JSON.stringify(deletion));
  await addEpisode(3);
  assert.equal((await review(deletion.changeId)).change.baselineChanged,true);
+ assert.deepEqual((await review(deletion.changeId)).change.conflictFields,[]);
  assert.equal((await review(deletion.changeId,'APPROVE')).error,'REVIEW_BASELINE_CHANGED');
  assert.equal((await get()).trashed_at,null);
+});
+
+test('pending metadata conflicts retain exact values, confirmation fields and atomic approval',async()=>{
+ const create=(await one("select public.creator_works($1,'create',null,$2,$3) r",
+   [reader,JSON.stringify({title:'Conflict fixture'}),crypto.randomUUID()])).r.work;
+ const book=create.id;
+ await db.query("update public.works set description=$2,tags=$3,status='PUBLISHED' where id=$1",
+   [book,'Original\n synopsis  ',['space tag','two']]);
+ await db.query("update authoring.work_state set visibility='PUBLIC',rating_confirmed=false,ai_confirmed=true where work_id=$1",[book]);
+ await db.query('insert into authoring.publication_history(work_id) values($1)',[book]);
+ const requested={version:create.version,title:create.title,description:' Requested\n synopsis ',tags:['two','space tag'],
+   rating:'AGE_15',ai_usage_type:'ASSISTED'};
+ const submission=(await one("select public.creator_works($1,'update',$2,$3) r",
+   [reader,book,JSON.stringify(requested)])).r;
+ assert.ok(submission.changeId,JSON.stringify(submission));
+ const check=async(action,other={})=>(await one('select public.admin_publication_changes($1,$2,$3) r',
+   [admin,action,JSON.stringify({changeId:submission.changeId,...other})])).r;
+ // The rating value already matches the proposal, but its confirmation changed
+ // independently. AI has a different live value as well as a changed confirmation.
+ await db.query('update public.works set title=$2,description=$3,tags=$4,rating=$5,ai_usage_type=$6 where id=$1',
+   [book,'Later title','Current\n synopsis   ',['two','  spaced  '],'AGE_15','GENERATED']);
+ await db.query('update authoring.work_state set ai_confirmed=false,version=version+1 where work_id=$1',[book]);
+ const detail=(await check('detail')).change;
+ assert.equal(detail.baselineChanged,true);
+ assert.deepEqual(detail.conflictFields,[
+   {field:'description',before:'Original\n synopsis  ',current:'Current\n synopsis   ',requested:requested.description},
+   {field:'tags',before:['space tag','two'],current:['two','  spaced  '],requested:requested.tags},
+   {field:'rating_confirmed',before:false,current:false,requested:true},
+   {field:'ai_usage_type',before:'NONE',current:'GENERATED',requested:'ASSISTED'},
+   {field:'ai_confirmed',before:true,current:false,requested:true}
+ ]);
+ const fields=async()=>(await one('select title,description,tags,rating,ai_usage_type,cover_image from public.works where id=$1',[book]));
+ const unchanged=await fields();
+ assert.equal((await check('decide',{decision:'APPROVE',reason:'Checked current fields'})).error,'REVIEW_BASELINE_CHANGED');
+ assert.deepEqual(await fields(),unchanged);
+ assert.equal((await check('decide',{decision:'REJECT',reason:'Please review these changes'})).decision,'REJECT');
+ assert.deepEqual((await check('detail')).change.conflictFields,[]);
 });
