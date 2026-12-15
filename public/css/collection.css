@@ -11,7 +11,6 @@
 .library-payment-meta bdi { font-weight: 600; color: var(--text-primary); }
 .library-balance bdi { color: var(--selected-fg); font-size: 1.25rem; font-weight: 700; }
 .library-manager-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.library-extra-tools summary { cursor: pointer; min-height: 44px; align-content: center; color: var(--selected-fg); }
 #libraryManager { scroll-margin-block-start: 8rem; }
 #libraryManager { margin-block-end:16px; padding:14px; border:1px solid #c6cbcd; border-radius:12px; background:#fff; color:#292b2b; }
 #libraryManager h2 { font-size:1.12rem; margin:0; }
@@ -25,13 +24,9 @@
 #collectionSummary:not(:empty) { margin-block:10px; }
 #libraryManager [hidden] { display:none; }
 .reader-unlock-option,.reader-unlock-bundle-btn,.discovery-episode-meta { height:auto; white-space:normal; overflow-wrap:anywhere; line-height:1.4; }
-.collection-filters { display:flex; flex-wrap:wrap; gap:6px; margin-block:10px; }
-.collection-filters button,.collection-buy button { min-height:44px; white-space:normal; }
-.collection-filters [aria-pressed="true"] { background:#8f357c; color:white; border-color:#8f357c; }
+.collection-buy button { min-height:44px; white-space:normal; }
 #libraryManager :focus-visible,.collection-buy :focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }
 .collection-status,.collection-entry,.collection-quote { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.collection-entry time { font-size:.875rem; color:#606567; }
-.collection-title { flex:1 1 14rem; min-width:0; }
 .collection-quote { padding:12px; margin-block:8px; background:#f5f6f6; border-radius:8px; color:#292b2b; }
 .collection-quote button+button { margin-inline-start:8px; }
 .collection-buy { max-width:100%; }
@@ -58,10 +53,6 @@
 .reader-inbox .notification-link-btn:hover strong,.shelf-picks a:hover strong { text-decoration:underline; }
 .reader-inbox p { margin:3px 0; }
 #notificationsMore { margin-block-start:10px; }
-.shelf-tools { display:flex; align-items:end; flex-wrap:wrap; gap:8px; margin-block:12px; }
-.shelf-tools label { display:grid; flex:1 1 12rem; min-width:0; gap:4px; font-size:.875rem; font-weight:600; }
-.shelf-tools :is(input,select,button) { min-height:44px; max-width:100%; }
-.shelf-tools :is(input,select) { min-width:0; padding:6px 10px; border:1px solid #737b7d; border-radius:7px; background:white; color:#121212; font-size:1rem; }
 .shelf-picks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr)); gap:8px; margin-block-start:20px; }
 .shelf-picks h3 { grid-column:1/-1; font-size:1rem; }
 .shelf-picks a { display:grid; padding:10px; gap:4px; border-radius:8px; background:#f5f6f6; color:#292b2b; overflow-wrap:anywhere; }
@@ -72,21 +63,43 @@
   .reader-inbox h2 { flex-basis:100%; }
 }
 
-/* Keep the filing controls inline and usable with long names and RTL labels. */
-.favorite-tools { display:flex; align-items:end; flex-wrap:wrap; gap:12px; margin-block:12px; }
-.favorite-tools>label { display:grid; gap:4px; min-inline-size:0; flex:1 1 14rem; font-size:.875rem; font-weight:600; }
-.favorite-tools select { min-height:44px; min-width:0; max-width:100%; padding:6px 10px; border:1px solid #737b7d; border-radius:7px; background:white; color:#121212; font-size:1rem; }
-.favorite-tools>div,.folder-editor { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
-.folder-editor summary { cursor:pointer; padding:11px 12px; min-height:44px; border-radius:8px; background:#f5f6f6; color:#292b2b; font-weight:600; }
-.folder-editor[open] { flex-basis:100%; padding:8px; border:1px solid #c6cbcd; border-radius:10px; }
-.folder-editor p:empty { display:none; }
-#libraryManager .fresh-episodes { color:#4f1d45; background:#feeefa; border-color:#8f357c; font-weight:700; }
-#libraryManager .collection-entry { padding-block:12px; }
-#libraryManager .collection-work { min-inline-size:0; }
-#libraryManageFavorites { min-height:44px; white-space:normal; }
-@media(max-width:540px){
-  .favorite-tools>div,.folder-editor,.folder-editor .shelf-tools>* { flex-basis:100%; }
-  #libraryManager .collection-entry .btn { max-inline-size:100%; height:auto; }
+/* One list per tab. Organize replaces the browsing rows until closed. */
+#view-mypage #libraryTab-favorites [hidden] { display: none; }
+.library-favorite-bar { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 12px; }
+#libraryFavoriteSearchArea { min-inline-size: 0; flex: 1 1 14rem; }
+#view-mypage #libraryFavoriteSearchArea .library-search { margin: 0; }
+#libraryManageFavorites { min-height: 44px; white-space: normal; margin-inline-start: auto; }
+#libraryManager .collection-entry { padding-block: 12px; }
+#libraryManager .collection-work { min-inline-size: 0; }
+#libraryFavoriteOrganizer { min-inline-size: 0; overflow-wrap: anywhere; }
+#libraryFavoriteOrganizer :focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
+#libraryFavoriteOrganizer button { min-height: 44px; white-space: normal; }
+#libraryFavoriteOrganizer :is(.folder-status,.collection-status):empty { display: none; }
+.folder-checklist { margin: 16px 0; padding: 0; border: 0; min-inline-size: 0; }
+.folder-checklist legend { margin-block-end: 6px; padding: 0; font-weight: 600; }
+.folder-work {
+  display: grid; grid-template-columns: auto minmax(0,1fr) minmax(0,30%);
+  gap: 12px; align-items: center; min-height: 48px; padding: 10px 12px;
+  background: var(--bg-elevated); border-block-end: 1px solid var(--border-default); cursor: pointer;
+}
+.folder-work:has(:checked) { background: var(--selected-bg); color: var(--selected-fg); }
+.folder-work input { margin: 0; inline-size: 18px; block-size: 18px; accent-color: var(--selected-fg); }
+.folder-work span { color: var(--text-secondary); font-size: .875rem; justify-self: end; }
+.folder-toolbar, .folder-save { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.folder-save { padding: 12px; background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: 10px; }
+:is(.folder-toolbar,.folder-save) label { display: grid; flex: 1 1 12rem; min-inline-size: 0; gap: 4px; font-size: .875rem; font-weight: 600; }
+:is(.folder-toolbar,.folder-save) :is(input,select) {
+  box-sizing: border-box; min-height: 44px; inline-size: 100%; min-inline-size: 0;
+  padding: 6px 10px; border: 1px solid var(--control-border); border-radius: 7px;
+  background: var(--bg-elevated); color: var(--text-primary); font-size: 1rem;
+}
+.folder-status { margin-block: 8px; font-size: .9375rem; }
+@media(max-width:540px) {
+  #libraryManager .collection-entry .btn { max-inline-size: 100%; height: auto; }
+  .folder-save > *, #libraryFavoriteSearchArea { flex-basis: 100%; }
+  .folder-work { grid-template-columns: auto minmax(0,1fr); gap: 2px 10px; }
+  .folder-work input { grid-row: span 2; }
+  .folder-work span { justify-self: start; }
 }
 
 #personalReaderHome:not([hidden]) { margin-block:12px 20px; }

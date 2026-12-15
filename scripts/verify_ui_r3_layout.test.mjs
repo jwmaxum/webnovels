@@ -51,7 +51,22 @@ test('discover opens to one search, six genre toggles and works, without seconda
   for (const tab of tabs) assert.equal(attr(byId(attr(tab,'aria-controls')),'aria-labelledby'),attr(tab,'id'));
   assert(within(byId('readerCollection'),byId('libraryPurchases')));
   assert.equal(byId('libraryPurchases').tagName,'details');
-  assert(nodes.indexOf(byId('libraryReadList'))<nodes.indexOf(byId('libraryPurchases')));
+  const panels = {
+    continue:['libraryContinueList','libraryPurchases','readerNotificationsPanel','libraryManager'],
+    favorites:['libraryFavoriteSearch','libraryManageFavorites','libraryFavoriteOrganizer','libraryFavoritesList'],
+    authors:['libraryAuthorSearch','libraryAuthorsList'],
+    read:['libraryReadList']
+  };
+  for (const [name, ids] of Object.entries(panels)) {
+    const panel=byId('libraryTab-'+name);
+    for (const id of Object.values(panels).flat()) {
+      assert.equal(nodes.filter(n=>attr(n,'id')===id).length,1,id);
+      assert.equal(within(byId(id),panel),ids.includes(id),name+' / '+id);
+    }
+  }
+  assert(nodes.indexOf(byId('libraryContinueList'))<nodes.indexOf(byId('libraryPurchases')));
+  assert(nodes.indexOf(byId('libraryPurchases'))<nodes.indexOf(byId('readerNotificationsPanel')));
+  assert.equal(attr(byId('libraryManageFavorites'),'aria-controls'),'libraryFavoriteOrganizer');
   assert.equal(attr(byId('continueCardCover'),'src'),undefined,'no mock continuation artwork');
   for(const id of ['genreRecSection','todayFreeSection','goldenBestSection'])assert.equal(attr(byId(id),'hidden'),'');
   for(const id of ['creatorTabsBar','creatorTab-works','adminOperationsShell'])assert(byId(id),'workspace contract '+id);

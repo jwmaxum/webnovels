@@ -2,6 +2,18 @@
 (function(){
   'use strict';
   const labels={
+    chooseWorks:['Select works','작품 선택','作品を選択','选择作品','اختر الأعمال'],
+    showFolder:['Show folder','폴더별 보기','フォルダー別に表示','查看文件夹','عرض المجلد'],
+    destination:['Save to','저장할 폴더','保存先','保存到','حفظ في'],
+    newFolder:['New folder','새 폴더','新しいフォルダー','新建文件夹','مجلد جديد'],
+    newName:['Folder name','폴더 이름','フォルダー名','文件夹名称','اسم المجلد'],
+    invalidFolder:['Enter a folder name of 1–40 characters.','폴더 이름을 1~40자로 입력하세요.','フォルダー名は1〜40文字で入力してください。','请输入 1 到 40 个字符的文件夹名称。','أدخل اسم مجلد من حرف واحد إلى 40 حرفًا.'],
+    filed:['Saved','저장했습니다','保存しました','已保存','تم الحفظ'],
+    saving:['Saving…','저장 중…','保存中…','保存中…','جارٍ الحفظ…'],
+    retrySelected:['Some works were not saved. Retry the selected works.','저장하지 못한 작품만 선택되어 있습니다. 다시 저장해 주세요.','保存できなかった作品を選択しています。もう一度保存してください。','未保存的作品仍已选中，请再次保存。','تعذّر حفظ بعض الأعمال. أعد حفظ الأعمال المحددة.'],
+    saveError:['Could not save. Please try again.','저장하지 못했습니다. 다시 시도해 주세요.','保存できませんでした。もう一度お試しください。','无法保存，请重试。','تعذّر الحفظ. حاول مجددًا.'],
+    loadError:['Could not load the list.','목록을 불러오지 못했습니다.','一覧を取得できませんでした。','无法加载列表。','تعذّر تحميل القائمة.'],
+    retryList:['Retry','다시 시도','再試行','重试','إعادة المحاولة'],
     buyRead:['Buy and read','구매하고 읽기','購入して読む','购买并阅读','شراء وقراءة'],
     episodePrice:['Price','회차 가격','価格','价格','السعر'],
     purchasing:['Confirming purchase…','구매 확인 중…','購入を確認中…','正在确认购买…','جارٍ تأكيد الشراء…'],
@@ -11,7 +23,6 @@
     locked:['Not purchased','미구매','未購入','未购买','غير مشترى'],
     nextGuide:['Next episode','다음 회차','次の話','下一章','الفصل التالي'],
     last:['You’ve reached the latest public episode.','현재 공개된 마지막 회차입니다.','公開中の最新話です。','已读至最新公开章节。','وصلت إلى آخر فصل منشور.'],
-    compare:['Remaining purchase','남은 회차 구매','残りの購入','购买剩余章节','شراء الفصول المتبقية'],
     dismiss:['Not interested','관심 없음','興味なし','不感兴趣','غير مهتم'],
     resetPicks:['Restore hidden suggestions','제외한 추천 모두 복원','非表示のおすすめを戻す','恢复隐藏的推荐','استعادة الاقتراحات المخفية'],
     undo:['Undo','실행 취소','元に戻す','撤销','تراجع'],
@@ -19,57 +30,22 @@
     newFavorites:['New in works you follow','관심 작품 새 회차','お気に入りの新着','关注作品更新','جديد الأعمال المتابَعة'],
     alerts:['Work alerts','작품 알림','作品通知','作品通知','إشعارات العمل'],
     on:['On','켜짐','オン','开启','مفعلة'],off:['Off','꺼짐','オフ','关闭','متوقفة'],
-    favorites:['Following','관심 작품','お気に入り','关注作品','المتابَعة'],
     updates:['New & unread','미열람 신간','未読の新着','未读更新','جديد لم يُقرأ'],
     alertTab:['Alert settings','알림 설정','通知設定','通知设置','إعدادات الإشعارات'],
     resume:['Continue','이어보기','続きを読む','继续阅读','متابعة القراءة'],
-    folder:['Folder','폴더','フォルダー','文件夹','المجلد'],
     folders:['All folders','모든 폴더','すべてのフォルダー','全部文件夹','كل المجلدات'],
     loose:['Unfiled','미분류','未分類','未分类','بلا مجلد'],
     organize:['Organize','폴더 정리','整理','整理','تنظيم'],
-    name:['New or existing folder','새 폴더 또는 기존 폴더 이름','新規または既存の名前','新建或已有文件夹名','اسم مجلد جديد أو موجود'],
     save:['Save','저장','保存','保存','حفظ'],
-    remove:['Move to unfiled','미분류로 이동','未分類に移動','移至未分类','إزالة من المجلد'],
-    rename:['Rename or merge','이름 변경·합치기','名前変更・統合','重命名或合并','تغيير الاسم أو الدمج'],
-    emptyFolder:['Remove folder, keep works','작품을 유지하고 폴더 삭제','作品を残して削除','删除文件夹并保留作品','حذف المجلد والاحتفاظ بالأعمال'],
-    confirmFolder:['Move all works to Unfiled?','모든 작품을 미분류로 이동할까요?','すべて未分類に移動しますか？','全部移至未分类？','نقل جميع الأعمال إلى غير المصنفة؟'],
-    unfollow:['Unfollow','관심 해제','お気に入り解除','取消关注','إلغاء المتابعة'],
-    confirmStop:['Unfollow? Purchases and their alert settings stay.','관심 등록을 해제할까요? 구매와 소장 알림 설정은 유지됩니다.','解除しますか？購入とその通知設定は残ります。','取消关注？购买及其通知设置保留。','إلغاء المتابعة؟ تبقى المشتريات وإعدادات إشعاراتها.'],
-    followHelp:['Save works with the heart. Reading a work starts new episode alerts.','하트로 관심 작품에 저장합니다. 읽기 시작한 작품은 새 회차 알림을 받습니다.','ハートでお気に入りに保存できます。読み始めた作品の新着通知が届きます。','点爱心收藏作品。开始阅读后即可收到新章节通知。','احفظ الأعمال بالقلب. تبدأ إشعارات الفصول الجديدة عند القراءة.'],
-    freshHelp:['Episodes released since you followed or bought the work, with no saved reading activity. Opening a notification does not clear this count.','관심 등록 또는 첫 구매 이후 발행된 회차 중 읽기 기록이 없는 회차입니다. 알림을 읽어도 이 수는 유지됩니다.','登録・購入後に公開され、読書記録がない話です。通知の既読とは別です。','关注或购买后发布且无阅读记录的章节。阅读通知不影响计数。','فصول صدرت بعد المتابعة أو الشراء بلا سجل قراءة. قراءة الإشعار لا تغير العدد.'],
     settings:['Manage new episode alerts for works you’re reading. Follow an author for new works.','읽고 있는 작품별로 새 회차 알림을 설정하세요. 작가를 팔로우하면 신작 알림을 받습니다.','読んでいる作品の更新通知を設定できます。作者をフォローすると新作が通知されます。','设置正在阅读的作品的新章节通知。关注作者即可收到新作通知。','اختر إشعارات الفصول الجديدة للأعمال التي تقرؤها. تابع المؤلف لتصلك أعماله الجديدة.'],
     picks:['Based on favorites, purchases and recent reads','관심·구매·최근 독서 기반 추천','お気に入り・購入・最近の読書から','根据关注、购买和近期阅读推荐','بناءً على المتابعة والمشتريات والقراءة الأخيرة'],
-    latest:['Latest','최신 회차','最新話','最新章节','أحدث فصل'],
-    search:['Title or author','제목 또는 작가','タイトル・作者','书名或作者','العنوان أو المؤلف'],
-    apply:['Apply','적용','適用','应用','تطبيق'],
-    sort:['Sort by','정렬','並び順','排序','ترتيب'],
-    recent:['Work number ↓','작품 번호순 ↓','作品番号順 ↓','作品编号 ↓','رقم العمل ↓'],
-    title:['Title','제목순','タイトル順','按标题','العنوان'],
-    most:['Most owned episodes','소장 회차 많은 순','所蔵話数順','收藏章节最多','الأكثر اقتناءً'],
-    from:['From (KST)','시작일 (한국 시간)','開始日 (韓国時間)','开始日期 (韩国时间)','من (توقيت كوريا)'],
-    to:['Through (KST)','종료일 (한국 시간)','終了日 (韓国時間)','结束日期 (韩国时间)','حتى (توقيت كوريا)'],
-    dates:['Check the date range.','날짜 범위를 확인하세요.','期間を確認してください。','请检查日期范围。','تحقق من التواريخ.'],
-    csv:['Download CSV','CSV 내려받기','CSVを保存','下载 CSV','تنزيل CSV'],
     topup:['Top up points','포인트 충전','ポイントをチャージ','充值积分','شحن النقاط'],
-    all:['Purchased','구매 작품','購入作品','已购作品','المشتريات'],
-    complete:['Complete sets','전권 소장','全巻購入','已购全本','مجموعات كاملة'],
-    partial:['Partial sets','부분 소장','一部購入','部分购买','مجموعات جزئية'],
-    reading:['Reading','읽는 중','読書中','阅读中','قيد القراءة'],
-    finished:['Finished','완독','読了','已读完','مكتملة القراءة'],
-    restricted:['Unavailable','열람 제한','閲覧制限','暂不可读','غير متاح'],
-    books:['My books','내 작품 목록','本棚','我的书架','كتبي'],
-    purchases:['Purchases','구매 내역','購入履歴','购买记录','سجل الشراء'],
-    ledger:['Point history','포인트 장부','ポイント履歴','积分明细','سجل النقاط'],
     lastPayment:['Latest payment','최근 결제','直近の決済','最近付款','آخر دفعة'],
     episodePurchase:['Episode purchase','회차 구매','エピソード購入','章节购买','شراء فصل'],
     noPayment:['No payments yet.','아직 결제 내역이 없습니다.','決済履歴はありません。','暂无付款记录。','لا توجد مدفوعات بعد.'],
     paymentError:['Could not load payments or balance. Reopen to retry.','결제 내역과 잔액을 불러오지 못했습니다. 다시 펼쳐 주세요.','決済履歴と残高を取得できません。もう一度開いてください。','无法获取付款记录和余额，请重新展开。','تعذّر تحميل الدفعات والرصيد. أعد فتح القسم للمحاولة.'],
     close:['Close','닫기','閉じる','关闭','إغلاق'],
-    moreTools:['More library tools','서재 관리 도구 더 보기','その他の本棚ツール','更多书架工具','أدوات المكتبة الأخرى'],
     balance:['Balance','잔액','残高','余额','الرصيد'],
-    read:['Read','읽은 회차','既読','已读','تمت القراءة'],
-    unavailable:['Some purchased episodes are unavailable. Your purchase record is retained.','일부 구매 회차의 열람이 제한되어 있습니다. 구매 기록은 유지됩니다.','一部の購入話は閲覧できません。購入記録は保持されます。','部分已购章节暂不可读，购买记录已保留。','بعض الفصول المشتراة غير متاحة. يظل سجل الشراء محفوظًا.'],
-    support:['Contact support','열람 문의','お問い合わせ','联系支持','تواصل مع الدعم'],
     missing:['Buy remaining episodes','미소장 회차 전체 구매','未購入話をまとめて購入','购买全部未购章节','شراء الفصول المتبقية'],
     confirm:['Confirm purchase','구매 확정','購入を確定','确认购买','تأكيد الشراء'],
     cancel:['Cancel','취소','キャンセル','取消','إلغاء'],
@@ -78,12 +54,8 @@
     loading:['Loading…','조회 중…','読み込み中…','加载中…','جارٍ التحميل…'],
     none:['No matching records.','해당 내역이 없습니다.','該当する履歴がありません。','暂无记录。','لا توجد نتائج.'],
     credit:['Top-up','충전','チャージ','充值','شحن'],
-    adjustment:['Adjustment','잔액 조정','調整','调整','تسوية'],
-    refund:['Refund','환불','返金','退款','استرداد'],
     episodes:['Episodes','회차','話数','章节','الفصول'],
-    rules:['Finished means you’ve read at least 90% of each published episode in a completed work.','완결작의 공개 회차를 각각 90% 이상 읽으면 완독으로 표시합니다.','完結作品の各話を90%以上読むと読了となります。','已完结作品的每一章都读完至少 90% 即为读完。','يكتمل الكتاب المنتهي عند قراءة 90٪ على الأقل من كل فصل منشور.'],
 
-    shelf:['Purchased works','구매한 작품','購入した作品','已购作品','الأعمال المشتراة'],
     full:['Complete collection','전권 소장','全巻購入済み','已购全本','المجموعة كاملة'],
     purchased:['Purchased','구매 완료','購入済み','已购买','تم الشراء'],
     continueReading:['Continue reading','이어읽기','続きを読む','继续阅读','متابعة القراءة'],
@@ -91,9 +63,7 @@
     owned:['Purchased · Read again','구매 완료 · 다시 읽기','購入済み · 再読','已购买 · 重读','تم الشراء · اقرأ مجددًا'],
     count:['Paid episodes owned','소장한 유료 회차','購入済みの有料話','已购付费章节','الفصول المدفوعة المملوكة'],
     rent:['Rental active','대여 중','レンタル中','租阅中','مستأجر'],
-    empty:['No purchased works available yet.','현재 열람 가능한 구매 작품이 없습니다.','閲覧できる購入作品はありません。','暂无可阅读的已购作品。','لا توجد أعمال مشتراة متاحة للقراءة.'],
     more:['Show more','더 보기','もっと見る','查看更多','عرض المزيد'],
-    retry:['Retry loading purchases','구매 내역 다시 조회','購入履歴を再読み込み','重新加载购买记录','إعادة تحميل المشتريات'],
     after:['Balance after purchase','구매 후 잔액','購入後の残高','购买后余额','الرصيد بعد الشراء'],
     short:['Additional points needed','부족한 포인트','不足ポイント','还需积分','النقاط المطلوبة'],
     next:['New episode price from','예정 회차 단가 적용 시각','新料金の適用日時','新单价生效时间','موعد تطبيق السعر الجديد'],
@@ -147,7 +117,7 @@
             if(!current())return;
             await render(payload.hide?payload.workId:null);
             if(valid())box.querySelector?.('button,a')?.focus();
-          }catch{if(current())status.textContent=t('retry');}
+          }catch{if(current())status.textContent=t('saveError');}
           finally{saving=false;btn.disabled=false;}
         });
         if(name)btn.setAttribute('aria-label',label+' · '+name);
@@ -438,11 +408,6 @@
     });
     const panel=add(area,'div','','collection-quote');panel.hidden=true;
   }
-  function csvCell(value){
-    let str=String(value??'');
-    if(typeof value!=='number'&&/^[\s\u0000-\u001f]*[=+@\-＝＋＠－]/u.test(str))str="'"+str;
-    return '"'+str.replaceAll('"','""')+'"';
-  }
   // The authenticated ledger is ordered newest first. Its current balance
   // includes adjustments and refunds, which are not purchases or deposits.
   async function latestPayment(current){
@@ -509,317 +474,290 @@
     drawer.hidden=false;
     drawer.ontoggle=update;
     if(drawer.open)void update();
-    return update;
   }
 
-  let showAlerts=null,showFavorites=null;
-  function library(valid){
-    showAlerts=showFavorites=null;
-    const summary=document.getElementById('readerCollection');
-    const drawer=document.getElementById('libraryPurchases');
-    const manager=document.getElementById('libraryManager');
-    const shortcut=document.getElementById('libraryManageFavorites');
-    for(const node of [summary,manager]){
-      if(node){node.replaceChildren();node.hidden=true;}
+  let showAlerts = null;
+  function resetFolders() {
+    const panel = document.getElementById('libraryFavoriteOrganizer');
+    const shortcut = document.getElementById('libraryManageFavorites');
+    if (panel) { panel.hidden = true; panel.replaceChildren(); }
+    if (shortcut) {
+      shortcut.hidden = true;
+      shortcut.disabled = false;
+      shortcut.setAttribute('aria-expanded','false');
+      shortcut.onclick = null;
     }
-    if(drawer){drawer.hidden=true;drawer.ontoggle=null;}
-    if(shortcut){shortcut.hidden=true;shortcut.onclick=null;}
-    const user=owner();
-    if(!enabled()||!user)return;
-    const active=()=>valid()&&user===owner();
-    void window.ReaderNotifications?.load?.().catch(()=>{});
-    const refresh=summary&&drawer?paymentSummary(summary,drawer,active):null;
-    if(!manager)return;
-    // Advanced tools mount only on an explicit management action, outside the payment summary.
-    let turn=0;
-    function open(target){
-      if(!active())return;
-      const seq=++turn;
-      manager.replaceChildren();manager.hidden=false;
-      const header=add(manager,'div','','library-manager-heading');
-      add(header,'h2',t(target==='alerts'?'alertTab':target==='favorites'?'organize':target));
-      action(header,t('close'),()=>{
-        if(!active()||seq!==turn)return;
-        ++turn;manager.replaceChildren();manager.hidden=true;
-        (target==='alerts'?document.getElementById('notificationsManage'):shortcut)?.focus?.();
-      });
-      const box=add(manager,'div','');
-      management(box,()=>active()&&seq===turn,target,refresh);
-      manager.scrollIntoView?.({block:'start'});
-      header.querySelector?.('button')?.focus?.({preventScroll:true});
+    for (const id of ['libraryFavoriteSearchArea','libraryFavoritesList']) {
+      const node = document.getElementById(id);
+      if (node) node.hidden = false;
     }
-    showAlerts=()=>open('alerts');
-    showFavorites=()=>open('favorites');
-    if(shortcut){
-      shortcut.hidden=false;shortcut.textContent=t('organize');
-      shortcut.onclick=showFavorites;
-    }
-    if(window.location?.search&&new URLSearchParams(window.location.search).get('filter')==='updates')open('updates');
   }
-  function management(box,active,initial,refresh){
-    const alertsOnly=initial==='alerts';
-    const extra=add(box,'details','','library-extra-tools');
-    extra.hidden=alertsOnly;
-    add(extra,'summary',t('moreTools'));
-    const modes=add(extra,'div','','collection-filters');
-    const filters=add(extra,'div','','collection-filters');
-    function field(parent,key,type){
-      const label=add(parent,'label',t(key));
-      const input=add(label,type==='select'?'select':'input','');
-      if(type!=='select')input.type=type;
-      return input;
+
+  function library(valid) {
+    showAlerts = null;
+    resetFolders();
+    const summary = document.getElementById('readerCollection');
+    const drawer = document.getElementById('libraryPurchases');
+    const manager = document.getElementById('libraryManager');
+    const organizer = document.getElementById('libraryFavoriteOrganizer');
+    const shortcut = document.getElementById('libraryManageFavorites');
+    for (const node of [summary,manager]) {
+      if (node) { node.replaceChildren(); node.hidden = true; }
     }
-    const tools=add(box,'form','','shelf-tools');
-    const search=field(tools,'search','search'),sort=field(tools,'sort','select');
-    search.maxLength=100;
-    for(const [value,key] of [['recent','recent'],['title','title'],['owned','most']])add(sort,'option',t(key)).value=value;
-    let selected=null,names=[];
-    const organizer=add(box,'section','','favorite-tools');
-    const picker=field(organizer,'folder','select');
-    picker.onchange=()=>{selected=picker.value==='*'?null:picker.value.slice(1);load(true);};
-    const manage=add(organizer,'div','');
-    function folderEditor(parent,w,current){
-      const bulk=!w,previous=bulk?selected:w.folder;
-      const details=add(parent,'details','','folder-editor');
-      const summary=add(details,'summary',bulk?t('organize'):t('folder')+' · '+(previous||t('loose')));
-      if(w)summary.setAttribute('aria-label',summary.textContent+' · '+w.title);
-      const form=add(details,'form','','shelf-tools');
-      const input=field(form,'name','text');
-      input.dir='auto';
-      input.maxLength=40;input.required=true;input.value=previous||'';
-      if(names.length){
-        const existing=field(form,'folder','select');
-        add(existing,'option','—').value='';
-        for(const name of names)add(existing,'option',name).value=name;
-        existing.onchange=()=>{input.value=existing.value;input.focus?.();};
-      }
-      const save=add(form,'button',t(bulk?'rename':'save'),'btn btn-primary');
-      save.type='submit';
-      const clear=action(form,t(bulk?'emptyFolder':'remove'),()=>{
-        if(!bulk||window.confirm(t('confirmFolder')))void apply('');
+    if (drawer) { drawer.hidden = true; drawer.ontoggle = null; }
+    const user = owner();
+    if (!enabled() || !user) return;
+    const active = () => valid() && user === owner();
+    void window.ReaderNotifications?.load?.().catch(()=>{});
+    if (summary && drawer) paymentSummary(summary, drawer, active);
+
+    if (manager) showAlerts = () => {
+      if (!active()) return;
+      manager.replaceChildren();
+      const header = add(manager, 'div', '', 'library-manager-heading');
+      manager.hidden = false;
+      const current = () => active() && !manager.hidden && manager.children[0] === header;
+      add(header, 'h2', t('alertTab'));
+      const close = action(header, t('close'), () => {
+        if (!current()) return;
+        manager.replaceChildren();
+        manager.hidden = true;
+        document.getElementById('notificationsManage')?.focus?.();
       });
-      clear.hidden=!previous;
-      const message=add(details,'p','');message.setAttribute('role','status');
-      form.onsubmit=e=>{e.preventDefault();if(input.value.trim())void apply(input.value.trim());};
-      async function apply(folder){
-        if(!current()||save.disabled)return;
-        if(bulk&&folder!==previous&&names.includes(folder)&&!window.confirm(t('rename')+' · '+previous+' → '+folder+'?'))return;
-        save.disabled=clear.disabled=true;
-        try{
-          await window.WebNovelsAuth.api('/api/v2/entitlements/folder',{
-            method:'POST',body:JSON.stringify(bulk?{previous,folder}:{workId:w.id,folder})
-          });
-          if(!current())return;
-          if(bulk||selected!==null)selected=folder;
-          await load(true);
-          if(active())picker.focus?.();
-        }catch{if(current())message.textContent=t('retry');}
-        finally{save.disabled=clear.disabled=false;}
-      }
-    }
-    function renderFolders(data,current){
-      names=data.folders||[];
-      picker.disabled=false;picker.replaceChildren();manage.replaceChildren();
-      add(picker,'option',t('folders')).value='*';
-      add(picker,'option',t('loose')).value=':';
-      for(const name of names)add(picker,'option',name).value=':'+name;
-      if(selected&&!names.includes(selected)){selected=null;void load(true);return false;}
-      picker.value=selected===null?'*':':'+selected;
-      if(selected)folderEditor(manage,null,current);
-      return true;
-    }
-    const dates=add(box,'form','','shelf-tools');
-    const start=field(dates,'from','date'),end=field(dates,'to','date');
-    for(const form of [tools,dates]){
-      add(form,'button',t('apply'),'btn btn-outline').type='submit';
-      form.onsubmit=e=>{e.preventDefault();load(true);};
-    }
-    sort.onchange=()=>load(true);
-    search.onsearch=()=>{if(!search.value)load(true);};
-    const download=action(dates,t('csv'),exportHistory);
-    const hint=add(box,'p','','collection-note');
-    const status=add(box,'p','','collection-status');status.setAttribute('role','status');
-    const list=add(box,'div','');
-    let mode='books',filter=initial,cursor=null,turn=0;
-    const more=action(box,t('more'),()=>load(false));
-    const picks=add(box,'section','','shelf-picks');picks.hidden=true;
-    let started=false;
-    function startCollection(){
-      if(started||!active())return;
-      started=true;
-      if(!alertsOnly&&window.WebNovelsAuth?.api)suggestions(picks,active,()=>mode==='books'&&filter!=='alerts');
-      void load(true);
-    }
-    const tabs=['books','purchases','ledger'].map(key=>[key,action(modes,t(key),()=>{mode=key;load(true);})]);
-    const choices=['all','favorites','updates','alerts','complete','partial','reading','finished','restricted'].map(key=>[key,action(filters,t(key==='alerts'?'alertTab':key),()=>{filter=key;load(true);})]);
-    function support(parent,id,receipt){
-      action(parent,t('support'),()=>{if(active())window.BetaSupport?.open({purchaseWork:id,receipt,subject:t('support')});});
-    }
-    function book(w,current,price){
-      const item=add(list,'article','','collection-entry');
-      const link=add(item,w.title?'a':'div','','collection-work');
-      if(w.title)link.href='/works/'+encodeURIComponent(w.id);
-      add(link,'strong',w.title||t('restricted')+' #'+w.id).dir='auto';
-      if(typeof w.alerts==='boolean'&&w.resume){
-        const toggle=action(item,'',async()=>{
-          if(!current()||toggle.disabled)return;
-          toggle.disabled=true;
-          try{
-            const result=await window.WebNovelsAuth.api('/api/v2/entitlements/alerts',{
-              method:'POST',body:JSON.stringify({workId:w.id,enabled:!w.alerts})
-            });
-            if(!current())return;
-            w.alerts=result.enabled;paint();
-          }catch{if(current())status.textContent=t('retry');}
-          finally{toggle.disabled=false;}
-        });
-        function paint(){
-          toggle.textContent=t('alerts')+' · '+t(w.alerts?'on':'off');
-          toggle.setAttribute('aria-label',t('alerts')+' · '+(w.title||'#'+w.id));
-          toggle.setAttribute('aria-pressed',String(w.alerts));
+      workAlerts(manager, current);
+      manager.scrollIntoView?.({block:'start'});
+      close.focus?.({preventScroll:true});
+    };
+
+    if (shortcut && organizer) {
+      organizer.setAttribute('aria-label',t('organize'));
+      let generation = 0;
+      shortcut.hidden = false;
+      shortcut.textContent = t('organize');
+      shortcut.onclick = () => {
+        if (!active() || shortcut.disabled) return;
+        const turn = ++generation, open = organizer.hidden;
+        shortcut.textContent = t(open ? 'close' : 'organize');
+        shortcut.setAttribute('aria-expanded', String(open));
+        for (const id of ['libraryFavoriteSearchArea','libraryFavoritesList']) {
+          const node = document.getElementById(id);
+          if (node) node.hidden = open;
         }
-        paint();
+        organizer.replaceChildren();
+        organizer.hidden = !open;
+        if (open) favoriteFolders(organizer, shortcut, () => active() && turn === generation && !organizer.hidden);
+      };
+    }
+  }
+
+  // Read one private shelf page at a time. Neither panel loads payments or recommendations.
+  function shelfPages(box, active, filter, row, firstPage) {
+    const status = add(box,'p','','collection-status');
+    status.setAttribute('role','status');
+    const list = add(box,'div','','shelf-page');
+    const more = action(box,t('more'),()=>load(false));
+    let revision = 0, cursor = null, folder = null;
+    async function load(reset, selected = folder) {
+      if (!active() || (!reset && more.disabled)) return;
+      if (reset) {
+        revision++;
+        folder = selected;
+        cursor = null;
+        list.replaceChildren();
       }
-      if(filter==='alerts'){
-        if(w.author)add(link,'small',w.author).dir='auto';
+      const ticket = revision;
+      const current = () => active() && ticket === revision;
+      more.disabled = true;
+      more.hidden = true;
+      status.textContent = t('loading');
+      box.setAttribute('aria-busy','true');
+      try {
+        const path = '/api/v2/entitlements/shelf?filter=' + filter +
+          (folder === null ? '' : '&folder=' + encodeURIComponent(folder)) +
+          (cursor ? '&before=' + encodeURIComponent(cursor) : '');
+        const data = await window.WebNovelsAuth.api(path);
+        if (!current()) return;
+        if (!cursor) firstPage?.(data.folders || [],folder);
+        for (const work of data.works) {
+          if (work.title && work.id) row(list,work,current,status);
+        }
+        cursor = data.next;
+        status.textContent = list.children.length ? '' : t('none');
+        more.hidden = !cursor;
+        more.textContent = t('more');
+      } catch {
+        if (!current()) return;
+        status.textContent = t('loadError');
+        more.textContent = t('retryList');
+        more.hidden = false;
+      } finally {
+        if (current()) { more.disabled = false; box.setAttribute('aria-busy','false'); }
+      }
+    }
+    return selected => load(true,selected);
+  }
+
+  function workAlerts(box, active) {
+    add(box,'p',t('settings'),'collection-note');
+    const load = shelfPages(box,active,'alerts',(list,work,current,status) => {
+      if (typeof work.alerts !== 'boolean' || !work.resume) return;
+      const item = add(list,'article','','collection-entry');
+      const link = add(item,'a','','collection-work');
+      link.href = '/works/' + encodeURIComponent(work.id);
+      add(link,'strong',work.title).dir = 'auto';
+      if (work.author) add(link,'small',work.author).dir = 'auto';
+      const toggle = action(item,'',async () => {
+        if (!current() || toggle.disabled) return;
+        toggle.disabled = true;
+        try {
+          const result = await window.WebNovelsAuth.api('/api/v2/entitlements/alerts',{
+            method:'POST', body:JSON.stringify({workId:work.id,enabled:!work.alerts})
+          });
+          if (!current()) return;
+          work.alerts = result.enabled;
+          paint();
+          status.textContent = '';
+        } catch { if (current()) status.textContent = t('saveError'); }
+        finally { toggle.disabled = false; }
+      });
+      function paint() {
+        toggle.textContent = t('alerts') + ' · ' + t(work.alerts ? 'on' : 'off');
+        toggle.setAttribute('aria-label', t('alerts') + ' · ' + work.title);
+        toggle.setAttribute('aria-pressed', String(work.alerts));
+      }
+      paint();
+    });
+    void load(null);
+  }
+
+  function favoriteFolders(box, shortcut, active) {
+    const rows = new Map();
+    const selected = new Set();
+    let saving = false;
+    const field = (parent, key, tag) => {
+      const label = add(parent,'label',t(key));
+      const input = add(label,tag,'');
+      input.dir = 'auto';
+      return input;
+    };
+    const toolbar = add(box,'div','','folder-toolbar');
+    const filter = field(toolbar,'showFolder','select');
+    filter.disabled = true;
+    const checklist = add(box,'fieldset','','folder-checklist');
+    add(checklist,'legend',t('chooseWorks'));
+    const form = add(box,'form','','folder-save');
+    const destination = field(form,'destination','select');
+    const name = field(form,'newName','input');
+    name.type = 'text';
+    name.autocomplete = 'off';
+    name.maxLength = 40;
+    const save = add(form,'button','','btn btn-primary');
+    save.type = 'submit';
+    const message = add(box,'p','','folder-status');
+    message.setAttribute('role','status');
+
+    function target() {
+      return destination.value === '+' ? name.value.trim() : destination.value.slice(1);
+    }
+    function sync() {
+      const create = destination.value === '+';
+      name.parentNode.hidden = !create;
+      name.required = create;
+      save.textContent = t('save') + ' (' + num(selected.size) + ')';
+      save.disabled = saving || !selected.size || !destination.value || (create && !target());
+    }
+    const load = shelfPages(checklist, active, 'favorites', (list,work,current) => {
+      const id = String(work.id);
+      if (work.favorite !== true || rows.has(id)) return;
+      const label = add(list,'label','','folder-work');
+      const check = add(label,'input','');
+      check.type = 'checkbox';
+      check.value = id;
+      add(label,'strong',work.title).dir = 'auto';
+      const folder = add(label,'span',work.folder || t('loose'));
+      folder.dir = 'auto';
+      rows.set(id,{check,folder});
+      check.onchange = () => {
+        if (!current() || saving) return;
+        if (check.checked) selected.add(id);
+        else selected.delete(id);
+        message.textContent = '';
+        sync();
+      };
+    }, (names,folder) => {
+      filter.replaceChildren();
+      destination.replaceChildren();
+      add(filter,'option',t('folders')).value = '*';
+      add(filter,'option',t('loose')).value = ':';
+      add(destination,'option',t('newFolder')).value = '+';
+      for (const label of names) {
+        for (const select of [filter,destination]) add(select,'option',label).value = ':' + label;
+      }
+      add(destination,'option',t('loose')).value = ':';
+      filter.value = folder === null ? '*' : ':' + folder;
+      destination.value = '+';
+      filter.disabled = false;
+      sync();
+    });
+    function browse() {
+      if (!active() || saving) return;
+      selected.clear();
+      rows.clear();
+      message.textContent = '';
+      sync();
+      return load(filter.value === '*' ? null : filter.value.slice(1));
+    }
+    filter.onchange = browse;
+    destination.onchange = name.oninput = () => { message.textContent = ''; sync(); };
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (!active() || saving || !selected.size || !destination.value) return;
+      const folder = target();
+      if ((destination.value === '+' && !folder) || folder.length > 40 || /[\x00-\x1f\x7f]/.test(folder)) {
+        message.textContent = t('invalidFolder');
         return;
       }
-      if(w.paid)progress(link,w);
-      if(w.total)add(link,'span',t(w.finished?'finished':'read')+' '+w.read+' / '+w.total);
-      if(w.author)add(link,'small',w.author).dir='auto';
-      if(w.resume&&w.title){
-        const resume=add(item,'a',t('resume')+' · #'+w.resume+' ('+num(w.percent)+'%)','btn btn-primary btn-sm');
-        resume.setAttribute('aria-label',resume.textContent+' · '+w.title);
-        resume.href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.resume);
-      }
-      if(w.firstNew&&w.unread&&w.title){
-        const fresh=add(item,'a',t('updates')+' '+num(w.unread)+' · #'+w.firstNew,'btn btn-outline btn-sm fresh-episodes');
-        fresh.setAttribute('aria-label',fresh.textContent+' · '+w.title);
-        fresh.href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.firstNew);
-      }
-      if(w.favorite&&w.title&&filter==='favorites'){
-        folderEditor(item,w,current);
-        if(window.ReaderHub?.active?.()){
-          const stop=action(item,t('unfollow'),async()=>{
-            if(!current()||stop.disabled||!window.confirm(t('confirmStop')))return;
-            stop.disabled=true;
-            try{
-              await window.ReaderHub.change('favorite',{workId:String(w.id)},{enabled:false});
-              if(!current())return;
-              const refresh=window.ReaderLibrary?.render?.();
-              if(refresh){showFavorites?.();await refresh;}
-              else await load(true);
-            }catch{if(current())status.textContent=t('retry');}
-            finally{stop.disabled=false;}
+      saving = true;
+      shortcut.disabled = filter.disabled = checklist.disabled = destination.disabled = name.disabled = true;
+      sync();
+      message.textContent = t('saving');
+      // The authenticated endpoint files one existing favorite at a time.
+      // Only failed choices remain selected for retry.
+      for (const workId of [...selected]) {
+        if (!active()) return;
+        try {
+          await window.WebNovelsAuth.api('/api/v2/entitlements/folder',{
+            method:'POST',body:JSON.stringify({workId,folder})
           });
-          stop.setAttribute('aria-label',t('unfollow')+' · '+w.title);
-        }
+          if (!active()) return;
+          const row = rows.get(workId);
+          row.check.checked = false;
+          row.folder.textContent = folder || t('loose');
+          selected.delete(workId);
+        } catch { if (!active()) return; }
       }
-      if(w.latest&&w.title){
-        add(item,'a',t('latest')+' · #'+w.latest,'btn btn-outline btn-sm').href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.latest);
+      saving = false;
+      shortcut.disabled = filter.disabled = checklist.disabled = destination.disabled = name.disabled = false;
+      if (selected.size) {
+        message.textContent = t('retrySelected') + ' (' + num(selected.size) + ')';
+      } else {
+        name.value = '';
+        rows.clear();
+        await load(folder);
+        if (!active()) return;
+        message.textContent = t('filed') + ' · ' + (folder || t('loose'));
       }
-      if(w.firstOwned){
-        const open=add(item,'a',t('owned')+' · #'+w.firstOwned,'btn btn-outline btn-sm');
-        open.href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.firstOwned);
-      }
-      if(w.restricted){
-        add(item,'p',t('unavailable')+' ('+w.restricted+')','collection-note');
-        support(item,w.id);
-      }
-      // The shelf already knows the missing count. Avoid a quote request per book.
-      if(w.finished&&w.missing>0&&price){
-        const estimate=add(item,'p','','collection-note');
-        price.then(unit=>{
-          if(current()&&Number.isSafeInteger(unit)&&unit>0)
-            estimate.textContent=t('compare')+' · '+num(w.missing)+' × '+num(unit)+'P = '+num(w.missing*unit)+'P';
-        });
-      }
-      purchase(item,w,current,()=>{load(true);void refresh?.();});
-    }
-    function entry(row){
-      const item=add(list,'article','','collection-entry');
-      const spend=row.kind==='EPISODE_SPEND';
-      const title=spend?(row.title||t('purchases')+(row.workId?' #'+row.workId:'')):(row.kind==='REFUND_DEBIT'?t('refund'):row.kind.includes('CREDIT')?t('credit'):t('adjustment'));
-      const name=add(item,spend&&row.title?'a':'strong',title,'collection-title');name.dir='auto';
-      if(spend&&row.title)name.href=row.episode?'/read/'+row.workId+'/'+row.episode:'/works/'+row.workId;
-      if(spend)add(item,'span',row.episode?'#'+row.episode:t('episodes')+' × '+num(row.quantity));
-      add(item,'strong',(row.delta>0?'+':'')+num(row.delta)+'P');
-      add(item,'span',t('balance')+' '+num(row.balance)+'P');
-      add(item,'time',new Date(row.at).toLocaleString(locale(),{timeZone:'Asia/Seoul'})+' KST').dateTime=row.at;
-      if(spend)support(item,row.workId,row.id);
-    }
-    let path='';
-    function queryPath(){
-      const param=(key,val)=>val?'&'+key+'='+encodeURIComponent(val):'';
-      if(mode==='books')return 'shelf?filter='+filter+(filter==='favorites'&&selected!==null?'&folder='+encodeURIComponent(selected):'')+param('q',search.value?.trim())+param('sort',sort.value==='recent'?'':sort.value);
-      return 'history?filter='+(mode==='ledger'?'all':'purchases')+param('from',start.value)+param('to',end.value);
-    }
-    async function exportHistory(){
-      if(!active()||mode==='books'||download.disabled)return;
-      if(start.value&&end.value&&start.value>end.value){status.textContent=t('dates');return;}
-      const seq=turn,route=queryPath(),seen=new Set(),lines=['UTC,Type,Work ID,Title,Episode,Quantity,Points,Balance,Receipt'];
-      const current=()=>active()&&turn===seq&&route===queryPath();
-      download.disabled=true;
-      try{
-        let next=null;
-        do{
-          const page=await window.WebNovelsAuth.api('/api/v2/entitlements/'+route+(next?'&before='+encodeURIComponent(next):''));
-          if(!current())return;
-          for(const e of page.entries){
-            lines.push([new Date(e.at).toISOString(),e.kind,e.workId,e.title,e.episode,e.kind==='EPISODE_SPEND'?e.quantity:'',e.delta,e.balance,e.id].map(csvCell).join(','));
-          }
-          next=page.next;
-          if(seen.has(next))throw Error('cursor');
-          seen.add(next);
-        }while(next);
-        const url=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
-        try{
-          const a=document.createElement('a');a.href=url;a.download='webnovels-'+mode+'.csv';a.click();
-        }finally{setTimeout(()=>URL.revokeObjectURL(url),30000);}
-      }catch{if(current())status.textContent=t('retry');}
-      finally{if(seq===turn)download.disabled=false;}
-    }
-    async function load(reset){
-      if(!active())return;
-      if(reset){turn++;cursor=null;list.replaceChildren();manage.replaceChildren();picker.disabled=true;}
-      const seq=turn,current=()=>active()&&seq===turn;
-      const books=mode==='books';
-      for(const [key,b] of tabs)b.setAttribute('aria-pressed',String(key===mode));
-      for(const [key,b] of choices)b.setAttribute('aria-pressed',String(key===filter));
-      tools.hidden=alertsOnly||!books;filters.hidden=!books;dates.hidden=books;
-      picks.hidden=filter==='alerts'||!books||!picks.children.length;
-      organizer.hidden=!books||filter!=='favorites';
-      hint.textContent=!books?'':filter==='favorites'?t('followHelp'):filter==='updates'?t('freshHelp'):filter==='alerts'?t('settings'):t('help')+' '+t('rules');
-      if(reset){
-        download.disabled=false;path=queryPath();
-        if(!books&&start.value&&end.value&&start.value>end.value){
-          status.textContent=t('dates');more.hidden=true;box.setAttribute('aria-busy','false');return;
-        }
-      }
-      more.disabled=true;more.hidden=true;status.textContent=t('loading');
-      box.setAttribute('aria-busy','true');
-      try{
-        const data=await window.WebNovelsAuth.api('/api/v2/entitlements/'+path+(cursor?'&before='+encodeURIComponent(cursor):''));
-        if(!current())return;
-        if(books&&Number.isSafeInteger(data.unreadTotal)){
-          const updates=choices.find(([key])=>key==='updates')[1];
-          updates.textContent=t('updates')+' · '+num(data.unreadTotal);
-        }
-        if(!cursor&&books&&filter==='favorites'&&!renderFolders(data,current))return;
-        const rows=books?data.works:data.entries;
-        const sample=books&&filter!=='alerts'&&rows.find(w=>w.finished&&w.missing>0);
-        const price=sample?window.WebNovelsAuth.api(endpoint+'?workId='+encodeURIComponent(sample.id))
-          .then(q=>q?.policy?.globalPrice?q.policy.ownPricePoints:null).catch(()=>null):null;
-        for(const row of rows)books?book(row,current,price):entry(row);
-        status.textContent=[books?'':t('balance')+' '+num(data.balance)+'P',!cursor&&!rows.length?t('none'):''].filter(Boolean).join(' · ');
-        cursor=data.next;more.hidden=!cursor;more.textContent=t('more');
-      }catch{if(current()){status.textContent=t('retry');more.hidden=false;more.textContent=t('retry');}}
-      finally{if(current()){more.disabled=false;box.setAttribute('aria-busy','false');}}
-    }
-    startCollection();
+      sync();
+    };
+    filter.value = '*';
+    destination.value = '+';
+    sync();
+    void load(null);
   }
+
   function clearLabels(){
-    showAlerts=showFavorites=null;
+    showAlerts = null;
+    resetFolders();
     clearHome();ending(null);
     window.ReaderDiscovery?.clearReading?.();
   }

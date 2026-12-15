@@ -127,7 +127,7 @@ test('index.html mounts Stage 43 DOM slots with unique IDs, hidden defaults, and
   }
 
   assert.ok(html.includes('/js/reader/reader-discovery.js?v=20261216cards'));
-  assert.ok(html.includes('/js/reader/reader-notifications.js?v=20261216library'));
+  assert.ok(html.includes('/js/reader/reader-notifications.js?v=20261216tabs'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
   assert.ok(html.includes('/app.js?v=20261216library'), 'Expected current app.js cache query');
   assert.equal(authSessionSrc.includes('ReaderNotifications?.reset?.()'), true);
@@ -220,6 +220,7 @@ test('reader-notifications.js manages dashboard notifications safely, clears on 
     URLSearchParams, Set, Date, Math, console,
     WEBNOVELS_CONFIG: { readerExperienceV2Enabled: true },
     document: { getElementById: id => nodes[id] || null, createElement: t => new Element(t) },
+    selectReaderLibraryTab: tab => { nodes.readerNotificationsPanel.tab = tab; },
     navigateTo: p => navs.push(p),
     WebNovelsAuth: {
       getActor: () => actor,
@@ -254,6 +255,7 @@ test('reader-notifications.js manages dashboard notifications safely, clears on 
 
   await ctx.ReaderNotifications.togglePanel();
   assert.equal(navs.at(-1), '/library');
+  assert.equal(nodes.readerNotificationsPanel.tab, 'continue');
   assert.equal(nodes.readerNotificationsPanel.hidden, false);
   assert.equal(nodes.readerNotificationsUnread.textContent, '1');
   assert.equal(nodes.readerNotificationsList.children.length, 2);

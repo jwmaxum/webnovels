@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
   <link rel="stylesheet" href="/css/compact.css?v=20261214search">
-  <link rel="stylesheet" href="/css/collection.css?v=20261216library">
+  <link rel="stylesheet" href="/css/collection.css?v=20261216tabs">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261215cf01">
   <link rel="stylesheet" href="/css/global-ui.css?v=20261211a">
   <link rel="stylesheet" href="/css/file-picker.css?v=20261211files">
@@ -1117,14 +1117,35 @@
               </div>
               <div class="library-tab-panel active" id="libraryTab-continue" role="tabpanel" aria-labelledby="library-tab-continue">
                 <div class="library-list" id="libraryContinueList"></div>
+                <details class="library-tools" id="libraryPurchases" hidden>
+                  <summary data-i18n="static.libraryPurchases">Purchases and points</summary>
+                  <section id="readerCollection" role="status" aria-live="polite" aria-atomic="true" hidden></section>
+                </details>
+                <section id="readerNotificationsPanel" tabindex="-1" class="reader-inbox" aria-label="독자 알림함" hidden>
+                  <div class="flex-between mb-2">
+                    <h2 id="readerNotificationsHeading">Notifications</h2>
+                    <button type="button" class="btn btn-outline btn-sm" id="notificationsManage" hidden>Work alerts</button>
+                    <button type="button" class="btn btn-outline btn-sm" id="notificationsFilter" aria-pressed="false">Unread</button>
+                    <button type="button" class="btn btn-ghost btn-xs" id="btnNotificationsMarkAll">모두 읽음</button>
+                  </div>
+                  <p id="readerNotificationsStatus" class="text-muted small" role="status" aria-live="polite"></p>
+                  <div id="readerNotificationsList" class="reader-notifications-list"></div>
+                  <button type="button" class="btn btn-outline btn-sm" id="notificationsMore" hidden>More</button>
+                </section>
+                <section id="libraryManager" hidden></section>
               </div>
               <div class="library-tab-panel" id="libraryTab-favorites" role="tabpanel" aria-labelledby="library-tab-favorites">
-                <div class="library-search" data-library-search hidden>
-                  <label for="libraryFavoriteSearch" data-i18n="static.searchFavoriteTitles">Search by work title</label>
-                  <div><input type="search" id="libraryFavoriteSearch" maxlength="100" autocomplete="off" aria-controls="libraryFavoritesList">
-                    <button type="button" class="btn btn-outline" id="libraryFavoriteClear" data-i18n="static.clearLibrarySearch" hidden>Clear search</button></div>
+                <div class="library-favorite-bar">
+                  <div id="libraryFavoriteSearchArea">
+                    <div class="library-search" data-library-search hidden>
+                      <label for="libraryFavoriteSearch" data-i18n="static.searchFavoriteTitles">Search by work title</label>
+                      <div><input type="search" id="libraryFavoriteSearch" maxlength="100" autocomplete="off" aria-controls="libraryFavoritesList">
+                        <button type="button" class="btn btn-outline" id="libraryFavoriteClear" data-i18n="static.clearLibrarySearch" hidden>Clear search</button></div>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-outline" id="libraryManageFavorites" aria-controls="libraryFavoriteOrganizer" aria-expanded="false" hidden>Organize</button>
                 </div>
-                <button type="button" class="btn btn-outline" id="libraryManageFavorites" hidden>Manage favorites</button>
+                <section id="libraryFavoriteOrganizer" hidden></section>
                 <div class="library-list" id="libraryFavoritesList"></div>
               </div>
               <div class="library-tab-panel" id="libraryTab-authors" role="tabpanel" aria-labelledby="library-tab-authors">
@@ -1138,22 +1159,6 @@
               <div class="library-tab-panel" id="libraryTab-read" role="tabpanel" aria-labelledby="library-tab-read">
                 <div class="library-list" id="libraryReadList"></div>
               </div>
-              <section id="libraryManager" hidden></section>
-              <details class="library-tools" id="libraryPurchases" hidden>
-                <summary data-i18n="static.libraryPurchases">Purchases and points</summary>
-                <section id="readerCollection" role="status" aria-live="polite" aria-atomic="true" hidden></section>
-              </details>
-              <section id="readerNotificationsPanel" tabindex="-1" class="reader-inbox" aria-label="독자 알림함" hidden>
-                <div class="flex-between mb-2">
-                  <h2 id="readerNotificationsHeading">Notifications</h2>
-                  <button type="button" class="btn btn-outline btn-sm" id="notificationsManage" hidden>Work alerts</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="notificationsFilter" aria-pressed="false">Unread</button>
-                  <button type="button" class="btn btn-ghost btn-xs" id="btnNotificationsMarkAll">모두 읽음</button>
-                </div>
-                <p id="readerNotificationsStatus" class="text-muted small" role="status" aria-live="polite"></p>
-                <div id="readerNotificationsList" class="reader-notifications-list"></div>
-                <button type="button" class="btn btn-outline btn-sm" id="notificationsMore" hidden>More</button>
-              </section>
             </div>
           </div>
         </div>
@@ -2557,7 +2562,7 @@
   <script src="/js/core/studio-menus.js?v=20261211a"></script>
   <script src="/js/core/state.js?v=20261012"></script>
   <script src="/js/core/ui-utils.js?v=20261214search"></script>
-  <script src="/js/core/discovery-insights.js?v=20261211bx6"></script>
+  <script src="/js/core/discovery-insights.js?v=20261216tabs"></script>
   <script src="/js/core/work-languages.js?v=20261211bx5"></script>
   <script src="/js/core/role-modules.js?v=20261215cf03"></script>
   <script src="/js/core/router.js?v=20261216library"></script>
@@ -2573,17 +2578,17 @@
   <script src="/js/reader/crypto-wallet-topup.js?v=20261215deposit"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-collection.js?v=20261216viewer"></script>
+  <script src="/js/reader/reader-collection.js?v=20261216tabs"></script>
   <script src="/js/reader/work-share.js?v=20261211share"></script>
   <script src="/js/reader/reader-discovery.js?v=20261216cards"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
-  <script src="/js/reader/reader-position.js?v=20261216viewer"></script>
+  <script src="/js/reader/reader-position.js?v=20261216tabs"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
   <script src="/js/reader/reader.js?v=20261216viewer"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261216viewer"></script>
   <script src="/js/reader/reader-hub.js?v=20261214search"></script>
   <script src="/js/reader/reader-work-actions.js?v=20261214shelf"></script>
-  <script src="/js/reader/reader-notifications.js?v=20261216library"></script>
+  <script src="/js/reader/reader-notifications.js?v=20261216tabs"></script>
   <script src="/js/reader/growth-studio.js?v=122"></script>
   <script src="/js/reader/continue-reading.js?v=20261106ml01"></script>
   <div class="modal-backdrop" id="modalCreatorFiles" role="dialog" aria-modal="true" aria-labelledby="creatorFilesWorkTitle" hidden>

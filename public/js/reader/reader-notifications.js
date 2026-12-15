@@ -252,6 +252,9 @@
   async function togglePanel() {
     if(!syncVisibility())return false;
     await window.navigateTo?.('/library');
+    // The inbox lives inside Continue reading. Reveal it before moving focus.
+    if (window.currentActiveView && window.currentActiveView !== 'view-mypage') return false;
+    window.selectReaderLibraryTab?.('continue');
     const panel=$('readerNotificationsPanel');
     panel?.focus?.({preventScroll:true});
     panel?.scrollIntoView?.({block:'start'});

@@ -222,12 +222,12 @@
     if (!Number.isSafeInteger(Number(item?.episodeNumber)) || Number(item.episodeNumber) < 1) return null;
     if (window.ReaderCatalog?.active()) {
       try { const result=await window.ReaderCatalog.reading(item.workId,item.episodeNumber);
-        return result?.work && result?.episode ? {item,work:result.work,episode:result.episode} : null;
+        return result?.work && result?.episode ? {item, work:result.work, episode:result.episode, atEnd:result.next === null} : null;
       } catch(error) {if(missing(error))return null;throw error;}
     }
     const work=getPublishedWorks().find(value=>String(value.id)===String(item.workId));
     const episode=work?.episodes?.find(value=>Number(value.episodeNumber)===Number(item.episodeNumber));
-    return episode ? {item,work,episode} : null;
+    return episode ? {item, work, episode, atEnd:!work.episodes.some(e => Number(e.episodeNumber) > Number(item.episodeNumber))} : null;
   }
   async function visibleWork(id) {
     try {
@@ -356,6 +356,13 @@
   // Either the tab or its member data may arrive first.
   function revealSavedRow(selectedTab) {
     restorePosition(selectedTab);
+    if (selectedTab === 'continue' && window.location?.search === '?filter=updates') {
+      const inbox = document.getElementById('readerNotificationsPanel');
+      if (inbox && !inbox.hidden) {
+        inbox.focus?.({preventScroll:true});
+        inbox.scrollIntoView?.({block:'start'});
+      }
+    }
     if (!savedRow) return;
     const {row, tab, id, account} = savedRow;
     const target = savedTarget();
@@ -550,9 +557,12 @@
             try{return await resolve(item);}catch(error){if(error?.status===403)return null;throw error;}
           })));if(!valid())return;
         }
+        // Finished at the latest public episode stays in Read. A newly
+        // published neighbour makes the work resumable on the next visit.
+        const caughtUp = entry => entry?.atEnd && Number(entry.item.progress) >= 100;
         if(recent){
           recent.replaceChildren();
-          for(const entry of entries.filter(Boolean)){
+          for(const entry of entries.filter(entry => entry && !caughtUp(entry))){
             const {work,item}=entry,pct=Math.max(0,Math.min(100,Math.round(Number(item.progress)||0)));
             const button=node('button',null,'library-row');button.type='button';
             button.append(title(node('strong'),work),localized(node('span'),() => t('{number}화 · 현재 회차 {progress}% · 이어보기', {number:item.episodeNumber,progress:pct})));
@@ -594,7 +604,7 @@
           if (!read.children.length) message(read, readWorks.length ? '이어볼 수 있는 공개 회차가 없습니다.' : 'static.readEmpty');
           more(read, readWorks.length > limit);
         }
-        count(groups[0],history.length);
+        count(groups[0],history.length - entries.filter(caughtUp).length);
       } catch(error) {
         if(!valid())return;failed=true;
         message(read,'서재를 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.',retry);

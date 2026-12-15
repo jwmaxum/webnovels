@@ -99,6 +99,23 @@ test('a return to the exact favorites history entry re-queries its search pages,
   app.library.revealSavedRow('favorites');history.paint();assert.equal(history.scrolls.length,1);
 });
 
+test('Continue omits fully read latest episodes while Read retains them, and a new release restores the work',async()=>{
+  const app=fixture({readingHistory:[{workId:'1',episodeNumber:4,progress:100},{workId:'2',episodeNumber:2,progress:62}]});
+  const history=app.nodes.libraryReadList=new Element();
+  let next=null;
+  const reading=app.context.ReaderCatalog.reading;
+  app.context.ReaderCatalog.reading=async (...args)=>({...await reading(...args),next});
+  await app.library.render();
+  assert.doesNotMatch(app.nodes.libraryContinueList.textContent,/작품 1/);
+  assert.match(app.nodes.libraryContinueList.textContent,/작품 2/);
+  assert.match(history.textContent,/작품 1/);assert.doesNotMatch(history.textContent,/작품 2/);
+  assert.equal(app.nodes.statReadingCount.textContent,'1');
+  next={episodeNumber:7};await app.library.render();
+  assert.match(app.nodes.libraryContinueList.textContent,/작품 1/);
+  assert.equal(app.nodes.statReadingCount.textContent,'2');
+  assert.equal(history.children.length,1);
+});
+
 test('Read includes older finished episodes outside the Continue page without requesting paid text',async()=>{
   const app=fixture({readingHistory:[{workId:'1',episodeNumber:3,progress:10},{workId:'2',episodeNumber:5,progress:96}]});
   const history=app.nodes.libraryReadList=new Element();

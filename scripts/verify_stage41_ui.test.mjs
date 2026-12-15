@@ -22,12 +22,13 @@ class Element {
     this.id = '';
     this.className = '';
     this.type = '';
+    this.value = '';
   }
   set textContent(v) { this._text = String(v ?? ''); this.children = []; }
   get textContent() { return this._text + this.children.map(c => c.textContent).join(''); }
   set innerHTML(_) { throw Error('XSS check: reader-unlock-sheet.js must not use innerHTML'); }
-  append(...children) { for(const child of children) child.parent=this;this.children.push(...children); }
-  remove() { this.parent.children=this.parent.children.filter(node=>node!==this); }
+  append(...children) { for(const child of children)child.parentNode=this;this.children.push(...children); }
+  remove() { this.parentNode.children=this.parentNode.children.filter(node=>node!==this); }
   replaceChildren(...children) { this._text = ''; this.children = [...children]; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k] ?? null; }
@@ -67,7 +68,7 @@ test('index.html mounts #readerUnlockSheet inside #view-reader and loads reader-
   const readerIdx = scripts.findIndex(s => s.startsWith('/js/reader/reader.js?v='));
   const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261216viewer');
   assert.ok(readerIdx >= 0 && sheetIdx === readerIdx + 1);
-  assert.ok(html.includes('/js/reader/reader-position.js?v=20261216viewer'));
+  assert.ok(html.includes('/js/reader/reader-position.js?v=20261216tabs'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
 });
 
@@ -319,11 +320,10 @@ test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlo
 });
 
 test('collection, account switching and remaining balances in five locales',async()=>{
-  const shelf=new Element(),summary=new Element();
+  const summary=new Element();
   let user='first',locale='en';
   const data={works:[{id:'31',title:'Book',paid:3,owned:3,complete:true,grants:{3:'OWN'}}],policy:{ownPricePoints:120}};
-  const shortcut=new Element('button');
-  const ctx={document:{getElementById:id=>({libraryManager:shelf,libraryManageFavorites:shortcut})[id],createElement:tag=>new Element(tag)},
+  const ctx={document:{getElementById:()=>null,createElement:tag=>new Element(tag)},
     WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},ReaderI18n:{locale:()=>locale},
     WebNovelsAuth:{getActor:()=>({userId:user}),api:async()=>data}};
   ctx.window=ctx;vm.createContext(ctx);
@@ -338,99 +338,140 @@ test('collection, account switching and remaining balances in five locales',asyn
   locale='en';
   assert.equal(collection.cost(150,120),'Balance after purchase 30P');
   assert.equal(collection.cost(50,120),'Additional points needed 70P');
-  collection.library(()=>true);shortcut.onclick();await new Promise(resolve=>setImmediate(resolve));
-  assert.match(shelf.textContent,/Complete collection/);
   const stale=await collection.detail('31');user='second';stale.render(summary);
   assert.equal(summary.textContent,'');assert.equal(stale.label(3),'');
 });
 
-test('shelf filters, purchase history, private references and explicit remaining purchase confirmation',async()=>{
-  const shelf=new Element(),calls=[],orders=[],support=[];
+test('work detail still requires confirmation for remaining purchases outside the library', async()=>{
+  const box=new Element(),orders=[];
   const book={id:'31',title:'Book',owned:2,paid:5,total:7,read:1,firstMissing:5,missing:3};
-  const shortcut=new Element('button');
-  const ctx={document:{getElementById:id=>({libraryManager:shelf,libraryManageFavorites:shortcut})[id],createElement:tag=>new Element(tag)},
-    WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},BetaSupport:{open:x=>support.push(x)},
-    WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async path=>{
-      calls.push(path);
-      if(path.includes('/history'))return {balance:700,entries:[{id:'receipt',kind:'EPISODE_SPEND',delta:-300,balance:700,quantity:3,workId:'31',at:'2026-12-01'}]};
-      return {works:path.includes('restricted')?[{id:'32',restricted:1,title:null}]:[book]};
-    }},
+  const ctx={document:{createElement:tag=>new Element(tag)},
+    WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},
+    WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async()=>({works:[book],policy:{globalPrice:true,ownPricePoints:100}})},
     ReaderUnlockSheet:{fetchQuote:async()=>({workId:'31',episodeId:'105',balance:1000,policy:{ownPricePoints:100},
       bundles:[{kind:'BUNDLE_ALL',grantType:'OWN',episodeCount:3,episodeNumbers:[5,6,8],selection:'snapshot',finalPoints:300}]}),
       unlock:async p=>{orders.push(p);return {balance:700,pointsSpent:300};}}};
-  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
-  const tick=()=>new Promise(resolve=>setImmediate(resolve));
-  const button=label=>findAll(shelf,n=>n.tagName==='BUTTON'&&n.textContent.startsWith(label))[0];
-  ctx.ReaderCollection.library(()=>true);shortcut.onclick();await tick();
+  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(endingSource,ctx);
+  const button=label=>findAll(box,n=>n.tagName==='BUTTON'&&n.textContent.startsWith(label))[0];
+  (await ctx.ReaderCollection.detail('31')).render(box);
   await button('Buy remaining').onclick();
-  assert.equal(orders.length,0);assert.match(shelf.textContent,/5–6, 8/);assert.match(shelf.textContent,/Balance after purchase 700P/);
-  await button('Confirm purchase').onclick();await tick();
+  assert.equal(orders.length,0);assert.match(box.textContent,/5–6, 8/);assert.match(box.textContent,/Balance after purchase 700P/);
+  await button('Confirm purchase').onclick();
   assert.equal(orders.length,1);assert.equal(orders[0].selection,'snapshot');assert.equal(orders[0].expectedPoints,300);
-  button('Unavailable').onclick();await tick();
-  assert.ok(calls.at(-1).endsWith('filter=restricted'));assert.ok(!shelf.textContent.includes('Book ·'));
-  button('Contact support').onclick();assert.equal(support[0].purchaseWork,'32');
-  button('Purchases').onclick();await tick();assert.match(shelf.textContent,/-300P/);
-  button('Contact support').onclick();assert.equal(support[1].receipt,'receipt');
-  button('Point history').onclick();await tick();assert.ok(calls.at(-1).endsWith('/history?filter=all'));
 });
 
-test('dashboard switches work alerts, links the latest episode and exports every filtered page safely',async()=>{
-  const box=new Element(),calls=[];
-  const shortcut=new Element('button');
-  let blob,clicked=false;
-  const ctx={Blob,setTimeout:fn=>fn(),URL:{createObjectURL:b=>{blob=b;return 'blob:local';},revokeObjectURL:()=>{}},
-    document:{getElementById:id=>({libraryManager:box,libraryManageFavorites:shortcut})[id],createElement:tag=>Object.assign(new Element(tag),{click:()=>{clicked=true;}})},
-    WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},
-    WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async(path,opts)=>{
-      calls.push(path);
-      if(path.endsWith('/alerts')){
-        assert.deepEqual(JSON.parse(opts.body),{workId:'13',enabled:false});
-        return {enabled:false};
+function libraryTools(){
+  const calls=[],nodes=Object.fromEntries(['libraryFavoriteOrganizer','libraryManageFavorites','libraryManager',
+    'libraryFavoriteSearchArea','libraryFavoritesList','libraryPurchases','readerCollection'].map(id=>[id,new Element()]));
+  const state={user:'reader',locale:'en',works:[
+    {id:'8',title:'<Moon>',folder:null,favorite:true,latest:6,alerts:true,resume:1,firstMissing:3},
+    {id:'9',title:'River',folder:'Night',favorite:true},
+    {id:'10',title:'Other',favorite:false},{id:'11',title:null,favorite:true}
+  ],save:async()=>{}};
+  const ctx={document:{getElementById:id=>nodes[id],createElement:tag=>new Element(tag)},
+    WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},ReaderI18n:{locale:()=>state.locale},
+    location:{search:'?filter=updates'},URLSearchParams,
+    WebNovelsAuth:{getActor:()=>({userId:state.user}),api:async (path,options)=>{
+      const body=options&&JSON.parse(options.body);
+      calls.push({path,body});
+      if(path.endsWith('/folder')){
+        await state.save(body);
+        state.works.find(work=>work.id===body.workId).folder=body.folder;
+        return {folder:body.folder};
       }
-      if(path.includes('/history')){
-        const second=path.includes('before=older');
-        return {balance:100,entries:[{id:second?'last':'first',kind:'EPISODE_SPEND',title:' =SUM(1,2)',at:'2026-12-01',delta:-100,balance:100}],next:second?null:'older'};
-      }
-      return {works:[{id:'13',title:'Moon',latest:7,total:7,paid:5,owned:1,resume:2,percent:50,alerts:true}]};
+      if(path.endsWith('/alerts'))return {enabled:body.enabled};
+      if(state.query)return state.query(path);
+      const folder=new URL(path,'https://reader.example').searchParams.get('folder');
+      return {works:state.works.filter(w=>folder===null||(w.folder||'')===folder),
+        folders:[...new Set(state.works.map(w=>w.folder).filter(Boolean))]};
     }}};
-  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
-  const tick=()=>new Promise(resolve=>setImmediate(resolve));
-  const button=text=>findAll(box,n=>n.tagName==='BUTTON'&&n.textContent.startsWith(text))[0];
-  ctx.ReaderCollection.library(()=>true);ctx.ReaderCollection.showAlerts();await tick();
-  assert.equal(findAll(box,n=>n.href==='/read/13/7').length,0);
-  assert.ok(findAll(box,n=>n.className==='library-extra-tools'&&n.hidden).length);
-  const toggle=button('Work alerts');await toggle.onclick();assert.equal(toggle.attrs['aria-pressed'],'false');
-  shortcut.onclick();await tick();
-  assert.ok(findAll(box,n=>n.href==='/read/13/7').length);
-  button('Point history').onclick();await tick();
-  findAll(box,n=>n.type==='date')[0].value='2026-12-01';
-  await button('Download CSV').onclick();
-  assert.ok(clicked);assert.ok(calls.at(-1).endsWith('from=2026-12-01&before=older'));
-  const csv=await blob.text();assert.ok(csv.includes("' =SUM(1,2)"));assert.ok(csv.includes('last'));assert.ok(csv.includes('"-100"'));
+  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(endingSource,ctx);
+  const box=nodes.libraryFavoriteOrganizer,shortcut=nodes.libraryManageFavorites;
+  const controls=()=>({
+    checks:findAll(box,n=>n.type==='checkbox'),name:findAll(box,n=>n.type==='text')[0],
+    menus:findAll(box,n=>n.tagName==='SELECT'),save:findAll(box,n=>n.type==='submit')[0],
+    submit:()=>findAll(box,n=>n.tagName==='FORM')[0].onsubmit({preventDefault(){}})
+  });
+  return Object.assign(state,{calls,nodes,box,shortcut,controls,collection:ctx.ReaderCollection,
+    start:async()=>{ctx.ReaderCollection.library(()=>true);shortcut.onclick();await finishUI();}});
+}
+function selectWork(check){
+  check.checked=true;
+  check.onchange();
+}
+
+test('Organize replaces Favorites with only a folder checklist, supports new and existing folders and preserves search',async()=>{
+  const app=libraryTools(),{nodes,box,shortcut}=app;
+  await app.start();
+  assert.deepEqual(app.calls.map(r=>r.path),['/api/v2/entitlements/shelf?filter=favorites']);
+  assert.equal(shortcut.attrs['aria-expanded'],'true');
+  assert(nodes.libraryFavoritesList.hidden&&nodes.libraryFavoriteSearchArea.hidden);
+  assert.match(box.textContent,/<Moon>/);assert.doesNotMatch(box.textContent,/Other|Purchased|New & unread|Work alerts|Continue|CSV|Buy remaining|More library tools|Not interested/);
+  const {checks,name,menus,save,submit}=app.controls();
+  assert.deepEqual(checks.map(x=>x.value),['8','9']);
+  assert(save.disabled);checks.forEach(selectWork);
+  name.value='  ';name.oninput();assert(save.disabled);await submit();assert.equal(app.calls.length,1);
+  name.value='x'.repeat(41);await submit();assert.equal(app.calls.length,1);
+  name.value='  서재 1 & 2  ';name.oninput();assert(!save.disabled);
+  await submit();
+  assert.deepEqual(app.calls.filter(r=>r.body).map(r=>r.body),[
+    {workId:'8',folder:'서재 1 & 2'},{workId:'9',folder:'서재 1 & 2'}]);
+  assert.ok(app.calls.at(-1).path.endsWith('folder='+encodeURIComponent('서재 1 & 2')));
+  assert.equal(menus[0].value,':서재 1 & 2');assert.match(box.textContent,/Saved · 서재 1 & 2/);
+  selectWork(app.controls().checks[0]);menus[1].value=':서재 1 & 2';menus[1].onchange();
+  assert.equal(name.parentNode.hidden,true);await submit();
+  assert.deepEqual(app.calls.filter(r=>r.body).at(-1).body,{workId:'8',folder:'서재 1 & 2'});
+  shortcut.onclick();
+  assert.equal(box.hidden,true);assert.equal(nodes.libraryFavoritesList.hidden,false);
+  assert.equal(nodes.libraryFavoriteSearchArea.hidden,false);assert.equal(shortcut.attrs['aria-expanded'],'false');
 });
 
-test('unpaid favorites expose filing, new episodes, saved progress and dashboard alert controls',async()=>{
- const box=new Element(),calls=[];
- const ctx={document:{getElementById:id=>id==='libraryManager'?box:null,createElement:tag=>new Element(tag)},
-  WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async(path,opts)=>{
-   calls.push([path,opts]);if(opts)return path.endsWith('/alerts')?{enabled:false}:{folder:'Night'};
-   if(path.endsWith('/suggestions'))return {works:[]};
-   return {folders:['Night'],unreadTotal:2,works:[{id:'8',title:'Moon',favorite:true,alerts:true,owned:0,total:6,paid:4,read:0,resume:1,percent:37,firstNew:5,unread:2,latest:6}]};
-  }}};
- ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
- const tick=()=>new Promise(resolve=>setImmediate(resolve));
- const button=text=>findAll(box,n=>n.tagName==='BUTTON'&&n.textContent.startsWith(text))[0];
- ctx.URLSearchParams=URLSearchParams;ctx.location={search:'?filter=updates'};
- ctx.ReaderCollection.library(()=>true);await tick();assert.match(calls.at(-1)[0],/filter=updates/);
- button('Following').onclick();await tick();
- assert.ok(button('New & unread · 2'));
- for(const n of [1,5,6])assert.ok(findAll(box,x=>x.href==='/read/8/'+n).length);
- await button('Work alerts').onclick();assert.equal(button('Work alerts').attrs['aria-pressed'],'false');
- const form=findAll(box,n=>n.tagName==='FORM'&&n.textContent.includes('New or existing folder'))[0];
- findAll(form,n=>n.tagName==='INPUT')[0].value='Night';
- form.onsubmit({preventDefault(){}});await tick();
- assert.deepEqual(JSON.parse(calls.find(([path])=>path.endsWith('/folder'))[1].body),{workId:'8',folder:'Night'});
- ctx.ReaderCollection.showAlerts();await tick();assert.match(calls.at(-1)[0],/filter=alerts/);
+test('filing retries just failed selections, blocks double submits and stops at account change',async()=>{
+  const app=libraryTools();await app.start();
+  const {checks,name,submit}=app.controls();checks.forEach(selectWork);
+  name.value='Shelf';name.oninput();
+  let release;
+  app.save=async ({workId})=>{if(workId==='9')throw Error('offline');await new Promise(resolve=>{release=resolve;});};
+  const pending=submit();await submit();assert.equal(app.calls.length,2);
+  release();await pending;
+  assert(!checks[0].checked&&checks[1].checked);assert.match(app.box.textContent,/Retry the selected works/);
+  app.save=async()=>{};await submit();
+  assert.deepEqual(app.calls.filter(r=>r.body).map(r=>r.body.workId),['8','9','9']);
+  app.controls().checks.forEach(selectWork);name.value='Another';name.oninput();
+  app.save=async()=>{app.user='other';};await submit();
+  assert.equal(app.calls.filter(r=>r.body).length,4);
+  app.collection.clearLabels();assert(app.box.hidden);assert.equal(app.box.textContent,'');
+  assert.equal(app.shortcut.onclick,null);
+});
+
+test('folder pages ignore late replies, preserve checked rows and use five languages',async()=>{
+  const app=libraryTools();
+  for(const [locale,label] of [['en','Select works'],['ko','작품 선택'],['ja','作品を選択'],['zh-Hans','选择作品'],['ar','اختر الأعمال']]){
+    app.locale=locale;await app.start();assert(app.box.textContent.includes(label));
+  }
+  app.locale='en';
+  app.query=async path=>path.includes('before=8')?{works:app.works.slice(1,2)}:{works:app.works.slice(0,1),next:'8'};
+  await app.start();selectWork(app.controls().checks[0]);
+  await findAll(app.box,n=>n.textContent==='Show more'&&n.tagName==='BUTTON')[0].onclick();
+  assert.equal(app.controls().checks.length,2);assert(app.controls().checks[0].checked);
+  let finish;
+  app.query=()=>new Promise(resolve=>{finish=resolve;});
+  const filter=app.controls().menus[0];filter.value=':';const pending=filter.onchange();
+  app.shortcut.onclick();finish({works:app.works});await pending;
+  assert.equal(app.box.textContent,'');assert(app.box.hidden);
+});
+
+test('work alerts show only subscriptions with reading progress and never open a second dashboard',async()=>{
+  const app=libraryTools();app.collection.library(()=>true);
+  assert.equal(app.calls.length,0);
+  app.collection.showAlerts();await finishUI();
+  const box=app.nodes.libraryManager;
+  assert.equal(app.calls[0].path,'/api/v2/entitlements/shelf?filter=alerts');
+  assert.match(box.textContent,/<Moon>/);assert.doesNotMatch(box.textContent,/River|Organize|My books|Point history|CSV|New & unread|Buy remaining/);
+  const toggle=findAll(box,n=>n.tagName==='BUTTON'&&n.textContent.startsWith('Work alerts'))[0];
+  await toggle.onclick();assert.equal(toggle.attrs['aria-pressed'],'false');
+  assert.deepEqual(app.calls[1].body,{workId:'8',enabled:false});
+  assert(app.box.hidden);
 });
 
 const endingSource = await read('public/js/reader/reader-collection.js');
