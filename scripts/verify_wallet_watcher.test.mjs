@@ -177,6 +177,7 @@ test('Workers fetch stops on redirects before any credentials can be forwarded',
 
 test('CF-01 paused and idle ticks skip chain reads; a focused TRON run reads the head once and seals both pages',async t=>{
   const calls=[],finish=[];
+  const starts=[];
   let due=false,limited=false,disabledRetries=0;
   const now=Date.now();
   t.mock.method(globalThis,'fetch',async(url,init)=>{
@@ -187,17 +188,25 @@ test('CF-01 paused and idle ticks skip chain reads; a focused TRON run reads the
       if(pathname.endsWith('/crypto_watch_finish')){finish.push(JSON.parse(init.body));return Response.json(true);}
       assert.match(pathname,/crypto_watch_cursor$/);return Response.json({applied:true});
     }
+    if(hostname==='private.example'){
+      assert.ok(!init.headers?.['TRON-PRO-API-KEY']);
+      return new Response(null,{status:403});
+    }
     assert.equal(hostname,'api.trongrid.io');
+    starts.push(Date.now());
+    assert.equal(init.headers?.['TRON-PRO-API-KEY'],'fixture-grid');
     assert.ok(!init.headers?.apikey);
     if(limited)return new Response(null,{status:429,headers:{'Retry-After':'175'}});
     if(pathname.endsWith('getnowblock'))return Response.json({block_header:{raw_data:{timestamp:now+60000}}});
     return Response.json({success:true,data:[]});
   });
-  const tick=worker=>watcher.scheduled({noRetry(){disabledRetries++;}},{WATCH_NETWORK:worker,SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture'});
+  const tick=(worker,extra)=>watcher.scheduled({noRetry(){disabledRetries++;}},{WATCH_NETWORK:worker,SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture',TRONGRID_API_KEY:'fixture-grid',...extra});
   await tick('BSC');assert.equal(calls.length,0);
   await tick('HISTORY');assert.equal(calls.length,1);
   due=true;await tick('HISTORY');
   assert.equal(calls.filter(p=>p.endsWith('getnowblock')).length,1);
+  assert.equal(starts.length,3);
+  assert.ok(starts[1]-starts[0]>=1000 && starts[2]-starts[1]>=1000);
   assert.equal(calls.filter(p=>p.endsWith('crypto_watch_cursor')).length,2);
   assert.equal(finish[0].p_outcome,'OK');
   limited=true;
@@ -206,6 +215,27 @@ test('CF-01 paused and idle ticks skip chain reads; a focused TRON run reads the
   assert.equal(finish[1].p_outcome,'LIMIT');
   assert.equal(calls.filter(p=>p.endsWith('crypto_watch_cursor')).length,2);
   assert.equal(disabledRetries,4);
+  await assert.rejects(tick('HISTORY',{CRYPTO_RPC_TRON_URL:'https://private.example/'}),/TRON_DENIED/);
+  assert.equal(finish[2].p_outcome,'DENIED');
+});
+
+test('CF-01 a partial Solana window resumes and reaches idle without leaving a new partial scan',async()=>{
+  const calls=[],commits=[];
+  const addresses=['owner',...standardSolanaAccounts];
+  const position={floor:1000,ms:30000,end:80000,addresses,i:1,deep:[],inventoryAt:60000};
+  const rpc=async(method,params)=>{
+    if(method==='getGenesisHash')return '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d';
+    if(method==='getSlot')return 30;
+    if(method==='getBlockTime')return 180;
+    assert.equal(method,'getSignaturesForAddress');
+    calls.push(params[0]);return [];
+  };
+  const db=async(name,{p_next})=>{assert.equal(name,'crypto_watch_cursor');commits.push(p_next);return {applied:true};};
+  await runWatcher({network:'SOLANA',db,position,scan:cursor=>scanSolana(cursor,rpc)});
+  assert.deepEqual(commits.map(c=>c.ms),[30000,80000,80000,80000,150000]);
+  assert.equal(commits.at(-1).end,undefined);
+  assert.deepEqual(calls.slice(0,2),standardSolanaAccounts);
+  assert.deepEqual(calls.slice(-2),standardSolanaAccounts);
 });
 
 test('CF-01 ETH fallback verifies chain, avoids a throttled host and never forwards private endpoints',async()=>{

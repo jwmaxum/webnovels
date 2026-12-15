@@ -73,7 +73,10 @@ export function watcherRpc(network,configured,request=json) {
 }
 export async function runWatcher({network,db,scan,position}) {
   if(position===undefined)({position}=await db('crypto_watch_cursor',{p_stream:network}));
-  for(let step=0;step<3;step++){
+  // Finish an interrupted window AND a complete current window. Three pages
+  // alone would leave the same address pending on every subsequent idle tick.
+  const limit=network==='SOLANA' && position?.end ? 5 : network==='TRON' ? 4 : 3;
+  for(let step=0;step<limit;step++){
     const {events,next,caughtUp}=await scan(position);
     const assetsByHash=new Map();
     for(const {hash,asset} of events){
@@ -111,6 +114,22 @@ function fixedHead(call,names){
     return results.get(name);
   };
 }
+
+// Serialize public history requests within one invocation. Calls for the
+// two token inventories otherwise hit the same provider concurrently.
+function paced(call,interval){
+  let next=0,tail=Promise.resolve();
+  return (...args)=>{
+    const result=tail.then(async()=>{
+      const wait=next-Date.now();
+      if(wait>0)await new Promise(resolve=>setTimeout(resolve,wait));
+      next=Date.now()+interval;
+      return call(...args);
+    });
+    tail=result.catch(()=>{});
+    return result;
+  };
+}
 export default {
  async scheduled(event,env) {
   event.noRetry?.();
@@ -138,9 +157,18 @@ export default {
   if(!id || !(worker==='HISTORY'?['TRON','SOLANA'].includes(network):network===worker))
     throw Error('WATCH_CONFIGURATION_REQUIRED');
   const endpoint=env[rpcVar[network]]||defaults[network];
-  const rpc=fixedHead(watcherRpc(network,env[rpcVar[network]],request),
+  const solanaPublic=network==='SOLANA' && publicSolana.includes(endpoint.replace(/\/$/,''));
+  const rpc=fixedHead(watcherRpc(network,env[rpcVar[network]],solanaPublic?paced(request,400):request),
     network==='SOLANA'?['getGenesisHash','getSlot','getBlockTime']:['eth_chainId']);
-  const tron=fixedHead((path,body)=>request(endpoint.replace(/\/$/,'')+path,body?post(body):{}),['/walletsolidity/getnowblock']);
+  const tronBase=endpoint.replace(/\/$/,'');
+  const tronRequest=tronBase===defaults.TRON?paced(request,1100):request;
+  const tron=fixedHead((path,body)=>{
+    const init=body?post(body):{};
+    if(tronBase===defaults.TRON && env.TRONGRID_API_KEY){
+      init.headers={...init.headers,'TRON-PRO-API-KEY':env.TRONGRID_API_KEY};
+    }
+    return tronRequest(tronBase+path,init);
+  },['/walletsolidity/getnowblock']);
   const scan=cursor=>network==='TRON'?scanTron(cursor,tron):network==='SOLANA'?scanSolana(cursor,rpc):scanEvm(network,cursor,rpc);
   let outcome='OK',retry=0;
   try{
