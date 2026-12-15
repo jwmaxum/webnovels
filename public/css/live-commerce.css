@@ -59,12 +59,57 @@
 .wallet-checkout-link { display: grid; gap: .5rem; min-inline-size: 0; }
 .wallet-estimate [hidden] { display: none; }
 .wallet-checkout-link .wallet-alternative { margin: 0; }
+.crypto-topup-section [hidden], .wallet-update:empty { display: none; }
+.wallet-update { font-weight: 600; margin-block: .75rem 0; }
+.wallet-pending { margin-block: 1rem; }
+.wallet-pending-cards { display: grid; gap: .75rem; }
+.wallet-sync, .wallet-history-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .375rem .75rem;
+  padding-block: .5rem;
+}
+.wallet-sync .btn { min-block-size: 2.5rem; white-space: normal; }
+.wallet-pending-card { min-inline-size: 0; border: 1px solid var(--border-strong); border-radius: .65rem; }
+.wallet-pending-card summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  padding: .875rem 1rem;
+  background: var(--bg-subtle);
+  border-radius: inherit;
+  cursor: pointer;
+  scroll-margin-block-start: 8rem;
+}
+.wallet-pending-card summary::after {
+  content: '';
+  inline-size: .45rem;
+  block-size: .45rem;
+  border-inline-end: 2px solid;
+  border-block-end: 2px solid;
+  transform: rotate(45deg);
+}
+.wallet-pending-card[open] summary::after { transform: rotate(225deg); }
+.wallet-pending-card summary:focus-visible, .wallet-sync button:focus-visible {
+  outline: 3px solid var(--border-focus, #6e52ff);
+  outline-offset: 3px;
+}
+.wallet-order-label { display: grid; gap: .2rem; margin-inline-end: auto; min-inline-size: 0; }
+.wallet-order-label strong, .wallet-clock strong { color: var(--selected-fg); }
+.wallet-clock { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.wallet-clock strong { font-size: 1.375rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.wallet-pending-card > p, .wallet-pending-card > button { margin: 0 1rem .75rem; }
+.wallet-new-heading { margin-block: 1.5rem .75rem; font-size: 1.1rem; }
+.wallet-history-row + .wallet-history-row { border-block-start: 1px solid var(--border-default); }
 .wallet-orders { margin-block-start: 1.25rem; padding-block-start: .75rem; border-block-start: 1px solid var(--border-default); }
 .wallet-orders > :first-child { margin-block-start: 0; }
 .wallet-orders > :last-child { margin-block-end: 0; }
-.wallet-orders .crypto-deposit-instructions { display: grid; gap: .75rem 1.5rem; align-items: center; }
-.wallet-orders .crypto-deposit-instructions img { justify-self: center; inline-size: min(100%, 12rem); }
-.wallet-orders .crypto-deposit-instructions p { grid-column: 1 / -1; margin: 0; }
+.wallet-pending .crypto-deposit-instructions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem 1.5rem; align-items: center; border: 0; }
+.wallet-pending .crypto-deposit-instructions img { justify-self: center; inline-size: min(100%, 12rem); }
+.wallet-pending .crypto-deposit-instructions p { grid-column: 1 / -1; margin: 0; }
 @media (min-width: 46rem) {
-  .wallet-orders .crypto-deposit-instructions:has(img) { grid-template-columns: minmax(0, 1fr) 12rem; }
+  .wallet-pending .crypto-deposit-instructions:has(img) { grid-template-columns: minmax(0, 1fr) 12rem; }
 }

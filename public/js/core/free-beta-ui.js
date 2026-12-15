@@ -20,7 +20,7 @@
   details.appendChild(element('p', '입력한 이메일 주소와 스팸함을 확인해주세요. 발송이 지연되면 잠시 기다린 뒤 확인 링크를 열어주세요. 이메일 확인 후 로그인하여 가입 마무리를 진행할 수 있습니다.', null, 'emailHelpCheck'));
   details.appendChild(element('p', '계속 메일을 받지 못하거나 링크가 만료되면 운영자에게 문의해주세요. 문의에 비밀번호나 인증 코드를 포함하지 마세요.', null, 'emailHelpContact'));
   const link = element('a', '운영자에게 문의', null, 'contactSupport');
-  link.href = 'mailto:ultodangto1@gmail.com';
+  link.href = 'mailto:bazier.stage@gmail.com';
   details.appendChild(link);
   form.appendChild(details);
  }
@@ -44,7 +44,7 @@
      notice.appendChild(element('strong', '무료 베타', 'free-beta-badge', 'freeBeta'));
      notice.appendChild(element('p', '무료 회차를 감상할 수 있습니다. 유료 회차는 포인트로 열람하세요.', null, 'freeBetaIntro'));
     }
-    const link=element('a', '문의·오류 제보', null, 'reportIssue');link.href='mailto:ultodangto1@gmail.com';notice.appendChild(link);
+    const link=element('a', '문의·오류 제보', null, 'reportIssue');link.href='mailto:bazier.stage@gmail.com';notice.appendChild(link);
     if(pointsReading()){
      link.id='homePricingHelp';
      const toggle=element('button','회원 1~2화 무료 · 3화부터 포인트','home-pricing-toggle','homePricingSummary');

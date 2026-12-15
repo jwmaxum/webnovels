@@ -169,7 +169,11 @@ test('crypto quotes, order creation, and on-chain EVM/Tron/Solana deposit verifi
   }
   const oRes = await req('/api/v2/crypto/orders', { method: 'POST', body: { tierCode: 'KRW_10000', assetCode: 'USDT_ETH' } });
   assert.equal(oRes.status, 200);
-  assert.equal((await oRes.json()).order.expectedUnits, '7142858');
+  const created = await oRes.json();
+  assert.equal(created.order.expectedUnits, '7142858');
+  assert.equal(created.serverTime, Date.parse('2026-11-28T09:00:00Z'));
+  const summary = await (await req('/api/v2/crypto/summary')).json();
+  assert.equal(summary.serverTime, created.serverTime);
 
   // Verify EVM ERC-20 & Solana native deposits
   const vEvm = await req('/api/v2/crypto/orders/verify', { method: 'POST', body: { orderId: orderIdEvm, txHash: '0x' + 'a'.repeat(64) } });

@@ -2,7 +2,8 @@ import {readFile} from 'node:fs/promises';
 import {setup as foundation} from './stage17-db.mjs';
 export const read=p=>readFile(new URL('../../'+p,import.meta.url),'utf8');
 export const users=['44444444-4444-4444-8444-444444444444','55555555-5555-4555-8555-555555555555','66666666-6666-4666-8666-666666666666'];
-export const privacyMigration='database/launch/045_identity_privacy_notice.sql';
+export const originalPrivacyMigration='database/launch/045_identity_privacy_notice.sql';
+export const privacyMigration='database/launch/099_support_contact_notice.sql';
 export async function setup({currentPrivacy=true}={}){
  const {db}=await foundation();
  try{
@@ -15,7 +16,10 @@ export async function setup({currentPrivacy=true}={}){
   await db.exec(await read('database/authoring/023_author_enrollment.sql'));
   await db.exec(await read('database/launch/004_virtual_accounts.sql'));
   await db.exec(await read('database/launch/014_author_enrollment_accounts.sql'));
-  if(currentPrivacy)await db.exec(await read(privacyMigration));
+  if(currentPrivacy){
+   await db.exec(await read(originalPrivacyMigration));
+   await db.exec(await read(privacyMigration));
+  }
   await db.exec(`update launch_recovery.account_service set enabled=true;
    update authoring.enrollment_settings set enabled=true,mode='LIVE',store_id='store-fixture',channel_key='channel-fixture',
    pg_provider='DANAL',identifier_type='CI',key_version='v1',provider_review_ref='synthetic fixture only',legal_review_ref='synthetic fixture only';`);

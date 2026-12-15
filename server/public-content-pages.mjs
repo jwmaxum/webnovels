@@ -3,7 +3,7 @@ import { adminCmsV2Enabled } from './admin-cms-v2-api.mjs';
 import { noticePath, NOTICES_PATH, POLICY_PAGES, PUBLIC_SITE_ORIGIN } from './public-content-paths.mjs';
 import { SECURITY_HEADERS, withSecurityHeaders } from './security-headers.mjs';
 
-const SUPPORT_EMAIL = 'ultodangto1@gmail.com';
+const SUPPORT_EMAIL = 'bazier.stage@gmail.com';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const coreLinks = [['/company/', 'Help Center'], [NOTICES_PATH, 'Notices'], ...Object.values(POLICY_PAGES)

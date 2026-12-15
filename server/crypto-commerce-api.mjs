@@ -38,7 +38,8 @@ export async function cryptoCommerceApi({ request, env, actor, db, readBody, fai
   if (path === '/api/v2/crypto/summary') {
     if (request.method !== 'GET') fail(405, 'METHOD_NOT_ALLOWED');
     const who = await actor();
-    return rpc('crypto_member_summary', { p_user: who.userId });
+    const summary = await rpc('crypto_member_summary', { p_user: who.userId });
+    return { ...summary, serverTime: now() };
   }
 
   if (path === '/api/v2/crypto/observations') {
@@ -92,7 +93,7 @@ export async function cryptoCommerceApi({ request, env, actor, db, readBody, fai
     const krwPrice = quotes.prices[asset.currency];
     if (!krwPrice) fail(503, 'PRICE_ORACLE_UNAVAILABLE');
     const { unitsStr, amountDecimal } = computeCryptoUnits(tier.krwAmount, krwPrice, asset.decimals);
-    return rpc('crypto_create_order', {
+    const result = await rpc('crypto_create_order', {
       p_user: who.userId,
       p_data: {
         tierCode: tier.code,
@@ -114,6 +115,7 @@ export async function cryptoCommerceApi({ request, env, actor, db, readBody, fai
         decimals: asset.decimals
       }
     });
+    return { ...result, serverTime: now() };
   }
 
   if (path === '/api/v2/crypto/orders/verify') {

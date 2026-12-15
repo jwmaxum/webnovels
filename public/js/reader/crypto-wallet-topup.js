@@ -16,6 +16,8 @@
   let generation = 0;
   let activeRoot = null;
   let refreshTimer;
+  let countdownTimer;
+  let onVisibility;
 
   const enabled = () => window.WEBNOVELS_CONFIG?.cryptoCommerceEnabled === true;
 
@@ -53,10 +55,6 @@
   const label = (key, fallback) => window.ReaderI18n?.t('static.' + key) || fallback;
 
   function depositInstructions(parent, order) {
-    if (!(Date.parse(order.expiresAt) > Date.now())) {
-      el(parent, 'p', label('depositExpired', '주문 유효시간이 지났습니다. 추가로 송금하려면 새 주문을 만드세요.'));
-      return;
-    }
     const card = el(parent, 'section', null, 'crypto-deposit-instructions');
     const fields = el(card, 'dl');
     function field(key, fallback, value) {
@@ -80,6 +78,10 @@
 
   function reset() {
     clearTimeout(refreshTimer);
+    refreshTimer = null;
+    window.clearInterval?.(countdownTimer);
+    if (onVisibility) document.removeEventListener?.('visibilitychange', onVisibility);
+    onVisibility = null;
     generation++;
     if (activeRoot) {
       activeRoot.replaceChildren();
@@ -118,6 +120,11 @@
     }
     const status = copyLabel(heading, 'p', '실시간 코인 시세(KST)를 불러오는 중입니다.', 'text-muted small');
     status.setAttribute('role', 'status');
+    const orderNotice = el(wrap, 'p', '', 'wallet-update');
+    orderNotice.setAttribute('role', 'status');
+    const pendingPanel = el(wrap, 'div', null, 'wallet-pending');
+    pendingPanel.id = 'cryptoPendingOrders';
+    pendingPanel.hidden = true;
 
     const flow=window.PurchaseReturn;
     const returnBox=flow?.current()?el(wrap,'div',null,'collection-quote'):null;
@@ -134,25 +141,41 @@
       stop.type='button';stop.onclick=()=>{if(valid()){flow.cancel();returnControls();}};
     }
     returnControls();
+    // Use the server's clock even if the reader's wall clock is set incorrectly.
+    const elapsed = () => window.performance?.now() ?? Date.now();
+    let timeBase = Date.now() - elapsed();
+    const now = () => timeBase + elapsed();
+    function syncTime(response) {
+      if (Number.isFinite(response.serverTime)) timeBase = response.serverTime - elapsed();
+    }
+    const isOpen = order => order.status === 'PENDING' && Date.parse(order.expiresAt) > now();
     let quotes;
     let summary;
+    let checkedAt;
     try {
       summary = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
       if(!valid()||flow?.reconcile(summary))return;
+      syncTime(summary);
+      checkedAt = now();
       const qRes = await fetch('/api/v2/crypto/quotes', { credentials: 'omit', cache: 'no-store' });
       quotes = await qRes.json();
       if (!qRes.ok) throw Object.assign(Error(quotes.error || 'PRICE_ORACLE_UNAVAILABLE'), { code: quotes.error });
     } catch (err) {
-      if(valid()&&flow?.current()?.order)refreshTimer=setTimeout(()=>{if(valid())void render(root,{isCurrent});},15000);
-      if (valid()) status.textContent = errorText(err);
-      return;
+      if (!valid()) return;
+      status.textContent = errorText(err);
+      if (!summary) {
+        refreshTimer = setTimeout(() => { if (valid()) void render(root, {isCurrent}); }, 15000);
+        return;
+      }
+      // A missing price feed must not hide existing orders or stop deposit checks.
+      quotes = {assets: [], tiers: [], prices: {}};
     }
     if (!valid()) return;
 
     const locale = window.ReaderI18n?.locale?.() || 'en';
     const kstTime = new Intl.DateTimeFormat(locale, {dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Seoul'});
     const formatKst = value => Number.isFinite(Date.parse(value)) ? kstTime.format(new Date(value)) : '—';
-    writeCopy(status, '시세 기준(KST) {time}', {time: formatKst(quotes.quotedAtKst)});
+    if (quotes.quotedAtKst) writeCopy(status, '시세 기준(KST) {time}', {time: formatKst(quotes.quotedAtKst)});
     quotes.assets=(quotes.assets||[]).filter(a=>a.network!=='BSC');
     if(!quotes.assets.length)status.textContent=interfaceCopy('현재 충전 가능한 자산의 시세가 없습니다. 잠시 후 다시 확인해 주세요.');
     const language=(window.ReaderI18n?.locale?.()||'ko').split('-')[0];
@@ -166,7 +189,10 @@
     el(wrap,'p',networkWarning[language]||networkWarning.en,'reserve-warning');
     // This history entry remembers only the selection. Wallet ownership always comes from the server.
     const saved = window.history?.state?.walletSelection;
-    const choice = saved?.owner === owner ? saved : null;
+    const openOrders = (summary.recentOrders || []).filter(isOpen);
+    const resume = openOrders.find(order => order.id === flow?.current()?.order) || openOrders[0];
+    const choice = saved?.owner === owner ? saved :
+      resume && { tier: resume.tierCode, asset: resume.assetCode };
     function rememberSelection(value) {
       try {
         const state = {...window.history.state};
@@ -188,7 +214,9 @@
     const balValue = el(balCard, 'strong', number(summary.balance || 0) + 'P');
     balValue.dir = 'ltr';
 
+    const newOrderTitle = copyLabel(wrap, 'h2', '새 충전 주문', 'wallet-new-heading');
     const checkout = el(wrap, 'div', null, 'wallet-checkout');
+    checkout.hidden = !quotes.assets.length;
     const controls = el(checkout, 'div', null, 'wallet-fields');
     copyLabel(controls, 'label', '충전 금액 티어 선택', 'small').htmlFor = 'cryptoTierSelect';
     const tierSelect = el(controls, 'select', null, 'form-control');
@@ -311,6 +339,8 @@
     const ordersList = el(wrap, 'div', null, 'wallet-orders');
     const tracked = o => Date.parse(o.createdAt) >= Date.parse(summary.watchStartedAt?.[o.network]);
     function applySummary(latest) {
+      syncTime(latest);
+      checkedAt = now();
       summary = latest;
       unavailable = false;
       for (const [i, asset] of quotes.assets.entries()) {
@@ -365,69 +395,204 @@
         }
       }
     }
-    async function refreshOrders() {
-      if (!valid()) return;
-      if (!busy && !document.hidden) {
-        const revision = orderRevision;
-        try {
-          const latest = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
-          if (!valid()) return;
-          if (!busy && revision === orderRevision) {
-            const credited=(latest.recentOrders||[]).filter(o=>o.status==='CREDITED'&&summary.recentOrders?.some(old=>old.id===o.id&&old.status==='PENDING'));
-            if(unavailable)actionFeedback.textContent=interfaceCopy('입금 확인 연결이 복구되었습니다.');
-            applySummary(latest);
-            if(credited.length)actionFeedback.textContent=interfaceCopy('입금 확인 완료 · ')+credited.reduce((n,o)=>n+Number(o.totalPoints),0).toLocaleString('ko-KR')+interfaceCopy('P 지급');
-          }
-        } catch {
-          if(valid()&&!busy&&revision===orderRevision){
-            unavailable=true;updateControls();
-            actionFeedback.textContent=interfaceCopy('입금 상태를 확인할 수 없습니다. 다시 송금하지 마세요. 자동으로 재조회합니다.');
-          }
-        }
+    const syncBar = el(pendingPanel, 'div', null, 'wallet-sync');
+    const lastChecked = el(syncBar, 'span', '', 'small text-muted');
+    const checkBtn = copyLabel(syncBar, 'button', '상태 확인', 'btn btn-outline btn-sm');
+    checkBtn.type = 'button';
+    checkBtn.id = 'cryptoRefreshOrders';
+    const cards = el(pendingPanel, 'div', null, 'wallet-pending-cards');
+    const counters = [];
+    const historyLabels = {
+      CREDITED: '충전 완료', EXPIRED: '주문 기한 만료', CANCELLED: '충전 취소',
+      UNMATCHED_REVIEW: '검토 중', PENDING: '주문 기한 만료'
+    };
+    let refreshing = false;
+    let previousView = '';
+
+    function showLastCheck() {
+      if (unavailable) {
+        lastChecked.textContent = interfaceCopy('확인 불가');
+        return;
       }
-      if (valid()) renderOrders();
+      const time = new Date(checkedAt).toLocaleTimeString(locale);
+      writeCopy(lastChecked, '입금 상태 확인 {time}', {time});
     }
 
-    const renderOrders = () => {
-      ordersList.replaceChildren();
-      orderSelect.replaceChildren();
-      if(valid()&&flow?.reconcile(summary))return;
-      returnControls();
-      const orders = summary.recentOrders || [];
+    async function refreshOrders() {
+      if (!valid() || refreshing) return;
       clearTimeout(refreshTimer);
-      const waiting = orders.filter(o => o.status === 'PENDING');
-      const pending = waiting.filter(o => !tracked(o));
-      verifyBox.hidden = !pending.length;
-      if (unavailable||waiting.some(tracked)||waiting.some(o=>String(o.id)===flow?.current()?.order)) refreshTimer = setTimeout(refreshOrders, 15000);
-      else if(flow?.current()?.order||quotes.assets.some(delayed))refreshTimer=setTimeout(refreshOrders,60000);
-      for (const o of pending) {
-        const opt = el(orderSelect, 'option', `${o.expectedAmountDecimal} ${o.currency} (${o.network}) → ${o.totalPoints.toLocaleString('ko-KR')}P`);
-        opt.value = o.id;
+      if (busy || document.hidden) {
+        refreshTimer = setTimeout(refreshOrders, 15000);
+        return;
       }
-      verifyBtn.disabled = !pending.length;
+      refreshing = true;
+      checkBtn.disabled = true;
+      lastChecked.textContent = interfaceCopy('확인 중');
+      const revision = orderRevision;
+      try {
+        const latest = await window.WebNovelsAuth.api('/api/v2/crypto/summary');
+        if (!valid() || busy || revision !== orderRevision) return;
+        const credited = (latest.recentOrders || []).filter(order =>
+          order.status === 'CREDITED' && summary.recentOrders?.some(old =>
+            old.id === order.id && ['PENDING', 'EXPIRED', 'UNMATCHED_REVIEW'].includes(old.status)));
+        if (unavailable) orderNotice.textContent = interfaceCopy('입금 확인 연결이 복구되었습니다.');
+        applySummary(latest);
+        if (credited.length) {
+          const points = credited.reduce((sum, order) => sum + Number(order.totalPoints), 0);
+          writeCopy(orderNotice, '입금 확인 완료 · {points}P 지급', {points: number(points)});
+        }
+      } catch {
+        if (valid() && !busy && revision === orderRevision) {
+          unavailable = true;
+          updateControls();
+          orderNotice.textContent = interfaceCopy('입금 상태를 확인할 수 없습니다. 다시 송금하지 마세요. 자동으로 재조회합니다.');
+        }
+      } finally {
+        refreshing = false;
+        if (valid()) {
+          checkBtn.disabled = false;
+          renderOrders();
+        }
+      }
+    }
+    checkBtn.onclick = refreshOrders;
+
+    function updateTimers(time = now()) {
+      if (!valid()) {
+        if (generation === seq) reset();
+        return;
+      }
+      for (const {deadline, node} of counters) {
+        const seconds = Math.ceil((deadline - time) / 1000);
+        if (seconds <= 0) {
+          orderNotice.textContent = interfaceCopy('송금 기한이 지났습니다. 이미 송금했다면 다시 보내지 마세요.');
+          renderOrders();
+          return;
+        }
+        const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
+        node.textContent = minutes + ':' + String(seconds % 60).padStart(2, '0');
+      }
+    }
+
+    function pendingCard(order, expanded) {
+      const card = el(cards, 'details', null, 'wallet-pending-card');
+      card.open = expanded;
+      const title = el(card, 'summary');
+      const overview = el(title, 'span', null, 'wallet-order-label');
+      const asset = quotes.assets.find(a => a.network === order.network && a.currency === order.currency);
+      const paused = unavailable || order.network === 'BSC' || !asset || delayed(asset) ||
+        !order.treasuryAddress || !order.expectedAmountDecimal;
+      copyLabel(overview, 'strong', paused ? '입금 감시 지연' : '입금 대기');
+      const amount = order.krwAmount ? '₩' + number(order.krwAmount) + ' · ' : '';
+      el(overview, 'span', amount + number(order.totalPoints) + 'P · ' + order.currency + ' · ' +
+        (networkNames[order.network] || order.network)).dir = 'ltr';
+      const clock = el(title, 'span', null, 'wallet-clock');
+      copyLabel(clock, 'span', '남은 송금 시간', 'small');
+      const timer = el(clock, 'strong');
+      timer.dir = 'ltr';
+      timer.setAttribute('role', 'timer');
+      timer.setAttribute('aria-live', 'off');
+      counters.push({node:timer, deadline:Date.parse(order.expiresAt)});
+
+      if (order.network === 'BSC') {
+        el(card, 'p', networkWarning[language] || networkWarning.en, 'reserve-warning');
+      } else if (paused) {
+        copyLabel(card, 'p', '입금 확인이 지연되고 있습니다. 추가 송금하지 마세요. 이미 보냈다면 자동 확인을 기다리거나 문의해 주세요.', 'reserve-warning');
+      } else {
+        depositInstructions(card, order);
+        if (tracked(order)) copyLabel(card, 'p', '입금 확정 후 포인트가 자동 반영됩니다.', 'small');
+      }
+      const intent = flow?.current();
+      if (intent && intent.order !== String(order.id)) {
+        const choose = el(card, 'button', flow.text('choose'), 'btn btn-outline btn-sm');
+        choose.type = 'button';
+        choose.onclick = () => {
+          if (valid() && isOpen(order)) { flow.bind(order); renderOrders(); }
+        };
+      }
+      return card;
+    }
+
+    const openCards = new Map();
+    function renderOrders() {
+      if (!valid()) return;
+      if (flow?.reconcile(summary)) {
+        if (generation === seq) reset();
+        return;
+      }
+      const orders = summary.recentOrders || [];
+      const renderTime = now();
+      const active = orders.filter(order => order.status === 'PENDING' && Date.parse(order.expiresAt) > renderTime);
+      const bound = flow?.current()?.order;
+      const needsCheck = unavailable || active.length || orders.some(order => order.status === 'UNMATCHED_REVIEW');
+      clearTimeout(refreshTimer);
+      refreshTimer = null;
+      if (needsCheck || bound || quotes.assets.some(delayed) || orders.some(o => o.status === 'PENDING' && tracked(o))) {
+        refreshTimer = setTimeout(refreshOrders, needsCheck ? 15000 : 60000);
+      }
+      if (!refreshing) showLastCheck();
+      // Keep the QR, keyboard focus and expanded orders intact on unchanged responses.
+      const view = JSON.stringify([orders, active.map(o => o.id), bound, unavailable,
+        summary.watchStartedAt, summary.watchDelayedNetworks, summary.ethNativeWatchReady]);
+      if (view === previousView) return;
+      previousView = view;
+      returnControls();
+      const manual = orders.filter(o => o.status === 'PENDING' && !tracked(o));
+      const selectedOrder = orderSelect.value;
+      orderSelect.replaceChildren();
+      for (const order of manual) {
+        const opt = el(orderSelect, 'option', order.expectedAmountDecimal + ' ' + order.currency +
+          ' (' + order.network + ') → ' + number(order.totalPoints) + 'P');
+        opt.value = order.id;
+      }
+      if (manual.some(o => o.id === selectedOrder)) orderSelect.value = selectedOrder;
+      verifyBox.hidden = !manual.length;
+      verifyBtn.disabled = !manual.length;
+
+      pendingPanel.hidden = !active.length;
+      newOrderTitle.hidden = !active.length || checkout.hidden;
+      const expanded = new Map();
+      for (const [id, card] of openCards) expanded.set(id, card.open);
+      openCards.clear();
+      cards.replaceChildren();
+      counters.length = 0;
+      window.clearInterval?.(countdownTimer);
+      const primary = active.find(o => o.id === bound) || active[0];
+      for (const order of active) {
+        const open = expanded.get(order.id) ?? (order === primary);
+        openCards.set(order.id, pendingCard(order, open));
+      }
+      if (active.length) {
+        updateTimers(renderTime);
+        countdownTimer = window.setInterval?.(updateTimers, 1000);
+      }
+
+      ordersList.replaceChildren();
+      const history = orders.filter(order => !active.includes(order));
+      ordersList.hidden = !history.length && !!active.length;
       if (!orders.length) {
         copyLabel(ordersList, 'p', '생성된 코인 충전 주문이 없습니다.', 'text-muted small');
         return;
       }
-      copyLabel(ordersList, 'h3', '최근 코인 충전 주문 내역', 'small');
-      for (const o of orders.slice(0, 10)) {
-        el(ordersList, 'p', `${formatKst(o.quotedAtKst)} KST · ${o.expectedAmountDecimal} ${o.currency} (${o.network}) · ${number(o.totalPoints)}${interfaceCopy('P · 상태:')} ${o.status}`, 'small');
-        if (o.status === 'PENDING') {
-          if(flow?.current()&&flow.current().order!==String(o.id)){
-            const choose=el(ordersList,'button',flow.text('choose'),'btn btn-outline btn-sm');
-            choose.type='button';choose.onclick=()=>{if(valid()){flow.bind(o);renderOrders();}};
-          }
-          const asset=quotes.assets.find(a=>a.network===o.network&&a.currency===o.currency);
-          if(o.network==='BSC'){el(ordersList,'p',networkWarning[language]||networkWarning.en,'small');continue;}
-          if(tracked(o)&&(unavailable||!asset||delayed(asset))){
-            copyLabel(ordersList,'p','입금 확인이 지연되고 있습니다. 추가 송금하지 마세요. 이미 보냈다면 자동 확인을 기다리거나 문의해 주세요.','small');
-            continue;
-          }
-          depositInstructions(ordersList, o);
-          if (tracked(o)) copyLabel(ordersList, 'p', '입금 확정 후 포인트가 자동 반영됩니다.', 'small');
+      if (history.length) copyLabel(ordersList, 'h2', '최근 코인 충전 주문 내역', 'small');
+      for (const order of history.slice(0, 10)) {
+        const row = el(ordersList, 'div', null, 'wallet-history-row');
+        const unknownDeadline = order.status === 'PENDING' && !Number.isFinite(Date.parse(order.expiresAt));
+        const state = unknownDeadline ? '확인 불가' : historyLabels[order.status] || '확인 대기';
+        el(row, 'span', formatKst(order.quotedAtKst) + ' KST · ' + (order.expectedAmountDecimal || '—') +
+          ' ' + order.currency + ' (' + order.network + ') · ' + number(order.totalPoints) + 'P', 'small');
+        copyLabel(row, 'strong', state, 'small');
+        if (unknownDeadline) {
+          copyLabel(row, 'p', '입금 확인이 지연되고 있습니다. 추가 송금하지 마세요. 이미 보냈다면 자동 확인을 기다리거나 문의해 주세요.', 'small');
         }
       }
+    }
+    onVisibility = () => {
+      if (!valid() || document.hidden) return;
+      updateTimers();
+      if (refreshTimer != null) void refreshOrders();
     };
+    document.addEventListener?.('visibilitychange', onVisibility);
     renderOrders();
 
     createBtn.onclick = async () => {
@@ -442,12 +607,20 @@
           body: JSON.stringify({ tierCode: tierSelect.value, assetCode: assetSelect.value })
         });
         if (!valid()) return;
+        syncTime(res);
+        checkedAt = now();
         rememberSelection(false);
         if(flow?.current()&&!flow.current().order)flow.bind(res.order);
         summary.recentOrders = [res.order, ...(summary.recentOrders || [])];
         renderOrders();
-        actionFeedback.textContent = tracked(res.order) ? interfaceCopy('주문이 생성되었습니다. 아래 입금 안내에 따라 보내면 자동으로 확인합니다.')
-          : `주문이 생성되었습니다. ${res.order.expectedAmountDecimal} ${res.order.currency}를 ${res.order.treasuryAddress}로 전송한 뒤 txHash를 검증하세요.`;
+        actionFeedback.textContent = '';
+        orderNotice.textContent = interfaceCopy('주문이 생성되었습니다.');
+        const card = openCards.get(res.order.id);
+        if (card) {
+          card.open = true;
+          card.querySelector?.('summary')?.focus();
+          card.scrollIntoView?.({block:'nearest'});
+        }
       } catch (err) {
         if (!valid()) return;
         actionFeedback.textContent = errorText(err);

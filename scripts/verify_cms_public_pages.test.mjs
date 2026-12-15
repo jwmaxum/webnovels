@@ -95,6 +95,7 @@ test('canonical policy pages and public API move together from the baseline to t
   assert.equal(response.headers.get('Cache-Control'), 'no-store');
   assert.equal(response.headers.get('Access-Control-Allow-Origin'), '*');
   assert.match(html, /data-policy-version="v2"/);
+  assert.ok(html.includes('href="mailto:bazier.stage@gmail.com">bazier.stage@gmail.com</a>'));
   assert.ok(html.includes('Paragraph one.\nParagraph two.'));
   assert.match(html, /Service &lt;terms&gt;/);
   assert.doesNotMatch(html, /data-policy-version="web-2026-12-02"/);

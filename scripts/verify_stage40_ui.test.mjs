@@ -55,7 +55,7 @@ test('index.html exposes Stage 40 crypto top-up elements, hidden default flags, 
 
   assert.ok(html.indexOf('id="walletSignatureNotice"') < html.indexOf('id="btnLinkEvmWallet"'));
   assert.match(html, /서명은 지갑 주소의 소유를 확인[^<]*출금이나 자산 전송 권한을 부여하지 않습니다/);
-  for (const file of ['router.js?v=20261214shelfback', 'crypto-wallet-topup.js?v=20261214walletlink', 'auth-session.js?v=20261204e']) {
+  for (const file of ['router.js?v=20261214shelfback', 'crypto-wallet-topup.js?v=20261215deposit', 'auth-session.js?v=20261204e']) {
     assert.ok(html.includes(file), `Missing ${file}`);
   }
 });
@@ -185,7 +185,7 @@ async function walletCheckout() {
   };
   const state = {user:'reader1', confirmed:true, reject:false, delayed:false};
   const history = {state:{other:1},replaceState(value){this.state=value;}};
-  const ctx = {TextEncoder, console, setTimeout:fn=>{state.poll=fn;},clearTimeout(){}, history,
+  const ctx = {TextEncoder, console, setTimeout:(fn,delay)=>{state.poll=fn;state.delay=delay;return 1;},clearTimeout(){}, history,
     WEBNOVELS_CONFIG:{cryptoCommerceEnabled:true,walletAuthEnabled:true,walletConnectProjectId:'1'.repeat(32)},
     document:{createElement:t=>new Element(t),getElementById:()=>null},
     WebNovelsAuth:{getActor:()=>({userId:state.user}), api:async(path, opts)=>{
@@ -228,8 +228,89 @@ async function walletCheckout() {
   const get = id => findById(root,id);
   function select(id,value){const n=get(id);n.value=value;n.onchange();}
   select('cryptoTierSelect','large');select('cryptoAssetSelect','avax-usdt');
-  return {state,calls,history,ctx,get,render,orders:()=>calls.filter(([path])=>path.endsWith('/orders'))};
+  return {root,state,calls,history,ctx,get,render,orders:()=>calls.filter(([path])=>path.endsWith('/orders'))};
 }
+
+test('pending checkout resumes from the server, expires without polling and reconciles a late credit',async()=>{
+  const f=await walletCheckout();
+  const server=Date.parse('2025-01-01T00:00:00Z');
+  let elapsed=0, tick, onVisible, offline=false, queries=0;
+  f.ctx.performance={now:()=>elapsed};
+  f.ctx.setInterval=(fn,interval)=>{assert.equal(interval,1000);tick=fn;return 123;};
+  f.ctx.clearInterval=()=>{tick=null;};
+  f.ctx.document.addEventListener=(event,fn)=>{if(event==='visibilitychange')onVisible=fn;};
+  f.ctx.document.removeEventListener=(event,fn)=>{if(fn===onVisible)onVisible=null;};
+  const order={
+    id:'pending',tierCode:'large',krwAmount:50000,assetCode:'avax-usdt',network:'AVAX_C',
+    currency:'USDT',totalPoints:55000,expectedAmountDecimal:'35.714286',treasuryAddress:'0x'+'b'.repeat(40),
+    status:'PENDING',createdAt:new Date(server).toISOString(),expiresAt:new Date(server+65000).toISOString()
+  };
+  const summary={
+    balance:0,watchStartedAt:{AVAX_C:'2024-10-01'},linkedWallets:[{chain:'EVM',addressDisplay:'0x1234'}],
+    recentOrders:[order,{...order,id:'past',expiresAt:new Date(server-1).toISOString(),treasuryAddress:'expired-address'}]
+  };
+  f.ctx.WebNovelsAuth.api=async path=>{
+    assert.equal(path,'/api/v2/crypto/summary');
+    ++queries;
+    if(offline)throw Error('connection lost');
+    return structuredClone({...summary,serverTime:server+elapsed});
+  };
+  f.history.state={};
+  await f.render();
+  const panel=f.get('cryptoPendingOrders');
+  const page=f.root.children[0];
+  assert.ok(page.children.indexOf(panel)<page.children.findIndex(n=>n.className==='wallet-checkout'));
+  assert.equal(f.get('cryptoTierSelect').value,'large');
+  assert.equal(f.get('cryptoAssetSelect').value,'avax-usdt');
+  assert.match(panel.textContent,/01:05/);
+  assert.equal(f.state.delay,15000);
+  assert.match(panel.textContent,/35\.714286 USDT/);
+  assert.doesNotMatch(page.textContent,/expired-address|PENDING/);
+  assert.match(page.textContent,/주문 기한 만료/);
+  const card=panel.children[1].children[0];
+  assert.equal(card.open,true);
+  card.open=false;
+  elapsed=6000;tick();
+  assert.match(panel.textContent,/00:59/);
+  assert.equal(queries,1);
+  await f.state.poll();
+  assert.equal(panel.children[1].children[0],card);
+  offline=true;await f.get('cryptoRefreshOrders').onclick();
+  assert.doesNotMatch(panel.textContent,/35\.714286/);
+  assert.match(panel.textContent,/추가 송금하지 마세요/);
+  offline=false;onVisible();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(panel.textContent,/35\.714286 USDT/);
+  assert.equal(panel.children[1].children[0].open,false);
+  elapsed=65000;tick();
+  assert.equal(panel.hidden,true);
+  assert.equal(f.state.delay,60000);
+  assert.equal(tick,null);
+  assert.doesNotMatch(page.textContent,/0xbbbbbb|00:00|expired-address/);
+  assert.match(page.textContent,/이미 송금했다면 다시 보내지 마세요/);
+  order.status='CREDITED';summary.balance=55000;
+  await f.state.poll();
+  assert.match(page.textContent,/입금 확인 완료 · 55,000P 지급/);
+  assert.match(page.textContent,/충전 완료/);
+  f.ctx.CryptoWalletTopup.reset();
+  assert.equal(onVisible,null);
+});
+
+test('a price outage keeps pending status visible but suppresses transfer instructions and new orders',async()=>{
+  const f=await walletCheckout();
+  f.ctx.fetch=async()=>{throw Error('offline');};
+  f.ctx.WebNovelsAuth.api=async()=>({recentOrders:[{
+    id:'active',network:'TRON',currency:'TRX',totalPoints:3000,status:'PENDING',
+    createdAt:new Date().toISOString(),expiresAt:new Date(Date.now()+60000).toISOString(),
+    expectedAmountDecimal:'10',treasuryAddress:'unavailable-address'
+  }],watchStartedAt:{TRON:'2024-10-01'}});
+  await f.render();
+  const panel=f.get('cryptoPendingOrders');
+  assert.equal(panel.hidden,false);
+  assert.match(panel.textContent,/3,000P/);
+  assert.doesNotMatch(f.root.textContent,/unavailable-address/);
+  assert.equal(f.get('cryptoCreateOrderBtn').disabled,true);
+});
 
 for (const button of ['cryptoLinkWallet','cryptoLinkWalletQr']) {
   test(button+' verifies the sending wallet in checkout, preserves the selection and waits for explicit order creation',async()=>{

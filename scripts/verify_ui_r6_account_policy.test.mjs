@@ -174,7 +174,7 @@ for(const policy of policies)test('English policy has accessible navigation, con
  const main=nodes.find(node=>node.tagName==='main'),footer=nodes.find(node=>node.tagName==='footer');
  assert(ids.includes(policy.anchor));
  const links=nodes.filter(node=>node.tagName==='a');
- const contact=links.find(link=>inside(link,main)&&attr(link,'href')?.startsWith('mailto:ultodangto1@gmail.com'));
+ const contact=links.find(link=>inside(link,main)&&attr(link,'href')?.startsWith('mailto:bazier.stage@gmail.com'));
  assert(contact);
  assert.equal(attr(main,'tabindex'),'-1');assert(nodes.find(node=>attr(node,'id')===attr(main,'aria-labelledby')));
  assert.equal(nodes.find(node=>node.tagName==='h1').childNodes[0].value,policy.title);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {setup,users,rpc,consent,verified,read,privacyMigration} from './fixtures/stage34-db.mjs';
+import {setup,users,rpc,consent,verified,read,privacyMigration,originalPrivacyMigration} from './fixtures/stage34-db.mjs';
 import {enrollmentDocuments} from '../server/author-enrollment-policy.mjs';
 
 test('LIVE fixture: same person may enroll distinct IDs and pen names; retries preserve independent ownership',async()=>{
@@ -62,15 +62,19 @@ test('privacy notice rollout preserves old proofs and foreign keys, freezes copy
   const [before,oldBeta,oldKeys]=await Promise.all([receipt(oldProof),beta(),fks()]);
   assert.equal(oldKeys.length,4);
   const oldDoc=(await db.query("select * from authoring.enrollment_documents where id='identity-privacy'")).rows[0];
+  await db.exec(await read(originalPrivacyMigration));
+  const prior=(await db.query("select * from authoring.current_enrollment_documents where id='identity-privacy'")).rows[0];
   await db.exec(await read(privacyMigration));
   await db.exec(await read(privacyMigration));
+  const preserved=(await db.query('select id,version,hash,title,content from authoring.enrollment_documents where id=$1 and version=$2',[prior.id,prior.version])).rows[0];
+  assert.deepEqual(preserved,prior);
   assert.deepEqual(await fks(),oldKeys);assert.deepEqual(await beta(),oldBeta);assert.deepEqual(await receipt(oldProof),before);
   assert.deepEqual((await db.query('select * from authoring.enrollment_documents where id=$1 and version=$2',[oldDoc.id,oldDoc.version])).rows,[oldDoc]);
   const current=(await enrollmentDocuments()).find(d=>d.id==='identity-privacy');
   const active=(await db.query("select * from authoring.current_enrollment_documents where id='identity-privacy'")).rows;
   assert.equal(active.length,1);assert.equal(active[0].version,current.version);assert.equal(active[0].hash,current.hash);assert.equal(active[0].content,current.text);
-  assert.match(current.text,/WebNovels/);assert.match(current.text,/ultodangto1@gmail\.com/);assert.match(current.text,/지갑 정산에는 이 동의가 필요하지 않습니다/);
-  assert.notEqual(current.hash,oldDoc.hash);assert.doesNotMatch(current.text,/얼토당토|bazier\.stage/);
+  assert.match(current.text,/WebNovels/);assert.match(current.text,/bazier\.stage@gmail\.com/);assert.match(current.text,/지갑 정산에는 이 동의가 필요하지 않습니다/);
+  assert.notEqual(current.hash,oldDoc.hash);assert.doesNotMatch(current.text,/얼토당토|ultodangto1/);
   assert.equal((await rpc(db,users[0],'verify',{attemptId:oldProof,fingerprint:'f'.repeat(64),verifiedAt:new Date().toISOString()})).attempt.status,'VERIFIED');
   assert.equal((await rpc(db,users[0],'complete',{attemptId:oldProof,displayName:'이전동의작가'})).completed,true);
   assert.deepEqual(await receipt(oldProof),before);
