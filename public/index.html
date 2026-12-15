@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
   <link rel="stylesheet" href="/css/compact.css?v=20261214search">
-  <link rel="stylesheet" href="/css/collection.css?v=20261206d">
+  <link rel="stylesheet" href="/css/collection.css?v=20261216library">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261215cf01">
   <link rel="stylesheet" href="/css/global-ui.css?v=20261211a">
   <link rel="stylesheet" href="/css/file-picker.css?v=20261211files">
@@ -1137,13 +1137,10 @@
               <div class="library-tab-panel" id="libraryTab-read" role="tabpanel" aria-labelledby="library-tab-read">
                 <div class="library-list" id="libraryReadList"></div>
               </div>
+              <section id="libraryManager" hidden></section>
               <details class="library-tools" id="libraryPurchases" hidden>
                 <summary data-i18n="static.libraryPurchases">Purchases and points</summary>
-                <section id="readerCollection" hidden></section>
-              </details>
-              <details class="library-tools" id="libraryAppeals" hidden>
-                <summary data-i18n="static.appeals">Appeals</summary>
-                <div id="readerAppeals"></div>
+                <section id="readerCollection" role="status" aria-live="polite" aria-atomic="true" hidden></section>
               </details>
               <section id="readerNotificationsPanel" tabindex="-1" class="reader-inbox" aria-label="독자 알림함" hidden>
                 <div class="flex-between mb-2">
@@ -2545,10 +2542,10 @@
   </div>
 
   <!-- Core Architecture Modules -->
-  <script src="/js/core/reader-static-messages.js?v=20261215browse"></script>
+  <script src="/js/core/reader-static-messages.js?v=20261216library"></script>
   <script src="/js/core/reader-feature-messages.js?v=20261214return"></script>
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
-  <script src="/js/core/reader-arabic-messages.js?v=20261215browse"></script>
+  <script src="/js/core/reader-arabic-messages.js?v=20261216library"></script>
   <script src="/js/core/reader-i18n.js?v=20261211a"></script>
   <script src="/js/core/global-messages.js?v=20261215cf03"></script>
   <script src="/js/core/global-ui.js?v=20261212a"></script>
@@ -2558,7 +2555,7 @@
   <script src="/js/core/discovery-insights.js?v=20261211bx6"></script>
   <script src="/js/core/work-languages.js?v=20261211bx5"></script>
   <script src="/js/core/role-modules.js?v=20261215cf03"></script>
-  <script src="/js/core/router.js?v=20261215browse"></script>
+  <script src="/js/core/router.js?v=20261216library"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
   <script src="/js/reader/translation-shelf.js?v=1"></script>
@@ -2571,17 +2568,17 @@
   <script src="/js/reader/crypto-wallet-topup.js?v=20261215deposit"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-collection.js?v=20261216cards"></script>
+  <script src="/js/reader/reader-collection.js?v=20261216library"></script>
   <script src="/js/reader/work-share.js?v=20261211share"></script>
   <script src="/js/reader/reader-discovery.js?v=20261216cards"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
-  <script src="/js/reader/reader-position.js?v=20261215browse"></script>
+  <script src="/js/reader/reader-position.js?v=20261216library"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
   <script src="/js/reader/reader.js?v=20261214search"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261211bx3"></script>
   <script src="/js/reader/reader-hub.js?v=20261214search"></script>
   <script src="/js/reader/reader-work-actions.js?v=20261214shelf"></script>
-  <script src="/js/reader/reader-notifications.js?v=20261204m"></script>
+  <script src="/js/reader/reader-notifications.js?v=20261216library"></script>
   <script src="/js/reader/growth-studio.js?v=122"></script>
   <script src="/js/reader/continue-reading.js?v=20261106ml01"></script>
   <div class="modal-backdrop" id="modalCreatorFiles" role="dialog" aria-modal="true" aria-labelledby="creatorFilesWorkTitle" hidden>
@@ -2747,6 +2744,6 @@
   <script src="/js/core/service-status.js?v=114"></script>
   <script src="/js/core/free-beta-ui.js?v=20261215contact"></script>
   <script src="/js/core/file-picker.js?v=20261211files"></script>
-  <script src="/app.js?v=20261214shelfback"></script>
+  <script src="/app.js?v=20261216library"></script>
 </body>
 </html>

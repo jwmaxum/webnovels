@@ -383,13 +383,6 @@
     }
     window.ReaderCollection?.library(valid);
     const read = document.getElementById('libraryReadList');
-    const appeals = document.getElementById('libraryAppeals');
-    if (appeals) {
-      appeals.hidden = !(window.WebNovelsAppeals?.active() && window.WebNovelsAuth?.getActor()?.reader);
-      appeals.ontoggle = () => {
-        if (valid() && !appeals.hidden && appeals.open) window.WebNovelsAppeals?.mount(document.getElementById('readerAppeals'));
-      };
-    }
     const recent=document.getElementById('libraryContinueList'), favorites=document.getElementById('libraryFavoritesList');
     const authors=document.getElementById('libraryCreatorsList')||document.getElementById('libraryAuthorsList');
     const retry=()=>render(limit);
@@ -444,15 +437,17 @@
         }
         if (read) {
           read.replaceChildren();
-          // Activity contains only readable episodes, newest first. Reuse one
-          // public work per series instead of fetching every episode body.
+          // Activity is newest first, including rereads. A finished episode qualifies
+          // the work for Read, but its current position can be in a different episode.
           const titles = new Map(entries.filter(Boolean).map(({work}) => [String(work.id), work]));
-          const finished = (activity.readingHistory || []).filter(item => Number(item.progress) >= 90);
-          const page = finished.slice(0, limit);
+          const readIds = new Set((activity.readingHistory || [])
+            .filter(item => Number(item.progress) >= 90).map(item => String(item.workId)));
+          const readWorks = history.filter(item => readIds.has(String(item.workId)));
+          const page = readWorks.slice(0, limit);
           // A reader may have started many more works since the last finished
           // episode. Resolve only the missing titles, never the paid text.
           const uniquePage = new Set(history.slice(0, limit).map(item => String(item.workId)));
-          const older = [...new Set(page.map(item => String(item.workId)))].filter(id => !uniquePage.has(id));
+          const older = page.map(item => String(item.workId)).filter(id => !uniquePage.has(id));
           for (let i = 0; i < older.length; i += 4) {
             await Promise.all(older.slice(i, i+4).map(async id => {
               const work = await visibleWork(id);
@@ -470,8 +465,8 @@
             row.onclick = () => { if (valid()) window.openReaderDirect(work.id, item.episodeNumber); };
             read.append(row);
           }
-          if (!read.children.length) message(read, finished.length ? '이어볼 수 있는 공개 회차가 없습니다.' : 'static.readEmpty');
-          more(read, finished.length > limit);
+          if (!read.children.length) message(read, readWorks.length ? '이어볼 수 있는 공개 회차가 없습니다.' : 'static.readEmpty');
+          more(read, readWorks.length > limit);
         }
         count(groups[0],history.length);
       } catch(error) {
@@ -506,12 +501,12 @@
     generation++;renderedLimit=20;savedRow=null;
     historyEntries.clear(); returning=null; searchEntry=null;
     prepareSearch(null, null);
-    for (const id of ['libraryPurchases','libraryAppeals']) {
-      const tools = document.getElementById(id);
-      if (tools) { tools.ontoggle = null; tools.open = false; tools.hidden = true; }
+    const tools = document.getElementById('libraryPurchases');
+    if (tools) { tools.ontoggle = null; tools.open = false; tools.hidden = true; }
+    for (const id of ['readerCollection','libraryManager']) {
+      const section=document.getElementById(id);
+      if(section){section.replaceChildren();section.hidden=true;}
     }
-    const shelf=document.getElementById('readerCollection');
-    if(shelf){shelf.replaceChildren();shelf.hidden=true;}
     document.getElementById('collectionSummary')?.replaceChildren();
     window.ReaderCollection?.clearLabels();
     for(const id of ['libraryContinueList','libraryReadList','libraryFavoritesList','libraryCreatorsList','libraryAuthorsList']){

@@ -108,26 +108,13 @@ export async function readerExperienceV2Api({ request, env, actor, db, readBody,
     if (method === 'POST') {
       const body = await readBody(request);
       const action = body.action;
-      if (!['mark-read', 'mark-all-read', 'enqueue'].includes(action)) {
+      if (!['mark-read', 'mark-all-read'].includes(action)) {
         fail(400, 'INVALID_NOTIFICATION');
       }
       let pData = {};
       if (action === 'mark-read') {
         if (typeof body.id !== 'string' || !UUID_RE.test(body.id)) fail(400, 'INVALID_NOTIFICATION');
         pData = { id: body.id };
-      } else if (action === 'mark-all-read') {
-        pData = {};
-      } else if (action === 'enqueue') {
-        if (!['NEW_EPISODE', 'COMMENT_REPLY', 'SYSTEM'].includes(body.kind)) fail(400, 'INVALID_NOTIFICATION');
-        pData = {
-          ...(body.targetUserId != null ? { targetUserId: String(body.targetUserId) } : {}),
-          ...(body.kind != null ? { kind: String(body.kind) } : {}),
-          ...(body.workId != null ? { workId: String(body.workId) } : {}),
-          ...(body.episodeId != null ? { episodeId: String(body.episodeId) } : {}),
-          ...(body.title != null ? { title: String(body.title) } : {}),
-          ...(body.body != null ? { body: String(body.body) } : {}),
-          ...(body.linkPath != null ? { linkPath: String(body.linkPath) } : {})
-        };
       }
       const res = await db('rpc/stage43_reader_notifications', {}, {
         method: 'POST',

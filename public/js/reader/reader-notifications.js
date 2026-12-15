@@ -11,16 +11,8 @@
 
 
   const $ = id => document.getElementById(id);
-  const SAFE_PATH_RE = /^\/(?!\/)[A-Za-z0-9/_?=&%-]*$/;
-  const KIND_LABEL = {
-    NEW_EPISODE: '새 회차',
-    COMMENT_REPLY: '댓글 답글',
-    SYSTEM: '시스템'
-  };
-
   const copy={
     manage:['Work alerts','작품별 알림 설정','作品別通知','作品通知设置','إعدادات إشعارات الأعمال'],
-    restored:['Available again','다시 열람 가능','再公開','恢复阅读','متاح مجددًا'],
     more:['Earlier notifications','이전 알림 더 보기','以前の通知','更早的通知','إشعارات أقدم'],
     failed:['Could not update notifications. Try again.','알림을 갱신하지 못했습니다. 다시 시도해 주세요.','通知を更新できませんでした。','无法更新通知。','تعذر تحديث الإشعارات.'],
     inbox:['Notifications','알림','通知','通知','الإشعارات'],
@@ -30,11 +22,10 @@
     unread:['Unread','읽지 않은 알림','未読','未读','غير مقروء'],
     read:['All caught up.','모든 알림을 확인했습니다.','すべて既読です。','全部已读。','تمت قراءة الكل.'],
     NEW_EPISODE:['New episode','새 회차','新着エピソード','新章节','فصل جديد'],
-    COMMENT_REPLY:['Reply','댓글 답글','返信','回复','رد'],
-    SYSTEM:['System','시스템','システム','系统','النظام']
+    NEW_WORK:['New work','작가 신작','新作','作者新作','عمل جديد']
   };
   const locale=()=>window.ReaderI18n?.locale?.()||'en';
-  const text=key=>copy[key]?.[['en','ko','ja','zh','ar'].indexOf(locale().split('-')[0])]||copy[key]?.[0]||KIND_LABEL[key]||'Notification';
+  const text=key=>copy[key]?.[['en','ko','ja','zh','ar'].indexOf(locale().split('-')[0])]||copy[key]?.[0]||'Notification';
   function localize(){
     for(const id of ['readerNotificationsLabel','readerNotificationsHeading','btnNotificationsMarkAll']){
       const el=$(id);if(el)el.textContent=text(id==='btnNotificationsMarkAll'?'mark':'inbox');
@@ -75,8 +66,9 @@
     }
   }
 
-  function safePath(path) {
-    return typeof path === 'string' && SAFE_PATH_RE.test(path) ? path : '/';
+  function safePath(item) {
+    const pattern=item.kind==='NEW_WORK'?/^\/works\/[1-9]\d{0,18}$/:/^\/read\/[1-9]\d{0,18}\/[1-9]\d*$/;
+    return typeof item.linkPath==='string' && pattern.test(item.linkPath) ? item.linkPath : '/';
   }
 
   function setStatus(text) {
@@ -116,7 +108,7 @@
 
       const meta = node('div', null, 'notification-meta');
       meta.append(
-        node('span', text(item.restored?'restored':item.kind)+(item.isRead?'':' · '+text('unread')), 'notification-kind-badge'),
+        node('span', text(item.kind)+(item.isRead?'':' · '+text('unread')), 'notification-kind-badge'),
         node('span', formatTime(item.createdAt), 'text-muted small')
       );
 
@@ -148,7 +140,7 @@
       }
     }
     if(epoch!==generation||!hasActor())return;
-    const target = safePath(item.linkPath);
+    const target = safePath(item);
     if (typeof window.navigateTo === 'function') {
       window.navigateTo(target);
     }
@@ -205,7 +197,9 @@
       only=unreadOnly;
       const previous=before?items.length:0;
       next=data?.next||null;
-      items=(before?items:[]).concat(Array.isArray(data?.notifications)?data.notifications:[]);
+      const releases=(Array.isArray(data?.notifications)?data.notifications:[])
+        .filter(item=>!item?.restored && ['NEW_WORK','NEW_EPISODE'].includes(item?.kind));
+      items=(before?items:[]).concat(releases);
       unreadCount = Number.isFinite(Number(data?.unreadCount)) ? Number(data.unreadCount) : 0;
       setStatus(unreadCount>0?text('unread')+' '+unreadCount:text('read'));
       renderList();

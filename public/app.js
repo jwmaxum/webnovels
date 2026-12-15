@@ -99,7 +99,6 @@ function bindWebNovelsEvents() {
       if(window.location.pathname!==path)window.history.pushState({path},'',path);
     }
     window.ReaderLibrary?.revealSavedRow?.(tabName);
-    if(tabName==='appeals')window.WebNovelsAppeals?.mount(document.getElementById('readerAppeals'));
   };
   window.selectReaderLibraryTab=name=>{
     const tab=libraryTabs().find(item=>item.dataset.libraryTab===name&&!item.hidden);

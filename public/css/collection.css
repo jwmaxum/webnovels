@@ -1,5 +1,20 @@
-#readerCollection { margin-block-end:16px; padding:14px; border:1px solid #c6cbcd; border-radius:12px; background:#fff; color:#292b2b; }
-#readerCollection h2 { font-size:1.12rem; margin:0; }
+/* Keep the most recent payment and the live balance separate from library tools. */
+#readerCollection:not([hidden]) {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 20px;
+  padding: 14px 16px; background: var(--bg-elevated); color: var(--text-primary);
+  border: 1px solid var(--border-default); border-radius: 10px; font-variant-numeric: tabular-nums;
+}
+.library-last-payment, .library-balance { display: grid; align-content: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.library-last-payment { flex: 1 1 14rem; }
+.library-payment-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.library-payment-label, .library-payment-meta { font-size: .875rem; color: var(--text-secondary); }
+.library-payment-meta bdi { font-weight: 600; color: var(--text-primary); }
+.library-balance bdi { color: var(--selected-fg); font-size: 1.25rem; font-weight: 700; }
+.library-manager-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.library-extra-tools summary { cursor: pointer; min-height: 44px; align-content: center; color: var(--selected-fg); }
+#libraryManager { scroll-margin-block-start: 8rem; }
+#libraryManager { margin-block-end:16px; padding:14px; border:1px solid #c6cbcd; border-radius:12px; background:#fff; color:#292b2b; }
+#libraryManager h2 { font-size:1.12rem; margin:0; }
 .collection-note { margin-block:6px; line-height:1.48; overflow-wrap:anywhere; }
 .collection-entry { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding-block:6px; border-block-start:1px solid #ecedee; }
 .collection-entry .btn { min-height:44px; white-space:normal; }
@@ -8,12 +23,12 @@
 .collection-work:focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }
 .collection-label { display:inline-block; background:#feeefa; color:#4f1d45; border-radius:6px; padding:4px 8px; font-weight:700; }
 #collectionSummary:not(:empty) { margin-block:10px; }
-#readerCollection [hidden] { display:none; }
+#libraryManager [hidden] { display:none; }
 .reader-unlock-option,.reader-unlock-bundle-btn,.discovery-episode-meta { height:auto; white-space:normal; overflow-wrap:anywhere; line-height:1.4; }
 .collection-filters { display:flex; flex-wrap:wrap; gap:6px; margin-block:10px; }
 .collection-filters button,.collection-buy button { min-height:44px; white-space:normal; }
 .collection-filters [aria-pressed="true"] { background:#8f357c; color:white; border-color:#8f357c; }
-#readerCollection :focus-visible,.collection-buy :focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }
+#libraryManager :focus-visible,.collection-buy :focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }
 .collection-status,.collection-entry,.collection-quote { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .collection-entry time { font-size:.875rem; color:#606567; }
 .collection-title { flex:1 1 14rem; min-width:0; }
@@ -34,7 +49,7 @@
 .reader-inbox h2 { margin:0; margin-inline-end:auto; font-size:1.12rem; }
 .reader-inbox button { min-height:44px; white-space:normal; }
 .reader-inbox:focus-visible,.reader-inbox :focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }
-.reader-inbox [aria-pressed=true],#readerCollection .collection-entry [aria-pressed=true] { background:#feeefa; color:#4f1d45; border-color:#8f357c; }
+.reader-inbox [aria-pressed=true],#libraryManager .collection-entry [aria-pressed=true] { background:#feeefa; color:#4f1d45; border-color:#8f357c; }
 .reader-inbox .notification-item { display:grid; grid-template-columns:minmax(10rem,28%) minmax(0,1fr); gap:12px; align-items:center; padding:8px 12px; border-block-start:1px solid #ecedee; border-inline-start:3px solid transparent; }
 .reader-inbox .is-unread { background:#fef6fc; border-inline-start-color:#8f357c; }
 .reader-inbox .notification-meta { display:grid; gap:2px; font-size:.875rem; }
@@ -65,13 +80,13 @@
 .folder-editor summary { cursor:pointer; padding:11px 12px; min-height:44px; border-radius:8px; background:#f5f6f6; color:#292b2b; font-weight:600; }
 .folder-editor[open] { flex-basis:100%; padding:8px; border:1px solid #c6cbcd; border-radius:10px; }
 .folder-editor p:empty { display:none; }
-#readerCollection .fresh-episodes { color:#4f1d45; background:#feeefa; border-color:#8f357c; font-weight:700; }
-#readerCollection .collection-entry { padding-block:12px; }
-#readerCollection .collection-work { min-inline-size:0; }
+#libraryManager .fresh-episodes { color:#4f1d45; background:#feeefa; border-color:#8f357c; font-weight:700; }
+#libraryManager .collection-entry { padding-block:12px; }
+#libraryManager .collection-work { min-inline-size:0; }
 #libraryManageFavorites { min-height:44px; white-space:normal; }
 @media(max-width:540px){
   .favorite-tools>div,.folder-editor,.folder-editor .shelf-tools>* { flex-basis:100%; }
-  #readerCollection .collection-entry .btn { max-inline-size:100%; height:auto; }
+  #libraryManager .collection-entry .btn { max-inline-size:100%; height:auto; }
 }
 
 #personalReaderHome:not([hidden]) { margin-block:12px 20px; }

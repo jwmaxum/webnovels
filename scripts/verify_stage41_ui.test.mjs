@@ -66,24 +66,50 @@ test('index.html mounts #readerUnlockSheet inside #view-reader and loads reader-
   const readerIdx = scripts.findIndex(s => s.startsWith('/js/reader/reader.js?v='));
   const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261211bx3');
   assert.ok(readerIdx >= 0 && sheetIdx === readerIdx + 1);
-  assert.ok(html.includes('/js/reader/reader-position.js?v=20261215browse'));
+  assert.ok(html.includes('/js/reader/reader-position.js?v=20261216library'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
 });
 
-test('collapsed purchase history defers requests, and alerts open the drawer directly',async()=>{
-  const box=new Element(), drawer=new Element('details'),calls=[];
-  drawer.id='libraryPurchases';
-  const ctx={document:{getElementById:id=>({readerCollection:box,libraryPurchases:drawer})[id],createElement:tag=>new Element(tag)},
-    WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{getActor:()=>({userId:'reader'}),api:async path=>{
-      calls.push(path);return {works:[]};
+test('Purchases and points shows only the latest confirmed payment and current ledger balance',async()=>{
+  const box=new Element(), drawer=new Element('details'),manager=new Element(),calls=[];
+  let userId='reader',locale='en',history;
+  const ctx={document:{getElementById:id=>({readerCollection:box,libraryPurchases:drawer,libraryManager:manager})[id],createElement:tag=>new Element(tag)},
+    WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},ReaderI18n:{locale:()=>locale},
+    WebNovelsAuth:{getActor:()=>({userId}),api:async path=>{
+      calls.push(path);return path.includes('/history')?history(path):{works:[]};
     }}};
   ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
   ctx.ReaderCollection.library(()=>true);
-  assert.equal(drawer.hidden,false);
+  assert.equal(drawer.hidden,false);assert.equal(manager.hidden,true);
   assert.equal(calls.length,0);
+  const at='2026-12-01T08:15:00Z';
+  history=()=>({balance:870,entries:[{kind:'ADMIN_ADJUSTMENT',delta:-30,at},{kind:'EPISODE_SPEND',title:'<b>Novel</b>',episode:3,delta:-100,balance:900,at},
+    {kind:'CRYPTO_DEPOSIT_CREDIT',delta:1000,at}]});
+  drawer.open=true;
+  await drawer.ontoggle();
+  assert.deepEqual(calls,['/api/v2/entitlements/history?filter=all']);
+  assert.match(box.textContent,/<b>Novel<\/b>#3-100P/);
+  assert.match(box.textContent,/Balance870P/);
+  assert.doesNotMatch(box.textContent,/900P|1,000P|My books|Purchases|history|Apply/);
+  assert.equal(findAll(box,n=>['BUTTON','A','FORM','SELECT','INPUT'].includes(n.tagName)).length,0);
+  history=path=>path.includes('before=older')
+    ?{balance:1000,entries:[{kind:'ADMIN_UNMATCHED_CREDIT',delta:5000,at}]}
+    :{balance:4900,entries:[{kind:'REFUND_DEBIT',delta:-100,at}],next:'older'};
+  locale='ko';await drawer.ontoggle();
+  assert.match(box.textContent,/최근 결제충전\+5,000P/);assert.match(box.textContent,/잔액4,900P/);
+  for(const lang of ['en','ko','ja','zh-Hans','ar']){
+    locale=lang;history=()=>({balance:0,entries:[]});await drawer.ontoggle();
+    assert.match(box.textContent,/P$/);assert.doesNotMatch(box.textContent,/undefined|NaN|Novel/);
+  }
+  locale='en';history=()=>Promise.reject(Error('offline'));await drawer.ontoggle();
+  assert.match(box.textContent,/Could not load/);assert.doesNotMatch(box.textContent,/0P/);
+  let release;history=()=>new Promise(resolve=>{release=resolve;});
+  const loading=drawer.ontoggle();userId='second';release({balance:555,entries:[]});await loading;
+  assert.doesNotMatch(box.textContent,/555P/);
+  userId='reader';drawer.open=false;await drawer.ontoggle();
   ctx.ReaderCollection.showAlerts();
-  assert.equal(drawer.open,true);
-  drawer.ontoggle();
+  assert.equal(manager.hidden,false);
+  assert.equal(drawer.open,false);
   assert.equal(calls.filter(path=>path.includes('filter=alerts')).length,1);
 });
 
@@ -295,7 +321,8 @@ test('collection, account switching and remaining balances in five locales',asyn
   const shelf=new Element(),summary=new Element();
   let user='first',locale='en';
   const data={works:[{id:'31',title:'Book',paid:3,owned:3,complete:true,grants:{3:'OWN'}}],policy:{ownPricePoints:120}};
-  const ctx={document:{getElementById:()=>shelf,createElement:tag=>new Element(tag)},
+  const shortcut=new Element('button');
+  const ctx={document:{getElementById:id=>({libraryManager:shelf,libraryManageFavorites:shortcut})[id],createElement:tag=>new Element(tag)},
     WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},ReaderI18n:{locale:()=>locale},
     WebNovelsAuth:{getActor:()=>({userId:user}),api:async()=>data}};
   ctx.window=ctx;vm.createContext(ctx);
@@ -310,7 +337,7 @@ test('collection, account switching and remaining balances in five locales',asyn
   locale='en';
   assert.equal(collection.cost(150,120),'Balance after purchase 30P');
   assert.equal(collection.cost(50,120),'Additional points needed 70P');
-  collection.library(()=>true);await new Promise(resolve=>setImmediate(resolve));
+  collection.library(()=>true);shortcut.onclick();await new Promise(resolve=>setImmediate(resolve));
   assert.match(shelf.textContent,/Complete collection/);
   const stale=await collection.detail('31');user='second';stale.render(summary);
   assert.equal(summary.textContent,'');assert.equal(stale.label(3),'');
@@ -319,7 +346,8 @@ test('collection, account switching and remaining balances in five locales',asyn
 test('shelf filters, purchase history, private references and explicit remaining purchase confirmation',async()=>{
   const shelf=new Element(),calls=[],orders=[],support=[];
   const book={id:'31',title:'Book',owned:2,paid:5,total:7,read:1,firstMissing:5,missing:3};
-  const ctx={document:{getElementById:()=>shelf,createElement:tag=>new Element(tag)},
+  const shortcut=new Element('button');
+  const ctx={document:{getElementById:id=>({libraryManager:shelf,libraryManageFavorites:shortcut})[id],createElement:tag=>new Element(tag)},
     WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},BetaSupport:{open:x=>support.push(x)},
     WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async path=>{
       calls.push(path);
@@ -332,7 +360,7 @@ test('shelf filters, purchase history, private references and explicit remaining
   ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
   const tick=()=>new Promise(resolve=>setImmediate(resolve));
   const button=label=>findAll(shelf,n=>n.tagName==='BUTTON'&&n.textContent.startsWith(label))[0];
-  ctx.ReaderCollection.library(()=>true);await tick();
+  ctx.ReaderCollection.library(()=>true);shortcut.onclick();await tick();
   await button('Buy remaining').onclick();
   assert.equal(orders.length,0);assert.match(shelf.textContent,/5–6, 8/);assert.match(shelf.textContent,/Balance after purchase 700P/);
   await button('Confirm purchase').onclick();await tick();
@@ -347,9 +375,10 @@ test('shelf filters, purchase history, private references and explicit remaining
 
 test('dashboard switches work alerts, links the latest episode and exports every filtered page safely',async()=>{
   const box=new Element(),calls=[];
+  const shortcut=new Element('button');
   let blob,clicked=false;
   const ctx={Blob,setTimeout:fn=>fn(),URL:{createObjectURL:b=>{blob=b;return 'blob:local';},revokeObjectURL:()=>{}},
-    document:{getElementById:()=>box,createElement:tag=>Object.assign(new Element(tag),{click:()=>{clicked=true;}})},
+    document:{getElementById:id=>({libraryManager:box,libraryManageFavorites:shortcut})[id],createElement:tag=>Object.assign(new Element(tag),{click:()=>{clicked=true;}})},
     WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},
     WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async(path,opts)=>{
       calls.push(path);
@@ -361,14 +390,17 @@ test('dashboard switches work alerts, links the latest episode and exports every
         const second=path.includes('before=older');
         return {balance:100,entries:[{id:second?'last':'first',kind:'EPISODE_SPEND',title:' =SUM(1,2)',at:'2026-12-01',delta:-100,balance:100}],next:second?null:'older'};
       }
-      return {works:[{id:'13',title:'Moon',latest:7,total:7,paid:5,owned:1,alerts:true}]};
+      return {works:[{id:'13',title:'Moon',latest:7,total:7,paid:5,owned:1,resume:2,percent:50,alerts:true}]};
     }}};
   ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
   const tick=()=>new Promise(resolve=>setImmediate(resolve));
   const button=text=>findAll(box,n=>n.tagName==='BUTTON'&&n.textContent.startsWith(text))[0];
-  ctx.ReaderCollection.library(()=>true);await tick();
-  assert.ok(findAll(box,n=>n.href==='/read/13/7').length);
+  ctx.ReaderCollection.library(()=>true);ctx.ReaderCollection.showAlerts();await tick();
+  assert.equal(findAll(box,n=>n.href==='/read/13/7').length,0);
+  assert.ok(findAll(box,n=>n.className==='library-extra-tools'&&n.hidden).length);
   const toggle=button('Work alerts');await toggle.onclick();assert.equal(toggle.attrs['aria-pressed'],'false');
+  shortcut.onclick();await tick();
+  assert.ok(findAll(box,n=>n.href==='/read/13/7').length);
   button('Point history').onclick();await tick();
   findAll(box,n=>n.type==='date')[0].value='2026-12-01';
   await button('Download CSV').onclick();
@@ -378,7 +410,7 @@ test('dashboard switches work alerts, links the latest episode and exports every
 
 test('unpaid favorites expose filing, new episodes, saved progress and dashboard alert controls',async()=>{
  const box=new Element(),calls=[];
- const ctx={document:{getElementById:()=>box,createElement:tag=>new Element(tag)},
+ const ctx={document:{getElementById:id=>id==='libraryManager'?box:null,createElement:tag=>new Element(tag)},
   WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async(path,opts)=>{
    calls.push([path,opts]);if(opts)return path.endsWith('/alerts')?{enabled:false}:{folder:'Night'};
    if(path.endsWith('/suggestions'))return {works:[]};

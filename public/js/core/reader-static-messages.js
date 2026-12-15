@@ -78,7 +78,7 @@
     mystery: ['미스터리', 'Mystery', 'ミステリー', '悬疑'],
     readHistory: ['읽은 작품', 'Read', '既読', '已读'],
     readEpisode: ['{number}화 · {progress}% 읽음', 'Episode {number} · {progress}% read', '第{number}話 · {progress}% 既読', '第{number}话 · 已读 {progress}%'],
-    readEmpty: ['90% 이상 읽은 회차가 여기에 표시됩니다.', 'Episodes you’ve read at least 90% of will appear here.', '90%以上読んだエピソードがここに表示されます。', '已读 90% 以上的章节会显示在这里。'],
+    readEmpty: ['한 회차를 90% 이상 읽으면 작품별 마지막 독서 위치가 표시됩니다.', 'Once you read 90% of an episode, your latest position in that work appears here.', '1話を90%以上読むと、その作品で最後に読んだ位置が表示されます。', '读完任一章节的 90% 后，这里会显示该作品的最近阅读位置。'],
     libraryPurchases: ['구매·포인트 내역', 'Purchases and points', '購入・ポイント履歴', '购买与积分记录'],
     romance: ['로맨스', 'Romance', 'ロマンス', '言情'],
     romanticFantasy: ['로맨스 판타지', 'Romantic fantasy', 'ロマンスファンタジー', '奇幻言情'],

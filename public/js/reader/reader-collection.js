@@ -30,9 +30,9 @@
     confirmFolder:['Move all works to Unfiled?','모든 작품을 미분류로 이동할까요?','すべて未分類に移動しますか？','全部移至未分类？','نقل جميع الأعمال إلى غير المصنفة؟'],
     unfollow:['Unfollow','관심 해제','お気に入り解除','取消关注','إلغاء المتابعة'],
     confirmStop:['Unfollow? Purchases and their alert settings stay.','관심 등록을 해제할까요? 구매와 소장 알림 설정은 유지됩니다.','解除しますか？購入とその通知設定は残ります。','取消关注？购买及其通知设置保留。','إلغاء المتابعة؟ تبقى المشتريات وإعدادات إشعاراتها.'],
-    followHelp:['Use the heart on a work to follow new episodes before buying. Manage alerts in your library.','구매 전에도 작품의 하트를 누르면 새 회차를 구독합니다. 서재에서 알림을 설정하세요.','購入前でもハートで新着を購読できます。通知は本棚で設定できます。','购买前也可点爱心关注更新，在书架管理通知。','اضغط القلب لمتابعة الفصول قبل الشراء. أدِر الإشعارات في مكتبتك.'],
+    followHelp:['Save works with the heart. Reading a work starts new episode alerts.','하트로 관심 작품에 저장합니다. 읽기 시작한 작품은 새 회차 알림을 받습니다.','ハートでお気に入りに保存できます。読み始めた作品の新着通知が届きます。','点爱心收藏作品。开始阅读后即可收到新章节通知。','احفظ الأعمال بالقلب. تبدأ إشعارات الفصول الجديدة عند القراءة.'],
     freshHelp:['Episodes released since you followed or bought the work, with no saved reading activity. Opening a notification does not clear this count.','관심 등록 또는 첫 구매 이후 발행된 회차 중 읽기 기록이 없는 회차입니다. 알림을 읽어도 이 수는 유지됩니다.','登録・購入後に公開され、読書記録がない話です。通知の既読とは別です。','关注或购买后发布且无阅读记录的章节。阅读通知不影响计数。','فصول صدرت بعد المتابعة أو الشراء بلا سجل قراءة. قراءة الإشعار لا تغير العدد.'],
-    settings:['Choose new episode and restored purchase alerts for each work.','관심·소장 작품별 새 회차와 구매 회차 열람 재개 알림을 설정하세요.','作品別に新着・再公開通知を設定できます。','按作品设置更新和恢复阅读通知。','اضبط إشعارات الفصول الجديدة وعودة المشتريات لكل عمل.'],
+    settings:['Manage new episode alerts for works you’re reading. Follow an author for new works.','읽고 있는 작품별로 새 회차 알림을 설정하세요. 작가를 팔로우하면 신작 알림을 받습니다.','読んでいる作品の更新通知を設定できます。作者をフォローすると新作が通知されます。','设置正在阅读的作品的新章节通知。关注作者即可收到新作通知。','اختر إشعارات الفصول الجديدة للأعمال التي تقرؤها. تابع المؤلف لتصلك أعماله الجديدة.'],
     picks:['Based on favorites, purchases and recent reads','관심·구매·최근 독서 기반 추천','お気に入り・購入・最近の読書から','根据关注、购买和近期阅读推荐','بناءً على المتابعة والمشتريات والقراءة الأخيرة'],
     latest:['Latest','최신 회차','最新話','最新章节','أحدث فصل'],
     search:['Title or author','제목 또는 작가','タイトル・作者','书名或作者','العنوان أو المؤلف'],
@@ -55,6 +55,12 @@
     books:['My books','내 작품 목록','本棚','我的书架','كتبي'],
     purchases:['Purchases','구매 내역','購入履歴','购买记录','سجل الشراء'],
     ledger:['Point history','포인트 장부','ポイント履歴','积分明细','سجل النقاط'],
+    lastPayment:['Latest payment','최근 결제','直近の決済','最近付款','آخر دفعة'],
+    episodePurchase:['Episode purchase','회차 구매','エピソード購入','章节购买','شراء فصل'],
+    noPayment:['No payments yet.','아직 결제 내역이 없습니다.','決済履歴はありません。','暂无付款记录。','لا توجد مدفوعات بعد.'],
+    paymentError:['Could not load payments or balance. Reopen to retry.','결제 내역과 잔액을 불러오지 못했습니다. 다시 펼쳐 주세요.','決済履歴と残高を取得できません。もう一度開いてください。','无法获取付款记录和余额，请重新展开。','تعذّر تحميل الدفعات والرصيد. أعد فتح القسم للمحاولة.'],
+    close:['Close','닫기','閉じる','关闭','إغلاق'],
+    moreTools:['More library tools','서재 관리 도구 더 보기','その他の本棚ツール','更多书架工具','أدوات المكتبة الأخرى'],
     balance:['Balance','잔액','残高','余额','الرصيد'],
     read:['Read','읽은 회차','既読','已读','تمت القراءة'],
     unavailable:['Some purchased episodes are unavailable. Your purchase record is retained.','일부 구매 회차의 열람이 제한되어 있습니다. 구매 기록은 유지됩니다.','一部の購入話は閲覧できません。購入記録は保持されます。','部分已购章节暂不可读，购买记录已保留。','بعض الفصول المشتراة غير متاحة. يظل سجل الشراء محفوظًا.'],
@@ -70,7 +76,7 @@
     adjustment:['Adjustment','잔액 조정','調整','调整','تسوية'],
     refund:['Refund','환불','返金','退款','استرداد'],
     episodes:['Episodes','회차','話数','章节','الفصول'],
-    rules:['Finished means at least 90% of every published episode of a completed work. New releases, including extras, appear in your inbox for purchased works.','완결작의 공개 회차를 각각 90% 이상 읽으면 완독으로 표시합니다. 구매 작품의 새 회차와 외전은 알림함에서 확인하세요.','完結作品の公開各話を90%以上読むと読了になります。購入作品の新話や番外編は通知で確認できます。','完结作品的每个公开章节均阅读至少90%即为已读完。已购作品的新章节和番外请查看通知。','يكتمل الكتاب المنتهي عند قراءة 90٪ على الأقل من كل فصل منشور. تظهر الفصول الجديدة والإضافية للكتب المشتراة في الإشعارات.'],
+    rules:['Finished means you’ve read at least 90% of each published episode in a completed work.','완결작의 공개 회차를 각각 90% 이상 읽으면 완독으로 표시합니다.','完結作品の各話を90%以上読むと読了となります。','已完结作品的每一章都读完至少 90% 即为读完。','يكتمل الكتاب المنتهي عند قراءة 90٪ على الأقل من كل فصل منشور.'],
 
     shelf:['Purchased works','구매한 작품','購入した作品','已购作品','الأعمال المشتراة'],
     full:['Complete collection','전권 소장','全巻購入済み','已购全本','المجموعة كاملة'],
@@ -307,24 +313,126 @@
     if(typeof value!=='number'&&/^[\s\u0000-\u001f]*[=+@\-＝＋＠－]/u.test(str))str="'"+str;
     return '"'+str.replaceAll('"','""')+'"';
   }
+  // The authenticated ledger is ordered newest first. Its current balance
+  // includes adjustments and refunds, which are not purchases or deposits.
+  async function latestPayment(current){
+    let balance,before;
+    const seen=new Set();
+    do{
+      const page=await window.WebNovelsAuth.api('/api/v2/entitlements/history?filter=all'+
+        (before?'&before='+encodeURIComponent(before):''));
+      if(!current())return null;
+      if(!Array.isArray(page?.entries)||!Number.isSafeInteger(page.balance))throw Error('INVALID_HISTORY');
+      if(!before)balance=page.balance;
+      const row=page.entries.find(e=>e.kind==='EPISODE_SPEND'||
+        e.kind==='CRYPTO_DEPOSIT_CREDIT'||e.kind==='ADMIN_UNMATCHED_CREDIT');
+      if(row){
+        if(!Number.isSafeInteger(row.delta)||!Number.isFinite(Date.parse(row.at)))throw Error('INVALID_PAYMENT');
+        return {balance,row};
+      }
+      before=page.next;
+      if(before&&(typeof before!=='string'||seen.has(before)))throw Error('INVALID_CURSOR');
+      seen.add(before);
+    }while(before);
+    return {balance,row:null};
+  }
+
+  function paymentSummary(box,drawer,active){
+    let revision=0;
+    async function update(){
+      const request=++revision;
+      if(!active())return;
+      box.replaceChildren();
+      box.hidden=!drawer.open;
+      box.setAttribute('aria-busy',String(drawer.open));
+      if(!drawer.open)return;
+      const current=()=>request===revision&&drawer.open&&active();
+      box.textContent=t('loading');
+      try{
+        const data=await latestPayment(current);
+        if(!current()||!data)return;
+        const {balance,row}=data;
+        box.replaceChildren();
+        const payment=add(box,'div','','library-last-payment');
+        add(payment,'span',t('lastPayment'),'library-payment-label');
+        if(!row)add(payment,'strong',t('noPayment'));
+        else{
+          const purchase=row.kind==='EPISODE_SPEND';
+          const name=add(payment,'strong',purchase?(row.title||t('episodePurchase')):t('credit'));
+          name.dir='auto';
+          const meta=add(payment,'div','','library-payment-meta');
+          if(purchase&&row.episode)add(meta,'span','#'+num(row.episode));
+          else if(purchase&&row.quantity>1)add(meta,'span',t('episodes')+' × '+num(row.quantity));
+          add(meta,'bdi',(row.delta>0?'+':'')+num(row.delta)+'P').dir='ltr';
+          const date=new Date(row.at);
+          add(meta,'time',date.toLocaleString(locale(),{dateStyle:'medium',timeStyle:'short'})).dateTime=date.toISOString();
+        }
+        const points=add(box,'div','','library-balance');
+        add(points,'span',t('balance'),'library-payment-label');
+        add(points,'bdi',num(balance)+'P').dir='ltr';
+      }catch{
+        if(current())box.textContent=t('paymentError');
+      }finally{
+        if(current())box.setAttribute('aria-busy','false');
+      }
+    }
+    drawer.hidden=false;
+    drawer.ontoggle=update;
+    if(drawer.open)void update();
+    return update;
+  }
+
   let showAlerts=null,showFavorites=null;
   function library(valid){
     showAlerts=showFavorites=null;
-    const box=document.getElementById('readerCollection');
-    if(!box)return;
-    box.replaceChildren();box.hidden=true;
-    const user=owner();
+    const summary=document.getElementById('readerCollection');
     const drawer=document.getElementById('libraryPurchases');
-    if(drawer){drawer.hidden=true;drawer.ontoggle=null;}
+    const manager=document.getElementById('libraryManager');
     const shortcut=document.getElementById('libraryManageFavorites');
-    if(shortcut?.id==='libraryManageFavorites'){shortcut.hidden=true;shortcut.onclick=null;}
+    for(const node of [summary,manager]){
+      if(node){node.replaceChildren();node.hidden=true;}
+    }
+    if(drawer){drawer.hidden=true;drawer.ontoggle=null;}
+    if(shortcut){shortcut.hidden=true;shortcut.onclick=null;}
+    const user=owner();
     if(!enabled()||!user)return;
     const active=()=>valid()&&user===owner();
     void window.ReaderNotifications?.load?.().catch(()=>{});
-    box.hidden=false;
-    if(drawer)drawer.hidden=false;
-    const modes=add(box,'div','','collection-filters');
-    const filters=add(box,'div','','collection-filters');
+    const refresh=summary&&drawer?paymentSummary(summary,drawer,active):null;
+    if(!manager)return;
+    // Advanced tools mount only on an explicit management action, outside the payment summary.
+    let turn=0;
+    function open(target){
+      if(!active())return;
+      const seq=++turn;
+      manager.replaceChildren();manager.hidden=false;
+      const header=add(manager,'div','','library-manager-heading');
+      add(header,'h2',t(target==='alerts'?'alertTab':target==='favorites'?'organize':target));
+      action(header,t('close'),()=>{
+        if(!active()||seq!==turn)return;
+        ++turn;manager.replaceChildren();manager.hidden=true;
+        (target==='alerts'?document.getElementById('notificationsManage'):shortcut)?.focus?.();
+      });
+      const box=add(manager,'div','');
+      management(box,()=>active()&&seq===turn,target,refresh);
+      manager.scrollIntoView?.({block:'start'});
+      header.querySelector?.('button')?.focus?.({preventScroll:true});
+    }
+    showAlerts=()=>open('alerts');
+    showFavorites=()=>open('favorites');
+    if(shortcut){
+      shortcut.hidden=false;shortcut.textContent=t('organize');
+      shortcut.onclick=showFavorites;
+    }
+    if(window.location?.search&&new URLSearchParams(window.location.search).get('filter')==='updates')open('updates');
+  }
+  function management(box,active,initial,refresh){
+    const alertsOnly=initial==='alerts';
+    const extra=add(box,'details','','library-extra-tools');
+    extra.hidden=alertsOnly;
+    add(extra,'summary',t('moreTools'));
+    const modes=add(extra,'div','','collection-filters');
+    const filters=add(extra,'div','','collection-filters');
     function field(parent,key,type){
       const label=add(parent,'label',t(key));
       const input=add(label,type==='select'?'select':'input','');
@@ -402,32 +510,18 @@
     const hint=add(box,'p','','collection-note');
     const status=add(box,'p','','collection-status');status.setAttribute('role','status');
     const list=add(box,'div','');
-    const updates = window.location?.search && new URLSearchParams(window.location.search).get('filter') === 'updates';
-    let mode='books',filter=updates?'updates':'all',cursor=null,turn=0;
+    let mode='books',filter=initial,cursor=null,turn=0;
     const more=action(box,t('more'),()=>load(false));
     const picks=add(box,'section','','shelf-picks');picks.hidden=true;
     let started=false;
     function startCollection(){
       if(started||!active())return;
       started=true;
-      if(window.WebNovelsAuth?.api)suggestions(picks,active,()=>mode==='books');
+      if(!alertsOnly&&window.WebNovelsAuth?.api)suggestions(picks,active,()=>mode==='books'&&filter!=='alerts');
       void load(true);
     }
     const tabs=['books','purchases','ledger'].map(key=>[key,action(modes,t(key),()=>{mode=key;load(true);})]);
     const choices=['all','favorites','updates','alerts','complete','partial','reading','finished','restricted'].map(key=>[key,action(filters,t(key==='alerts'?'alertTab':key),()=>{filter=key;load(true);})]);
-    showAlerts=()=>jump('alerts');
-    showFavorites=()=>jump('favorites');
-    if(shortcut?.id==='libraryManageFavorites'){
-      shortcut.hidden=false;shortcut.textContent=t('organize')+' · '+t('alerts');
-      shortcut.onclick=showFavorites;
-    }
-    function jump(target){
-      if(!active())return;
-      mode='books';filter=target;selected=null;search.value='';
-      if(drawer)drawer.open=true;
-      if(started)void load(true);else startCollection();
-      search.focus?.();tools.scrollIntoView?.({block:'center'});
-    };
     function support(parent,id,receipt){
       action(parent,t('support'),()=>{if(active())window.BetaSupport?.open({purchaseWork:id,receipt,subject:t('support')});});
     }
@@ -436,6 +530,30 @@
       const link=add(item,w.title?'a':'div','','collection-work');
       if(w.title)link.href='/works/'+encodeURIComponent(w.id);
       add(link,'strong',w.title||t('restricted')+' #'+w.id).dir='auto';
+      if(typeof w.alerts==='boolean'&&w.resume){
+        const toggle=action(item,'',async()=>{
+          if(!current()||toggle.disabled)return;
+          toggle.disabled=true;
+          try{
+            const result=await window.WebNovelsAuth.api('/api/v2/entitlements/alerts',{
+              method:'POST',body:JSON.stringify({workId:w.id,enabled:!w.alerts})
+            });
+            if(!current())return;
+            w.alerts=result.enabled;paint();
+          }catch{if(current())status.textContent=t('retry');}
+          finally{toggle.disabled=false;}
+        });
+        function paint(){
+          toggle.textContent=t('alerts')+' · '+t(w.alerts?'on':'off');
+          toggle.setAttribute('aria-label',t('alerts')+' · '+(w.title||'#'+w.id));
+          toggle.setAttribute('aria-pressed',String(w.alerts));
+        }
+        paint();
+      }
+      if(filter==='alerts'){
+        if(w.author)add(link,'small',w.author).dir='auto';
+        return;
+      }
       if(w.paid)progress(link,w);
       if(w.total)add(link,'span',t(w.finished?'finished':'read')+' '+w.read+' / '+w.total);
       if(w.author)add(link,'small',w.author).dir='auto';
@@ -470,26 +588,6 @@
       if(w.latest&&w.title){
         add(item,'a',t('latest')+' · #'+w.latest,'btn btn-outline btn-sm').href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.latest);
       }
-      if(typeof w.alerts==='boolean'&&(w.favorite||w.owned||w.restricted)){
-        const toggle=action(item,'',async()=>{
-          if(!current()||toggle.disabled)return;
-          toggle.disabled=true;
-          try{
-            const result=await window.WebNovelsAuth.api('/api/v2/entitlements/alerts',{
-              method:'POST',body:JSON.stringify({workId:w.id,enabled:!w.alerts})
-            });
-            if(!current())return;
-            w.alerts=result.enabled;paint();
-          }catch{if(current())status.textContent=t('retry');}
-          finally{toggle.disabled=false;}
-        });
-        function paint(){
-          toggle.textContent=t('alerts')+' · '+t(w.alerts?'on':'off');
-          toggle.setAttribute('aria-label',t('alerts')+' · '+(w.title||'#'+w.id));
-          toggle.setAttribute('aria-pressed',String(w.alerts));
-        }
-        paint();
-      }
       if(w.firstOwned){
         const open=add(item,'a',t('owned')+' · #'+w.firstOwned,'btn btn-outline btn-sm');
         open.href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.firstOwned);
@@ -506,7 +604,7 @@
             estimate.textContent=t('compare')+' · '+num(w.missing)+' × '+num(unit)+'P = '+num(w.missing*unit)+'P';
         });
       }
-      purchase(item,w,current,()=>load(true));
+      purchase(item,w,current,()=>{load(true);void refresh?.();});
     }
     function entry(row){
       const item=add(list,'article','','collection-entry');
@@ -558,7 +656,8 @@
       const books=mode==='books';
       for(const [key,b] of tabs)b.setAttribute('aria-pressed',String(key===mode));
       for(const [key,b] of choices)b.setAttribute('aria-pressed',String(key===filter));
-      tools.hidden=filters.hidden=!books;dates.hidden=books;picks.hidden=!books||!picks.children.length;
+      tools.hidden=alertsOnly||!books;filters.hidden=!books;dates.hidden=books;
+      picks.hidden=filter==='alerts'||!books||!picks.children.length;
       organizer.hidden=!books||filter!=='favorites';
       hint.textContent=!books?'':filter==='favorites'?t('followHelp'):filter==='updates'?t('freshHelp'):filter==='alerts'?t('settings'):t('help')+' '+t('rules');
       if(reset){
@@ -578,7 +677,7 @@
         }
         if(!cursor&&books&&filter==='favorites'&&!renderFolders(data,current))return;
         const rows=books?data.works:data.entries;
-        const sample=books&&rows.find(w=>w.finished&&w.missing>0);
+        const sample=books&&filter!=='alerts'&&rows.find(w=>w.finished&&w.missing>0);
         const price=sample?window.WebNovelsAuth.api(endpoint+'?workId='+encodeURIComponent(sample.id))
           .then(q=>q?.policy?.globalPrice?q.policy.ownPricePoints:null).catch(()=>null):null;
         for(const row of rows)books?book(row,current,price):entry(row);
@@ -587,13 +686,10 @@
       }catch{if(current()){status.textContent=t('retry');more.hidden=false;more.textContent=t('retry');}}
       finally{if(current()){more.disabled=false;box.setAttribute('aria-busy','false');}}
     }
-    if(drawer?.id==='libraryPurchases'){
-      drawer.ontoggle=()=>{if(drawer.open)startCollection();};
-      if(updates){drawer.open=true;drawer.scrollIntoView?.({block:'start'});}
-      if(drawer.open)startCollection();
-    }else startCollection();
+    startCollection();
   }
   function clearLabels(){
+    showAlerts=showFavorites=null;
     clearHome();ending(null);
     window.ReaderDiscovery?.clearReading?.();
   }

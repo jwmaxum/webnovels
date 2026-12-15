@@ -107,19 +107,33 @@ test('Read includes older finished episodes outside the Continue page without re
   assert.deepEqual(app.requests.map(x=>x.action),['reading','work']);
 });
 
-test('Read shows finished episodes across formats using the same account-scoped work lookups',async()=>{
+test('Read keeps one latest position per eligible work, including rereads and partial progress',async()=>{
   const app=fixture({readingHistory:[{workId:'1',episodeNumber:3,progress:42},{workId:'1',episodeNumber:2,progress:90},
-    {workId:'1',episodeNumber:1,progress:100},{workId:'2',episodeNumber:4,progress:89}]});
+    {workId:'1',episodeNumber:1,progress:100},{workId:'2',episodeNumber:1,progress:100},
+    {workId:'2',episodeNumber:4,progress:100},{workId:'3',episodeNumber:4,progress:89}]});
   const history=app.nodes.libraryReadList=new Element();
   app.context.ReaderI18n={locale:()=> 'en',work:w=>w,t:(k,p)=>k==='static.readEpisode'?'Episode '+p.number+' · '+p.progress+'% read':k};
   await app.library.render();
   assert.equal(history.children.length,2);
-  assert.match(history.textContent,/Episode 2 · 90% read/);
-  assert.equal(app.requests.length,2);
+  assert.match(history.children[0].textContent,/Episode 3 · 42% read/);
+  assert.match(history.children[1].textContent,/Episode 1 · 100% read/);
+  assert.doesNotMatch(history.textContent,/Episode [24] ·/);
+  assert.equal(app.requests.length,3);
   assert.equal(history.getAttribute('aria-busy'),'false');
-  history.children[1].onclick();assert.deepEqual(app.opens,[{id:'1',number:1}]);
+  history.children[0].onclick();assert.deepEqual(app.opens,[{id:'1',number:3}]);
   const old=history.children[0];app.setAccount(null);app.library.reset();old.onclick();
   assert.equal(history.children.length,0);assert.equal(app.opens.length,1);
+});
+
+test('Read paginates works after deduplicating completed chapters',async()=>{
+  const app=fixture({readingHistory:[{workId:1,episodeNumber:2,progress:100},{workId:'1',episodeNumber:1,progress:100},{workId:'2',episodeNumber:3,progress:100}]});
+  const history=app.nodes.libraryReadList=new Element();
+  await app.library.render(1);
+  assert.equal(history.children.length,2);
+  await history.children[1].onclick();
+  assert.equal(history.children.length,2);
+  history.children[0].onclick();history.children[1].onclick();
+  assert.deepEqual(app.opens,[{id:'1',number:2},{id:'2',number:3}]);
 });
 
 test('a regular list restores the previously opened page count; a now unavailable work gets a safe fallback, never another work',async()=>{

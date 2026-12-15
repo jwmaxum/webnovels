@@ -127,9 +127,9 @@ test('index.html mounts Stage 43 DOM slots with unique IDs, hidden defaults, and
   }
 
   assert.ok(html.includes('/js/reader/reader-discovery.js?v=20261216cards'));
-  assert.ok(html.includes('/js/reader/reader-notifications.js?v=20261204m'));
+  assert.ok(html.includes('/js/reader/reader-notifications.js?v=20261216library'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
-  assert.ok(html.includes('/app.js?v=20261214shelfback'), 'Expected current app.js cache query');
+  assert.ok(html.includes('/app.js?v=20261216library'), 'Expected current app.js cache query');
   assert.equal(authSessionSrc.includes('ReaderNotifications?.reset?.()'), true);
 });
 
@@ -226,13 +226,13 @@ test('reader-notifications.js manages dashboard notifications safely, clears on 
       message: e => e?.message || '오류',
       api: async (path, opts) => {
         if (path.startsWith('/api/v2/reader/notifications?')) {
-          if(path.includes('before=n2'))return {notifications:[{id:'older',kind:'SYSTEM',restored:true}],unreadCount:1};
+          if(path.includes('before=n2'))return {notifications:[{id:'older',kind:'SYSTEM',restored:true},{id:'reply',kind:'COMMENT_REPLY'},{id:'previous',kind:'NEW_EPISODE',title:'Earlier episode',linkPath:'/read/10/2'}],unreadCount:1};
           if(path.includes('unreadOnly=true'))return {notifications:[],unreadCount:0};
           return {
             next:'n2',unreadCount: 1,
             notifications: [
               { id: 'n1', kind: 'NEW_EPISODE', title: '<script>새 회차</script>', body: '1화 공개', linkPath: '/read/10/1', isRead: false, createdAt: '2026-11-29T00:00:00Z' },
-              { id: 'n2', kind: 'SYSTEM', title: '악성 링크 차단', body: '', linkPath: '//evil.test/steal', isRead: true, createdAt: '2026-11-28T00:00:00Z' }
+              { id: 'n2', kind: 'NEW_WORK', title: '악성 링크 차단', body: '', linkPath: '//evil.test/steal', isRead: true, createdAt: '2026-11-28T00:00:00Z' }
             ]
           };
         }
@@ -258,6 +258,7 @@ test('reader-notifications.js manages dashboard notifications safely, clears on 
   assert.equal(nodes.readerNotificationsUnread.textContent, '1');
   assert.equal(nodes.readerNotificationsList.children.length, 2);
 
+  assert.match(nodes.readerNotificationsList.children[1].children[0].children[0].textContent,/New work/);
   // Clicking bad //evil.test notification falls back safely to '/'
   const secondBtn = nodes.readerNotificationsList.children[1].children[1];
   await secondBtn.click();

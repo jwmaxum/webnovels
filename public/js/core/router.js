@@ -468,6 +468,7 @@ window.initRouteHandler = initRouteHandler;
  * 5. 내 서재 특정 탭으로 바로 이동 (openLibraryTabDirect)
  */
 function openLibraryTabDirect(tabName, shouldPushState = true) {
+  if (tabName === 'appeals') tabName = 'continue';
   if (typeof closeModal === 'function') closeModal('modalMobileMore');
   switchWebNovelsView('view-mypage', null, false);
   if(currentActiveView!=='view-mypage')return;
@@ -480,11 +481,6 @@ function openLibraryTabDirect(tabName, shouldPushState = true) {
   const revision=routeRevision,route=window.location.pathname+window.location.search;
   setTimeout(() => {
     if(routeRevision!==revision||currentActiveView!=='view-mypage'||window.location.pathname+window.location.search!==route)return;
-    if(tabName==='appeals'){
-      const tools=document.getElementById('libraryAppeals');
-      if(tools && !tools.hidden){tools.open=true;tools.scrollIntoView?.({block:'center'});}
-      return;
-    }
     if(window.selectReaderLibraryTab){window.selectReaderLibraryTab(tabName);return;}
     const tabBtn = document.querySelector(`.library-tabs button[data-library-tab="${tabName}"]`);
     if (tabBtn) tabBtn.click();

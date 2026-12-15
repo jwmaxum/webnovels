@@ -156,6 +156,10 @@ test('notifications & spoilers endpoints enforce auth, same-origin POST, and sch
     method: 'POST', body: { action: 'enqueue', kind: 'WUF_READY', title: 'retired' }
   }), baseEnv);
   assert.equal(retired.status, 400);
+  for(const kind of ['NEW_WORK','NEW_EPISODE','COMMENT_REPLY','SYSTEM']){
+    const forged=await api(jsonReq('/api/v2/reader/notifications',{method:'POST',body:{action:'enqueue',kind,title:'fake'}}),baseEnv);
+    assert.equal(forged.status,400);
+  }
   const listRes = await api(jsonReq('/api/v2/reader/notifications?limit=10&unreadOnly=true'), baseEnv);
   assert.equal(listRes.status, 200);
 

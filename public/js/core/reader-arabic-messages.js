@@ -263,7 +263,7 @@
     "static.mystery": "غموض",
     "static.readHistory": "تمت قراءته",
     "static.readEpisode": "الحلقة {number} · تمت قراءة {progress}٪",
-    "static.readEmpty": "تظهر هنا الحلقات التي قرأت 90٪ منها على الأقل.",
+    "static.readEmpty": "بعد قراءة 90٪ من أي حلقة، يظهر هنا آخر موضع وصلت إليه في ذلك العمل.",
     "static.libraryPurchases": "المشتريات والنقاط",
     "static.romance": "رومانسية",
     "static.romanticFantasy": "فانتازيا رومانسية",

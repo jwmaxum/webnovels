@@ -18,7 +18,7 @@ test('administrator proxy authoring controls and direct writer exports are remov
   assert.match(html,/js\/core\/role-modules\.js/);
   assert.match(await read('public/js/core/role-modules.js'),/js\/admin\/admin-operations\.js/);
   assert.match(html,/js\/core\/appeals\.js/);
-  assert.match(html,/id="readerAppeals"/);
+  assert.doesNotMatch(html,/id="(?:readerAppeals|libraryAppeals)"/);
   for(const id of ['workSummaryTotalCount','workSummaryOngoingCount','workSummaryActionCount',
     'workSummaryCompletedCount'])assert.match(html,new RegExp(`id="${id}">-<`));
 });

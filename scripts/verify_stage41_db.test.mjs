@@ -686,3 +686,57 @@ test('private home and reversible suggestion exclusions preserve purchase access
  assert.equal((await choose(admin,novelWorkId,true)).status,404);
  await db.query('update authoring.work_state set trashed_at=null where work_id=$1',[novelWorkId]);
 });
+
+test('release inbox follows creators for launches and actual readers for episodes only',async()=>{
+ const migration=await readFile(new URL('../database/launch/106_reader_release_inbox.sql',import.meta.url),'utf8');
+ await db.exec(migration);await db.exec(migration);
+ const inbox=(user=reader,action='list',args={})=>query('select public.stage43_reader_notifications($1,$2,$3) result',[user,action,j(args)]);
+ const update=enabled=>query('select public.reader_alert_setting($1,$2,$3) result',[reader,novelWorkId,enabled]);
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query('select * from authoring.reader_releases($1)',[reader]),/permission denied/);
+   if(role!=='service_role')await assert.rejects(inbox(),/permission denied/);
+   else assert.ok(Array.isArray((await inbox()).notifications));
+  }finally{await db.exec('reset role');}
+ }
+ await db.exec('begin');
+ try{
+  await db.exec('delete from authoring.reader_notifications;delete from authoring.reader_progress;delete from authoring.reader_subscriptions;delete from authoring.reader_alert_settings;delete from authoring.collection_releases');
+  await db.query('insert into authoring.reader_favorites(user_id,work_id) values($1,$2) on conflict do nothing',[reader,novelWorkId]);
+  await db.query("insert into authoring.reader_notifications(auth_user_id,kind,title) values($1,'COMMENT_REPLY','Old reply'),($1,'SYSTEM','Old system')",[reader]);
+  await db.query("insert into authoring.collection_releases(episode_id,work_id,released_at) select id,work_id,now()-interval '4 days'+episode_number*interval '1 day' from public.episodes where work_id=$1 and episode_number<=3",[novelWorkId]);
+  assert.equal((await inbox()).unreadCount,0,'purchases and favorites alone never subscribe');
+  assert.equal((await inbox(reader,'enqueue',{kind:'SYSTEM',title:'fake'})).status,400);
+  await db.query("insert into authoring.reader_subscriptions(user_id,author_id,created_at) select $1,author_id,now()-interval '5 days' from public.works where id=$2",[reader,novelWorkId]);
+  const launches=await inbox();
+  assert.deepEqual(launches.notifications.map(n=>[n.kind,n.linkPath]),[['NEW_WORK','/works/'+novelWorkId]]);
+  assert.equal(launches.notifications[0].kind,'NEW_WORK');
+  assert.equal(launches.notifications[0].linkPath,'/works/'+novelWorkId);
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress,last_read_at) values($1,$2,$3,15,now()-interval '36 hours')",[reader,novelWorkId,epIds.get(1)]);
+  await db.query('update authoring.reader_progress set last_read_at=now() where user_id=$1',[reader]);
+  const page=await inbox(reader,'list',{limit:1});
+  assert.equal(page.unreadCount,2);
+  assert.equal(page.notifications[0].kind,'NEW_EPISODE');
+  assert.equal(page.notifications[0].linkPath,'/read/'+novelWorkId+'/3');
+  assert.equal((await inbox(reader,'list',{before:page.next})).notifications[0].kind,'NEW_WORK');
+  assert.equal((await inbox(admin,'mark-read',{id:page.next})).status,404);
+  assert.equal((await inbox(reader,'mark-read',{id:page.next})).unreadCount,1);
+  assert.equal((await inbox(reader,'list',{unreadOnly:true})).notifications.length,1);
+  assert.equal((await inbox(reader,'mark-all-read')).updated,1);
+  assert.equal((await inbox()).unreadCount,0);
+  assert.equal((await query("select count(*)::int result from authoring.reader_notifications where not collection_release and not is_read")),2);
+  await db.query('delete from authoring.reader_subscriptions where user_id=$1',[reader]);
+  assert.deepEqual((await inbox()).notifications.map(n=>n.kind),['NEW_EPISODE']);
+  await db.query('update authoring.work_state set trashed_at=now() where work_id=$1',[novelWorkId]);
+  assert.equal((await inbox()).notifications.length,0);
+  await db.query('update authoring.work_state set trashed_at=null where work_id=$1',[novelWorkId]);
+  assert.equal((await inbox()).notifications.length,1);
+  await update(false);assert.equal((await inbox()).notifications.length,0);
+  await update(true);assert.equal((await inbox()).notifications.length,0,'no muted releases backfilled');
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress,last_read_at) values($1,$2,$3,10,now()-interval '36 hours')",[admin,novelWorkId,epIds.get(1)]);
+  assert.equal((await inbox(admin)).notifications.length,1);
+  const alertList=await query("select public.subscription_shelf($1,'alerts',null,null,'recent',null) result",[admin]);
+  assert.equal(alertList.works[0].id,String(novelWorkId));
+ }finally{await db.exec('rollback');}
+});
