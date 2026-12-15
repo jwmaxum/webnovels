@@ -321,13 +321,15 @@
     if(!box)return;
     box.replaceChildren();box.hidden=true;
     const user=owner();
+    const drawer=document.getElementById('libraryPurchases');
+    if(drawer){drawer.hidden=true;drawer.ontoggle=null;}
     const shortcut=document.getElementById('libraryManageFavorites');
     if(shortcut?.id==='libraryManageFavorites'){shortcut.hidden=true;shortcut.onclick=null;}
     if(!enabled()||!user)return;
     const active=()=>valid()&&user===owner();
     void window.ReaderNotifications?.load?.().catch(()=>{});
     box.hidden=false;
-    add(box,'h2',t('shelf'));
+    if(drawer)drawer.hidden=false;
     const modes=add(box,'div','','collection-filters');
     const filters=add(box,'div','','collection-filters');
     function field(parent,key,type){
@@ -411,7 +413,13 @@
     let mode='books',filter=updates?'updates':'all',cursor=null,turn=0;
     const more=action(box,t('more'),()=>load(false));
     const picks=add(box,'section','','shelf-picks');picks.hidden=true;
-    if(window.WebNovelsAuth?.api)suggestions(picks,active,()=>mode==='books');
+    let started=false;
+    function startCollection(){
+      if(started||!active())return;
+      started=true;
+      if(window.WebNovelsAuth?.api)suggestions(picks,active,()=>mode==='books');
+      void load(true);
+    }
     const tabs=['books','purchases','ledger'].map(key=>[key,action(modes,t(key),()=>{mode=key;load(true);})]);
     const choices=['all','favorites','updates','alerts','complete','partial','reading','finished','restricted'].map(key=>[key,action(filters,t(key==='alerts'?'alertTab':key),()=>{filter=key;load(true);})]);
     showAlerts=()=>jump('alerts');
@@ -423,7 +431,8 @@
     function jump(target){
       if(!active())return;
       mode='books';filter=target;selected=null;search.value='';
-      void load(true);
+      if(drawer)drawer.open=true;
+      if(started)void load(true);else startCollection();
       search.focus?.();tools.scrollIntoView?.({block:'center'});
     };
     function support(parent,id,receipt){
@@ -585,7 +594,11 @@
       }catch{if(current()){status.textContent=t('retry');more.hidden=false;more.textContent=t('retry');}}
       finally{if(current()){more.disabled=false;box.setAttribute('aria-busy','false');}}
     }
-    void load(true);
+    if(drawer?.id==='libraryPurchases'){
+      drawer.ontoggle=()=>{if(drawer.open)startCollection();};
+      if(updates){drawer.open=true;drawer.scrollIntoView?.({block:'start'});}
+      if(drawer.open)startCollection();
+    }else startCollection();
   }
   function clearLabels(){
     clearHome();ending(null);

@@ -86,6 +86,10 @@
   }
   function configure() {
     if ($('discoverySearchForm')) $('discoverySearchForm').hidden = false;
+    const field = $('discoverQuery');
+    if (field) field.oninput = () => {
+      if (!field.value && currentQuery.has('q')) filter('q', '');
+    };
     if ($('discoveryNewSort')) $('discoveryNewSort').hidden = false;
     if ($('discoverV2Filters')) $('discoverV2Filters').hidden = !v2Active();
     if ($('discoveryNewBoosterSort')) $('discoveryNewBoosterSort').hidden = !v2Active();
@@ -94,7 +98,7 @@
     localized(popular, '최근 7일 독자순');
     const views = $('selectDiscoverSort')?.querySelector('option[value="views"]');
     if (views) { localized(views, '최근 7일 독자순'); views.hidden = true; }
-    localized($('searchSuggestionNote'), '작품명·작가명으로 검색하세요.');
+    localized($('searchSuggestionNote'), 'static.searchByTitleOrAuthor');
     if ($('searchSortSelect') && !searchSortReady) {
       const select = $('searchSortSelect');
       select.replaceChildren(...[['latest','최신 공개순'],['new','첫 공개순'],['popular','최근 7일 독자순']].map(([value,label]) => {
@@ -126,18 +130,16 @@
   }
   function summaries() {
     const el = $('discoverActiveFilters'); if (!el) return;
-    const formatLabel = () => {
-      if (currentQuery.get('type') === 'WEBTOON') return t('웹툰');
-      if (currentQuery.get('type') === 'NOVEL') return t('웹소설');
-      return window.ReaderI18n?.t('static.all') || 'All';
-    };
-    el.replaceChildren(message('span', formatLabel, 'discovery-type-summary'));
-    const labels = { q: '검색', genre: '장르', status: '상태', rating: '등급', epRange: '회차', sort: '정렬' };
+    el.replaceChildren();
+    // Old bookmarks can still contain advanced filters. Only expose conditions
+    // that cannot be cleared using the search field, genre buttons or sort.
+    const labels = { genre: '장르', status: '상태', rating: '등급', epRange: '회차' };
     const names = { ONGOING: '연재 중', COMPLETED: '완결', ALL_AGES: '전체이용가', AGE_15: '15세 이상', AGE_19: '19세 이상', latest: '최신 공개순', new: '첫 공개순', popular: '최근 7일 독자순', views: '최근 7일 독자순', episodes: '회차 많은순', new_booster: '신작 14일 부스터' };
     for (const key of Object.keys(labels)) {
       const value = currentQuery.get(key);
-      if (!value || value === 'ALL' || (key === 'sort' && value === 'latest')) continue;
-      const label = () => `${t(labels[key])}: ${key === 'q' ? value : t(names[value] || value)}`;
+      if (!value || value === 'ALL') continue;
+      if (key === 'genre' && [...($('discoverGenreFilters')?.querySelectorAll('button') || [])].some(btn => btn.dataset.genre === value)) continue;
+      const label = () => `${t(labels[key])}: ${t(names[value] || value)}`;
       const remove = button(() => label() + ' ×', () => filter(key, ''));
       remove.classList.add('discovery-condition'); localized(remove, () => t('{label} 조건 해제', { label: label() }), 'aria-label'); el.append(remove);
     }
@@ -253,7 +255,7 @@
       }
       localized($('discoverResultsCount'), () => t(result.works.length === 1 ? '이 페이지 1개 작품' : '이 페이지 {count}개 작품', { count: result.works.length }));
       localized($('discoveryRankingNote'), query.type === 'WEBTOON' && window.WEBNOVELS_CONFIG?.webtoonServiceEnabled !== true ? '웹툰 공개 서비스는 준비 중입니다.' :
-        ['popular','views'].includes(query.sort) ? () => rankingText(result.ranking) : '최신 공개순은 최근 회차 공개 시각, 신작순은 첫 공개 시각을 기준으로 합니다.');
+        ['popular','views'].includes(query.sort) ? () => rankingText(result.ranking) : () => '');
       const pager = $('discoverPager');
       if (currentQuery.has('cursor')) { const first = new URLSearchParams(currentQuery); first.delete('cursor'); pager?.append(link('처음 페이지', path(first), 'btn btn-outline')); }
       if (result.nextCursor) { const next = new URLSearchParams(currentQuery); next.set('cursor', result.nextCursor); pager?.append(link('다음 페이지', path(next), 'btn btn-primary')); }
@@ -268,6 +270,11 @@
   }
   function filter(key, value) {
     const params = new URLSearchParams(currentQuery); params.delete('cursor');
+    if (key === 'genre') {
+      if (params.get('genre') === value) value = '';
+      const pending = $('discoverQuery')?.value.trim();
+      if (pending != null) pending ? params.set('q', pending) : params.delete('q');
+    }
     if (!value || value === 'ALL' || value === '전체') params.delete(key); else params.set(key, value);
     window.navigateTo(path(params));
   }

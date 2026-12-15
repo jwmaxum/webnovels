@@ -103,6 +103,15 @@
     const episode=work?.episodes?.find(value=>Number(value.episodeNumber)===Number(item.episodeNumber));
     return episode ? {item,work,episode} : null;
   }
+  async function visibleWork(id) {
+    try {
+      return window.ReaderCatalog?.active() ? await window.ReaderCatalog.work(id)
+        : getPublishedWorks().find(work => String(work.id) === id) || null;
+    } catch (error) {
+      if (error?.status === 403 || missing(error)) return null;
+      throw error;
+    }
+  }
   async function latest(history, valid = () => true) {
     for(const item of history) {const result=await resolve(item);if(!valid())return null;if(result)return result;}
     return null;
@@ -373,6 +382,14 @@
       revealSavedRow();
     }
     window.ReaderCollection?.library(valid);
+    const read = document.getElementById('libraryReadList');
+    const appeals = document.getElementById('libraryAppeals');
+    if (appeals) {
+      appeals.hidden = !(window.WebNovelsAppeals?.active() && window.WebNovelsAuth?.getActor()?.reader);
+      appeals.ontoggle = () => {
+        if (valid() && !appeals.hidden && appeals.open) window.WebNovelsAppeals?.mount(document.getElementById('readerAppeals'));
+      };
+    }
     const recent=document.getElementById('libraryContinueList'), favorites=document.getElementById('libraryFavoritesList');
     const authors=document.getElementById('libraryCreatorsList')||document.getElementById('libraryAuthorsList');
     const retry=()=>render(limit);
@@ -386,10 +403,10 @@
     };
     for(const ids of groups)count(ids,'—');
     if(!account||!window.WebNovelsAuth?.getActor()?.reader){
-      for(const el of [recent,favorites,authors]){message(el,'독자 로그인 후 이용해주세요.');el?.setAttribute('aria-busy','false');}
+      for(const el of [recent,read,favorites,authors]){message(el,'독자 로그인 후 이용해주세요.');el?.setAttribute('aria-busy','false');}
       notice('독자 로그인 후 서재를 이용할 수 있습니다.');return;
     }
-    for(const el of [recent,favorites,authors]){message(el,'서재를 불러오는 중입니다.');el?.setAttribute('aria-busy','true');}
+    for(const el of [recent,read,favorites,authors]){message(el,'서재를 불러오는 중입니다.');el?.setAttribute('aria-busy','true');}
     notice('서재를 불러오는 중입니다.');
     try {
       const activity=await window.ReaderHub.activity(true);if(!valid())return;
@@ -425,18 +442,49 @@
           if(!recent.children.length)message(recent,history.length?'이어볼 수 있는 공개 회차가 없습니다.':'아직 읽은 작품이 없습니다. 작품 탐색에서 읽기를 시작해 보세요.');
           more(recent,history.length>limit);
         }
+        if (read) {
+          read.replaceChildren();
+          // Activity contains only readable episodes, newest first. Reuse one
+          // public work per series instead of fetching every episode body.
+          const titles = new Map(entries.filter(Boolean).map(({work}) => [String(work.id), work]));
+          const finished = (activity.readingHistory || []).filter(item => Number(item.progress) >= 90);
+          const page = finished.slice(0, limit);
+          // A reader may have started many more works since the last finished
+          // episode. Resolve only the missing titles, never the paid text.
+          const uniquePage = new Set(history.slice(0, limit).map(item => String(item.workId)));
+          const older = [...new Set(page.map(item => String(item.workId)))].filter(id => !uniquePage.has(id));
+          for (let i = 0; i < older.length; i += 4) {
+            await Promise.all(older.slice(i, i+4).map(async id => {
+              const work = await visibleWork(id);
+              if (work) titles.set(id, work);
+            }));
+            if (!valid()) return;
+          }
+          for (const item of page) {
+            const work = titles.get(String(item.workId));
+            if (!work) continue;
+            const row = node('button', null, 'library-row');
+            row.type = 'button';
+            row.append(title(node('strong'), work), localized(node('span'), () =>
+              t('static.readEpisode', {number:item.episodeNumber, progress:Math.min(100, Math.round(item.progress))})));
+            row.onclick = () => { if (valid()) window.openReaderDirect(work.id, item.episodeNumber); };
+            read.append(row);
+          }
+          if (!read.children.length) message(read, finished.length ? '이어볼 수 있는 공개 회차가 없습니다.' : 'static.readEmpty');
+          more(read, finished.length > limit);
+        }
         count(groups[0],history.length);
       } catch(error) {
-        if(!valid())return;failed=true;message(recent,'이어보기 목록을 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.',retry);
-      } finally {if(valid())recent?.setAttribute('aria-busy','false');}
+        if(!valid())return;failed=true;
+        message(read,'서재를 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.',retry);
+        message(recent,'이어보기 목록을 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.',retry);
+      } finally {if(valid())for(const el of [recent,read])el?.setAttribute('aria-busy','false');}
       if(!valid())return;
       try {
         const favoriteWorks=[];
         for(let offset=0;offset<Math.min(ids.length,limit);offset+=4){
-          favoriteWorks.push(...await Promise.all(ids.slice(offset,Math.min(offset+4,limit)).map(async id=>{
-            try{return window.ReaderCatalog?.active()?await window.ReaderCatalog.work(id):getPublishedWorks().find(work=>String(work.id)===id)||null;}
-            catch(error){if(error?.status===403||missing(error))return null;throw error;}
-          })));if(!valid())return;
+          favoriteWorks.push(...await Promise.all(ids.slice(offset, Math.min(offset+4, limit)).map(visibleWork)));
+          if(!valid())return;
         }
         if(favorites) favoriteList(favorites,favoriteWorks.filter(Boolean),ids,limit,valid,markSaved,more,restore);
         count(groups[1],ids.length);
@@ -449,7 +497,7 @@
     } catch(error) {
       if(valid()){
         for (const tab of Object.keys(searchIds)) bindSearch(searchInput(tab),null);
-        for(const el of [recent,favorites,authors]){message(el,'서재를 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.',retry);el?.setAttribute('aria-busy','false');}
+        for(const el of [recent,read,favorites,authors]){message(el,'서재를 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.',retry);el?.setAttribute('aria-busy','false');}
         notice('서재를 불러오지 못했습니다. 다시 시도할 수 있습니다.');
       }
     }
@@ -458,11 +506,15 @@
     generation++;renderedLimit=20;savedRow=null;
     historyEntries.clear(); returning=null; searchEntry=null;
     prepareSearch(null, null);
+    for (const id of ['libraryPurchases','libraryAppeals']) {
+      const tools = document.getElementById(id);
+      if (tools) { tools.ontoggle = null; tools.open = false; tools.hidden = true; }
+    }
     const shelf=document.getElementById('readerCollection');
     if(shelf){shelf.replaceChildren();shelf.hidden=true;}
     document.getElementById('collectionSummary')?.replaceChildren();
     window.ReaderCollection?.clearLabels();
-    for(const id of ['libraryContinueList','libraryFavoritesList','libraryCreatorsList','libraryAuthorsList']){
+    for(const id of ['libraryContinueList','libraryReadList','libraryFavoritesList','libraryCreatorsList','libraryAuthorsList']){
       const el=document.getElementById(id);el?.replaceChildren();el?.setAttribute('aria-busy','false');
     }
     for(const id of ['statReadingCount','statFavoriteCount','statAuthorCount','statCreatorCount'])localized(document.getElementById(id),'—');

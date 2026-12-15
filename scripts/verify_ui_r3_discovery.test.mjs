@@ -148,13 +148,29 @@ test('filter chips remove one condition, retain webtoon/query/other tags, drop c
   const app=setup(()=>reply({works:[],nextCursor:null}));
   await app.ui.discover('?type=WEBTOON&q=%3Csvg%20onload%3D1%3E&genre=로맨스&tag=romance&tag=growth&sort=popular&cursor=OPAQUE');
   assert.equal(app.nodes.inputSearchHeader.value,'<svg onload=1>');assert.equal(app.nodes.inputSearchMobile.value,'<svg onload=1>');assert.equal(app.navSyncs(),1);
-  assert.match(app.nodes.discoverActiveFilters.textContent,/<svg onload=1>/);
+  assert.equal(app.nodes.discoverQuery.value,'<svg onload=1>');
+  assert.doesNotMatch(app.nodes.discoverActiveFilters.textContent,/<svg onload=1>/);
   const genre=app.nodes.discoverActiveFilters.children.find(child=>child.textContent.startsWith('장르:'));genre.onclick();
   let query=new URL(app.navigations.at(-1),'https://app.test').searchParams;
   assert.equal(query.get('type'),'WEBTOON');assert.equal(query.get('q'),'<svg onload=1>');assert.equal(query.has('genre'),false);assert.equal(query.has('cursor'),false);assert.deepEqual(query.getAll('tag'),['romance','growth']);
   const growth=app.nodes.discoverActiveFilters.children.find(child=>child.textContent.startsWith('#growth'));growth.onclick();
   query=new URL(app.navigations.at(-1),'https://app.test').searchParams;assert.deepEqual(query.getAll('tag'),['romance']);assert.equal(query.get('genre'),'로맨스');assert.equal(query.get('sort'),'popular');
   assert.equal(app.nodes.discoverWorksGrid.getAttribute('aria-busy'),'false');
+});
+
+test('genre toggles keep the typed keyword and format, reset cursor and avoid redundant summaries',async()=>{
+  const app=setup(()=>reply({works:[],nextCursor:null}));
+  const genre=new Element('button');genre.dataset.genre='모험';
+  app.nodes.discoverGenreFilters.append(genre);
+  await app.ui.discover('?type=WEBTOON&genre=모험&cursor=before');
+  assert.equal(genre.getAttribute('aria-pressed'),'true');
+  assert.equal(app.nodes.discoverActiveFilters.children.length,0);
+  app.nodes.discoverQuery.value='  #Quest ';
+  app.ui.filter('genre','모험');
+  assert.equal(app.navigations.at(-1),'/discover?type=WEBTOON&q=%23Quest');
+  await app.ui.discover('?type=WEBTOON&q=%23Quest');
+  app.nodes.discoverQuery.value='';app.nodes.discoverQuery.oninput();
+  assert.equal(app.navigations.at(-1),'/discover?type=WEBTOON');
 });
 
 test('empty discovery reset preserves selected type and disabled webtoon uses service preparation text',async()=>{

@@ -43,6 +43,10 @@
 #view-mypage .library-stats strong { font-size: 20px; font-weight: 600; }
 #view-mypage .library-stats span { font-size: 13px; }
 #view-mypage .library-main { min-width: 0; }
+#view-mypage .library-tools { margin-block-start: 16px; border-block-start: 1px solid var(--border-default); }
+#view-mypage .library-tools > summary { padding-block: 12px; min-height: 44px; color: var(--selected-fg); font-weight: 600; cursor: pointer; }
+#view-mypage .library-tools > summary:focus-visible { outline: 2px solid var(--border-focus); }
+#view-mypage .library-tabs button { white-space: normal; overflow-wrap: anywhere; }
 #view-mypage .library-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; border-bottom: 1px solid var(--border-default); background: transparent; margin-bottom: 16px; }
 #view-mypage .library-tabs button { min-height: 48px; padding: 10px 12px; font-size: 15px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--text-secondary); background: transparent; }
 #view-mypage .library-tabs button[aria-selected="true"] { color: var(--selected-fg); border-bottom-color: var(--selected-fg); }
@@ -113,8 +117,10 @@ body[data-active-view="view-reader"] :is(.legal-footer, #freeBetaNotice, #servic
   #view-work-detail .discovery-episode { grid-template-columns: 44px minmax(0, 1fr); gap: 8px 12px; padding: 16px 12px; }
   .discovery-episode-meta { grid-column: 2; text-align: left; }
   #view-mypage .library-profile { grid-template-columns: minmax(0, 1fr); }
-  #view-mypage .library-tabs { gap: 0; }
-  #view-mypage .library-tabs button { flex: 1; padding-inline: 8px; }
+  #view-mypage .library-main { grid-row: 1; }
+  #view-mypage .library-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  #view-mypage .library-tabs button { padding-inline: 4px; background: var(--bg-elevated); }
+  #view-mypage .library-tabs button[aria-selected="true"] { background: var(--selected-bg); }
   #view-reader .reader-header { padding-inline: 12px; gap: 8px; }
   #view-reader .reader-header-tools { gap: 0; }
   #view-reader #btnReaderEpisodes { display: none; }

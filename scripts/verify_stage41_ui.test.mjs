@@ -66,8 +66,25 @@ test('index.html mounts #readerUnlockSheet inside #view-reader and loads reader-
   const readerIdx = scripts.findIndex(s => s.startsWith('/js/reader/reader.js?v='));
   const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261211bx3');
   assert.ok(readerIdx >= 0 && sheetIdx === readerIdx + 1);
-  assert.ok(html.includes('/js/reader/reader-position.js?v=20261214shelfback'));
+  assert.ok(html.includes('/js/reader/reader-position.js?v=20261215browse'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
+});
+
+test('collapsed purchase history defers requests, and alerts open the drawer directly',async()=>{
+  const box=new Element(), drawer=new Element('details'),calls=[];
+  drawer.id='libraryPurchases';
+  const ctx={document:{getElementById:id=>({readerCollection:box,libraryPurchases:drawer})[id],createElement:tag=>new Element(tag)},
+    WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{getActor:()=>({userId:'reader'}),api:async path=>{
+      calls.push(path);return {works:[]};
+    }}};
+  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
+  ctx.ReaderCollection.library(()=>true);
+  assert.equal(drawer.hidden,false);
+  assert.equal(calls.length,0);
+  ctx.ReaderCollection.showAlerts();
+  assert.equal(drawer.open,true);
+  drawer.ontoggle();
+  assert.equal(calls.filter(path=>path.includes('filter=alerts')).length,1);
 });
 
 test('reader-unlock-sheet.js bypasses cleanly when disabled, renders inline unlock options safely when enabled, reuses idempotency key on retry, and reloads content in place', async () => {

@@ -99,6 +99,29 @@ test('a return to the exact favorites history entry re-queries its search pages,
   app.library.revealSavedRow('favorites');history.paint();assert.equal(history.scrolls.length,1);
 });
 
+test('Read includes older finished episodes outside the Continue page without requesting paid text',async()=>{
+  const app=fixture({readingHistory:[{workId:'1',episodeNumber:3,progress:10},{workId:'2',episodeNumber:5,progress:96}]});
+  const history=app.nodes.libraryReadList=new Element();
+  await app.library.render(1);
+  assert.match(history.textContent,/작품 2/);
+  assert.deepEqual(app.requests.map(x=>x.action),['reading','work']);
+});
+
+test('Read shows finished episodes across formats using the same account-scoped work lookups',async()=>{
+  const app=fixture({readingHistory:[{workId:'1',episodeNumber:3,progress:42},{workId:'1',episodeNumber:2,progress:90},
+    {workId:'1',episodeNumber:1,progress:100},{workId:'2',episodeNumber:4,progress:89}]});
+  const history=app.nodes.libraryReadList=new Element();
+  app.context.ReaderI18n={locale:()=> 'en',work:w=>w,t:(k,p)=>k==='static.readEpisode'?'Episode '+p.number+' · '+p.progress+'% read':k};
+  await app.library.render();
+  assert.equal(history.children.length,2);
+  assert.match(history.textContent,/Episode 2 · 90% read/);
+  assert.equal(app.requests.length,2);
+  assert.equal(history.getAttribute('aria-busy'),'false');
+  history.children[1].onclick();assert.deepEqual(app.opens,[{id:'1',number:1}]);
+  const old=history.children[0];app.setAccount(null);app.library.reset();old.onclick();
+  assert.equal(history.children.length,0);assert.equal(app.opens.length,1);
+});
+
 test('a regular list restores the previously opened page count; a now unavailable work gets a safe fallback, never another work',async()=>{
   const ids=Array.from({length:45},(_,i)=>String(i+1)),app=fixture({favorites:ids}),search=addSearch(app),history=libraryHistory(app);
   savedRoute(app,'favorites','');

@@ -127,6 +127,11 @@ test('authoring-037 is repeatable and enforces RLS + service_role-only grants on
 test('stage43_discover_v2 filters include/exclude tags, weekdays, 14-day new booster, and 19+ self-attestation', async () => {
   // Include #회귀 + exclude #복수 -> only w1, excludes w2
   await db.exec(await readFile(new URL('../database/launch/094_discover_all_formats.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/launch/104_browse_keywords.sql',import.meta.url),'utf8'));
+  const keyword = await query('select public.stage43_discover_v2($1,$2) result',[null,j({type:'ALL',q:'growth'})]);
+  assert.deepEqual(keyword.works.map(work=>work.id),[adminWorkNewId]);
+  const normal = await query("select public.stage38_catalog(null,'list',$1) result",[j({type:'NOVEL',q:'revenge',genre:'판타지'})]);
+  assert.deepEqual(normal.works.map(work=>work.id),[adminWorkOldId]);
   const all = await query('select public.stage43_discover_v2($1,$2) result',[null,j({type:'ALL',tags:['회귀']})]);
   assert.ok(all.works.some(work=>work.id===adminWorkNewId));
   assert.ok(!all.works.some(work=>work.id===adminWorkAdultId));

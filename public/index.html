@@ -44,8 +44,8 @@
 <link rel="stylesheet" href="/css/webtoon.css?v=20261031">
 <link rel="stylesheet" href="/css/growth.css?v=20261031">
 <link rel="stylesheet" href="/css/policies.css?v=20261031r6">
-  <link rel="stylesheet" href="/css/reader-shell.css?v=20261031r3">
-  <link rel="stylesheet" href="/css/reader-experience.css?v=20261031r7">
+  <link rel="stylesheet" href="/css/reader-shell.css?v=20261215browse">
+  <link rel="stylesheet" href="/css/reader-experience.css?v=20261215browse">
   <link rel="stylesheet" href="/css/reader-locales.css?v=20261106mlar">
   <link rel="stylesheet" href="/css/author-studio.css?v=20261212s93">
   <link rel="stylesheet" href="/css/operations-account.css?v=20261214conflicts">
@@ -179,8 +179,8 @@
 
           <!-- PC 중앙 검색바 (UI_pc.md: 🔍 작품명, 작가명을 검색) -->
           <form class="desktop-header-search reader-header-search" id="desktopHeaderSearch" role="search" aria-label="작품 검색" action="/discover" method="get" onsubmit="submitReaderSearch(event)" data-i18n-aria-label="static.workSearch">
-            <label class="sr-only" for="inputSearchHeader" data-i18n="static.searchByTitleOrAuthor">Search by title or author</label>
-            <input type="search" name="q" class="desktop-search-input" id="inputSearchHeader" maxlength="100" autocomplete="off" placeholder="작품명·작가명 검색" data-i18n-placeholder="static.searchByTitleOrAuthor">
+            <label class="sr-only" for="inputSearchHeader" data-i18n="static.searchByTitleOrAuthor">Title, author, or keywords</label>
+            <input type="search" name="q" class="desktop-search-input" id="inputSearchHeader" maxlength="100" autocomplete="off" placeholder="Title, author, or keywords" data-i18n-placeholder="static.searchByTitleOrAuthor">
             <button type="submit" class="btn btn-ghost" aria-label="Search" data-i18n-aria-label="static.search"><i data-lucide="search" aria-hidden="true"></i></button>
           </form>
 
@@ -218,8 +218,8 @@
 
         <!-- 모바일 직하단 검색 입력창 (UI_mobile.md: 🔍 작품명, 작가 검색) -->
         <form class="mobile-search-bar-wrap reader-header-search" id="mobileSearchBarWrap" role="search" aria-label="작품 검색" action="/discover" method="get" onsubmit="submitReaderSearch(event)" data-i18n-aria-label="static.workSearch">
-          <label class="sr-only" for="inputSearchMobile" data-i18n="static.searchByTitleOrAuthor">Search by title or author</label>
-          <input id="inputSearchMobile" name="q" type="search" maxlength="100" autocomplete="off" placeholder="작품명·작가명 검색" data-i18n-placeholder="static.searchByTitleOrAuthor">
+          <label class="sr-only" for="inputSearchMobile" data-i18n="static.searchByTitleOrAuthor">Title, author, or keywords</label>
+          <input id="inputSearchMobile" name="q" type="search" maxlength="100" autocomplete="off" placeholder="Title, author, or keywords" data-i18n-placeholder="static.searchByTitleOrAuthor">
           <button type="submit" class="btn btn-ghost" aria-label="Search" data-i18n-aria-label="static.search"><i data-lucide="search" aria-hidden="true"></i></button>
         </form>
         <nav class="reader-primary-nav" id="readerPrimaryNav" aria-label="독자 주요 메뉴" data-i18n-aria-label="static.readerNav">
@@ -403,164 +403,33 @@
       </section>
       <section id="view-discover" class="main-view">
         <div class="container section-padding">
-          <section id="translationShelf" hidden></section>
-          <div class="section-header discover-header">
-            <div>
-              <h1 id="discoverHeading" data-i18n="static.exploreAll">Browse all works</h1>
-              <p class="text-muted" data-i18n="static.discoverIntro">검색, 장르 필터, 정렬로 다음에 읽을 작품을 빠르게 찾으세요.</p>
-            </div>
-            <button type="button" class="btn btn-outline" id="btnDiscoverSearch"><i data-lucide="search" aria-hidden="true"></i> <span data-i18n="static.jumpSearch">검색창으로 이동</span></button>
-          </div>
-
-          <nav class="discovery-type-tabs" aria-label="작품 종류" data-i18n-aria-label="static.workType">
-            <button type="button" class="pill active" data-discover-type="ALL" aria-pressed="true" onclick="setDiscoverType('ALL')" data-i18n="static.all">All</button>
-            <button type="button" class="pill" data-discover-type="NOVEL" aria-pressed="false" onclick="setDiscoverType('NOVEL')" data-i18n="static.novels">Novels</button>
-            <button type="button" class="pill" data-discover-type="WEBTOON" aria-pressed="false" onclick="setDiscoverType('WEBTOON')" data-i18n="static.webtoons">Webtoons</button>
-          </nav>
-          <form id="discoverySearchForm" class="discovery-search" hidden onsubmit="ReaderDiscovery.submit(event)">
-            <label for="discoverQuery" class="sr-only" data-i18n="static.searchByTitleOrAuthor">작품명·작가명 검색</label>
-            <input id="discoverQuery" type="search" maxlength="100" autocomplete="off" placeholder="작품이나 작가를 입력하세요" data-i18n-placeholder="static.enterTitleOrAuthor">
-            <button type="submit" class="btn btn-primary" data-i18n="static.search">Search</button>
-            <select id="discoverType" aria-label="작품 종류" hidden onchange="ReaderDiscovery.filter('type', this.value)" data-i18n-aria-label="static.workType">
-              <option value="ALL" data-i18n="static.all">All</option><option value="NOVEL" data-i18n="static.novels">Novels</option><option value="WEBTOON" data-i18n="static.webtoons">Webtoons</option>
-            </select>
-          </form>
-          <p id="discoverQueryStatus" class="sr-only" role="status" aria-live="polite"></p>
-          <p id="discoveryRankingNote" class="text-muted small"></p>
-
-          <!-- Genre Filter Pills -->
-          <div class="filter-pills mb-4" id="discoverGenreFilters" role="group" aria-label="장르" data-i18n-aria-label="static.genre">
-            <button type="button" class="pill active" data-genre="ALL" onclick="setDiscoverGenreFilter('ALL', this)" data-i18n="static.all">전체</button>
-            <button type="button" class="pill" data-genre="로맨스" onclick="setDiscoverGenreFilter('로맨스', this)" data-i18n="static.romance">로맨스</button>
-            <button type="button" class="pill" data-genre="판타지" onclick="setDiscoverGenreFilter('판타지', this)" data-i18n="static.fantasy">판타지</button>
-            <button type="button" class="pill" data-genre="로맨스 판타지" onclick="setDiscoverGenreFilter('로맨스 판타지', this)" data-i18n="static.romanticFantasy">로맨스 판타지</button>
-            <button type="button" class="pill" data-genre="현대 판타지" onclick="setDiscoverGenreFilter('현대 판타지', this)" data-i18n="static.modernFantasy">현대 판타지</button>
-            <button type="button" class="pill" data-genre="무협" onclick="setDiscoverGenreFilter('무협', this)" data-i18n="static.martialArts">무협</button>
-            <button type="button" class="pill" data-genre="SF" onclick="setDiscoverGenreFilter('SF', this)" data-i18n="static.scifi">SF</button>
-            <button type="button" class="pill" data-genre="호러" onclick="setDiscoverGenreFilter('호러', this)" data-i18n="static.horror">호러</button>
-            <button type="button" class="pill" data-genre="19+ 성인" onclick="setDiscoverGenreFilter('19+ 성인', this)" style="display:none" data-i18n="static.adultGenre">19+ 성인</button>
-          </div>
-
-          <!-- Comprehensive Multi-dimensional Filter Dashboard (improve3.md) -->
-          <div class="discovery-selection-bar">
-            <div id="discoverActiveFilters" class="discovery-active-filters" aria-label="선택한 탐색 조건" data-i18n-aria-label="static.activeFilters"></div>
-            <button type="button" class="btn btn-sm btn-ghost" id="btnResetDiscoverFilters" onclick="resetDiscoverFilters()"><i data-lucide="rotate-ccw" aria-hidden="true"></i> <span data-i18n="static.clearFilters">조건 초기화</span></button>
-          </div>
-          <details class="discover-filter-dashboard" id="discoverFilterDashboard">
-            <summary class="filter-dashboard-header">
-              <span class="filter-dashboard-title">
-                <i data-lucide="sliders-horizontal" aria-hidden="true"></i>
-                <span class="font-bold" data-i18n="static.detailedFilters">상세 필터</span>
-              </span>
-              <span class="text-muted small" data-i18n="static.filterSummary">연재 상태 · 회차 · 연령 · 키워드</span>
-            </summary>
-
-            <div class="filter-dashboard-body">
-              <!-- Filter Row 1: Status & Episode Range & Age Rating & Sort -->
-              <div class="filter-row">
-                <div class="filter-group">
-                  <span class="filter-label" data-i18n="static.seriesStatus">연재 상태</span>
-                  <div class="filter-segmented" id="filterStatusGroup">
-                    <button type="button" class="filter-chip active" data-status="ALL" onclick="setDiscoverStatus('ALL', this)" data-i18n="static.all">전체</button>
-                    <button type="button" class="filter-chip" data-status="ONGOING" onclick="setDiscoverStatus('ONGOING', this)" data-i18n="static.ongoing">연재중</button>
-                    <button type="button" class="filter-chip" data-status="COMPLETED" onclick="setDiscoverStatus('COMPLETED', this)" data-i18n="static.completed">완결</button>
-                  </div>
-                </div>
-
-                <div class="filter-group">
-                  <span class="filter-label" data-i18n="static.episodeCount">회차 수</span>
-                  <div class="filter-segmented" id="filterEpRangeGroup">
-                    <button type="button" class="filter-chip active" data-eprange="ALL" onclick="setDiscoverEpisodeRange('ALL', this)" data-i18n="static.all">전체</button>
-                    <button type="button" class="filter-chip" data-eprange="1-25" onclick="setDiscoverEpisodeRange('1-25', this)" data-i18n="static.shortSeries">단편 (1~25화)</button>
-                    <button type="button" class="filter-chip" data-eprange="26-100" onclick="setDiscoverEpisodeRange('26-100', this)" data-i18n="static.mediumSeries">중편 (26~100화)</button>
-                    <button type="button" class="filter-chip" data-eprange="101+" onclick="setDiscoverEpisodeRange('101+', this)" data-i18n="static.longSeries">장편 (101화+)</button>
-                  </div>
-                </div>
-
-                <div class="filter-group">
-                  <span class="filter-label" data-i18n="static.ageRating">연령 등급</span>
-                  <div class="filter-segmented" id="filterRatingGroup">
-                    <button type="button" class="filter-chip active" data-rating="ALL" onclick="setDiscoverRating('ALL', this)" data-i18n="static.all">전체</button>
-                    <button type="button" class="filter-chip" data-rating="ALL_AGES" onclick="setDiscoverRating('ALL_AGES', this)" data-i18n="static.allAges">전체이용가</button>
-                    <button type="button" class="filter-chip" data-rating="AGE_15" onclick="setDiscoverRating('AGE_15', this)" data-i18n="static.ages15">15세 이상</button>
-                    <button type="button" class="filter-chip" data-rating="AGE_19" onclick="setDiscoverRating('AGE_19', this)" data-i18n="static.ages19">19세 이상</button>
-                  </div>
-                </div>
-
-              </div>
-
-              <!-- Filter Row 2: Tag Multi-Select Filters -->
-              <div class="filter-row filter-tags-row">
-                <div class="filter-tags-header">
-                  <span class="filter-label" data-i18n="static.keywords">키워드 · 선택한 태그 모두 포함</span>
-                  <span class="text-muted small" id="activeTagsCounter">선택된 태그: 0개</span>
-                </div>
-                <div class="filter-tag-chips-wrap" id="discoverTagFilters" aria-label="세부 태그 필터" data-i18n-aria-label="static.tagFilters">
-                  <button type="button" class="filter-tag-pill" data-discover-tag="regression" onclick="toggleDiscoverTag('regression')" data-i18n="static.tagRegression">#회귀</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="possession" onclick="toggleDiscoverTag('possession')" data-i18n="static.tagPossession">#빙의</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="reincarnation" onclick="toggleDiscoverTag('reincarnation')" data-i18n="static.tagReincarnation">#환생</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="misunderstanding" onclick="toggleDiscoverTag('misunderstanding')" data-i18n="static.tagMisunderstanding">#착각계</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="catharsis" onclick="toggleDiscoverTag('catharsis')" data-i18n="static.tagPayoff">#사이다</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="academy" onclick="toggleDiscoverTag('academy')" data-i18n="static.tagAcademy">#아카데미</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="professional" onclick="toggleDiscoverTag('professional')" data-i18n="static.tagCareer">#전문직</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="system" onclick="toggleDiscoverTag('system')" data-i18n="static.tagSystem">#시스템</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="hunter" onclick="toggleDiscoverTag('hunter')" data-i18n="static.tagHunter">#헌터</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="growth" onclick="toggleDiscoverTag('growth')" data-i18n="static.tagGrowth">#성장</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="romance" onclick="toggleDiscoverTag('romance')" data-i18n="static.tagRomance">#로맨스</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="martial-arts" onclick="toggleDiscoverTag('martial-arts')" data-i18n="static.tagMartialArts">#무협</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="modern-fantasy" onclick="toggleDiscoverTag('modern-fantasy')" data-i18n="static.tagModernFantasy">#현대판타지</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="healing" onclick="toggleDiscoverTag('healing')" data-i18n="static.tagHealing">#힐링</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="revenge" onclick="toggleDiscoverTag('revenge')" data-i18n="static.tagRevenge">#복수</button>
-                  <button type="button" class="filter-tag-pill" data-discover-tag="game" onclick="toggleDiscoverTag('game')" data-i18n="static.tagGame">#게임빙의</button>
-                </div>
-              </div>
-
-              <!-- Stage 43 Precision Filters (Hidden unless READER_EXPERIENCE_V2_ENABLED=true) -->
-              <div class="filter-row filter-v2-row" id="discoverV2Filters" hidden>
-                <div class="filter-group">
-                  <span class="filter-label">제외 태그</span>
-                  <div class="filter-tag-chips-wrap" id="discoverExcludeTagBar" aria-label="제외 태그 필터">
-                    <button type="button" class="filter-tag-pill" data-exclude-tag="regression" onclick="toggleDiscoverExcludeTag('regression')">-#회귀</button>
-                    <button type="button" class="filter-tag-pill" data-exclude-tag="possession" onclick="toggleDiscoverExcludeTag('possession')">-#빙의</button>
-                    <button type="button" class="filter-tag-pill" data-exclude-tag="reincarnation" onclick="toggleDiscoverExcludeTag('reincarnation')">-#환생</button>
-                    <button type="button" class="filter-tag-pill" data-exclude-tag="romance" onclick="toggleDiscoverExcludeTag('romance')">-#로맨스</button>
-                    <button type="button" class="filter-tag-pill" data-exclude-tag="martial-arts" onclick="toggleDiscoverExcludeTag('martial-arts')">-#무협</button>
-                    <button type="button" class="filter-tag-pill" data-exclude-tag="modern-fantasy" onclick="toggleDiscoverExcludeTag('modern-fantasy')">-#현대판타지</button>
-                    <button type="button" class="filter-tag-pill" data-exclude-tag="horror" onclick="toggleDiscoverExcludeTag('horror')">-#공포</button>
-                    <button type="button" class="filter-tag-pill" data-exclude-tag="revenge" onclick="toggleDiscoverExcludeTag('revenge')">-#복수</button>
-                  </div>
-                </div>
-                <div class="filter-group">
-                  <span class="filter-label">요일별 연재표</span>
-                  <div class="filter-segmented" id="discoverWeekdayBar" aria-label="요일 연재 필터">
-                    <button type="button" class="filter-chip active" data-weekday="ALL" onclick="setDiscoverWeekday('ALL')">전체</button>
-                    <button type="button" class="filter-chip" data-weekday="1" onclick="setDiscoverWeekday('1')">월</button>
-                    <button type="button" class="filter-chip" data-weekday="2" onclick="setDiscoverWeekday('2')">화</button>
-                    <button type="button" class="filter-chip" data-weekday="3" onclick="setDiscoverWeekday('3')">수</button>
-                    <button type="button" class="filter-chip" data-weekday="4" onclick="setDiscoverWeekday('4')">목</button>
-                    <button type="button" class="filter-chip" data-weekday="5" onclick="setDiscoverWeekday('5')">금</button>
-                    <button type="button" class="filter-chip" data-weekday="6" onclick="setDiscoverWeekday('6')">토</button>
-                    <button type="button" class="filter-chip" data-weekday="0" onclick="setDiscoverWeekday('0')">일</button>
-                  </div>
-                </div>
-                <div class="filter-group">
-                  <button type="button" class="filter-chip" id="btnDiscoverNewBooster" aria-pressed="false" onclick="toggleDiscoverNewBooster()">신작 14일 부스터</button>
-                </div>
-              </div>
-            </div>
-          </details>
-
+          <h1 class="sr-only" id="discoverHeading" data-i18n="static.exploreAll">Browse all works</h1>
           <div class="discovery-results-toolbar">
-            <p class="results-counter" id="discoverResultsCount" role="status" aria-live="polite">공개 작품을 찾고 있습니다.</p>
+            <form id="discoverySearchForm" class="discovery-search" role="search" hidden onsubmit="ReaderDiscovery.submit(event)">
+              <label for="discoverQuery" class="sr-only" data-i18n="static.searchByTitleOrAuthor">Title, author, or keywords</label>
+              <input id="discoverQuery" type="search" maxlength="100" autocomplete="off" enterkeyhint="search" placeholder="Title, author, or keywords" data-i18n-placeholder="static.enterTitleOrAuthor">
+              <button type="submit" class="btn btn-primary" data-i18n="static.search">Search</button>
+            </form>
             <div class="discovery-sort"><label for="selectDiscoverSort" data-i18n="static.sort">정렬</label><select id="selectDiscoverSort" class="filter-sort-select" onchange="setDiscoverSortOrder(this.value)">
               <option value="latest" data-i18n="static.sortRecentlyPublished">최신 공개순</option><option value="new" id="discoveryNewSort" hidden data-i18n="static.sortNewSeries">첫 공개순 (신작)</option><option value="new_booster" id="discoveryNewBoosterSort" hidden>신작 14일 부스터</option><option value="popular" data-i18n="static.sortPopularWeek">최근 7일 독자순</option><option value="views" hidden data-i18n="static.sortPopularWeek">최근 7일 독자순</option><option value="episodes" data-i18n="static.sortEpisodeCount">회차 많은순</option>
             </select></div>
           </div>
-
+          <div class="filter-pills" id="discoverGenreFilters" role="group" aria-label="Genre" data-i18n-aria-label="static.genre">
+            <button type="button" class="pill" aria-pressed="false" data-genre="로맨스" onclick="setDiscoverGenreFilter('로맨스', this)" data-i18n="static.romance">Romance</button>
+            <button type="button" class="pill" aria-pressed="false" data-genre="판타지" onclick="setDiscoverGenreFilter('판타지', this)" data-i18n="static.fantasy">Fantasy</button>
+            <button type="button" class="pill" aria-pressed="false" data-genre="일상" onclick="setDiscoverGenreFilter('일상', this)" data-i18n="static.sliceOfLife">Slice of Life</button>
+            <button type="button" class="pill" aria-pressed="false" data-genre="모험" onclick="setDiscoverGenreFilter('모험', this)" data-i18n="static.adventure">Adventure</button>
+            <button type="button" class="pill" aria-pressed="false" data-genre="미스터리" onclick="setDiscoverGenreFilter('미스터리', this)" data-i18n="static.mystery">Mystery</button>
+            <button type="button" class="pill" aria-pressed="false" data-genre="호러" onclick="setDiscoverGenreFilter('호러', this)" data-i18n="static.horror">Horror</button>
+          </div>
+          <div id="discoverActiveFilters" class="discovery-active-filters" aria-label="Active filters" data-i18n-aria-label="static.activeFilters"></div>
+          <p id="discoveryRankingNote" class="text-muted small"></p>
+          <p class="sr-only" id="discoverResultsCount" role="status" aria-live="polite"></p>
           <div class="works-grid" id="discoverWorksGrid">
             <!-- Discover Works List -->
           </div>
           <nav id="discoverPager" class="discovery-pager" aria-label="검색 결과 페이지" data-i18n-aria-label="static.pagination"></nav>
+          <section id="translationShelf" hidden></section>
         </div>
       </section>
 
@@ -1179,11 +1048,10 @@
           <div class="panel-header library-panel-header">
             <div>
               <h1 id="libraryHeading" data-i18n="static.library">My library</h1>
-              <p class="text-muted" data-i18n="static.libraryIntro">읽던 작품, 관심 작품과 구독 작가를 한 화면에서 관리합니다.</p>
             </div>
             <a href="/discover" class="btn btn-outline" onclick="return handleReaderRouteClick(event)"><i data-lucide="search" aria-hidden="true"></i> <span data-i18n="static.findWork">새 작품 찾기</span></a>
           </div>
-          <p id="libraryLoadStatus" class="reader-load-status" role="status" aria-live="polite"></p>
+          <p id="libraryLoadStatus" class="sr-only" role="status" aria-live="polite"></p>
 
           <a href="/wallet" data-live-commerce-entry hidden data-i18n="static.topUpAndRead">포인트 충전·유료 작품 읽기</a>
           <a href="/wallet" data-crypto-commerce-entry hidden>코인 포인트 충전 (No-PG)</a>
@@ -1238,23 +1106,11 @@
 
 
             <div class="library-main">
-              <section id="readerNotificationsPanel" tabindex="-1" class="reader-inbox" aria-label="독자 알림함" hidden>
-                <div class="flex-between mb-2">
-                  <h2 id="readerNotificationsHeading">Notifications</h2>
-                  <button type="button" class="btn btn-outline btn-sm" id="notificationsManage" hidden>Work alerts</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="notificationsFilter" aria-pressed="false">Unread</button>
-                  <button type="button" class="btn btn-ghost btn-xs" id="btnNotificationsMarkAll">모두 읽음</button>
-                </div>
-                <p id="readerNotificationsStatus" class="text-muted small" role="status" aria-live="polite"></p>
-                <div id="readerNotificationsList" class="reader-notifications-list"></div>
-                <button type="button" class="btn btn-outline btn-sm" id="notificationsMore" hidden>More</button>
-              </section>
-              <section id="readerCollection" hidden></section>
               <div class="library-tabs" role="tablist" aria-label="내 서재 탭" data-i18n-aria-label="static.libraryTabs">
                 <button type="button" class="active" id="library-tab-continue" role="tab" aria-controls="libraryTab-continue" aria-selected="true" data-library-tab="continue" data-i18n="static.continueReading">이어읽기</button>
                 <button type="button" id="library-tab-favorites" role="tab" aria-controls="libraryTab-favorites" aria-selected="false" tabindex="-1" data-library-tab="favorites" data-i18n="static.favorites">관심 작품</button>
                 <button type="button" id="library-tab-authors" role="tab" aria-controls="libraryTab-authors" aria-selected="false" tabindex="-1" data-library-tab="authors" data-i18n="static.following">구독 작가</button>
-                <button type="button" id="library-tab-appeals" role="tab" aria-controls="libraryTab-appeals" aria-selected="false" tabindex="-1" data-library-tab="appeals" hidden data-i18n="static.appeals">이의제기</button>
+                <button type="button" id="library-tab-read" role="tab" aria-controls="libraryTab-read" aria-selected="false" tabindex="-1" data-library-tab="read" data-i18n="static.readHistory">Read</button>
               </div>
               <div class="library-tab-panel active" id="libraryTab-continue" role="tabpanel" aria-labelledby="library-tab-continue">
                 <div class="library-list" id="libraryContinueList"></div>
@@ -1276,9 +1132,28 @@
                 </div>
                 <div class="library-author-grid" id="libraryAuthorsList"></div>
               </div>
-              <div class="library-tab-panel" id="libraryTab-appeals" role="tabpanel" aria-labelledby="library-tab-appeals">
-                <div id="readerAppeals"></div>
+              <div class="library-tab-panel" id="libraryTab-read" role="tabpanel" aria-labelledby="library-tab-read">
+                <div class="library-list" id="libraryReadList"></div>
               </div>
+              <details class="library-tools" id="libraryPurchases" hidden>
+                <summary data-i18n="static.libraryPurchases">Purchases and points</summary>
+                <section id="readerCollection" hidden></section>
+              </details>
+              <details class="library-tools" id="libraryAppeals" hidden>
+                <summary data-i18n="static.appeals">Appeals</summary>
+                <div id="readerAppeals"></div>
+              </details>
+              <section id="readerNotificationsPanel" tabindex="-1" class="reader-inbox" aria-label="독자 알림함" hidden>
+                <div class="flex-between mb-2">
+                  <h2 id="readerNotificationsHeading">Notifications</h2>
+                  <button type="button" class="btn btn-outline btn-sm" id="notificationsManage" hidden>Work alerts</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="notificationsFilter" aria-pressed="false">Unread</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnNotificationsMarkAll">모두 읽음</button>
+                </div>
+                <p id="readerNotificationsStatus" class="text-muted small" role="status" aria-live="polite"></p>
+                <div id="readerNotificationsList" class="reader-notifications-list"></div>
+                <button type="button" class="btn btn-outline btn-sm" id="notificationsMore" hidden>More</button>
+              </section>
             </div>
           </div>
         </div>
@@ -1877,7 +1752,7 @@
         <div class="modal-body">
           <div class="search-control">
             <i data-lucide="search"></i>
-            <label class="sr-only" for="globalSearchInput" data-i18n="static.searchWorksAndAuthors">작품·작가 검색</label><input type="search" id="globalSearchInput" placeholder="제목, 작가, 장르를 입력하세요" autocomplete="off" data-i18n-placeholder="static.searchPlaceholder">
+            <label class="sr-only" for="globalSearchInput" data-i18n="static.searchWorksAndAuthors">작품·작가 검색</label><input type="search" id="globalSearchInput" placeholder="Title, author, or keywords" autocomplete="off" data-i18n-placeholder="static.searchPlaceholder">
           </div>
           <div class="search-suggest-row" id="searchQuickTags">
             <button data-search-term="판타지" data-i18n="static.fantasy">판타지</button>
@@ -2668,10 +2543,10 @@
   </div>
 
   <!-- Core Architecture Modules -->
-  <script src="/js/core/reader-static-messages.js?v=20261214search"></script>
+  <script src="/js/core/reader-static-messages.js?v=20261215browse"></script>
   <script src="/js/core/reader-feature-messages.js?v=20261214return"></script>
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
-  <script src="/js/core/reader-arabic-messages.js?v=20261214search"></script>
+  <script src="/js/core/reader-arabic-messages.js?v=20261215browse"></script>
   <script src="/js/core/reader-i18n.js?v=20261211a"></script>
   <script src="/js/core/global-messages.js?v=20261215cf03"></script>
   <script src="/js/core/global-ui.js?v=20261212a"></script>
@@ -2681,7 +2556,7 @@
   <script src="/js/core/discovery-insights.js?v=20261211bx6"></script>
   <script src="/js/core/work-languages.js?v=20261211bx5"></script>
   <script src="/js/core/role-modules.js?v=20261215cf03"></script>
-  <script src="/js/core/router.js?v=20261214shelfback"></script>
+  <script src="/js/core/router.js?v=20261215browse"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
   <script src="/js/reader/translation-shelf.js?v=1"></script>
@@ -2694,11 +2569,11 @@
   <script src="/js/reader/crypto-wallet-topup.js?v=20261215deposit"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-collection.js?v=20261211bx6"></script>
+  <script src="/js/reader/reader-collection.js?v=20261215browse"></script>
   <script src="/js/reader/work-share.js?v=20261211share"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261214actions"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261215browse"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
-  <script src="/js/reader/reader-position.js?v=20261214shelfback"></script>
+  <script src="/js/reader/reader-position.js?v=20261215browse"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
   <script src="/js/reader/reader.js?v=20261214search"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261211bx3"></script>

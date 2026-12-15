@@ -49,7 +49,7 @@ function handleReaderRouteClick(event) {
   let route;
   try { route = new URL(link.getAttribute('href'), window.location.origin); } catch { return true; }
   if (route.origin !== window.location.origin || route.username || route.password ||
-      !/^\/(?:home|discover|recommendations|wallet|reading-test|charging-test|library(?:\/(?:continue|favorites|authors|appeals))?)\/?$/.test(route.pathname)) return true;
+      !/^\/(?:home|discover|recommendations|wallet|reading-test|charging-test|library(?:\/(?:continue|favorites|authors|read|appeals))?)\/?$/.test(route.pathname)) return true;
   event.preventDefault(); window.closeAllModals?.();
   navigateTo(route.pathname + route.search); return false;
 }
@@ -480,6 +480,11 @@ function openLibraryTabDirect(tabName, shouldPushState = true) {
   const revision=routeRevision,route=window.location.pathname+window.location.search;
   setTimeout(() => {
     if(routeRevision!==revision||currentActiveView!=='view-mypage'||window.location.pathname+window.location.search!==route)return;
+    if(tabName==='appeals'){
+      const tools=document.getElementById('libraryAppeals');
+      if(tools && !tools.hidden){tools.open=true;tools.scrollIntoView?.({block:'center'});}
+      return;
+    }
     if(window.selectReaderLibraryTab){window.selectReaderLibraryTab(tabName);return;}
     const tabBtn = document.querySelector(`.library-tabs button[data-library-tab="${tabName}"]`);
     if (tabBtn) tabBtn.click();

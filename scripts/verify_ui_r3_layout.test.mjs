@@ -37,16 +37,21 @@ test('reader shell keeps one set of landmarks, real search forms and shareable t
   assert.deepEqual(nodes.filter(node=>within(node,bottom)&&['a','button'].includes(node.tagName)&&attr(node,'hidden')===undefined).map(node=>attr(node,'id')),['bnavHome','bnavDiscover','bnavLibrary','bnavRecommendations','bnavMore']);
 });
 
-test('home shelves and collapsed filters remain in their own views with sorting always reachable',()=>{
+test('discover opens to one search, six genre toggles and works, without secondary type tabs or a filter panel',()=>{
   for(const id of ['recentNovelsSection','webtoonsSection','heroFeaturedSection','sectionContinueReading'])assert(within(byId(id),byId('view-home')),id);
-  const details=byId('discoverFilterDashboard');assert.equal(details.tagName,'details');assert(within(details,byId('view-discover')));
-  const summary=details.childNodes.find(node=>node.tagName);assert.equal(summary.tagName,'summary');
-  assert(!nodes.some(node=>within(node,summary)&&['button','a','input','select','div'].includes(node.tagName)));
-  for(const id of ['filterStatusGroup','filterRatingGroup','filterEpRangeGroup','discoverTagFilters'])assert(within(byId(id),details),id);
-  for(const id of ['selectDiscoverSort','discoverResultsCount','discoverActiveFilters','btnResetDiscoverFilters']){
-    assert(within(byId(id),byId('view-discover')),id);assert(!within(byId(id),details),id+' hidden in collapsed filters');
-  }
-  assert(nodes.some(node=>within(node,byId('discoverGenreFilters'))&&attr(node,'onclick')?.includes("'로맨스'")));
+  for (const id of ['discoverFilterDashboard','filterStatusGroup','discoverTagFilters','discoverV2Filters','btnDiscoverSearch']) assert.equal(byId(id),undefined);
+  assert(!nodes.some(node=>attr(node,'data-discover-type')));
+  assert.equal(attr(byId('discoverHeading'),'class'),'sr-only');
+  assert.equal(attr(byId('discoverQuery'),'placeholder'),'Title, author, or keywords');
+  assert.deepEqual(nodes.filter(node=>within(node,byId('discoverGenreFilters'))).map(node=>attr(node,'data-genre')),['로맨스','판타지','일상','모험','미스터리','호러']);
+  for(const id of ['selectDiscoverSort','discoverResultsCount','discoverActiveFilters','discoverQuery'])assert(within(byId(id),byId('view-discover')),id);
+  assert(nodes.indexOf(byId('discoverWorksGrid')) < nodes.indexOf(byId('translationShelf')));
+  const tabs=nodes.filter(n=>attr(n,'data-library-tab'));
+  assert.deepEqual(tabs.map(n=>attr(n,'data-library-tab')),['continue','favorites','authors','read']);
+  for (const tab of tabs) assert.equal(attr(byId(attr(tab,'aria-controls')),'aria-labelledby'),attr(tab,'id'));
+  assert(within(byId('readerCollection'),byId('libraryPurchases')));
+  assert.equal(byId('libraryPurchases').tagName,'details');
+  assert(nodes.indexOf(byId('libraryReadList'))<nodes.indexOf(byId('libraryPurchases')));
   assert.equal(attr(byId('continueCardCover'),'src'),undefined,'no mock continuation artwork');
   for(const id of ['genreRecSection','todayFreeSection','goldenBestSection'])assert.equal(attr(byId(id),'hidden'),'');
   for(const id of ['creatorTabsBar','creatorTab-works','adminOperationsShell'])assert(byId(id),'workspace contract '+id);
@@ -60,8 +65,7 @@ test('responsive reader styles parse and preserve workspace, hidden and reader i
   assert.match(css,/body\[data-active-view="view-reader"\] :is\(#mainHeader, #mobileBottomNav/);
   assert.match(css,/body\[data-active-view\] \[hidden\] \{ display: none !important/);
   assert.doesNotMatch(css,/reader-paper|creator-rich-body|\.webtoon-panel|data-user-role/);
-  assert.match(css,/:focus-visible/);assert.match(css,/#discoverFilterDashboard > summary \{ display: list-item/);
-  assert.match(css,/#discoverFilterDashboard \.filter-row \{[^}]*flex-direction: row/,'mobile flex-basis must remain a width');
+  assert.match(css,/:focus-visible/);assert.match(css,/#discoverGenreFilters \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(css,/body\[data-active-view="view-work-detail"\] \.sticky-bottom-cta \{ bottom: calc\(64px \+ env\(safe-area-inset-bottom/);
   const path=attr(nodes.find(node=>node.tagName==='link'&&attr(node,'href')?.startsWith('/css/reader-shell.css')),'href');
   assert(path?.includes('?v='));await readFile(new URL('../public'+path.split('?')[0],import.meta.url));

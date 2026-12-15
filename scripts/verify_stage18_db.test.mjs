@@ -112,6 +112,14 @@ test('all formats share one ordered cursor and keep unpublished works out', asyn
    [admin,'save',novel,draft,json({title:'First',content:'An opening chapter.',authorComment:'',expectedRevision:'0'}),uid()]);
  assert.ok(saved.draft,json(saved)); const released=await publish(novel,draft); assert.ok(released.publication,json(released));
  const list = (type, extra={}) => query("select public.stage18_catalog('list',$1) result",[json({type,sort:'episodes',limit:50,...extra})]);
+ const keywords=await readFile(new URL('../database/launch/104_browse_keywords.sql',import.meta.url),'utf8');
+ await db.exec(keywords);await db.exec(keywords);
+ await db.query("update works set tags=array['Forest-Quest','생존'],genre=array['Adventure'] where id in ($1,$2,$3)",[novel,toon.w,unpublished]);
+ assert.deepEqual(new Set((await list('ALL',{q:'#fOReSt',genre:'모험'})).works.map(w=>w.id)),new Set([novel,toon.w]));
+ assert.deepEqual((await list('NOVEL',{q:'survival'})).works.map(w=>w.id),[novel]);
+ assert.deepEqual((await list('WEBTOON',{q:'생존'})).works.map(w=>w.id),[toon.w]);
+ assert.deepEqual((await list('ALL',{q:'%_'})).works,[]);
+ assert.deepEqual((await list('ALL',{genre:'호러',q:'forest'})).works,[]);
  const combined = await list('ALL');
  const ids = combined.works.map(w=>w.id);
  assert.deepEqual(new Set(ids),new Set([...(await list('NOVEL')).works,...(await list('WEBTOON')).works].map(w=>w.id)));

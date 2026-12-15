@@ -19,6 +19,7 @@ before(async () => {
   await db.exec(migration);
   await db.exec(await read('database/launch/094_discover_all_formats.sql'));
   await db.exec(await read('database/launch/098_favorite_title_search.sql'));
+  await db.exec(await read('database/launch/104_browse_keywords.sql'));
   await db.exec(`
     insert into works(id,author_id,status,rating,title,description,genre,tags,published_at)
      values (30,1,'PUBLISHED','ALL','원제 30','공개 소개',array['판타지'],array['성장'],now()-interval '2 days'),
@@ -82,6 +83,23 @@ test('favorite title search covers saved works across pages and only current app
 });
 const search = (locale, q, extra = {}) => row('select public.reader_catalog_localized_search($1,$2,true) value', [locale,
   JSON.stringify({q, sort:'episodes', type:'NOVEL', genre:'ALL', status:'ALL', rating:'ALL', epRange:'ALL', tags:[], limit:24, ...extra})]);
+
+test('keyword search applies to visible originals in localized catalog pages, without helper grants', async () => {
+  for (const [q,genre] of [['#growth','판타지'],['성장','판타지'],['ＦＡＮＴＡＳＹ','ALL']]) {
+    assert.deepEqual((await search('ja',q,{genre})).works.map(w=>w.id),q==='ＦＡＮＴＡＳＹ'?['30','31','10']:['30','31'],q);
+  }
+  for(const [wanted,labels] of Object.entries({
+    '로맨스':['로맨스 판타지','Romance'], '판타지':['현대 판타지','SF','Romantic fantasy'],
+    '일상':['Slice of Life','日常'], '모험':['무협','Adventure'], '미스터리':['Mystery','悬疑'], '호러':['공포','رعب']
+  })) for(const label of labels) assert.equal(await row('select authoring.browse_genre_matches($1,$2) value',[label,wanted]), true);
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('set role '+role);
+    try {
+      await assert.rejects(row("select authoring.browse_keyword('{}','secret') value"),{code:'42501'});
+      if(role==='service_role') assert.equal((await search('ja','#growth')).works.length,2);
+    }finally{await db.exec('reset role');}
+  }
+});
 
 test('localized search uses literal native-script and folded matches before stable page limits', async () => {
   assert.deepEqual((await search('ja','冒険',{type:'ALL'})).works.map(work => work.id), ['30','31']);

@@ -57,38 +57,20 @@ body[data-active-view]:not(.portal-fullscreen-mode) :is(#freeBetaNotice, #servic
 #view-home .discovery-featured .cdg-card-info { padding: 0; }
 #view-home .continue-reading-home-wrap { padding: 0; margin: 0 0 32px; }
 #view-home .continue-reading-card { box-shadow: none; background: var(--bg-elevated); border: 1px solid var(--border-default); }
-#view-discover > .container { max-width: 1280px; padding: 32px 24px 48px; }
-#view-discover .discover-header { flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
-#view-discover .discover-header h1 { font-size: clamp(24px, 2.5vw, 30px); line-height: 1.35; margin-bottom: 8px; }
-#view-discover .discovery-type-tabs { gap: 0; border-bottom: 1px solid var(--border-default); margin-bottom: 20px; }
-#view-discover .discovery-type-tabs .pill { border: 0; border-bottom: 3px solid transparent; border-radius: 0; min-width: 100px; min-height: 48px; background: transparent; color: var(--text-secondary); }
-#view-discover .discovery-type-tabs .pill[aria-pressed="true"] { border-bottom-color: var(--selected-fg); color: var(--selected-fg); text-decoration: none; }
-#view-discover .discovery-search { display: flex; align-items: center; gap: 12px; max-width: 680px; margin: 0 0 16px; }
-#view-discover .discovery-search input { flex: 1; min-width: 0; min-height: 48px; padding: 10px 14px; font-size: 16px; }
-#view-discover #discoverGenreFilters { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
-#view-discover .pill { min-height: 44px; padding: 8px 16px; }
-.discovery-selection-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-.discovery-active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-.discovery-type-summary { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-secondary); font-size: 14px; }
+body[data-active-view="view-discover"]:has(#discoverySearchForm:not([hidden])) :is(#desktopHeaderSearch, #mobileSearchBarWrap) { display: none !important; }
+#view-discover > .container { max-width: 1280px; padding: 16px 24px 48px; }
+.discovery-results-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+#view-discover .discovery-search { display: flex; flex: 1 1 360px; flex-wrap: nowrap; align-items: center; min-width: 0; gap: 8px; margin: 0; }
+#view-discover .discovery-search input { flex: 1; min-width: 0; min-height: 46px; padding: 10px 12px; font-size: 16px; }
+.discovery-sort { display: flex; min-width: 0; align-items: center; gap: 8px; font-size: 14px; margin-inline-start: auto; }
+.discovery-sort select { min-height: 44px; font-size: 16px; min-width: 0; max-width: 100%; }
+#view-discover #discoverGenreFilters { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 16px; padding: 0; overflow: visible; }
+#view-discover .pill { min-height: 44px; padding: 8px 14px; white-space: normal; }
+#view-discover .pill[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; }
+#view-discover :is(input, button, select):focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.discovery-active-filters:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-end: 12px; }
 .discovery-condition { min-height: 44px; background: var(--selected-bg); color: var(--selected-fg); border-color: var(--selected-fg); white-space: normal; overflow-wrap: anywhere; }
-#btnResetDiscoverFilters { flex-shrink: 0; }
-#view-discover #discoverFilterDashboard { background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: 12px; padding: 0; margin-bottom: 24px; box-shadow: none; }
-#discoverFilterDashboard > summary { display: list-item; cursor: pointer; padding: 16px 20px; min-height: 56px; margin: 0; border: 0; }
-#discoverFilterDashboard > summary::marker { color: var(--text-primary); }
-#discoverFilterDashboard .filter-dashboard-title { display: inline-flex; align-items: center; gap: 8px; margin-right: 16px; }
-#discoverFilterDashboard .filter-dashboard-title svg { width: 18px; height: 18px; }
-#discoverFilterDashboard .filter-dashboard-body { padding: 20px; border-top: 1px solid var(--border-default); }
-#discoverFilterDashboard .filter-row { display: flex; flex-direction: row; flex-wrap: wrap; gap: 24px; }
-#discoverFilterDashboard .filter-group { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; flex: 1 1 250px; }
-#discoverFilterDashboard .filter-label { font-size: 14px; font-weight: 600; margin-bottom: 8px; color: var(--text-primary); }
-#discoverFilterDashboard :is(.filter-segmented, .filter-tag-chips-wrap) { display: flex; flex-wrap: wrap; gap: 8px; }
-#discoverFilterDashboard :is(.filter-chip, .filter-tag-pill) { min-height: 44px; font-size: 14px; padding: 8px 12px; }
-#discoverFilterDashboard .filter-tags-row { display: block; margin-top: 24px; }
-#discoverFilterDashboard .filter-tags-header { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.discovery-results-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
-.discovery-sort { display: flex; align-items: center; gap: 12px; font-size: 14px; }
-.discovery-sort select { min-height: 44px; font-size: 16px; max-width: 100%; }
-#view-discover .results-counter { font-size: 14px; color: var(--text-secondary); background: transparent; border: 0; padding: 0; }
+#discoveryRankingNote:empty { display: none; }
 #view-discover .discovery-pager { margin-top: 32px; }
 body[data-active-view] [hidden] { display: none !important; }
 body.portal-fullscreen-mode :is(#readerPrimaryNav, #mobileBottomNav, .reader-skip-link),
@@ -137,12 +119,10 @@ body[data-active-view="view-reader"] #readerMain { padding-bottom: 0; }
   #view-home .discovery-featured { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; }
   #view-home .discovery-featured .cdg-card-title { font-size: 20px; }
   #heroFeaturedSection { padding: 16px; }
-  #view-discover .discover-header > button { display: none; }
-  .discovery-selection-bar { flex-wrap: wrap; gap: 8px; }
-  #discoverFilterDashboard > summary { padding: 16px; }
-  #discoverFilterDashboard > summary > .text-muted { display: block; margin-top: 8px; }
-  #discoverFilterDashboard .filter-dashboard-body { padding: 16px; }
-  .discovery-sort { margin-left: auto; }
+  #view-discover > .container { padding-block-start: 12px; }
+  #view-discover #discoverGenreFilters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #view-discover .pill { padding-inline: 4px; font-size: 14px; overflow-wrap: anywhere; }
+  #view-discover .discovery-search .btn { padding-inline: 10px; }
   #view-home .continue-action-btn { display: none; }
 }
 @media (max-width: 768px) {

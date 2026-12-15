@@ -49,7 +49,7 @@ test('detail/library/reader markup has unique IDs, real labels and no mock profi
   const text=node=>(node.childNodes||[]).map(child=>child.value||text(child)).join('');
   assert.equal(text(byId('myEmail')),'');assert.equal(text(byId('myNickname')),'회원 정보 확인 중');
   assert.equal(attr(byId('btnReaderSettings'),'aria-label'),'읽기 환경 설정');assert.equal(attr(byId('btnStickyHeart'),'aria-label'),'Add to favorites');
-  for(const name of ['continue','favorites','authors','appeals']){
+  for(const name of ['continue','favorites','authors','read']){
     const tab=byId('library-tab-'+name),panel=byId('libraryTab-'+name);assert.equal(attr(tab,'role'),'tab');assert.equal(attr(tab,'aria-controls'),attr(panel,'id'));assert.equal(attr(panel,'aria-labelledby'),attr(tab,'id'));
   }
   assert.equal(byId('readerRecommendHeading').childNodes[0].value,'편집 추천');assert.doesNotMatch(html,/이 작품과 함께 많이 본/);
@@ -74,7 +74,7 @@ test('reading layout uses document scroll, keeps manuscript properties and reser
   assert.match(css,/\.webtoon-panel:has\(button:not\(\[hidden\]\)\) \.webtoon-panel-status[^}]*clip-path: inset\(50%\)/,'error text must not overlap the retry control');
   assert.match(css,/\n\.webtoon-panel-status \{ position: absolute/,'shared author preview status must not alter reserved panel geometry');
   assert.match(css,/\.webtoon-panel:has\(button:not\(\[hidden\]\)\) \{ overflow: visible/,'short failed cuts must not clip the retry target');
-  assert(html.includes('/css/reader-experience.css?v=20261031r7'));
+  assert(html.includes('/css/reader-experience.css?v=20261215browse'));
 });
 
 test('chapter loading errors provide a guarded retry and actual gap neighbours stay authoritative',async()=>{
@@ -145,12 +145,12 @@ test('every theme and reader preference still reaches the original paper and Wor
 });
 
 test('library tabs support keyboard selection, skip hidden tabs, and persist their semantic URL',()=>{
-  const f=fixture(),tabs=['continue','favorites','authors','appeals'].map(name=>{const el=new Element('button');el.dataset.libraryTab=name;el.hidden=name==='appeals';return el;});
+  const f=fixture(),tabs=['continue','favorites','authors','read','appeals'].map(name=>{const el=new Element('button');el.dataset.libraryTab=name;el.hidden=name==='appeals';return el;});
   f.c.location={pathname:'/library',origin:'https://reader.test'};f.c.document.querySelectorAll=selector=>selector==='[data-library-tab]'?tabs:selector==='.library-tab-panel'?tabs.map(tab=>f.node('libraryTab-'+tab.dataset.libraryTab)):[];
   f.c.document.addEventListener=()=>{};f.c.document.readyState='loading';f.c.WebNovelsAuth={};
   vm.runInContext(app,f.c);f.c.bindWebNovelsEvents();tabs[0].listeners.get('keydown')({key:'ArrowRight',preventDefault(){}});
   assert.equal(tabs[1].getAttribute('aria-selected'),'true');assert.equal(tabs[1].tabIndex,0);assert.equal(tabs[0].tabIndex,-1);assert.equal(f.paths.at(-1),'/library/favorites');
-  tabs[1].listeners.get('keydown')({key:'End',preventDefault(){}});assert.equal(tabs[2].getAttribute('aria-selected'),'true');assert.equal(f.paths.at(-1),'/library/authors');
+  tabs[1].listeners.get('keydown')({key:'End',preventDefault(){}});assert.equal(tabs[3].getAttribute('aria-selected'),'true');assert.equal(f.paths.at(-1),'/library/read');
 });
 
 test('legacy detail enables only the actual first public chapter and does not mislabel 15+ as adult',()=>{
