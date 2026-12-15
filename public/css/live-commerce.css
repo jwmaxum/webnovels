@@ -74,25 +74,31 @@
 .wallet-sync .btn { min-block-size: 2.5rem; white-space: normal; }
 .wallet-pending-card { min-inline-size: 0; border: 1px solid var(--border-strong); border-radius: .65rem; }
 .wallet-pending-card summary {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: .5rem 1rem;
   padding: .875rem 1rem;
+  padding-inline-end: 2.5rem;
   background: var(--bg-subtle);
   border-radius: inherit;
   cursor: pointer;
   scroll-margin-block-start: 8rem;
 }
+.wallet-pending-card summary::-webkit-details-marker { display: none; }
 .wallet-pending-card summary::after {
   content: '';
+  position: absolute;
+  inset-inline-end: 1rem;
+  top: 50%;
   inline-size: .45rem;
   block-size: .45rem;
-  border-inline-end: 2px solid;
-  border-block-end: 2px solid;
-  transform: rotate(45deg);
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: translateY(-70%) rotate(45deg);
 }
-.wallet-pending-card[open] summary::after { transform: rotate(225deg); }
+.wallet-pending-card[open] summary::after { transform: translateY(-30%) rotate(225deg); }
 .wallet-pending-card summary:focus-visible, .wallet-sync button:focus-visible {
   outline: 3px solid var(--border-focus, #6e52ff);
   outline-offset: 3px;
