@@ -68,7 +68,7 @@ test('index.html mounts #readerUnlockSheet inside #view-reader and loads reader-
   const readerIdx = scripts.findIndex(s => s.startsWith('/js/reader/reader.js?v='));
   const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261216viewer');
   assert.ok(readerIdx >= 0 && sheetIdx === readerIdx + 1);
-  assert.ok(html.includes('/js/reader/reader-position.js?v=20261216tabs'));
+  assert.ok(html.includes('/js/reader/reader-position.js?v=20261216shelf'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
 });
 

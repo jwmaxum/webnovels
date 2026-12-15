@@ -150,10 +150,57 @@
 #view-mypage .library-tabs button { min-height: 48px; padding: 10px 12px; font-size: 15px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--text-secondary); background: transparent; }
 #view-mypage .library-tabs button[aria-selected="true"] { color: var(--selected-fg); border-bottom-color: var(--selected-fg); }
 #view-mypage .library-list, #view-mypage .library-author-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
-#view-mypage .library-row { display: flex; align-items: flex-start; flex-direction: column; justify-content: center; gap: 8px; min-height: 80px; width: 100%; padding: 16px; margin: 0; border: 0; border-bottom: 1px solid var(--border-default); border-radius: 0; background: var(--bg-elevated); text-align: left; color: var(--text-primary); font: inherit; cursor: pointer; text-decoration: none; }
-#view-mypage .library-row strong { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-#view-mypage .library-row span { font-size: 14px; color: var(--text-secondary); overflow-wrap: anywhere; }
+#view-mypage .library-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 80px;
+  padding: 10px 16px;
+  margin: 0;
+  border: 0;
+  border-block-end: 1px solid var(--border-default);
+  border-radius: 0;
+  background: var(--bg-elevated);
+  text-align: start;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
 #view-mypage .library-row:hover { background: var(--bg-subtle); }
+#view-mypage .library-row:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+#view-mypage .library-cover {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--bg-base);
+  outline: 1px solid var(--border-subtle);
+  outline-offset: -1px;
+}
+#view-mypage .library-row-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; overflow-wrap: anywhere; }
+#view-mypage .library-row-info strong { font-size: 16px; font-weight: 600; line-height: 1.4; }
+#view-mypage .library-row-info > span { font-size: 14px; line-height: 1.45; color: var(--text-secondary); }
+#view-mypage .library-reading-progress {
+  appearance: none;
+  width: min(100%, 22rem);
+  height: 5px;
+  margin-block-start: 2px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--color-neutral-300);
+  accent-color: var(--selected-fg);
+}
+#view-mypage .library-reading-progress::-webkit-progress-bar { background: var(--color-neutral-300); }
+#view-mypage .library-reading-progress::-webkit-progress-value { background: var(--selected-fg); border-radius: 4px; }
+#view-mypage .library-reading-progress::-moz-progress-bar { background: var(--selected-fg); border-radius: 4px; }
+@media (max-width: 600px) {
+  #view-mypage .library-row { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding-inline: 10px; }
+}
 #view-mypage .library-author-card { padding: 20px 16px; border: 0; border-bottom: 1px solid var(--border-default); background: var(--bg-elevated); font-size: 16px; overflow-wrap: anywhere; }
 #view-mypage .library-list > .btn { justify-self: start; margin-top: 16px; }
 /* Keep window scroll as the sole geometry/position source used by ReaderPosition. */

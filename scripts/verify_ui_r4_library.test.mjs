@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 
+const utilities=await readFile(new URL('../public/js/core/ui-utils.js',import.meta.url),'utf8');
 const source=await readFile(new URL('../public/js/reader/reader-position.js',import.meta.url),'utf8');
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -23,7 +24,7 @@ function fixture(data={readingHistory:[],favorites:[],subscriptions:[]}){
     document:{getElementById:id=>nodes[id]||null,createElement:tag=>new Element(tag)},ReaderHub:{activity:()=>activity()},
     ReaderCatalog:{active:()=>true,async work(id){requests.push({action:'work',id});return {id:String(id),title:'작품 '+id};},async reading(id,number){requests.push({action:'reading',id,number});return {work:{id:String(id),title:'작품 '+id},episode:{episodeNumber:Number(number)}};}},
     openReaderDirect:(id,number)=>opens.push({id,number}),openWorkDetailDirect:id=>opens.push({id}),getPublishedWorks(){throw Error('No full catalog fallback');}};
-  context.window=context;vm.createContext(context);vm.runInContext(source,context,{filename:'reader-position.js'});
+  context.window=context;vm.createContext(context);vm.runInContext(utilities,context,{filename:'ui-utils.js'});vm.runInContext(source,context,{filename:'reader-position.js'});
   return {context,nodes,requests,opens,library:context.ReaderLibrary,setAccount:value=>account=value,setActivity:value=>activity=value,emit:type=>events.get(type)?.()};
 }
 
@@ -97,6 +98,85 @@ test('a return to the exact favorites history entry re-queries its search pages,
   panel.classList.add('active');app.library.revealSavedRow('favorites');history.paint();
   assert.ok(row.focused);assert.deepEqual(history.scrolls,[520]);assert.equal(oldRow.focused,undefined);
   app.library.revealSavedRow('favorites');history.paint();assert.equal(history.scrolls.length,1);
+});
+
+test('library rows share the public cover and last episode progress without duplicate lookups', async()=>{
+  const app=fixture({readingHistory:[
+    {workId:'10',episodeNumber:2,progress:42.6},{workId:10,episodeNumber:5,progress:100}
+  ],favorites:['10','20'],subscriptions:[{authorId:'9',name:'Author'}]});
+  const read=app.nodes.libraryReadList=new Element(), search=addSearch(app);
+  app.context.ReaderI18n={locale:()=> 'en',work:w=>w,t:(_,p)=>p?.number?'Episode '+p.number+' · '+p.progress+'%':'Other'};
+  const original=app.context.ReaderCatalog.reading;
+  app.context.ReaderCatalog.reading=async(...args)=>{
+    const entry=await original(...args);
+    entry.work.coverUrl='/images/cover-10.png';
+    return entry;
+  };
+  await app.library.render();
+  assert.deepEqual(app.requests,[{action:'reading',id:'10',number:2},{action:'work',id:'20'}]);
+  const favorites=app.nodes.libraryFavoritesList;
+  const untouched=favorites.children[1];
+  assert.equal(untouched.children[0].src,'/images/cover-placeholder.png');
+  assert.equal(untouched.children[1].children.length,1);
+  assert.equal(app.nodes.libraryAuthorsList.children[0].children.length,0);
+  search.favorite.write('10');
+  for (const list of [app.nodes.libraryContinueList,read,favorites]){
+    assert.equal(list.children.length,1);
+    const row=list.children[0], [img,info]=row.children, [name,copy,bar]=info.children;
+    assert.equal(row.tagName,'BUTTON');
+    assert.equal(img.tagName,'IMG');assert.equal(img.src,'/images/cover-10.png');
+    assert.equal(img.alt,'');assert.equal(img.width/img.height,2/3);
+    assert.equal(img.loading,'lazy');assert.equal(img.decoding,'async');
+    assert.equal(name.textContent,'작품 10');assert.equal(copy.textContent,'Episode 2 · 43%');
+    assert.equal(bar.tagName,'PROGRESS');assert.equal(bar.value,43);assert.equal(bar.max,100);
+    assert.equal(bar.getAttribute('aria-hidden'),'true');
+    row.onclick();
+  }
+  assert.deepEqual(app.opens,[{id:'10',number:2},{id:'10',number:2},{id:'10'}]);
+  const image=favorites.children[0].children[0];
+  image.onerror();assert.equal(image.src,'/images/cover-placeholder.png');assert.equal(image.onerror,null);
+  assert.equal(read.children[0].children[0].src,'/images/cover-10.png');
+});
+
+test('a saved zero is distinct from missing progress, and unsafe covers never become image sources', async()=>{
+  const app=fixture({readingHistory:[-3,0,112,'bad'].map((progress,i)=>({workId:String(i+1),episodeNumber:1,progress}))});
+  const original=app.context.ReaderCatalog.reading;
+  app.context.ReaderCatalog.reading=async(...args)=>{
+    const entry=await original(...args);
+    entry.work.coverUrl='//untrusted.invalid/cover';
+    return entry;
+  };
+  await app.library.render();
+  const rows=app.nodes.libraryContinueList.children;
+  for(const row of rows) assert.equal(row.children[0].src,'/images/cover-placeholder.png');
+  assert.deepEqual(rows.map(row=>row.children[1].children[2]?.value),[0,0,100,undefined]);
+  for(const row of rows.slice(0,3))assert.ok(row.textContent.includes(row.children[1].children[2].value+'%'));
+});
+
+test('paged search resolves only visible missing covers and drops stale catalog replies', async()=>{
+  const app=fixture({favorites:['1','2','3','4']}), search=addSearch(app), late=deferred();
+  let observer;
+  app.context.IntersectionObserver=class {
+    constructor(fn){this.fn=fn;this.targets=new Set();observer=this;}
+    observe(img){this.targets.add(img);}
+    unobserve(img){this.targets.delete(img);}
+    disconnect(){this.targets.clear();}
+    show(img){return this.fn([{target:img,isIntersecting:true}],this);}
+  };
+  app.context.ReaderHub.searchFavorites=async()=>({works:['1','3','4','5'].map(id=>({id,title:'작품 '+id})),hasMore:false});
+  const original=app.context.ReaderCatalog.work;
+  app.context.ReaderCatalog.work=async id=>id==='4'?late.promise:{...await original(id),coverUrl:'/images/'+id+'.png'};
+  await app.library.render(2);
+  search.favorite.write('작품');await search.flush();
+  const [known,novel,comic]=app.nodes.libraryFavoritesList.children.map(row=>row.children[0]);
+  assert.equal(known.src,'/images/1.png');assert.deepEqual([...observer.targets],[novel,comic]);
+  assert.equal(app.requests.length,2);
+  await observer.show(novel);assert.equal(novel.src,'/images/3.png');assert.equal(app.requests.length,3);
+  const pending=observer.show(comic);
+  app.setAccount('reader-b');app.library.reset();
+  late.resolve({id:'4',coverUrl:'/images/old.png'});await pending;
+  assert.equal(comic.src,'/images/cover-placeholder.png');assert.equal(observer.targets.size,0);
+  assert.equal(app.nodes.libraryFavoritesList.children.length,0);
 });
 
 test('Continue omits fully read latest episodes while Read retains them, and a new release restores the work',async()=>{
@@ -356,7 +436,7 @@ test('favorites-only pagination is reachable inside its own panel and actual aut
 test('favorite 503 preserves loaded reading and author panels and uses unknown counts until retry succeeds',async()=>{
   const app=fixture({readingHistory:[{workId:'10',episodeNumber:9,progress:42}],favorites:['20'],subscriptions:[{name:'실제 작가'}]});
   let fail=true;const original=app.context.ReaderCatalog.work;app.context.ReaderCatalog.work=async id=>{if(fail)throw error(503);return original(id);};
-  await app.library.render();assert.equal(app.nodes.libraryContinueList.children[0].children[0].textContent,'작품 10');
+  await app.library.render();assert.equal(app.nodes.libraryContinueList.children[0].children[1].children[0].textContent,'작품 10');
   assert.match(app.nodes.libraryContinueList.children[0].children[1].textContent,/9화 · 현재 회차 42%/);assert.match(app.nodes.libraryAuthorsList.textContent,/실제 작가/);
   assert.match(app.nodes.libraryFavoritesList.textContent,/불러오지 못했습니다/);assert.equal(app.nodes.statFavoriteCount.textContent,'—');assert.equal(app.nodes.statReadingCount.textContent,'1');
   assert.match(app.nodes.libraryLoadStatus.textContent,/일부 서재 목록/);fail=false;
@@ -379,8 +459,8 @@ test('withdrawn or forbidden entries stay out of public rows while more pages re
   await app.library.render(1);assert.match(app.nodes.libraryContinueList.textContent,/이어볼 수 있는 공개 회차가 없습니다/);
   assert.match(app.nodes.libraryFavoritesList.textContent,/등록된 공개 관심 작품이 없습니다/);
   const more=app.nodes.libraryContinueList.children.at(-1);assert.match(more.textContent,/더 보기/);await more.onclick();
-  assert.equal(app.nodes.libraryContinueList.children[0].children[0].textContent,'작품 20');app.nodes.libraryContinueList.children[0].onclick();
-  assert.deepEqual(app.opens.at(-1),{id:'20',number:9});assert.equal(app.nodes.libraryFavoritesList.children[0].textContent,'작품 20');
+  assert.equal(app.nodes.libraryContinueList.children[0].children[1].children[0].textContent,'작품 20');app.nodes.libraryContinueList.children[0].onclick();
+  assert.deepEqual(app.opens.at(-1),{id:'20',number:9});assert.equal(app.nodes.libraryFavoritesList.children[0].children[1].children[0].textContent,'작품 20');
 });
 
 test('a newer account render and reset cannot be overwritten or acted on by an older activity response',async()=>{
@@ -407,7 +487,7 @@ test('login, empty activity and activity failure are distinct and stored labels 
   app.setActivity(async()=>{throw error(503);});await app.library.render();assert.match(app.nodes.libraryLoadStatus.textContent,/불러오지 못/);assert.equal(app.nodes.statAuthorCount.textContent,'—');
   app.setActivity(async()=>({readingHistory:[],favorites:['10'],subscriptions:[{name:'<img onerror=1>'}]}));
   app.context.ReaderCatalog.work=async()=>({id:'10',title:'<svg onload=1>'});await app.library.render();
-  assert.equal(app.nodes.libraryFavoritesList.children[0].textContent,'<svg onload=1>');assert.equal(app.nodes.libraryFavoritesList.children[0].children.length,0);
+  assert.equal(app.nodes.libraryFavoritesList.children[0].textContent,'<svg onload=1>');assert.equal(app.nodes.libraryFavoritesList.children[0].children[1].children[0].children.length,0);
   assert.equal(app.nodes.libraryAuthorsList.children[0].textContent,'<img onerror=1>');assert.equal(app.nodes.libraryAuthorsList.children[0].children.length,0);
 });
 
@@ -415,5 +495,5 @@ test('discovery-off library resolves only the existing public cache without requ
   const app=fixture({readingHistory:[{workId:'10',episodeNumber:4,progress:25}],favorites:['10'],subscriptions:[]});
   app.context.ReaderCatalog.active=()=>false;app.context.ReaderCatalog.work=()=>assert.fail('inactive catalog cannot be requested');
   app.context.getPublishedWorks=()=>[{id:'10',title:'기존 공개 작품',episodes:[{episodeNumber:4}]}];await app.library.render();
-  assert.equal(app.nodes.libraryFavoritesList.children[0].textContent,'기존 공개 작품');assert.equal(app.nodes.libraryContinueList.children[0].children[0].textContent,'기존 공개 작품');
+  assert.equal(app.nodes.libraryFavoritesList.children[0].children[1].children[0].textContent,'기존 공개 작품');assert.equal(app.nodes.libraryContinueList.children[0].children[1].children[0].textContent,'기존 공개 작품');
 });

@@ -183,8 +183,11 @@ test('home continue skips withdrawn episodes, reports network failures, and supp
 test('library resolves uncached public works and renders stored names as text',async()=>{
   const f=fixture();f.context.ReaderHub.activity=async()=>({readingHistory:[{workId:'20',episodeNumber:9,progress:12}],favorites:['10'],subscriptions:[{name:'<img onerror=1>'}]});
   await f.context.ReaderLibrary.render();
-  assert.match(f.node('libraryContinueList').children[0].children[1].textContent,/12%/);
-  assert.equal(f.node('libraryFavoritesList').children[0].textContent,'작품 10');
+  const [cover,info]=f.node('libraryContinueList').children[0].children;
+  assert.equal(cover.src,'/cover.png');
+  assert.match(info.children[1].textContent,/12%/);
+  assert.equal(info.children[2].value,12);
+  assert.equal(f.node('libraryFavoritesList').children[0].children[1].children[0].textContent,'작품 10');
   assert.equal(f.node('libraryCreatorsList').children[0].textContent,'<img onerror=1>');
   const search=f.node('libraryAuthorSearch');
   search.value='IMG';search.oninput();

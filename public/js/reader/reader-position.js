@@ -218,6 +218,41 @@
     localized(el, () => copy().titleLanguage || work.originalLanguage || 'ko', 'lang');
     return el;
   }
+  const fallbackCover = '/images/cover-placeholder.png';
+  function setCover(image, work) {
+    const src = window.getWorkCover?.(work) || fallbackCover;
+    image.onerror = src === fallbackCover ? null : () => {
+      image.onerror = null;
+      image.src = fallbackCover;
+    };
+    image.src = src;
+  }
+  function workRow(work, item, {cover = work, label = 'static.readEpisode'} = {}) {
+    const button = node('button', null, 'library-row');
+    button.type = 'button';
+    const image = node('img', null, 'library-cover');
+    image.alt = '';
+    image.width = 44;
+    image.height = 66;
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.referrerPolicy = 'no-referrer';
+    setCover(image, cover);
+    const info = node('span', null, 'library-row-info');
+    info.append(title(node('strong'), work));
+    if (item && Number.isSafeInteger(Number(item.episodeNumber)) && Number(item.episodeNumber) > 0
+        && item.progress != null && Number.isFinite(Number(item.progress))) {
+      const progress = Math.max(0, Math.min(100, Math.round(Number(item.progress))));
+      const meter = node('progress', null, 'library-reading-progress');
+      meter.max = 100;
+      meter.value = progress;
+      // The visible localized label already announces the episode and percentage.
+      meter.setAttribute('aria-hidden', 'true');
+      info.append(localized(node('span'), () => t(label, {number:item.episodeNumber, progress})), meter);
+    }
+    button.append(image, info);
+    return button;
+  }
   async function resolve(item) {
     if (!Number.isSafeInteger(Number(item?.episodeNumber)) || Number(item.episodeNumber) < 1) return null;
     if (window.ReaderCatalog?.active()) {
@@ -397,7 +432,35 @@
     bindSearch(input, subscriptions.length ? () => draw(false) : null);
   }
 
-  function favoriteList(container, initialWorks, ids, limit, valid, markSaved, more, restore) {
+  // Paged favorite search returns titles only. Resolve just the covers approaching
+  // the viewport, through the same public catalog as the rest of this account's list.
+  let coverObserver;
+  function stopWatchingCovers() {
+    coverObserver?.disconnect();
+    coverObserver = null;
+  }
+  function watchCovers(pending, worksById, current) {
+    stopWatchingCovers();
+    if (!pending.size || !window.IntersectionObserver) return;
+    coverObserver = new IntersectionObserver(async (entries, observer) => {
+      const visible = entries.filter(entry => entry.isIntersecting && pending.has(entry.target));
+      for (let i = 0; i < visible.length && observer === coverObserver && current(); i += 4) {
+        await Promise.all(visible.slice(i, i + 4).map(async ({target}) => {
+          if (!pending.has(target)) return;
+          observer.unobserve(target);
+          const id = pending.get(target);
+          pending.delete(target);
+          const work = await visibleWork(id).catch(() => null);
+          if (!work || observer !== coverObserver || !current()) return;
+          worksById.set(id, work);
+          setCover(target, work);
+        }));
+      }
+    }, {rootMargin: '120px'});
+    for (const image of pending.keys()) coverObserver.observe(image);
+  }
+  function favoriteList(container, ids, {limit, valid, markSaved, more, restore, worksById, latestById}) {
+    const initialWorks = ids.slice(0, limit).map(id => worksById.get(id)).filter(Boolean);
     const input = searchInput('favorites');
     if (!ids.length && input && !restore?.entry.favoriteQuery) input.value = '';
     const members = new Set(ids);
@@ -405,15 +468,18 @@
     let revision = 0, drawRevision = 0, timer;
     function draw(works, query, initial, pages = 1) {
       const drawing = ++drawRevision;
+      const current = () => valid() && drawing === drawRevision && normalizeSearch(input?.value) === query;
+      const pending = new Map();
       let returnRow = null;
       if (savedRow?.tab === 'favorites') savedRow = null;
       container.replaceChildren();
       for (const work of works) {
-        const button = title(node('button', null, 'library-row'), work);
-        button.type = 'button';
+        const id = String(work.id);
+        const cached = worksById.get(id);
+        const button = workRow(work, latestById.get(id), {cover:cached});
+        if (!cached && window.ReaderCatalog?.active()) pending.set(button.children[0], id);
         button.onclick = () => {
-          if (!valid() || (window.currentActiveView && window.currentActiveView !== 'view-mypage')
-              || drawing !== drawRevision || normalizeSearch(input?.value) !== query) return;
+          if (!current() || (window.currentActiveView && window.currentActiveView !== 'view-mypage')) return;
           const token = rememberFavorite(button, work.id, limit, pages);
           if (token && window.openLibraryWorkDetail) return window.openLibraryWorkDetail(work.id, token);
           return window.openWorkDetailDirect(work.id);
@@ -422,6 +488,7 @@
         if (restore && String(work.id) === restore.entry.workId) returnRow = button;
         if (!query) markSaved(button, 'favorites', work.id, initial);
       }
+      watchCovers(pending, worksById, current);
       if (!container.children.length) message(container, query ? 'static.noFavoriteMatches' : '등록된 공개 관심 작품이 없습니다.');
       container.setAttribute('aria-busy', 'false');
       if (restore && returning === restore) {
@@ -432,6 +499,7 @@
     function search(initial = false) {
       if (!valid()) return;
       const version = ++revision;
+      stopWatchingCovers();
       if (timer) clearTimeout(timer);
       const entered = input?.value?.trim() || '';
       const query = normalizeSearch(entered);
@@ -496,6 +564,7 @@
     returning = restore;
     if (restore) limit = entry.limit;
     renderedLimit = limit;
+    stopWatchingCovers();
     const ticket=++generation, account=user();
     const valid=()=>ticket===generation&&account===user()&&(!restore || (window.currentActiveView === 'view-mypage' && (returning !== restore || entry === activeEntry())));
     const target = savedTarget();
@@ -536,9 +605,12 @@
     notice('서재를 불러오는 중입니다.');
     try {
       const activity=await window.ReaderHub.activity(true);if(!valid())return;
-      const unique=new Set(),history=(activity.readingHistory||[]).filter(item=>{
-        if(unique.has(String(item.workId)))return false;unique.add(String(item.workId));return true;
-      });
+      const latestById = new Map(), worksById = new Map();
+      for (const item of activity.readingHistory || []) {
+        const id = String(item.workId);
+        if (!latestById.has(id)) latestById.set(id, item);
+      }
+      const history = [...latestById.values()];
       const ids=[...new Set((activity.favorites||[]).map(String))];
       if (target?.tab === 'favorites') {
         const index = ids.indexOf(target.id);
@@ -557,15 +629,15 @@
             try{return await resolve(item);}catch(error){if(error?.status===403)return null;throw error;}
           })));if(!valid())return;
         }
+        for (const entry of entries) if (entry) worksById.set(String(entry.work.id), entry.work);
         // Finished at the latest public episode stays in Read. A newly
         // published neighbour makes the work resumable on the next visit.
         const caughtUp = entry => entry?.atEnd && Number(entry.item.progress) >= 100;
         if(recent){
           recent.replaceChildren();
           for(const entry of entries.filter(entry => entry && !caughtUp(entry))){
-            const {work,item}=entry,pct=Math.max(0,Math.min(100,Math.round(Number(item.progress)||0)));
-            const button=node('button',null,'library-row');button.type='button';
-            button.append(title(node('strong'),work),localized(node('span'),() => t('{number}화 · 현재 회차 {progress}% · 이어보기', {number:item.episodeNumber,progress:pct})));
+            const {work,item} = entry;
+            const button = workRow(work, item, {label:'{number}화 · 현재 회차 {progress}% · 이어보기'});
             button.onclick=()=>{if(valid())window.openReaderDirect(work.id,item.episodeNumber);};recent.append(button);
           }
           if(!recent.children.length)message(recent,history.length?'이어볼 수 있는 공개 회차가 없습니다.':'아직 읽은 작품이 없습니다. 작품 탐색에서 읽기를 시작해 보세요.');
@@ -575,7 +647,6 @@
           read.replaceChildren();
           // Activity is newest first, including rereads. A finished episode qualifies
           // the work for Read, but its current position can be in a different episode.
-          const titles = new Map(entries.filter(Boolean).map(({work}) => [String(work.id), work]));
           const readIds = new Set((activity.readingHistory || [])
             .filter(item => Number(item.progress) >= 90).map(item => String(item.workId)));
           const readWorks = history.filter(item => readIds.has(String(item.workId)));
@@ -587,17 +658,14 @@
           for (let i = 0; i < older.length; i += 4) {
             await Promise.all(older.slice(i, i+4).map(async id => {
               const work = await visibleWork(id);
-              if (work) titles.set(id, work);
+              if (work) worksById.set(id, work);
             }));
             if (!valid()) return;
           }
           for (const item of page) {
-            const work = titles.get(String(item.workId));
+            const work = worksById.get(String(item.workId));
             if (!work) continue;
-            const row = node('button', null, 'library-row');
-            row.type = 'button';
-            row.append(title(node('strong'), work), localized(node('span'), () =>
-              t('static.readEpisode', {number:item.episodeNumber, progress:Math.min(100, Math.round(item.progress))})));
+            const row = workRow(work, item);
             row.onclick = () => { if (valid()) window.openReaderDirect(work.id, item.episodeNumber); };
             read.append(row);
           }
@@ -612,12 +680,13 @@
       } finally {if(valid())for(const el of [recent,read])el?.setAttribute('aria-busy','false');}
       if(!valid())return;
       try {
-        const favoriteWorks=[];
-        for(let offset=0;offset<Math.min(ids.length,limit);offset+=4){
-          favoriteWorks.push(...await Promise.all(ids.slice(offset, Math.min(offset+4, limit)).map(visibleWork)));
-          if(!valid())return;
+        const missingWorks = ids.slice(0, limit).filter(id => !worksById.has(id));
+        for (let offset = 0; offset < missingWorks.length; offset += 4) {
+          const batch = await Promise.all(missingWorks.slice(offset, offset + 4).map(visibleWork));
+          if (!valid()) return;
+          for (const work of batch) if (work) worksById.set(String(work.id), work);
         }
-        if(favorites) favoriteList(favorites,favoriteWorks.filter(Boolean),ids,limit,valid,markSaved,more,restore);
+        if (favorites) favoriteList(favorites, ids, {limit, valid, markSaved, more, restore, worksById, latestById});
         count(groups[1],ids.length);
       } catch(error) {
         if(!valid())return;failed=true;bindSearch(searchInput('favorites'),null);
@@ -635,6 +704,7 @@
   }
   function reset(){
     generation++;renderedLimit=20;savedRow=null;
+    stopWatchingCovers();
     historyEntries.clear(); returning=null; searchEntry=null;
     prepareSearch(null, null);
     const tools = document.getElementById('libraryPurchases');
