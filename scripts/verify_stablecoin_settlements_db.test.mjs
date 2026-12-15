@@ -731,6 +731,13 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   {
   const monitor=await source('launch/101_watch_monitor');
   await db.exec(monitor);await db.exec(monitor);
+  const scopedTick=await source('launch/102_watch_tick_scope');
+  await db.exec(scopedTick);await db.exec(scopedTick);
+  // PGlite lacks the safe-update guard that PostgREST enables for production requests.
+  const {body}=await one("select prosrc as body from pg_proc where oid='public.watch_ops_tick(boolean)'::regprocedure");
+  assert.match(body,/update authoring\.watch_ops set [^;]+ where singleton returning tick/i);
+  const finishSource=await one("select prosrc as body from pg_proc where oid='public.watch_ops_finish(uuid,uuid,boolean,text,boolean)'::regprocedure");
+  assert.match(finishSource.body,/update authoring\.watch_ops set [^;]+ where singleton and tick=p_ticket/i);
   const tick=async()=>(await one('select public.watch_ops_tick(true) r')).r;
   const seal=async task=>(await one('select public.watch_ops_finish($1,$2,true,null,false) r',[task.ticket,task.incident?.id])).r;
   const report=async data=>(await one("select public.watch_ops_metrics('cpu',$1) r",[data])).r;

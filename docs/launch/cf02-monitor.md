@@ -1,6 +1,8 @@
 # CF-02 입금 감시와 CPU 점검
 
-배포 순서는 `database/launch/101_watch_monitor.sql`, 감시 Worker, Pages다. CF-01 마이그레이션과 충전 대조 뷰가 필요하다. 최고 관리자 운영 홈에서 감시 상태, 메일 접수 시각, 첫 입금 대조, Cloudflare와 song-food 집계를 확인한다. 일반 회원과 서브 관리자에게는 제공하지 않는다.
+배포 순서는 `database/launch/101_watch_monitor.sql`, `database/launch/102_watch_tick_scope.sql`, 감시 Worker, Pages다. CF-01 마이그레이션과 충전 대조 뷰가 필요하다. 최고 관리자 운영 홈에서 감시 상태, 메일 접수 시각, 첫 입금 대조, Cloudflare와 song-food 집계를 확인한다. 일반 회원과 서브 관리자에게는 제공하지 않는다.
+
+운영 API는 WHERE 없는 UPDATE를 거부한다. 102는 점검 상태 한 행만 갱신하도록 범위를 명시한다. DB 콘솔에서만 호출하면 이 차이를 놓치므로 배포 후 실제 Cron에서 점검 완료 시각이 갱신되는지 확인한다. 안전장치를 비활성화하지 않는다.
 
 ## 자동 운영 점검
 

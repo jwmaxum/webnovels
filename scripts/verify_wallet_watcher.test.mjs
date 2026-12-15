@@ -111,6 +111,7 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     assert.equal(Number(audited.credited_points),10000);
     await load('100_watch_operations.sql');
     await load('101_watch_monitor.sql');
+    await load('102_watch_tick_scope.sql');
     const tick=()=>query('select public.watch_ops_tick(false) result');
     const advance=()=>db.exec("update authoring.watch_ops set checked_at=now()-interval '6 minutes'");
     const start=await tick();
