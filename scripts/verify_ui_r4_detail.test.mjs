@@ -22,7 +22,7 @@ class Element{
 }
 function fixture(handler){
   const ids=['view-work-detail','detailLoadStatus','detailTitle','detailAuthor','detailGenreBadge','detailRatingBadge','detailAiBadge','detailDescription','detailDates','detailCoverImg',
-    'detailPublicationStatus','detailContentType','detailEpisodesHeading','btnDetailReadFirst','btnStickyRead','detailEpisodeList','detailEpisodePager','detailExternalLinks','detailShareLink'];
+    'detailPublicationStatus','detailContentType','detailEpisodesHeading','btnDetailReadFirst','btnStickyRead','detailEpisodeList','detailEpisodePager','detailExternalLinks','detailShareLink','collectionSummary','detailRestart','detailSynopsis','detailAccessPolicy'];
   const nodes=Object.fromEntries(ids.map(id=>[id,new Element()])),head=new Element('head'),description=new Element('meta'),requests=[],pushes=[];
   const context={URL,URLSearchParams,Date,setTimeout,clearTimeout,clearInterval,activeWork:null,location:new URL('https://app.test/home'),
     WEBNOVELS_CONFIG:{readerDiscoveryEnabled:true,webtoonServiceEnabled:true},history:{pushState(_state,_title,path){pushes.push(path);context.location=new URL(path,context.location);}},
@@ -45,10 +45,72 @@ test('detail uses actual type/status and public chapter numbers with safe author
   assert.equal(app.nodes.detailRatingBadge.textContent,'15세 이상');assert.match(app.nodes.detailEpisodesHeading.textContent,/공개 회차 · 2화/);
   assert.equal(app.nodes.btnDetailReadFirst.disabled,false);assert.match(app.nodes.btnDetailReadFirst.textContent,/4화/);
   assert.deepEqual(app.nodes.detailEpisodeList.children.map(child=>child.href),['/read/10/4','/read/10/9']);
-  assert.match(app.nodes.detailEpisodeList.children[0].textContent,/<b>실제 4화<\/b>포인트 열람 · 2026/);
+  const meta=app.nodes.detailEpisodeList.children[0].children[2];
+  assert.match(app.nodes.detailEpisodeList.children[0].textContent,/<b>실제 4화<\/b>/);
+  assert.equal(meta.children[0].textContent,'포인트 열람');
+  assert.equal(meta.children[2].dateTime,'2026-10-20T12:00:00.000Z');
   assert.doesNotMatch(app.nodes.detailEpisodeList.children[1].textContent,/공개일|기록 없음|2026/);
   assert.equal(app.nodes.detailEpisodeList.getAttribute('aria-busy'),'false');assert.equal(app.nodes['view-work-detail'].getAttribute('aria-busy'),'false');
   assert.match(app.nodes.detailLoadStatus.textContent,/표시했습니다/);assert.equal(app.context.activeWork.id,'10');
+});
+
+test('mobile read bar only appears past the primary action and disconnects on navigation',async()=>{
+  const app=fixture(url=>ok(url.searchParams.get('action')==='work'?{work:work()}:{episodes:[episode(4)],nextCursor:null}));
+  let update,stopped=false;
+  app.context.IntersectionObserver=class {
+    constructor(fn){update=fn;}
+    observe(node){assert.equal(node,app.nodes.btnDetailReadFirst);}
+    disconnect(){stopped=true;}
+  };
+  const toggles=[];
+  app.nodes['view-work-detail'].classList.toggle=(key,on)=>toggles.push([key,on]);
+  await app.ui.detail('10');
+  for(const top of [900,80,-60])update([{isIntersecting:top===80,boundingClientRect:{top}}]);
+  app.ui.leave('view-home');
+  update([{isIntersecting:true}]);
+  assert.equal(stopped,true);
+  assert.deepEqual(toggles,[true,true,false].map(on=>['inline-read-visible',on]));
+});
+
+test('chapters render before private history, share one access lookup across pages and reset on logout',async()=>{
+  const pending=deferred(),paths=[];
+  const app=fixture(url=>ok(url.searchParams.get('action')==='work'?{work:work('10',{firstEpisodeNumber:1})}:
+    url.searchParams.has('cursor')?{episodes:[episode(5)],nextCursor:null}:{episodes:[episode(1),episode(4)],nextCursor:'Opaque-NEXT_ABC'}));
+  const {context,nodes}=app;
+  let userId='a';
+  context.WEBNOVELS_CONFIG.episodeEntitlementsEnabled=true;
+  context.WebNovelsAuth={getActor:()=>({userId}),api:path=>{paths.push(path);return pending.promise;}};
+  vm.runInContext(await readFile(new URL('../public/js/reader/reader-collection.js',import.meta.url),'utf8'),context);
+  await app.ui.detail('10');
+  const [free,purchased]=nodes.detailEpisodeList.children;
+  assert.match(free.textContent,/회원 무료/);assert.match(purchased.textContent,/포인트 열람/);
+  pending.resolve({policy:{ownPricePoints:120},works:[{id:'10',grants:{4:'OWN'}}],reading:{resume:4,read:[1]}});
+  await tick();
+  assert.match(free.textContent,/Free for membersRead/);
+  assert.match(purchased.textContent,/PurchasedContinue/);
+  assert.equal(context.activeWork.resumeNumber(),4);
+  assert.equal(nodes.btnDetailReadFirst.textContent,'Continue reading · #4');
+  assert.equal(nodes.btnStickyRead.textContent,nodes.btnDetailReadFirst.textContent);
+  assert.equal(nodes.detailRestart.getAttribute('href'),'/read/10/1');
+  await nodes.detailEpisodePager.children[0].onclick();
+  assert.match(nodes.detailEpisodeList.children[2].textContent,/120P/);
+  assert.deepEqual(paths,['/api/v2/entitlements/collection?workId=10']);
+  userId=null;context.ReaderCollection.clearLabels();
+  assert.equal(context.activeWork.resumeNumber,null);
+  assert.equal(nodes.detailRestart.hidden,true);assert.equal(nodes.detailRestart.getAttribute('href'),null);
+  assert.match(nodes.btnDetailReadFirst.textContent,/1화/);
+  assert.doesNotMatch(nodes.detailEpisodeList.textContent,/Purchased|Continue|Read|120P/);
+});
+
+test('private progress arriving after reset cannot change the read action',async()=>{
+  const pending=deferred();
+  const app=fixture(url=>ok(url.searchParams.get('action')==='work'?{work:work()}:{episodes:[episode(4)],nextCursor:null}));
+  app.context.ReaderCollection={detail:()=>pending.promise};
+  await app.ui.detail('10');app.ui.clearReading();
+  pending.resolve({recent:{number:()=>9,label:()=>'STALE'},render:()=>assert.fail('Stale snapshot')});
+  await tick();
+  assert.match(app.nodes.btnDetailReadFirst.textContent,/4화/);
+  assert.equal(app.context.activeWork.resumeNumber,null);
 });
 
 test('switching to a missing work clears old read actions and stale work responses cannot restore them',async()=>{

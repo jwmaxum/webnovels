@@ -46,6 +46,11 @@ test('home browse link and direct discovery both request the combined catalog',a
     assert.equal(app.requests.at(-1).url.searchParams.get('type'),'ALL');
     assert.equal(app.nodes.discoverType.value,'ALL');
     assert.deepEqual(app.nodes.discoverWorksGrid.children.map(card=>card.href),['/works/10','/works/20']);
+    const [lead,next]=app.nodes.discoverWorksGrid.children.map(card=>card.children[0].children[0]);
+    assert.equal(lead.fetchPriority,'high');assert.equal(lead.loading,'eager');
+    assert.equal(next.loading,'lazy');assert.equal(next.decoding,'async');
+    assert.equal(lead.width/lead.height,2/3);
+    assert.doesNotMatch(app.nodes.discoverWorksGrid.textContent,/최근 공개|회원 2화 무료|First 2 free/);
   }
 });
 

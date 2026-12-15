@@ -409,7 +409,7 @@ test('personal home, exclusions and next guide never purchase without confirmati
    if(path.endsWith('/home'))return {recent:[{id:'5',title:'Moon',episode:3,percent:42}],updates:[{id:'6',title:'Sky',episode:5,unread:2}]};
    if(path.endsWith('/suggestions'))return {works:[{id:'7',title:'Sun',genre:'Fantasy'}]};
    return {works:[{id:'5',owned:1,paid:3,firstMissing:4,grants:{3:'OWN'}}],policy:{ownPricePoints:100}};
-  }},ReaderUnlockSheet:{fetchQuote:async()=>({workId:'5',balance:150,policy:{ownPricePoints:100},bundles:[{kind:'BUNDLE_ALL',grantType:'OWN',selection:'s',episodeCount:2,finalPoints:200}]})}};
+  }},ReaderUnlockSheet:{fetchQuote:async()=>{calls.push(['/quote']);return {workId:'5',balance:150,policy:{ownPricePoints:100},bundles:[{kind:'BUNDLE_ALL',grantType:'OWN',selection:'s',episodeCount:2,finalPoints:200}]};}}};
  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);
  const tick=()=>new Promise(resolve=>setImmediate(resolve));
  ctx.ReaderCollection.home();await tick();
@@ -419,7 +419,11 @@ test('personal home, exclusions and next guide never purchase without confirmati
  ctx.ReaderCollection.ending({id:'5'},{episodeNumber:4},()=>true);await tick();
  assert.match(end.textContent,/Not purchased/);
  (await ctx.ReaderCollection.detail('5')).render(summary);await tick();
- assert.match(summary.textContent,/33%/);assert.match(summary.textContent,/200P/);assert.match(summary.textContent,/50P/);
+ assert.match(summary.textContent,/33%/);assert.doesNotMatch(summary.textContent,/200P/);
+ assert.ok(!calls.some(([p])=>p==='/quote'));
+ await findAll(summary,x=>x.textContent==='Buy remaining episodes'&&typeof x.onclick==='function')[0].onclick();
+ assert.equal(calls.filter(([p])=>p==='/quote').length,1);
+ assert.match(summary.textContent,/200P/);assert.match(summary.textContent,/50P/);
  assert.ok(!calls.some(([p])=>p.endsWith('/unlock')));
  ctx.ReaderCollection.clearLabels();assert.equal(home.textContent,'');assert.equal(end.textContent,'');
 });

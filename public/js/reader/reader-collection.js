@@ -74,6 +74,9 @@
 
     shelf:['Purchased works','구매한 작품','購入した作品','已购作品','الأعمال المشتراة'],
     full:['Complete collection','전권 소장','全巻購入済み','已购全本','المجموعة كاملة'],
+    purchased:['Purchased','구매 완료','購入済み','已购买','تم الشراء'],
+    continueReading:['Continue reading','이어읽기','続きを読む','继续阅读','متابعة القراءة'],
+    hasRead:['Read','읽음','既読','已读','تمت القراءة'],
     owned:['Purchased · Read again','구매 완료 · 다시 읽기','購入済み · 再読','已购买 · 重读','تم الشراء · اقرأ مجددًا'],
     count:['Paid episodes owned','소장한 유료 회차','購入済みの有料話','已购付费章节','الفصول المدفوعة المملوكة'],
     rent:['Rental active','대여 중','レンタル中','租阅中','مستأجر'],
@@ -199,37 +202,40 @@
       endObserver.observe(box);
     }else void update();
   }
-  async function recentEpisode(id){
-    const user=owner();
-    if(!enabled()||!user)return null;
-    try{
-      const data=await window.WebNovelsAuth.api('/api/v2/entitlements/home');
-      const episode=Number(data.recent?.find(item=>String(item.id)===String(id))?.episode);
-      if(owner()!==user||!Number.isSafeInteger(episode)||episode<1)return null;
-      return {number:()=>owner()===user?episode:null,label:()=>t('resume')+' · #'+num(episode)};
-    }catch{return null;}
-  }
   async function detail(id){
     if(!enabled())return null;
     const user=owner(),path=endpoint+'?workId='+encodeURIComponent(id);
     try{
       const data=user?await window.WebNovelsAuth.api(path):await fetch(path,{cache:'no-store'}).then(r=>r.ok?r.json():null);
       if(owner()!==user||!data?.policy)return null;
-      const work=data.works[0];
-      return {render(box){
+      const work=user && data.works?.find(w=>String(w.id)===String(id));
+      const reading=user && data.reading;
+      const read=new Set(Array.isArray(reading?.read)?reading.read:[]);
+      const episode=reading?.resume;
+      const recent=Number.isSafeInteger(episode)&&episode>0?{
+        number:()=>owner()===user?episode:null,
+        label:()=>t('continueReading')+' · #'+num(episode)
+      }:null;
+      function state(n){
+        if(owner()!==user)return null;
+        const grant=work?.grants?.[n];
+        const kind=n<=2?'free':grant==='OWN'?'owned':grant==='RENTAL_72H'?'rental':'points';
+        const access=kind==='free'?t('free'):kind==='owned'?t('purchased'):kind==='rental'?t('rent'):num(data.policy.ownPricePoints)+'P';
+        return {kind,access,mark:read.has(n)?t('hasRead'):episode===n?t('resume'):''};
+      }
+      return {recent,state,render(box){
         if(!box)return;
         box.replaceChildren();
         if(owner()!==user)return;
         if(user)progress(box,work);
-        if(user)add(box,'p',t('followHelp'),'collection-note');
         notice(box,data.policy);
         if(user&&work)purchase(box,work,()=>owner()===user&&box.isConnected!==false,
-          ()=>window.ReaderDiscovery?.detail(id,false),true);
+          ()=>window.ReaderDiscovery?.detail(id,false));
       },label(n){
-        if(owner()!==user)return '';
-        if(n<=2)return t('free');
-        const grant=work?.grants?.[n];
-        return grant==='OWN'?t('owned'):grant==='RENTAL_72H'?t('rent'):t('locked')+' · '+data.policy.ownPricePoints+'P';
+        const item=state(n);
+        if(!item)return '';
+        if(item.kind==='owned')return t('owned');
+        return item.kind==='points'?t('locked')+' · '+item.access:item.access;
       }};
     }catch{return null;}
   }
@@ -247,22 +253,9 @@
     }
     return groups.map(([a,b])=>a===b?num(a):num(a)+'–'+num(b)).join(', ');
   }
-  function purchase(parent,w,valid,refresh,showEstimate=false){
+  function purchase(parent,w,valid,refresh){
     if(!w.firstMissing)return;
     const area=add(parent,'div','','collection-buy');
-    if(showEstimate){
-      const estimate=add(area,'p',t('loading'),'purchase-estimate');
-      void (async()=>{
-        try{
-          const q=await window.ReaderUnlockSheet.fetchQuote({workId:w.id,episodeNumber:w.firstMissing});
-          const b=q.bundles?.find(x=>x.kind==='BUNDLE_ALL'&&x.grantType==='OWN');
-          if(!valid()||String(q.workId)!==w.id||!b?.episodeCount||!b.selection||b.finalPoints!==b.episodeCount*q.policy.ownPricePoints)throw Error('STALE');
-          estimate.textContent=t('compare')+' · '+num(b.episodeCount)+' × '+num(q.policy.ownPricePoints)+'P = '+num(b.finalPoints)+'P';
-          if(b.episodeNumbers?.length)add(estimate,'span',(window.PurchaseReturn?.text('remaining')||t('episodes'))+' '+ranges(b.episodeNumbers));
-          add(estimate,'span',t('balance')+' '+num(q.balance)+'P · '+cost(q.balance,b.finalPoints));
-        }catch{if(valid())estimate.textContent=t('change');}
-      })();
-    }
     const preview=action(area,t('missing')+(w.missing?' · '+num(w.missing):''),async()=>{
       if(!valid())return;
       preview.disabled=true;
@@ -602,11 +595,11 @@
   }
   function clearLabels(){
     clearHome();ending(null);
-    for(const el of document.querySelectorAll?.('#detailEpisodeList .discovery-episode-meta')||[])el.clearPurchaseLabel?.();
+    window.ReaderDiscovery?.clearReading?.();
   }
   // A history snapshot can predate a purchase on another device or a sign-out.
   window.addEventListener?.('pageshow',event=>{
     if(event.persisted&&/^\/(library|works|read)(\/|$)/.test(window.location.pathname))window.location.reload();
   });
-  window.ReaderCollection=Object.freeze({home,clearHome,ending,detail,recentEpisode,library,showAlerts:()=>showAlerts?.(),cost,notice,clearLabels,help:()=>t('help')});
+  window.ReaderCollection=Object.freeze({home,clearHome,ending,detail,library,showAlerts:()=>showAlerts?.(),cost,notice,clearLabels,help:()=>t('help')});
 })();

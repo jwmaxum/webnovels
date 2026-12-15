@@ -126,7 +126,7 @@ test('index.html mounts Stage 43 DOM slots with unique IDs, hidden defaults, and
     assert.ok(node.attrs.some(a => a.name === 'hidden'), `Expected #${hiddenId} to be hidden by default`);
   }
 
-  assert.ok(html.includes('/js/reader/reader-discovery.js?v=20261215browse'));
+  assert.ok(html.includes('/js/reader/reader-discovery.js?v=20261216cards'));
   assert.ok(html.includes('/js/reader/reader-notifications.js?v=20261204m'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
   assert.ok(html.includes('/app.js?v=20261214shelfback'), 'Expected current app.js cache query');

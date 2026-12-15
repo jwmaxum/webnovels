@@ -76,18 +76,25 @@
     }
     return data;
   }
-  function card(parent,item,{hero=false}={}){
+  function card(parent,item,{hero=false,lead=false}={}){
     const anchor=link(parent,'','/works/'+item.id,'reader-display-card'+(hero?' reader-display-hero-card':''));
     const art=node(anchor,'div',null,'reader-display-cover'),source=cover(item.cover_image);
-    if(source){const image=node(art,'img');image.src=source;image.alt='';image.loading=hero?'eager':'lazy';image.decoding='async';if(hero)image.fetchPriority='high';}
+    if(source){
+      const image=node(art,'img');
+      image.alt='';image.width=320;image.height=480;
+      image.loading=hero||lead?'eager':'lazy';image.decoding='async';
+      if(hero||lead)image.fetchPriority='high';
+      image.src=source;
+    }
     else message(art,'span','표지 준비 중','reader-display-cover-placeholder');
-    const info=node(anchor,'div',null,'reader-display-info');message(info,'span',item.content_type==='WEBTOON'?'웹툰':'웹소설','reader-display-kind');
+    const info=node(anchor,'div',null,'reader-display-info');
     const copy = () => window.ReaderI18n?.work(item) || item;
     const title = message(info,'h3',() => copy().title);
     title.dir = 'auto';
     localized(title, () => copy().titleLanguage || item.originalLanguage || 'ko', 'lang');
-    node(info,'p',item.author,'reader-display-author');
-    message(info,'p',()=>window.GlobalUI?.text('회원 2화 무료')||'First 2 free for members','reader-display-meta');
+    const byline=node(info,'p',null,'reader-display-author');
+    node(byline,'bdi',item.author);
+    message(byline,'span',item.content_type==='WEBTOON'?'웹툰':'웹소설','reader-display-kind');
     message(info,'p',() => [t(item.status==='COMPLETED'||item.is_completed?'완결':item.status==='PAUSED'?'휴재':'연재 중'),
       t(item.rating==='AGE_15'?'15세 이상':'전체이용가'),t(item.episode_count===1?'공개 1화':'공개 {count}화',{count:item.episode_count})].join(' · '),'reader-display-meta');
     if(text(item.caption,120)&&item.caption)node(info,'p',item.caption,'reader-display-caption');return anchor;
@@ -187,14 +194,14 @@
     parts.status.replaceChildren();parts.status.hidden=true;
     for(const key of ['hero','recommendations','notice'])parts[key].replaceChildren();
     const config=key=>data.blocks.find(item=>item.key===key),heading=(section,key)=>message(section,'h2',config(key).title||titles[key],'reader-display-heading');
-    heading(parts.hero,'hero');if(data.home.hero)card(parts.hero,data.home.hero,{hero:true});
+    heading(parts.hero,'hero');if(config('hero').enabled&&data.home.hero)card(parts.hero,data.home.hero,{hero:true});
     if(heroIsPick&&data.blocks.some(b=>b.key==='hero'&&b.enabled)&&data.blocks.some(b=>b.key==='recommendations'&&b.enabled)){
       message(parts.hero,'p','추천 작품','reader-display-kind');
       if(window.PilotShelf)void window.PilotShelf.mount(node(parts.hero,'section'),[data.home.hero.id]);
     }
     const head=node(parts.recommendations,'div',null,'reader-display-section-head');message(head,'h2',config('recommendations').title||titles.recommendations,'reader-display-heading');link(head,'추천 전체 보기','/recommendations','btn btn-outline');
     window.DiscoveryInsights?.note(parts.recommendations,'editorial');
-    const grid=node(parts.recommendations,'div',null,'reader-display-grid');for(const item of data.home.featured)card(grid,item);
+    const grid=node(parts.recommendations,'div',null,'reader-display-grid');data.home.featured.forEach((item,index)=>card(grid,item,{lead:index===0 && config('recommendations').enabled && (!data.home.hero || !config('hero').enabled)}));
     if(window.PilotShelf&&data.home.featured.length)void window.PilotShelf.mount(node(parts.recommendations,'section'),data.home.featured.map(item=>item.id));
     for(const [key,id,title] of [['new','readerDisplayNew','신작'],['completed','readerDisplayCompleted','완결']] ){
       const items=data.home[key]||[];
@@ -262,7 +269,7 @@
       window.DiscoveryInsights?.note(root,'editorial');
       status(root,() => t(data.total===1?'선정 작품 1개':'선정 작품 {count}개',{count:data.total}));const grid=node(root,'div',null,'reader-display-grid');
       if(window.PilotShelf)void window.PilotShelf.mount(node(root,'section'),data.items.map(item=>item.id));
-      for(const item of data.items)card(grid,item);
+      data.items.forEach((item,index)=>card(grid,item,{lead:index===0}));
       if(!data.items.length){status(grid,offset?'이 페이지에 표시할 추천 작품이 없습니다.':'선정된 추천 작품을 준비 중입니다.');if(offset)link(grid,'첫 페이지로',path(type),'btn btn-outline');}
       const pager=node(root,'nav',null,'reader-display-pager');localized(pager,'추천 목록 페이지','aria-label');
       if(offset)link(pager,'이전 페이지',path(type,Math.max(0,offset-24)),'btn btn-outline');

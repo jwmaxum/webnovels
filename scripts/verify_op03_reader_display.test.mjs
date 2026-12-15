@@ -90,6 +90,21 @@ test('mounted recommendation cards localize status, rating and singular/plural e
   }
 });
 
+test('only the first displayed cover gets high priority and disabled hero does not fetch',async()=>{
+  for(const enabled of [true,false]){
+    const app=fixture(()=>feed({blocks:blocks().map(b=>b.key==='hero'?{...b,enabled}:b),home:{hero:work(1),featured:[work(2),work(3)]}}),{view:'view-home'});
+    await app.ui.home();
+    const hero=app.nodes.get('readerDisplayHero').querySelectorAll('img');
+    const picks=app.nodes.get('readerDisplayFeatured').querySelectorAll('img');
+    assert.equal(hero.length,enabled?1:0);
+    assert.equal(picks.length,2);
+    const [lead,...others]=[...hero,...picks];
+    assert.equal(lead.fetchPriority,'high');assert.equal(lead.loading,'eager');
+    for(const image of others){assert.equal(image.loading,'lazy');assert.equal(image.width/image.height,2/3);}
+    assert.doesNotMatch(text(app.nodes.get('readerDisplayFeatured')),/First 2 free|회원 2화 무료/);
+  }
+});
+
 test('recommendation page keeps24 server-selected novel/webtoon cards in administrator order beyond8 home positions',async()=>{
   const items=Array.from({length:24},(_value,index)=>work(24-index,{content_type:index%2?'WEBTOON':'NOVEL'})),app=fixture(()=>feed({items,total:50,hasMore:true,nextOffset:24}));
   await app.ui.enter();const cards=links(app.content).filter(item=>item.href.startsWith('/works/'));

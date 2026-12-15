@@ -17,12 +17,12 @@ test('BX-02 work controls and readiness fragments have five languages and no red
 test('BX-02 resume uses the signed-in reader and expires on account change',async()=>{
  let userId='a';
  const context={window:{WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{
-   getActor:()=>({userId}),api:async()=>({recent:[{id:'32',episode:3}]})
+   getActor:()=>({userId}),api:async path=>({policy:{ownPricePoints:100},reading:{resume:path.endsWith('?workId=32')?3:null,read:[1]}})
  }}};
  vm.runInNewContext(read('public/js/reader/reader-collection.js'),context);
  const collection=context.window.ReaderCollection;
- assert.equal(await collection.recentEpisode('40'),null);
- const resume=await collection.recentEpisode('32');
+ assert.equal((await collection.detail('40')).recent,null);
+ const resume=(await collection.detail('32')).recent;
  assert.equal(resume.number(),3);
  userId='b';assert.equal(resume.number(),null);
 });

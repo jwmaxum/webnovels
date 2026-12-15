@@ -44,8 +44,8 @@
 <link rel="stylesheet" href="/css/webtoon.css?v=20261031">
 <link rel="stylesheet" href="/css/growth.css?v=20261031">
 <link rel="stylesheet" href="/css/policies.css?v=20261031r6">
-  <link rel="stylesheet" href="/css/reader-shell.css?v=20261215browse">
-  <link rel="stylesheet" href="/css/reader-experience.css?v=20261215browse">
+  <link rel="stylesheet" href="/css/reader-shell.css?v=20261216cards">
+  <link rel="stylesheet" href="/css/reader-experience.css?v=20261216cards">
   <link rel="stylesheet" href="/css/reader-locales.css?v=20261106mlar">
   <link rel="stylesheet" href="/css/author-studio.css?v=20261212s93">
   <link rel="stylesheet" href="/css/operations-account.css?v=20261214conflicts">
@@ -53,7 +53,7 @@
   <link rel="stylesheet" href="/css/admin-members.css?v=20261101op02">
   <link rel="stylesheet" href="/css/admin-display.css?v=20261204f">
   <link rel="stylesheet" href="/css/wallet-profile.css?v=20261211wp">
-  <link rel="stylesheet" href="/css/reader-display.css?v=20261214actions">
+  <link rel="stylesheet" href="/css/reader-display.css?v=20261216cards">
   <link rel="stylesheet" href="/css/points-test.css?v=20261102op04">
   <link rel="stylesheet" href="/css/topups-test.css?v=20261102op05">
   <link rel="stylesheet" href="/css/live-commerce.css?v=20261215deposit2">
@@ -441,13 +441,13 @@
             <button class="btn btn-outline btn-sm" id="btnWorkDetailBack" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 8px; cursor: pointer;">
               <i data-lucide="arrow-left"></i> <span data-i18n="static.backToList">이전 목록으로</span>
             </button>
-            <span class="text-muted small" data-i18n="static.detail">작품 상세 정보</span>
+            <button type="button" id="detailShareLink" class="btn btn-outline" hidden aria-haspopup="dialog" aria-controls="workShareDialog" data-i18n="static.shareWork">Share this work</button>
           </div>
           <p id="detailLoadStatus" class="reader-load-status" role="status" aria-live="polite"></p>
 
           <div class="work-detail-hero">
             <div class="detail-cover-box">
-              <img id="detailCoverImg" alt="">
+              <img id="detailCoverImg" alt="" width="320" height="480" fetchpriority="high" decoding="async">
             </div>
             <div class="detail-info-box">
               <div class="detail-badges">
@@ -458,15 +458,12 @@
                 <span class="badge badge-outline" id="detailAiBadge"></span>
               </div>
               <h1 id="detailTitle" class="detail-title" dir="auto">작품 정보를 불러오는 중</h1>
-              <div id="detailLanguages" class="work-language" hidden></div>
-              <p id="detailOriginalLanguage" class="text-muted small" hidden></p>
               <p class="detail-author" id="detailAuthor">작가 정보 확인 중</p>
-              <details class="detail-synopsis" id="detailSynopsis" open><summary id="detailSummaryHeading" data-i18n="static.synopsis">작품 소개</summary><p class="detail-desc" id="detailDescription" dir="auto"></p></details>
-
               <div class="detail-actions">
                 <button class="btn btn-primary btn-lg" id="btnDetailReadFirst" disabled>
                   공개 회차 확인 중
                 </button>
+                <a class="btn btn-outline" id="detailRestart" hidden></a>
                 <button type="button" class="btn btn-outline btn-lg" id="btnDetailFavorite" aria-pressed="false">
                   <i data-lucide="heart" aria-hidden="true"></i> <span class="reader-action-label">Add to favorites</span>
                 </button>
@@ -482,6 +479,15 @@
                 <a id="detailSavedLink" data-i18n="static.viewInMyLibrary">View in my library</a>
                 <button type="button" id="detailSavedDismiss" aria-label="Dismiss save confirmation" data-i18n-aria-label="static.dismissSaveNotice"><i data-lucide="x" aria-hidden="true"></i></button>
               </div>
+              <div id="detailLanguages" class="work-language" hidden></div>
+              <details class="detail-synopsis" id="detailSynopsis">
+                <summary id="detailSummaryHeading" data-i18n="static.synopsis">Synopsis</summary>
+                <p class="detail-desc" id="detailDescription" dir="auto"></p>
+                <p id="detailOriginalLanguage" class="text-muted small" hidden></p>
+                <p id="detailDates" class="text-muted small"></p>
+                <div id="detailExplore" class="discovery-links"></div>
+                <div id="detailExternalLinks" class="discovery-links" aria-label="다른 플랫폼 연재 링크" data-i18n-aria-label="static.otherPlatforms"></div>
+              </details>
             </div>
           </div>
 
@@ -501,13 +507,9 @@
           </div>
 
           <!-- Episode List (design.md Section 24) -->
-          <div class="episodes-section mt-8">
+          <div class="episodes-section">
+            <h2 id="detailEpisodesHeading" data-i18n="static.publishedEpisodes">Published episodes</h2>
             <p id="detailAccessPolicy" class="text-muted small" role="note"></p>
-            <h2 class="mb-4" id="detailEpisodesHeading" data-i18n="static.publishedEpisodes">공개 회차</h2>
-            <p id="detailDates" class="text-muted small"></p>
-            <div id="detailExplore" class="discovery-links"></div>
-            <div id="detailExternalLinks" class="discovery-links" aria-label="다른 플랫폼 연재 링크" data-i18n-aria-label="static.otherPlatforms"></div>
-            <button type="button" id="detailShareLink" class="btn btn-outline" hidden aria-haspopup="dialog" aria-controls="workShareDialog" data-i18n="static.shareWork">Share this work</button>
             <dialog id="workShareDialog" aria-labelledby="workShareTitle">
               <h2 id="workShareTitle" data-i18n="static.shareWork">Share this work</h2>
               <label for="workShareUrl" data-i18n="static.workLink">Work link</label>
@@ -2562,16 +2564,16 @@
   <script src="/js/reader/translation-shelf.js?v=1"></script>
   <script src="/js/reader/reader-content.js?v=20261211a"></script>
   <script src="/js/reader/reader-catalog.js?v=20261204b"></script>
-  <script src="/js/reader/reader-display.js?v=20261211bx6"></script>
+  <script src="/js/reader/reader-display.js?v=20261216cards"></script>
   <script src="/js/shared/live-commerce.js?v=20261214wallet"></script>
   <script defer src="/vendor/qrcode-generator/qrcode-2.0.4.js" integrity="sha384-e9EFD6BGC90bkW9aDV5xbbBfzwN7G8YImHao2lfLVKV/hPB0E0go+H3I64h7oHtA" crossorigin="anonymous"></script>
   <script src="/js/reader/purchase-return.js?v=20261211bx3"></script>
   <script src="/js/reader/crypto-wallet-topup.js?v=20261215deposit"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-collection.js?v=20261215browse"></script>
+  <script src="/js/reader/reader-collection.js?v=20261216cards"></script>
   <script src="/js/reader/work-share.js?v=20261211share"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261215browse"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261216cards"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261215browse"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>

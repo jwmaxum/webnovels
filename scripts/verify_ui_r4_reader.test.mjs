@@ -44,7 +44,7 @@ function fixture(){
 test('detail/library/reader markup has unique IDs, real labels and no mock profile or cover',()=>{
   assert.deepEqual(errors,[]);const ids=all.map(n=>attr(n,'id')).filter(Boolean);assert.equal(new Set(ids).size,ids.length);
   for(const id of ['btnDetailReadFirst','btnStickyRead'])assert.equal(attr(byId(id),'disabled'),'');
-  assert.equal(byId('detailSynopsis').tagName,'details');assert.equal(attr(byId('detailSynopsis'),'open'),'');
+  assert.equal(byId('detailSynopsis').tagName,'details');assert.equal(attr(byId('detailSynopsis'),'open'),undefined);
   assert(contains(byId('detailSynopsis'),byId('detailDescription')));assert.equal(attr(byId('detailCoverImg'),'src'),undefined);
   const text=node=>(node.childNodes||[]).map(child=>child.value||text(child)).join('');
   assert.equal(text(byId('myEmail')),'');assert.equal(text(byId('myNickname')),'회원 정보 확인 중');
@@ -74,7 +74,7 @@ test('reading layout uses document scroll, keeps manuscript properties and reser
   assert.match(css,/\.webtoon-panel:has\(button:not\(\[hidden\]\)\) \.webtoon-panel-status[^}]*clip-path: inset\(50%\)/,'error text must not overlap the retry control');
   assert.match(css,/\n\.webtoon-panel-status \{ position: absolute/,'shared author preview status must not alter reserved panel geometry');
   assert.match(css,/\.webtoon-panel:has\(button:not\(\[hidden\]\)\) \{ overflow: visible/,'short failed cuts must not clip the retry target');
-  assert(html.includes('/css/reader-experience.css?v=20261215browse'));
+  assert(html.includes('/css/reader-experience.css?v=20261216cards'));
 });
 
 test('chapter loading errors provide a guarded retry and actual gap neighbours stay authoritative',async()=>{

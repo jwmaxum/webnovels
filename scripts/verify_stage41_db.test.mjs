@@ -517,6 +517,13 @@ test('library filters, private receipts, release notices and exact bundle select
   // Earlier fixture loads the relevant pricing and collection functions separately.
   await db.exec("set webnovels.authoring_apply_verified='true';insert into authoring.migrations(version) values('launch-070') on conflict do nothing");
   await db.exec(migration);await db.exec(migration);
+  const readingSql=await readFile(new URL('../database/launch/105_work_reading.sql',import.meta.url),'utf8');
+  await db.exec(readingSql);await db.exec(readingSql);
+  const detail=(user=reader,work=novelWorkId)=>query('select public.reader_collection($1,$2,null) result',[user,work]);
+  for(const role of ['anon','authenticated']){
+    await db.exec('set role '+role);
+    try {await assert.rejects(detail(),/permission denied/);} finally {await db.exec('reset role');}
+  }
   const shelf=async(filter='all')=>(await query('select public.reader_shelf($1,$2,null) result',[reader,filter])).works.find(w=>w.id===String(novelWorkId));
   const history=(u=reader,cursor=null)=>query('select public.reader_point_history($1,true,$2) result',[u,cursor]);
   const inbox=()=>query("select public.stage43_reader_notifications($1,'list','{}') result",[reader]);
@@ -531,6 +538,19 @@ test('library filters, private receipts, release notices and exact bundle select
   assert.equal((await shelf('complete')).complete,true);
   await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress) select $1,$2,id,95 from public.episodes where work_id=$2 on conflict(user_id,episode_id) do update set progress=95",[reader,novelWorkId]);
   assert.equal((await shelf('finished')).finished,true);
+  await db.exec('begin');
+  try {
+    await db.query("update authoring.reader_progress set last_read_at=now()+interval '1 day',progress=89 where user_id=$1 and episode_id=$2",[reader,epIds.get(4)]);
+    await db.exec('set local role service_role');
+    const result=await detail();
+    assert.equal(result.reading.resume,4);
+    assert.equal(result.works[0].grants[4],'OWN');
+    assert.ok(result.reading.read.includes(1)&&result.reading.read.includes(3));
+    assert.ok(!result.reading.read.includes(4));
+    assert.equal((await detail(null)).reading,undefined);
+    assert.equal((await detail(reader,null)).reading,undefined);
+    assert.notEqual((await detail(admin)).reading?.resume,4);
+  } finally {await db.exec('rollback');}
   await db.query('update public.works set is_completed=false where id=$1',[novelWorkId]);
   const draft=uid();
   await query("select public.creator_drafts($1,'save',$2,$3,$4,$5) result",[admin,novelWorkId,draft,j({title:'New extra',content:'Extra episode '.repeat(20),authorComment:'',expectedRevision:'0'}),uid()]);
@@ -544,11 +564,17 @@ test('library filters, private receipts, release notices and exact bundle select
   const q=await query('select public.stage41_episode_quote($1,$2,$3) result',[reader,novelWorkId,episodeId]);
   const all=q.bundles.find(b=>b.kind==='BUNDLE_ALL');
   assert.deepEqual(all.episodeNumbers,[9]);
+  await db.exec('begin');
+  try {
+    await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress,last_read_at) values($1,$2,$3,100,now()+interval '2 days')",[reader,novelWorkId,episodeId]);
+    assert.ok(!(await detail()).reading.read.includes(9),'expired or missing entitlement cannot disclose progress');
+  } finally {await db.exec('rollback');}
   const buy=selection=>query('select public.stage41_unlock_episode($1,$2) result',[reader,j({episodeId,mode:'BUNDLE',bundleKind:'BUNDLE_ALL',bundleGrantType:'OWN',expectedUnitPoints:150,expectedPoints:150,selection,idempotencyKey:uid()})]);
   assert.equal((await buy('0'.repeat(32))).error,'PRICE_CHANGED');
   assert.equal((await buy(all.selection)).pointsSpent,150);
   assert.equal((await shelf()).missing,0);
   await db.query('update authoring.work_state set trashed_at=now() where work_id=$1',[novelWorkId]);
+  assert.deepEqual((await detail()).reading,{read:[],resume:null});
   const hidden=await shelf('restricted');assert.equal(hidden.title,null);assert.equal(hidden.restricted,7);
   assert.equal((await notices()).length,0);
   assert.ok((await history()).entries.filter(x=>x.workId===String(novelWorkId)).every(x=>!x.title&&!x.episode));

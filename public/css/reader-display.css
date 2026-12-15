@@ -17,10 +17,10 @@
 :is(#view-home, #view-recommendations, #view-reader) .reader-display-cover { aspect-ratio: 2 / 3; border: 1px solid var(--border-default); border-radius: 8px; overflow: hidden; background: var(--bg-subtle); }
 :is(#view-home, #view-recommendations, #view-reader) .reader-display-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
 :is(#view-home, #view-recommendations, #view-reader) .reader-display-cover-placeholder { display: flex; justify-content: center; align-items: center; height: 100%; min-height: 96px; padding: 12px; color: var(--text-secondary); text-align: center; }
-:is(#view-home, #view-recommendations, #view-reader) .reader-display-info { padding-top: 12px; overflow-wrap: anywhere; }
-:is(#view-home, #view-recommendations, #view-reader) .reader-display-info h3 { margin: 6px 0; color: var(--text-strong); font-size: 16px; line-height: 1.5; font-weight: 650; }
+:is(#view-home, #view-recommendations, #view-reader) .reader-display-info { padding-top: 8px; overflow-wrap: anywhere; }
+:is(#view-home, #view-recommendations, #view-reader) .reader-display-info h3 { margin: 0; color: var(--text-strong); font-size: 16px; line-height: 1.4; font-weight: 650; }
 :is(#view-home, #view-recommendations, #view-reader) .reader-display-card:hover h3 { text-decoration: underline; text-underline-offset: 3px; }
-:is(#view-home, #view-recommendations, #view-reader) .reader-display-info p { margin: 6px 0; font-size: 14px; line-height: 1.6; }
+:is(#view-home, #view-recommendations, #view-reader) .reader-display-info p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
 :is(#view-home, #view-recommendations, #view-reader) .reader-display-kind { color: var(--selected-fg); font-size: 13px; }
 :is(#view-home, #view-recommendations, #view-reader) :is(.reader-display-author, .reader-display-meta) { color: var(--text-secondary); }
 #view-home .reader-display-hero-card { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 24px; }
@@ -40,18 +40,22 @@
 
 /* Keep editorial cards compact without clipping translated labels or RTL titles. */
 #view-home .reader-display-section-head { flex-wrap: wrap; margin-block-end: 10px; }
-#view-home .reader-display-info p { margin-block: 4px; line-height: 1.45; }
-#view-home .reader-display-info .reader-display-meta:last-child {
-  color: var(--text-primary); font-weight: 600;
+/* Catalog and curated cards share a byline and the same metadata rhythm. */
+:is(#view-home, #view-discover, #view-recommendations, #view-reader) .reader-display-author {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px;
+  color: var(--text-secondary);
+}
+.reader-display-author bdi { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reader-display-author .reader-display-kind { font-size: inherit; color: var(--selected-fg); font-weight: 600; }
+:is(#view-home, #view-discover, #view-recommendations, #view-reader) .reader-display-meta {
+  color: var(--text-secondary); text-wrap: pretty; font-variant-numeric: tabular-nums;
+}
+:is(.reader-display-grid, .reader-work-grid, #discoverWorksGrid) :is(.reader-display-info h3, .cdg-card-title) {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; white-space: normal; overflow-wrap: anywhere;
 }
 #detailAccessPolicy:not(:empty) {
-  margin-block: 0 12px;
-  padding: 10px 12px;
-  border-inline-start: 3px solid var(--color-primary-800);
-  background: var(--color-primary-50);
-  color: var(--text-primary);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+  margin-block: 4px 10px; color: var(--text-secondary); line-height: 1.45; overflow-wrap: anywhere;
 }
 #detailAccessPolicy:empty { display: none; }
 #view-home .reader-display-grid > .reader-display-card:only-child {
@@ -68,7 +72,9 @@
 }
 @media (max-width: 600px) {
   #view-recommendations { padding: 24px 16px 32px; }
-  :is(#view-home, #view-recommendations, #view-reader) .reader-display-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+  :is(#view-home, #view-recommendations, #view-reader) .reader-display-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 10px; }
+  :is(#view-home, #view-discover, #view-recommendations, #view-reader) :is(.reader-display-info, .cdg-card-info) p { font-size: 12px; }
+  :is(#view-home, #view-discover, #view-recommendations, #view-reader) :is(.reader-display-info, .cdg-card-info) h3 { font-size: 15px; }
   #view-home .reader-display-section-head { align-items: start; flex-direction: column; }
   #view-home .reader-display-hero-card { grid-template-columns: 96px minmax(0, 1fr); gap: 16px; }
   #view-home .reader-display-block { margin-bottom: 28px; }
@@ -143,3 +149,7 @@ body[data-active-view="view-home"] #readerMain.home-preview-main { display:block
 .discovery-insights dl { display: grid; grid-template-columns: minmax(0,1fr) minmax(5rem,30%); gap: .55rem; }
 .discovery-insights dd { margin: 0; font-weight: 650; text-align: end; font-variant-numeric: tabular-nums; }
 .discovery-insights :is(dt,dd) { overflow-wrap: anywhere; }
+
+@media (min-width: 375px) and (max-width: 600px) {
+  :is(#view-home, #view-recommendations, #view-reader) .reader-display-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
