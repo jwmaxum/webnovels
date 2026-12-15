@@ -130,9 +130,7 @@ function paced(call,interval){
     return result;
   };
 }
-export default {
- async scheduled(event,env) {
-  event.noRetry?.();
+async function runNetwork(env, signal) {
   const worker=env.WATCH_NETWORK;
   if(worker==='BSC')return;
   const base=env.SUPABASE_URL?.replace(/\/$/,'');
@@ -140,7 +138,7 @@ export default {
     throw Error('WATCH_CONFIGURATION_REQUIRED');
   const headers={'Content-Type':'application/json'};
   const post=(body,h=headers)=>({method:'POST',headers:h,body:JSON.stringify(body)});
-  let remaining=48;
+  let remaining=signal?44:48;
   const request=async(url,init)=>{
     if(--remaining<0)throw Error('BUDGET');
     return json(url,init);
@@ -151,10 +149,15 @@ export default {
         ...(env.SUPABASE_SECRET_KEY.startsWith('eyJ')?{Authorization:'Bearer '+env.SUPABASE_SECRET_KEY}:{})}));
     }catch(error){throw Object.assign(Error(/^(HTTP_\d{3}|BUDGET)$/.test(error.message)?error.message:'DB'),{db:error.message!=='BUDGET'});}
   };
-  const claim=await db('crypto_watch_claim',{p_worker:worker});
+  if(signal?.digest) {
+    const queued=await db('crypto_watch_signal',{p_network:signal.chain,p_digest:signal.digest,p_kind:signal.kind});
+    if(typeof queued!=='boolean')throw Error('SIGNAL_FAILED');
+    return queued;
+  }
+  const claim=await db('crypto_watch_claim',{p_worker:signal?'HOOK_'+signal.chain:worker});
   if(!claim)return;
   const {network,id,position}=claim;
-  if(!id || !(worker==='HISTORY'?['TRON','SOLANA'].includes(network):network===worker))
+  if(!id || (signal&&network!==signal.chain) || !(worker==='HISTORY'?['TRON','SOLANA'].includes(network):network===worker))
     throw Error('WATCH_CONFIGURATION_REQUIRED');
   const endpoint=env[rpcVar[network]]||defaults[network];
   const solanaPublic=network==='SOLANA' && publicSolana.includes(endpoint.replace(/\/$/,''));
@@ -180,6 +183,28 @@ export default {
   }
   if(!await db('crypto_watch_finish',{p_id:id,p_outcome:outcome,p_retry_seconds:retry}))throw Error('STALE_WATCH_RUN');
   if(outcome!=='OK')throw Error(network+'_'+outcome);
+}
+
+export default {
+ scheduled(event,env) {
+  event.noRetry?.();
+  return runNetwork(env);
  },
- fetch(){return new Response(null,{status:404});}
+ // These three Workers have no public routes. Only the authenticated service binding can request a scan.
+ async fetch(request,env) {
+  const answer=status=>new Response(null,{status});
+  if(!env?.WATCH_HOOK_KEY || request?.method!=='POST' || request.headers.get('X-Watch-Key')!==env.WATCH_HOOK_KEY)
+    return answer(404);
+  const signal=request.url==='https://watch.internal/signal';
+  if(!signal && request.url!=='https://watch.internal/scan')return answer(404);
+  const data=await request.json().catch(()=>null);
+  const chain=env.WATCH_NETWORK==='HISTORY'?'SOLANA':env.WATCH_NETWORK;
+  if(!['ETH','AVAX_C','SOLANA'].includes(chain)||data?.chain!==chain)return answer(400);
+  if(signal&&(!['INBOUND','IGNORED','PROBE'].includes(data.kind)||
+    typeof data.digest!=='string'||!/^[0-9a-f]{64}$/.test(data.digest)))return answer(400);
+  try {
+    const queued=await runNetwork(env,signal?{chain,digest:data.digest,kind:data.kind}:{chain});
+    return answer(queued?202:204);
+  } catch { return answer(503); }
+ }
 };

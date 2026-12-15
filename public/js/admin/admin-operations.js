@@ -208,7 +208,7 @@
     void load();
   }
   let watchTimer;
-  function watchMetrics(host,workers){
+  function watchMetrics(host,workers,webhooks){
     host.replaceChildren();
     if(!Array.isArray(workers))return;
     const locale=window.ReaderI18n?.locale?.()||'en';
@@ -234,6 +234,17 @@
         if(w.retryAt)value('재시도 예정',time(w.retryAt));
       }
       value('마지막 정상 처리',time(w.lastSuccess));
+      const hook=Array.isArray(webhooks)&&webhooks.find(row=>row.network===w.network);
+      if(hook&&!paused){
+        const receipt=w.network==='TRON'?'정기 조회 전용':hook.pending?'체인 재조회 대기':
+          hook.lastReceived?'서명 수신 확인':hook.lastProbe||hook.configuredAt?'첫 이벤트 대기':'연결 준비 중';
+        value('웹훅 상태',interfaceCopy(receipt));
+        if(w.network!=='TRON'){
+          value('최근 서명 수신',time(hook.lastReceived));
+          if(hook.lastProbe)value('수신 경로 점검',time(hook.lastProbe));
+        }
+        value('최근 확정 입금 감지',time(hook.lastDeposit));
+      }
     }
   }
   function operationStatus(host,ops){
@@ -294,7 +305,7 @@
         status.setAttribute('role',warning?'alert':'status');
         status.textContent=(warning?interfaceCopy('입금 감시 지연 · ')+delayed.join(', ')+interfaceCopy(' 신규 주문 일시 중지'):interfaceCopy('충전 지원 네트워크 입금 감시 정상'))+
           (result.delayed.includes('BSC')?interfaceCopy(' · 기존 BSC 입금 감시 지연'):'')+' · '+new Date(result.checkedAt).toLocaleTimeString(window.ReaderI18n?.locale?.()||'en')+interfaceCopy(' 확인');
-        watchMetrics(metrics,result.workers);
+        watchMetrics(metrics,result.workers,result.webhooks);
         operationStatus(metrics,result.operations);
       }catch{
         if(!valid())return;

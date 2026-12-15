@@ -1,0 +1,17 @@
+name = "webnovels-alchemy"
+main = "alchemy.mjs"
+compatibility_date = "2026-09-23"
+workers_dev = true
+preview_urls = false
+
+[[services]]
+binding = "ETH"
+service = "webnovels-wallet-eth"
+
+[[services]]
+binding = "AVAX_C"
+service = "webnovels-wallet-avax-c"
+
+[[services]]
+binding = "SOLANA"
+service = "webnovels-wallet-history"

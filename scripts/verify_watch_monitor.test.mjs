@@ -3,6 +3,47 @@ import assert from 'node:assert/strict';
 import {cpuReport,songSample} from '../wallet-watcher/metrics.mjs';
 import {operationsDb,pollOperations,auditReceipt} from '../wallet-watcher/operations.mjs';
 import {CRYPTO_PAYMENT_ASSETS} from '../server/crypto-oracle.mjs';
+import hook from '../wallet-watcher/alchemy.mjs';
+import watcher from '../wallet-watcher/worker.mjs';
+import {createHmac,randomUUID} from 'node:crypto';
+
+test('CF-03 signed Solana notifications cross the private binding, with replay and failed storage protection',async t=>{
+ const key=randomUUID(),link=randomUUID(),id='wh_fixture',calls=[],tasks=[],seen=new Set();
+ const wallet=CRYPTO_PAYMENT_ASSETS.SOL_SOLANA.treasuryAddress;
+ const env={WATCH_NETWORK:'HISTORY',WATCH_HOOK_KEY:link,SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture'};
+ const pub={WATCH_HOOK_KEY:link,ALCHEMY_KEYS:JSON.stringify({SIGNING_KEY_SOLANA:key,WEBHOOK_ID_SOLANA:id}),
+   SOLANA:{fetch:(url,init)=>watcher.fetch(new Request(url,init),env)}};
+ let unavailable=false;
+ const real=globalThis.fetch;t.after(()=>{globalThis.fetch=real;});
+ globalThis.fetch=async(url,init)=>{
+  const data=JSON.parse(init.body);
+  calls.push(data);
+  if(url.endsWith('/crypto_watch_claim'))return Response.json(null);
+  if(unavailable)return new Response(null,{status:503});
+  assert.equal(data.p_network,'SOLANA');
+  assert.match(data.p_digest,/^[0-9a-f]{64}$/);
+  const first=!seen.has(data.p_digest);seen.add(data.p_digest);
+  return Response.json(first&&data.p_kind==='INBOUND');
+ };
+ const send=async(eventId,post=23,tail='',age=0)=>{
+  const raw=JSON.stringify({webhookId:id,id:eventId,type:'ADDRESS_ACTIVITY',createdAt:new Date(Date.now()-age).toISOString(),
+    event:{network:'SOLANA_MAINNET',transaction:[{transaction:[{message:[{account_keys:['other',wallet]}]}],
+     meta:[{pre_balances:[120,20],post_balances:[117,post]}]}]}});
+  const request=new Request('https://example.org/alchemy/solana',{method:'POST',headers:{
+   'x-alchemy-signature':createHmac('sha256',key).update(raw).digest('hex')},body:raw+tail});
+  const res=await hook.fetch(request,pub,{waitUntil:p=>tasks.push(p)});await Promise.all(tasks);
+  return res.status;
+ };
+ assert.equal((await watcher.fetch(new Request('https://watch.internal/scan',{method:'POST'}),env)).status,404);
+ assert.equal(await send('tamper',30,' '),401);
+ assert.equal(await send('expired',30,'',1000000),403);
+ assert.equal(calls.length,0);
+ assert.equal(await send('out',4),200);assert.equal(calls.at(-1).p_kind,'IGNORED');
+ unavailable=true;assert.equal(await send('again'),503);unavailable=false;
+ assert.equal(await send('again'),200);assert.equal(await send('again'),200);
+ assert.equal(calls.filter(x=>x.p_worker==='HOOK_SOLANA').length,1);
+ assert.ok(!JSON.stringify(calls).includes(wallet));
+});
 
 test('CF-02 rejects redirects without forwarding database or metrics credentials on the deployed Workers compatibility date',async()=>{
  let calls=0;

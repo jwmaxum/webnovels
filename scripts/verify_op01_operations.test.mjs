@@ -477,6 +477,17 @@ test('super admin sees active network delays and an unavailable check never look
   assert.match(root.textContent,/주문·입금·포인트 일치/);
   assert.match(root.textContent,/Cloudflare CPU/);
   assert.match(root.textContent,/catalogue/);
+  health.webhooks=[{network:'ETH',configuredAt:null,lastProbe:at,lastReceived:null,lastDeposit:null}];
+  await timer();
+  assert.match(root.textContent,/첫 이벤트 대기/);
+  assert.match(root.textContent,/수신 경로 점검/);
+  health.webhooks[0].lastReceived=at;health.webhooks[0].pending=true;
+  await timer();
+  assert.match(root.textContent,/체인 재조회 대기/);
+  health.webhooks[0].pending=false;health.webhooks[0].lastDeposit=at;
+  await timer();
+  assert.match(root.textContent,/서명 수신 확인/);
+  assert.match(root.textContent,/최근 확정 입금 감지/);
   health.operations.incidents=[{network:'SOLANA',since:at,failed:at}];
   health.operations.audit='RETRY';
   await timer();

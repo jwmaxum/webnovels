@@ -1,5 +1,7 @@
 # WebNovels · Alchemy Address Activity
 
+This directory is for isolated testing. The deployed CF-03 receiver uses [private service bindings and the existing scheduled scanners](../../docs/launch/cf03-webhooks.md). Do not register duplicate subscriptions for a production wallet when running this example.
+
 Use **Address Activity** for a receiving wallet. It can report both directions. A webhook is only a hint to rescan confirmed transfers. The existing scheduled scans stay on for all chains. The [GraphQL examples](https://www.alchemy.com/docs/reference/custom-webhooks-example) are useful for contract-specific events. No GraphQL query is needed here.
 
 ## Configure the isolated delivery test
@@ -38,7 +40,7 @@ Send a signed test from each webhook in the [Alchemy quickstart](https://www.alc
 
 - HTTP 200 acknowledges a verified delivery. An unrelated EVM transfer also returns 200 without a log. A matching EVM batch or a Solana rescan hint prints only a fixed label and chain in test mode. A test with an unrelated recipient does not prove an inbound match.
 - HTTP 401 indicates failed raw-body HMAC validation. HTTP 403 indicates an incorrect ID, network, type or timestamp. HTTP 400 or 413 indicates malformed or oversized data. HTTP 503 indicates incomplete configuration or a queue failure.
-- Solana delivery hints can include outgoing activity. A consumer must independently read finalized native SOL transfers to the configured treasury and ignore outgoing transfers, self-transfers and SPL tokens. The offline fixture only exercises an assumed envelope. Verify a signed Solana sample before use.
+- The Solana filter checks the treasury's native balance increase in the transaction and metadata arrays shown in the dashboard. Confirm finalized native SOL transfers independently. Test fixtures cannot establish that a real deposit was credited.
 
 ## Before connecting to production
 

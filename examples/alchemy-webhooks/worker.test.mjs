@@ -47,7 +47,8 @@ test('Avalanche uses its own contracts and a Solana hint does not contain transa
   assert.equal(await send([token],avax),200);
   assert.equal(calls.length,0);
   assert.equal(await send([{...token,rawContract:{address:CRYPTO_PAYMENT_ASSETS.USDT_AVAX_C.contractAddress}}],avax),200);
-  assert.equal(await send(undefined,{path:'solana',network:'SOLANA_MAINNET'}),200);
+  const transaction=[{transaction:[{message:[{account_keys:[TREASURY_WALLETS.SOLANA]}]}],meta:[{pre_balances:[1],post_balances:[2]}]}];
+  assert.equal(await send(undefined,{path:'solana',patch:{event:{transaction,network:'SOLANA_MAINNET'}}}),200);
   assert.deepEqual(calls,[{chain:'AVAX_C',eventId:'test_event'},{chain:'SOLANA',eventId:'test_event'}]);
 });
 

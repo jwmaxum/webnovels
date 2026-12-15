@@ -774,6 +774,50 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   await db.exec("reset role;update authoring.crypto_watch_cursors set position=jsonb_build_object('ms',extract(epoch from now())*1000),updated_at=now() where stream='SOLANA'");
   await nextCycle();await tick();
   assert.ok(!(await status(admin)).operations.incidents.some(i=>i.network==='SOLANA'));
+  await db.exec('reset role');
+  const hooks=await source('launch/103_watch_webhooks');
+  await db.exec(hooks);await db.exec(hooks);
+  const signal=(key,kind='INBOUND',chain='SOLANA')=>one('select public.crypto_watch_signal($1,$2,$3) r',[chain,key.repeat(64),kind]).then(v=>v.r);
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('reset role; set role '+role);
+    for(const table of ['watch_hook_events','watch_hook_channels'])await assert.rejects(db.query('select * from authoring.'+table),/permission denied/);
+    await assert.rejects(db.query('select authoring.admin_watch_with_ops(null)'),/permission denied/);
+    if(role!=='service_role'){
+      await assert.rejects(signal('a'),/permission denied/);
+      await assert.rejects(status(admin),/permission denied/);
+    }
+  }
+  assert.equal((await status(limited)).status,403);
+  await assert.rejects(signal('x'),/Invalid signal/);
+  await assert.rejects(signal('b','INBOUND','TRON'),/Invalid signal/);
+  const solStatus=async()=> (await status(admin)).webhooks.find(v=>v.network==='SOLANA');
+  await db.exec("reset role;delete from authoring.crypto_watch_runs where stream in ('SOLANA','TRON');set role service_role");
+  assert.equal(await signal('a','PROBE'),false);
+  assert.ok((await solStatus()).lastProbe);
+  assert.equal((await solStatus()).lastReceived,null);
+  assert.equal(await signal('b','IGNORED'),false);
+  assert.equal(await claim('HOOK_SOLANA'),null);
+  assert.equal(await signal('c'),true);
+  assert.equal(await signal('c'),false);
+  assert.equal((await solStatus()).pending,true);
+  const notified=await claim('HOOK_SOLANA');
+  assert.equal(notified.network,'SOLANA');
+  assert.equal(await claim('HOOK_SOLANA'),null);
+  assert.equal(await finish(notified,'LIMIT'),true);
+  assert.equal((await solStatus()).pending,true);
+  assert.equal(await signal('d'),true);
+  assert.equal(await claim('HOOK_SOLANA'),null);
+  await db.exec("reset role;update authoring.crypto_watch_runs set started_at=now()-interval '2 minutes',retry_at=now()-interval '1 second' where stream='SOLANA';set role service_role");
+  // A webhook scan can fail after the DB acknowledged the signal. Cron must still pick it up.
+  let recovered=await claim('HISTORY');
+  if(recovered.network==='TRON'){await finish(recovered,'OK');recovered=await claim('HISTORY');}
+  assert.equal(recovered.network,'SOLANA');
+  assert.equal(await finish(recovered,'OK'),true);
+  assert.equal((await solStatus()).pending,false);
+  assert.equal(await signal('d'),false);
+  assert.equal(await claim('HOOK_SOLANA'),null);
+  assert.ok((await status(admin)).operations.audit);
+  assert.ok(!JSON.stringify((await status(admin)).webhooks).includes('c'.repeat(64)));
   }
   const missing=await check(admin);
   assert.equal(missing.third.status,'WAITING');
