@@ -66,7 +66,7 @@ export async function scanTron(cursor,call) {
   const more=page.meta?.links?.next;
   if(more)ensure(typeof page.meta.fingerprint==='string' && page.meta.fingerprint!==cursor.page);
   const next=more?{ms:cursor.ms,end,token,page:page.meta.fingerprint}:token?{ms:end}:{ms:cursor.ms,end,token:true};
-  return {events,next:{...next,floor:cursor.floor}};
+  return {events,next:{...next,floor:cursor.floor},caughtUp:!more && token && end===safe};
 }
 
 export function solanaEvents(tx,hash) {
@@ -150,5 +150,5 @@ export async function scanSolana(cursor,rpc) {
   if(!done)ensure(rows.at(-1)?.signature && rows.at(-1).signature!==cursor.page);
   const next=done&&i+1===addresses.length?{ms:end,known:addresses.slice(1)}:
     {ms:cursor.ms,end,addresses,deep,i:done?i+1:i,...(!done?{page:rows.at(-1).signature}:{})};
-  return {events,next:{...next,floor:cursor.floor,inventoryAt}};
+  return {events,next:{...next,floor:cursor.floor,inventoryAt},caughtUp:done && i+1===addresses.length && end===safe};
 }

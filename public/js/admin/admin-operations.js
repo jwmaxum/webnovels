@@ -208,11 +208,40 @@
     void load();
   }
   let watchTimer;
+  function watchMetrics(host,workers){
+    host.replaceChildren();
+    if(!Array.isArray(workers))return;
+    const locale=window.ReaderI18n?.locale?.()||'en';
+    const time=value=>Number.isFinite(Date.parse(value))?new Date(value).toLocaleString(locale,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
+    const reasons={LIMIT:'RPC 요청 제한',DENIED:'RPC 접근 거부',INTERRUPTED:'작업 중단',DB:'DB',TIMEOUT:'RPC 응답 지연',INVALID:'응답 검증 실패',BUDGET:'호출 한도 도달',PROVIDER:'RPC 오류'};
+    const grid=el(host,'div',null,'watch-grid');
+    for(const w of workers){
+      const card=el(grid,'div',null,'watch-metric');
+      const paused=w.paused===true;
+      const problem=Object.hasOwn(reasons,w.lastResult)?reasons[w.lastResult]:null;
+      const heading=el(card,'strong',w.network);
+      if(!paused&&(w.delayed||problem))card.className+=' watch-problem';
+      const state=paused?'정기 감시 중지':w.delayed?'입금 감시 지연':problem||'정상';
+      el(heading,'span',' · '+interfaceCopy(state));
+      const dl=el(card,'dl');
+      function value(label,text){copyLabel(dl,'dt',label);el(dl,'dd',text);}
+      if(!paused){
+        const rate=w.attempts>0?(w.errors/w.attempts).toLocaleString(locale,{style:'percent',maximumFractionDigits:1})+' ('+w.errors+'/'+w.attempts+')':'—';
+        value('24시간 오류율',rate);
+        const minutes=Number.isFinite(w.lagSeconds)?Math.floor(w.lagSeconds/60).toLocaleString(locale):'—';
+        value('체인 지연(분)',minutes);
+        if(problem&&w.delayed)value('최근 오류',interfaceCopy(problem));
+        if(w.retryAt)value('재시도 예정',time(w.retryAt));
+      }
+      value('마지막 정상 처리',time(w.lastSuccess));
+    }
+  }
   function watchAlerts(isCurrent){
     if(own()?.role!=='SUPER_ADMIN')return;
     const box=el(root(),'section',null,'admin-watch-alert');
     const status=copyLabel(box,'p','입금 감시 확인 중');
     status.setAttribute('role','status');
+    const metrics=el(box,'div');
     link(box,'입금 감시·거래 대조 보기','/admin/finance?tab=payouts','btn btn-outline btn-sm');
     const valid=()=>isCurrent()&&own()?.role==='SUPER_ADMIN'&&box.isConnected!==false;
     async function refresh(){
@@ -226,9 +255,11 @@
         box.className=warning?'reserve-warning':'reserve-ok';
         status.setAttribute('role',warning?'alert':'status');
         status.textContent=(warning?interfaceCopy('입금 감시 지연 · ')+delayed.join(', ')+interfaceCopy(' 신규 주문 일시 중지'):interfaceCopy('충전 지원 네트워크 입금 감시 정상'))+
-          (result.delayed.includes('BSC')?interfaceCopy(' · 기존 BSC 입금 감시 지연'):'')+' · '+new Date(result.checkedAt).toLocaleTimeString('ko-KR')+interfaceCopy(' 확인');
+          (result.delayed.includes('BSC')?interfaceCopy(' · 기존 BSC 입금 감시 지연'):'')+' · '+new Date(result.checkedAt).toLocaleTimeString(window.ReaderI18n?.locale?.()||'en')+interfaceCopy(' 확인');
+        watchMetrics(metrics,result.workers);
       }catch{
         if(!valid())return;
+        metrics.replaceChildren();
         box.className='reserve-warning';status.setAttribute('role','alert');
         status.textContent=interfaceCopy('입금 감시 상태를 확인할 수 없습니다. 잠시 후 다시 확인합니다.');
       }

@@ -14,7 +14,8 @@ WATCH_NETWORK = "ETH"
 [env.BSC]
 name = "webnovels-wallet-bsc"
 [env.BSC.triggers]
-crons = ["* * * * *"]
+# Checkout is disabled. Keep the old cursor and ledger; no scheduled polling.
+crons = []
 [env.BSC.vars]
 WATCH_NETWORK = "BSC"
 

@@ -26,7 +26,7 @@ export async function scanEvm(network, cursor, rpc) {
   if (head < start) throw Error('FINALIZED_HEAD_BEHIND');
   const previous = await block(hex(start));
   requireValue(previous?.hash === cursor.hash);
-  if (head === start) return {next:cursor,events:[]};
+  if (head === start) return {next:cursor,events:[],caughtUp:true};
   let end = Math.min(start + config.span, head);
   const native = coins.find(a=>!a.contractAddress);
   const events = [];
@@ -132,5 +132,5 @@ export async function scanEvm(network, cursor, rpc) {
     else groups.set(key,event(canonical,coin,row.transactionHash,sender,units));
   }
   events.push(...groups.values());
-  return {next:{...position(await at(end)),...(nativeState?{nativeState}:{})},events};
+  return {next:{...position(await at(end)),...(nativeState?{nativeState}:{})},events,caughtUp:end===head};
 }

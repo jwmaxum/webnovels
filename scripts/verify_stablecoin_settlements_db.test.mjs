@@ -692,6 +692,41 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   assert.equal((await check(limited)).status,403);
   const alerts=(await one('select public.admin_watch_alerts($1) r',[admin])).r;
   assert.ok(alerts.delayed.includes('SOLANA')&&!alerts.delayed.includes('ETH'));
+  await db.exec('reset role');
+  const cf01=await source('launch/100_watch_operations');
+  await db.exec(cf01);await db.exec(cf01);
+  const status=async who=>(await one('select public.admin_watch_alerts($1) r',[who])).r;
+  const claim=async worker=>(await one('select public.crypto_watch_claim($1) r',[worker])).r;
+  const finish=async (ticket,result)=>(await one('select public.crypto_watch_finish($1,$2) r',[ticket.id,result])).r;
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('reset role; set role '+role);
+    await assert.rejects(db.query('select * from authoring.crypto_watch_runs'),/permission denied/);
+    if(role!=='service_role'){
+      await assert.rejects(claim('ETH'),/permission denied/);
+      await assert.rejects(status(admin),/permission denied/);
+      await assert.rejects(finish({id:admin},'OK'),/permission denied/);
+    }
+  }
+  assert.equal((await status(limited)).status,403);
+  assert.equal(await claim('BSC'),null);
+  const ticket=await claim('ETH');
+  assert.equal(ticket.network,'ETH');
+  assert.equal(await claim('ETH'),null);
+  assert.equal(await finish(ticket,'LIMIT'),true);
+  assert.equal(await finish(ticket,'OK'),false);
+  assert.equal(await claim('ETH'),null);
+  const metrics=await status(admin);
+  assert.ok(!metrics.delayed.includes('BSC'));
+  assert.equal(metrics.workers.find(w=>w.network==='BSC').paused,true);
+  const eth=metrics.workers.find(w=>w.network==='ETH');
+  assert.equal(eth.errors,1);assert.equal(eth.attempts,1);assert.ok(eth.retryAt);
+  const a=await claim('HISTORY'),b=await claim('HISTORY');
+  assert.notEqual(a.network,b.network);
+  assert.equal(await claim('HISTORY'),null);
+  await db.exec("reset role; update authoring.crypto_watch_runs set started_at=now()-interval '3 minutes' where ended_at is null; set role service_role");
+  assert.equal((await status(admin)).workers.find(w=>w.network===a.network).lastResult,'INTERRUPTED');
+  assert.ok(await claim('HISTORY'));
+  assert.equal(await finish(a,'OK'),false);
   const missing=await check(admin);
   assert.equal(missing.third.status,'WAITING');
   assert.equal(missing.firstDeposit.status,'WAITING');

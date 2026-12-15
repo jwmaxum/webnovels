@@ -40,7 +40,23 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     const obs=e=>query('select public.crypto_watch_observe($1) result',[e]);
     const review=(who,data)=>query('select public.crypto_watch_review($1,$2) result',[who,data]);
     const summary=()=>query('select public.crypto_member_summary($1) result',[reader]);
+    await load('100_watch_operations.sql');
+    const plan=()=>query("select public.crypto_watch_claim('HISTORY') result");
+    for(let i=0;i<2;i++){
+      const idle=await plan();
+      assert.equal(idle.focused,false);
+      if(!idle.position)assert.equal((await query('select public.crypto_watch_cursor($1,null,$2) result',[idle.network,{ms:Date.now()}])).applied,true);
+      await query("select public.crypto_watch_finish($1,'OK') result",[idle.id]);
+    }
+    await db.exec("update authoring.crypto_watch_runs set started_at=now()-interval '1 minute'");
+    assert.equal(await plan(),null);
     const order=await makeOrder();assert.ok(order.id);
+    const focused=await plan();
+    assert.equal(focused.network,'TRON');
+    assert.equal(focused.focused,true);
+    assert.equal(await plan(),null);
+    await query("select public.crypto_watch_finish($1,'LIMIT',200) result",[focused.id]);
+    assert.equal(await plan(),null);
     assert.ok((await summary()).watchStartedAt.TRON);
     await assert.rejects(obs(event('a',{confirmations:1})),/INVALID_CONFIRMED/);
     assert.equal((await obs(event('a'))).status,'CREDITED');
@@ -157,6 +173,55 @@ test('Workers fetch stops on redirects before any credentials can be forwarded',
   });
   await assert.rejects(watcher.scheduled({scheduledTime:0},{WATCH_NETWORK:'ETH',SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture'}),/HTTP_302/);
   assert.equal(calls,1);
+});
+
+test('CF-01 paused and idle ticks skip chain reads; a focused TRON run reads the head once and seals both pages',async t=>{
+  const calls=[],finish=[];
+  let due=false,limited=false,disabledRetries=0;
+  const now=Date.now();
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const {hostname,pathname}=new URL(url);
+    calls.push(pathname);
+    if(hostname==='fixture.supabase.co'){
+      if(pathname.endsWith('/crypto_watch_claim'))return Response.json(due?{id:'lease',network:'TRON',focused:true,position:{ms:now-120000,floor:now-180000}}:null);
+      if(pathname.endsWith('/crypto_watch_finish')){finish.push(JSON.parse(init.body));return Response.json(true);}
+      assert.match(pathname,/crypto_watch_cursor$/);return Response.json({applied:true});
+    }
+    assert.equal(hostname,'api.trongrid.io');
+    assert.ok(!init.headers?.apikey);
+    if(limited)return new Response(null,{status:429,headers:{'Retry-After':'175'}});
+    if(pathname.endsWith('getnowblock'))return Response.json({block_header:{raw_data:{timestamp:now+60000}}});
+    return Response.json({success:true,data:[]});
+  });
+  const tick=worker=>watcher.scheduled({noRetry(){disabledRetries++;}},{WATCH_NETWORK:worker,SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture'});
+  await tick('BSC');assert.equal(calls.length,0);
+  await tick('HISTORY');assert.equal(calls.length,1);
+  due=true;await tick('HISTORY');
+  assert.equal(calls.filter(p=>p.endsWith('getnowblock')).length,1);
+  assert.equal(calls.filter(p=>p.endsWith('crypto_watch_cursor')).length,2);
+  assert.equal(finish[0].p_outcome,'OK');
+  limited=true;
+  await assert.rejects(tick('HISTORY'),/TRON_LIMIT/);
+  assert.equal(finish[1].p_retry_seconds,175);
+  assert.equal(finish[1].p_outcome,'LIMIT');
+  assert.equal(calls.filter(p=>p.endsWith('crypto_watch_cursor')).length,2);
+  assert.equal(disabledRetries,4);
+});
+
+test('CF-01 ETH fallback verifies chain, avoids a throttled host and never forwards private endpoints',async()=>{
+  const calls=[];
+  const request=async(url,init)=>{
+    const method=JSON.parse(init.body).method;
+    calls.push([new URL(url).hostname,method]);
+    if(!url.includes('drpc.org'))throw Error('HTTP_429');
+    return {result:method==='eth_chainId'?'0x1':'0x0'};
+  };
+  const rpc=watcherRpc('ETH',undefined,request);
+  await rpc('eth_getBalance',[]);await rpc('eth_getCode',[]);
+  assert.deepEqual(calls.map(c=>c[1]),['eth_getBalance','eth_chainId','eth_getBalance','eth_getCode']);
+  assert.equal(calls.at(-1)[0],'eth.drpc.org');
+  await assert.rejects(watcherRpc('ETH','https://private.example',request)('eth_getCode',[]),/HTTP_429/);
+  assert.equal(calls.at(-1)[0],'private.example');
 });
 
 test('ETH finalized canonical token logs use actual sender, and a changed checkpoint stops the scan',async()=>{

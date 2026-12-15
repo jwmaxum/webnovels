@@ -12,14 +12,14 @@
 ## 운영
 
 1. 기존 충전 DB에 `036_confirmed_wallet_deposits.sql`, `037_wallet_watch_availability.sql`을 차례로 적용한다. 기존 장부와 보류 주문을 보존한다. 감시 시작 전에 만들어진 주문은 기존 확인 경로를 유지한다. 8분간 감시 응답이 없거나 확정 이력이 크게 뒤처지면 그 네트워크의 신규 주문을 잠시 중단한다. 감시가 따라잡으면 자동으로 재개한다.
-2. `wallet-watcher/wrangler.toml`의 환경 ETH, BSC, AVAX_C, HISTORY를 Cloudflare Workers에 배포한다. 각 환경에 기존 프로젝트의 `SUPABASE_URL`과 서버 전용 `SUPABASE_SECRET_KEY`를 바인딩한다. 네트워크별 전용 RPC URL은 `worker.mjs`의 환경변수로 교체할 수 있다. 개인 지갑의 서명 키는 사용하지 않는다.
-3. 각 Worker의 매분 Cron을 켠다. HISTORY는 TRON과 Solana를 번갈아 조회하므로 각 네트워크의 기본 조회 주기는 2분이다. EVM은 finalized 블록과 자산별 최소 확인 수, TRON은 solid 블록, Solana는 finalized 서명을 사용한다.
+2. 077까지 적용된 DB에서 `100_watch_operations.sql`을 먼저 적용한다. `wallet-watcher/wrangler.toml`의 환경 ETH, AVAX_C, HISTORY를 Cloudflare Workers에 배포한다. 각 환경의 기존 `SUPABASE_URL`, 서버 전용 `SUPABASE_SECRET_KEY`와 전용 RPC 바인딩을 유지한다. 개인 지갑의 서명 키는 사용하지 않는다. BSC는 미확인 구간에 걸친 주문과 검토 대기 입금이 모두 없을 때 예약 실행을 해제한다.
+3. ETH, AVAX_C, HISTORY는 매분 실행해 DB에서 조회 대상 여부를 확인한다. 정상 상태에 주문이 없으면 ETH·TRON·Solana는 약 4분, AVAX_C는 약 2분마다 체인을 읽는다. 주문이 있으면 만료 시각까지의 체인 기록을 확인할 때까지 우선 처리한다. HISTORY는 TRON과 Solana 중 매번 하나를 선택하며 285초 이상 대기한 체인에 차례를 양보한다. 실패 시 45초·105초·225초 간격으로 재시도를 늦추고 제공자의 대기 요청과 주문 우선순위를 반영한다. EVM은 finalized 블록과 자산별 최소 확인 수, TRON은 solid 블록, Solana는 finalized 서명을 사용한다.
 4. `authoring.crypto_watch_cursors`의 네트워크별 위치와 `updated_at`이 전진하는지 확인한다. EVM은 블록 높이, TRON과 Solana는 완료한 시간 범위와 페이지 위치를 저장한다. 초기 위치 이후부터 조회한다. 화면은 등록된 네트워크의 신규 주문에서 해시 입력을 숨긴다.
 5. 위치가 지연되면 Cron 오류, RPC 사용량과 응답을 점검한다. EVM 내부 이체의 전체 이력이 필요한 블록에서는 callTracer를 지원하는 RPC가 필요하다. 누락 범위가 생기므로 위치를 임의로 현재 블록으로 바꾸지 않는다. 일시 중단은 해당 Worker의 Cron을 정지하고 재개 시 같은 위치에서 처리한다.
 
 Solana는 수취 지갑과 USDT·USDC의 표준 연결 토큰 계좌를 직접 조회한다. 별도 토큰 계좌는 제공자의 소유 계좌 목록에서 발견하면 감시 시작 시점까지 소급 조회한다. 소유 계좌 열거를 제한하는 제공자를 사용하는 동안에는 표준 계좌로 송금을 안내한다.
 
-다음 운영 단계는 네트워크별 처리 지연과 검토 대기 시간 알림을 설정하고, 첫 실제 충전의 주문·입금·포인트 장부를 대조하는 것이다.
+배포 후 [운영 홈 감시 상태](finance-operations.md)와 Cloudflare 실행 오류를 함께 점검한다. 이전 버전으로 복구할 때는 DB와 마지막 위치를 보존하고 해당 Worker만 이전 버전으로 되돌린다. BSC 예약 실행은 계속 중지한다. 새 감시 이력은 이전 Worker가 기록하지 않으므로 복구 중에는 커서 갱신 시각으로 판단한다.
 
 ## ETH 직접 입금과 첫 충전 대조
 

@@ -461,7 +461,17 @@ test('super admin sees active network delays and an unavailable check never look
   const root=app.nodes.adminOperationsContent;
   assert.match(root.textContent,/입금 감시 지연 · ETH 신규/);
   assert.match(root.textContent,/기존 BSC/);
+  health={delayed:['ETH'],checkedAt:new Date().toISOString(),workers:[
+    {network:'ETH',delayed:true,errors:2,attempts:8,lastResult:'LIMIT',lastSuccess:'2026-12-13T10:00:00Z',lagSeconds:2460},
+    {network:'BSC',paused:true,attempts:0,errors:0}
+  ]};
+  await timer();
+  assert.match(root.textContent,/25% \(2\/8\)/);
+  assert.match(root.textContent,/체인 지연\(분\)\s*41/);
+  assert.match(root.textContent,/RPC 요청 제한/);
+  assert.match(root.textContent,/BSC · 정기 감시 중지/);
   health={};await timer();assert.match(root.textContent,/감시 상태를 확인할 수 없습니다/);
+  assert.doesNotMatch(root.textContent,/25%/);
   health={delayed:[],checkedAt:new Date().toISOString()};await timer();
   assert.match(root.textContent,/입금 감시 정상/);
   app.api.reset();await timer();assert.equal(root.textContent,'');

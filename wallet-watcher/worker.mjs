@@ -9,7 +9,12 @@ async function json(url,init) {
   const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),10000);
   try {
     const res=await fetch(url,{...init,redirect:'manual',signal:abort.signal});
-    if(!res.ok)throw Error('HTTP_'+res.status);
+    if(!res.ok){
+      const delay=res.headers.get('retry-after');
+      const seconds=Number(delay)||Math.ceil((Date.parse(delay)-Date.now())/1000);
+      await res.body?.cancel().catch(()=>{});
+      throw Object.assign(Error('HTTP_'+res.status),{retry:Math.min(240,Math.max(0,Math.ceil(seconds)||0))});
+    }
     return await res.json();
   } finally {clearTimeout(timeout);}
 }
@@ -20,7 +25,7 @@ const publicSolana = [defaults.SOLANA,'https://api.mainnet.solana.com','https://
 
 export function watcherRpcEndpoints(network,method,configured) {
   const endpoint = configured?.replace(/\/$/,'');
-  if (network === 'ETH' && (!endpoint || endpoint === defaults.ETH) && method === 'eth_getLogs') {
+  if (network === 'ETH' && (!endpoint || endpoint === defaults.ETH)) {
     return [defaults.ETH,'https://eth.drpc.org'];
   }
   if (network === 'BSC' && (!endpoint || publicBsc.includes(endpoint))) {
@@ -36,29 +41,40 @@ export function watcherRpcEndpoints(network,method,configured) {
   return network === 'AVAX_C' ? [defaults.AVAX_C,'https://avalanche-c-chain-rpc.publicnode.com'] : [defaults[network]];
 }
 
-export function watcherRpc(network,configured) {
+export function watcherRpc(network,configured,request=json) {
+  // Per-invocation only. Keep a throttled host out of subsequent methods on this tick.
+  const avoided=new Set();
+  let ethCheck;
   return async(method,params)=>{
     const errors=[];
-    for(const endpoint of watcherRpcEndpoints(network,method,configured)) {
+    let retry=0;
+    const hosts=watcherRpcEndpoints(network,method,configured);
+    for(const endpoint of hosts.sort((a,b)=>Number(avoided.has(a))-Number(avoided.has(b)))) {
       try {
-        if(network==='ETH'&&method==='eth_getLogs'&&endpoint==='https://eth.drpc.org'){
-          const chain=await json(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+        if(network==='ETH' && endpoint==='https://eth.drpc.org' && method!=='eth_chainId'){
+          ethCheck??=request(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_chainId',params:[]})});
+          const chain=await ethCheck;
           if(chain?.result!=='0x1')throw Error('CHAIN_READ_FAILED');
         }
-        const data=await json(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
+        const data=await request(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
         if(data.error || data.result==null)throw Error('CHAIN_READ_FAILED');
         return data.result;
-      }catch(error){ errors.push(/^HTTP_\d{3}$/.test(error.message)?error.message:'CHAIN_READ_FAILED'); }
+      }catch(error){
+        if(error.message==='BUDGET')throw error;
+        if(/^HTTP_(429|403|5\d\d)$/.test(error.message))avoided.add(endpoint);
+        retry=Math.max(retry,error.retry||0);
+        errors.push(/^HTTP_\d{3}$/.test(error.message)?error.message:error.name==='AbortError'?'TIMEOUT':'CHAIN_READ_FAILED');
+      }
     }
-    throw Error([network,method,...errors].join('_'));
+    throw Object.assign(Error([network,method,...errors].join('_')),{retry});
   };
 }
-export async function runWatcher({network,db,scan}) {
-  let {position}=await db('crypto_watch_cursor',{p_stream:network});
+export async function runWatcher({network,db,scan,position}) {
+  if(position===undefined)({position}=await db('crypto_watch_cursor',{p_stream:network}));
   for(let step=0;step<3;step++){
-    const {events,next}=await scan(position);
+    const {events,next,caughtUp}=await scan(position);
     const assetsByHash=new Map();
     for(const {hash,asset} of events){
       if(!assetsByHash.has(hash))assetsByHash.set(hash,new Set());
@@ -70,26 +86,70 @@ export async function runWatcher({network,db,scan}) {
       if(!['DUPLICATE','ALREADY_HANDLED','CREDITED','REVIEW'].includes(result?.status))throw Error('OBSERVATION_NOT_RECORDED');
     }
     const current=await db('crypto_watch_cursor',{p_stream:network,p_old:position,p_next:next});
-    if(!current.applied || !position || JSON.stringify(next)===JSON.stringify(position))break;
+    if(!current.applied) return false;
+    if(caughtUp || !position || JSON.stringify(next)===JSON.stringify(position))break;
     position=next;
   }
+  return true;
+}
+
+function classify(error){
+  if(error.db)return 'DB';
+  if(error.message==='BUDGET')return 'BUDGET';
+  if(/HTTP_429/.test(error.message))return 'LIMIT';
+  if(/HTTP_403/.test(error.message))return 'DENIED';
+  if(error.name==='AbortError'||/TIMEOUT/.test(error.message))return 'TIMEOUT';
+  return /^INVALID_|OBSERVATION_NOT_RECORDED/.test(error.message)?'INVALID':'PROVIDER';
+}
+
+// Freeze the confirmed head within one invocation, never cache account pages or receipts.
+function fixedHead(call,names){
+  const results=new Map();
+  return (name,params)=>{
+    if(!names.includes(name))return call(name,params);
+    if(!results.has(name))results.set(name,call(name,params));
+    return results.get(name);
+  };
 }
 export default {
  async scheduled(event,env) {
-  const network=env.WATCH_NETWORK==='HISTORY'
-    ? ['TRON','SOLANA'][Math.floor(event.scheduledTime/60000)%2] : env.WATCH_NETWORK;
+  event.noRetry?.();
+  const worker=env.WATCH_NETWORK;
+  if(worker==='BSC')return;
   const base=env.SUPABASE_URL?.replace(/\/$/,'');
-  if(!Object.hasOwn(defaults,network)||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base)||!env.SUPABASE_SECRET_KEY)
+  if(!['ETH','AVAX_C','HISTORY'].includes(worker)||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base)||!env.SUPABASE_SECRET_KEY)
     throw Error('WATCH_CONFIGURATION_REQUIRED');
-  const endpoint=env[rpcVar[network]]||defaults[network];
   const headers={'Content-Type':'application/json'};
   const post=(body,h=headers)=>({method:'POST',headers:h,body:JSON.stringify(body)});
-  const rpc=watcherRpc(network,env[rpcVar[network]]);
-  const tron=(path,body)=>json(endpoint.replace(/\/$/,'')+path,body?post(body):{});
-  const db=(name,body)=>json(base+'/rest/v1/rpc/'+name,post(body,{...headers,apikey:env.SUPABASE_SECRET_KEY,
-    ...(env.SUPABASE_SECRET_KEY.startsWith('eyJ')?{Authorization:'Bearer '+env.SUPABASE_SECRET_KEY}:{})}));
+  let remaining=48;
+  const request=async(url,init)=>{
+    if(--remaining<0)throw Error('BUDGET');
+    return json(url,init);
+  };
+  const db=async(name,body)=>{
+    try{
+      return await (name==='crypto_watch_finish'?json:request)(base+'/rest/v1/rpc/'+name,post(body,{...headers,apikey:env.SUPABASE_SECRET_KEY,
+        ...(env.SUPABASE_SECRET_KEY.startsWith('eyJ')?{Authorization:'Bearer '+env.SUPABASE_SECRET_KEY}:{})}));
+    }catch(error){throw Object.assign(Error(/^(HTTP_\d{3}|BUDGET)$/.test(error.message)?error.message:'DB'),{db:error.message!=='BUDGET'});}
+  };
+  const claim=await db('crypto_watch_claim',{p_worker:worker});
+  if(!claim)return;
+  const {network,id,position}=claim;
+  if(!id || !(worker==='HISTORY'?['TRON','SOLANA'].includes(network):network===worker))
+    throw Error('WATCH_CONFIGURATION_REQUIRED');
+  const endpoint=env[rpcVar[network]]||defaults[network];
+  const rpc=fixedHead(watcherRpc(network,env[rpcVar[network]],request),
+    network==='SOLANA'?['getGenesisHash','getSlot','getBlockTime']:['eth_chainId']);
+  const tron=fixedHead((path,body)=>request(endpoint.replace(/\/$/,'')+path,body?post(body):{}),['/walletsolidity/getnowblock']);
   const scan=cursor=>network==='TRON'?scanTron(cursor,tron):network==='SOLANA'?scanSolana(cursor,rpc):scanEvm(network,cursor,rpc);
-  await runWatcher({network,db,scan});
+  let outcome='OK',retry=0;
+  try{
+    if(!await runWatcher({network,db,scan,position}))outcome='INTERRUPTED';
+  }catch(error){
+    outcome=classify(error);retry=error.retry||0;
+  }
+  if(!await db('crypto_watch_finish',{p_id:id,p_outcome:outcome,p_retry_seconds:retry}))throw Error('STALE_WATCH_RUN');
+  if(outcome!=='OK')throw Error(network+'_'+outcome);
  },
  fetch(){return new Response(null,{status:404});}
 };

@@ -1,3 +1,8 @@
+.watch-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:8px; margin-block:8px; font-variant-numeric:tabular-nums; }
+.watch-metric { background:var(--bg-elevated,white); color:var(--text-primary,#292b2b); border:1px solid var(--border-strong,#c6cbcd); border-radius:8px; padding:10px; min-width:0; overflow-wrap:anywhere; }
+.watch-metric.watch-problem strong { color:#952413; }
+.watch-metric dl { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:4px; margin:6px 0 0; font-size:.875rem; }
+.watch-metric dd { margin:0; text-align:end; }
 .finance-panel { margin-block: 12px; padding: clamp(12px,2vw,20px); border: 1px solid var(--border-strong,#c6cbcd); border-radius: 12px; background: white; color: #292b2b; min-width: 0; font-variant-numeric: tabular-nums; }
 .finance-panel :is(h3,h4,p) { margin-block: 6px 10px; line-height: 1.45; }
 .finance-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
