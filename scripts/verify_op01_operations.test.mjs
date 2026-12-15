@@ -470,6 +470,18 @@ test('super admin sees active network delays and an unavailable check never look
   assert.match(root.textContent,/체인 지연\(분\)\s*41/);
   assert.match(root.textContent,/RPC 요청 제한/);
   assert.match(root.textContent,/BSC · 정기 감시 중지/);
+  const at=new Date().toISOString(),row={name:'song-food',p50:0,p99:8,requests:22,exceeded:1};
+  health.operations={checkedAt:at,audit:'MATCHED',auditedAt:at,mailEnabled:true,incidents:[],
+    metrics:{end:at,rows:[row]},sample:{end:at,rows:[{...row,name:'catalogue'}]}};
+  await timer();
+  assert.match(root.textContent,/주문·입금·포인트 일치/);
+  assert.match(root.textContent,/Cloudflare CPU/);
+  assert.match(root.textContent,/catalogue/);
+  health.operations.incidents=[{network:'SOLANA',since:at,failed:at}];
+  health.operations.audit='RETRY';
+  await timer();
+  assert.match(root.textContent,/메일 발송 실패/);
+  assert.match(root.textContent,/체인 재확인 대기/);
   health={};await timer();assert.match(root.textContent,/감시 상태를 확인할 수 없습니다/);
   assert.doesNotMatch(root.textContent,/25%/);
   health={delayed:[],checkedAt:new Date().toISOString()};await timer();

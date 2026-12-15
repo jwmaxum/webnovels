@@ -161,13 +161,15 @@ export default {
   const rpc=fixedHead(watcherRpc(network,env[rpcVar[network]],solanaPublic?paced(request,400):request),
     network==='SOLANA'?['getGenesisHash','getSlot','getBlockTime']:['eth_chainId']);
   const tronBase=endpoint.replace(/\/$/,'');
+  const solidBase=env.CRYPTO_RPC_TRON_SOLIDITY_URL?.replace(/\/$/,'')||tronBase;
   const tronRequest=tronBase===defaults.TRON?paced(request,1100):request;
   const tron=fixedHead((path,body)=>{
+    const target=path.startsWith('/walletsolidity/')?solidBase:tronBase;
     const init=body?post(body):{};
-    if(tronBase===defaults.TRON && env.TRONGRID_API_KEY){
+    if(target===defaults.TRON && env.TRONGRID_API_KEY){
       init.headers={...init.headers,'TRON-PRO-API-KEY':env.TRONGRID_API_KEY};
     }
-    return tronRequest(tronBase+path,init);
+    return tronRequest(target+path,init);
   },['/walletsolidity/getnowblock']);
   const scan=cursor=>network==='TRON'?scanTron(cursor,tron):network==='SOLANA'?scanSolana(cursor,rpc):scanEvm(network,cursor,rpc);
   let outcome='OK',retry=0;

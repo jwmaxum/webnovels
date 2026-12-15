@@ -727,6 +727,47 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   assert.equal((await status(admin)).workers.find(w=>w.network===a.network).lastResult,'INTERRUPTED');
   assert.ok(await claim('HISTORY'));
   assert.equal(await finish(a,'OK'),false);
+  await db.exec('reset role');
+  {
+  const monitor=await source('launch/101_watch_monitor');
+  await db.exec(monitor);await db.exec(monitor);
+  const tick=async()=>(await one('select public.watch_ops_tick(true) r')).r;
+  const seal=async task=>(await one('select public.watch_ops_finish($1,$2,true,null,false) r',[task.ticket,task.incident?.id])).r;
+  const report=async data=>(await one("select public.watch_ops_metrics('cpu',$1) r",[data])).r;
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('reset role;set role '+role);
+    for(const t of ['watch_ops','watch_incidents'])await assert.rejects(db.query('select * from authoring.'+t),/permission denied/);
+    await assert.rejects(db.query('select authoring.watch_first_receipt()'),/permission denied/);
+    if(role!=='service_role'){
+      await assert.rejects(tick(),/permission denied/);
+      await assert.rejects(report({}),/permission denied/);
+      await assert.rejects(status(admin),/permission denied/);
+    }
+  }
+  assert.equal((await status(limited)).status,403);
+  const initial=await tick();assert.equal(initial.incident,null);assert.equal(initial.receipt,null);
+  assert.equal(await tick(),null);assert.equal(await seal(initial),true);assert.equal(await seal(initial),false);
+  const nextCycle=()=>db.exec("reset role;update authoring.watch_ops set checked_at=now()-interval '5 minutes';set role service_role");
+  await db.exec("reset role;update authoring.watch_incidents set started_at=now()-interval '11 minutes' where network='SOLANA'");
+  await nextCycle();
+  const retry=await tick();assert.equal(retry.incident.network,'SOLANA');
+  await nextCycle();const incident=await tick();
+  assert.equal(incident.incident.id,retry.incident.id);
+  assert.equal(await seal(retry),false);assert.equal(await seal(incident),true);
+  await nextCycle();assert.equal((await tick()).incident,null);
+  const row={name:'song-food',requests:11,exceeded:2,p50:0,p99:33,path:'private'};
+  const snap={end:new Date().toISOString(),rows:[row]};
+  assert.equal(await report(snap),true);assert.equal(await report(snap),false);
+  await assert.rejects(report({...snap,rows:[{...row,exceeded:12}]}),/Invalid counters/);
+  await assert.rejects(report({...snap,rows:[{...row,name:'private'}]}),/Invalid counters/);
+  const summary=(await status(admin)).operations;
+  assert.equal(summary.audit,'WAITING');assert.ok(summary.lastMail);
+  assert.equal(summary.metrics.rows[0].exceeded,2);assert.ok(!JSON.stringify(summary).includes('private'));
+  assert.ok(!summary.incidents.some(i=>i.network==='BSC'));
+  await db.exec("reset role;update authoring.crypto_watch_cursors set position=jsonb_build_object('ms',extract(epoch from now())*1000),updated_at=now() where stream='SOLANA'");
+  await nextCycle();await tick();
+  assert.ok(!(await status(admin)).operations.incidents.some(i=>i.network==='SOLANA'));
+  }
   const missing=await check(admin);
   assert.equal(missing.third.status,'WAITING');
   assert.equal(missing.firstDeposit.status,'WAITING');

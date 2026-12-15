@@ -236,6 +236,44 @@
       value('마지막 정상 처리',time(w.lastSuccess));
     }
   }
+  function operationStatus(host,ops){
+    if(!ops)return;
+    const locale=window.ReaderI18n?.locale?.()||'en';
+    const num=n=>Number.isFinite(n)?n.toLocaleString(locale,{maximumFractionDigits:3}):'—';
+    const stamp=t=>Number.isFinite(Date.parse(t))?new Date(t).toLocaleString(locale):'—';
+    const stale=(t,minutes)=>!Number.isFinite(Date.parse(t))||Date.now()-Date.parse(t)>minutes*60000;
+    const check={WAITING:'첫 입금 대기',OBSERVED:'입금 검토 대기',PENDING:'체인 확인 중',MATCHED:'주문·입금·포인트 일치',MISMATCH:'첫 충전 대조 불일치',RETRY:'체인 재확인 대기'};
+    const state=Object.hasOwn(check,ops.audit)?check[ops.audit]:'첫 입금 대기';
+    const panel=el(host,'div',null,'watch-grid');
+    function metric(title,value,date,warning){
+      const card=el(panel,'div',null,'watch-metric'+(warning?' watch-problem':''));
+      copyLabel(card,'strong',title);copyLabel(card,'div',value);
+      if(date)el(card,'small',stamp(date));
+      return card;
+    }
+    metric('첫 충전 자동 대조',state,ops.auditedAt,['MISMATCH','RETRY'].includes(ops.audit));
+    const failed=ops.incidents?.some(i=>i.failed);
+    const card=metric('장애 알림 메일',failed?'메일 발송 실패':!ops.mailEnabled?'알림 미설정':ops.lastMail?'최근 발송':'알림 설정됨',ops.lastMail,failed);
+    if(stale(ops.checkedAt,15))copyLabel(card,'strong','운영 점검 갱신 지연');
+    for(const i of ops.incidents||[])el(card,'small',i.network+' · '+stamp(i.since)+' · '+interfaceCopy(i.sent?'발송됨':i.failed?'메일 발송 실패':'지연 감지'));
+    if(ops.analyticsError)copyLabel(host,'strong','통계 조회 실패');
+    for(const [title,report] of [['Cloudflare CPU · 최근 24시간',ops.metrics],['song-food · 요청별 CPU 표본',ops.sample]]){
+      if(!Array.isArray(report?.rows)||!report.rows.length)continue;
+      const details=el(host,'details');
+      const summary=el(details,'summary',interfaceCopy(title)+' · '+stamp(report.end));
+      if(stale(report.end,report===ops.metrics?90:1440))el(summary,'strong',' · '+interfaceCopy('이전 집계'));
+      const scroll=el(details,'div',null,'finance-scroll');
+      const table=el(scroll,'table'),head=el(el(table,'thead'),'tr'),body=el(table,'tbody');
+      for(const label of ['대상','요청 수','한도 초과','CPU P50 (ms)','CPU P99 (ms)']){
+        const th=el(head,'th',interfaceCopy(label));th.scope='col';
+      }
+      for(const r of report.rows){
+        const tr=el(body,'tr');
+        el(tr,'th',r.name).scope='row';
+        for(const v of [r.requests,r.exceeded,r.p50,r.p99])el(tr,'td',num(v));
+      }
+    }
+  }
   function watchAlerts(isCurrent){
     if(own()?.role!=='SUPER_ADMIN')return;
     const box=el(root(),'section',null,'admin-watch-alert');
@@ -257,6 +295,7 @@
         status.textContent=(warning?interfaceCopy('입금 감시 지연 · ')+delayed.join(', ')+interfaceCopy(' 신규 주문 일시 중지'):interfaceCopy('충전 지원 네트워크 입금 감시 정상'))+
           (result.delayed.includes('BSC')?interfaceCopy(' · 기존 BSC 입금 감시 지연'):'')+' · '+new Date(result.checkedAt).toLocaleTimeString(window.ReaderI18n?.locale?.()||'en')+interfaceCopy(' 확인');
         watchMetrics(metrics,result.workers);
+        operationStatus(metrics,result.operations);
       }catch{
         if(!valid())return;
         metrics.replaceChildren();

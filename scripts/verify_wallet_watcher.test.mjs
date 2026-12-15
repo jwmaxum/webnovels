@@ -109,6 +109,16 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     assert.equal(audited.tx_hash,'a'.repeat(64));
     assert.equal(audited.received_amount_decimal,'40');
     assert.equal(Number(audited.credited_points),10000);
+    await load('100_watch_operations.sql');
+    await load('101_watch_monitor.sql');
+    const tick=()=>query('select public.watch_ops_tick(false) result');
+    const advance=()=>db.exec("update authoring.watch_ops set checked_at=now()-interval '6 minutes'");
+    const start=await tick();
+    assert.equal(start.receipt.units,'40000000');
+    assert.equal(start.receipt.hash,audited.tx_hash);
+    assert.equal(await query("select public.watch_ops_finish($1,null,false,'MATCHED',null) result",[start.ticket]),true);
+    await advance();assert.equal((await tick()).receipt,null);
+    assert.equal((await db.query('select audit from authoring.watch_ops')).rows[0].audit,'MATCHED');
     await db.exec('begin');
     await db.query("update authoring.crypto_deposit_orders set credited_at=credited_at-interval '1 day' where id=$1",[second.id]);
     const reviewed=(await db.query(firstDepositQuery)).rows[0];
@@ -119,6 +129,8 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     // An independent audit flags inconsistent order data without modifying the ledger.
     await db.query("update authoring.crypto_deposit_orders set total_points=total_points+1,bonus_points=bonus_points+1 where id=$1",[order.id]);
     assert.equal((await db.query(firstDepositQuery)).rows[0].ledger_matches,false);
+    await advance();assert.equal((await tick()).receipt,null);
+    assert.equal((await db.query('select audit from authoring.watch_ops')).rows[0].audit,'MISMATCH');
     await db.exec('rollback');
     assert.deepEqual((await summary()).watchDelayedNetworks,['TRON']);
     assert.equal((await query('select public.crypto_create_order($1,$2) result',[reader,{network:'TRON'}])).error,'DEPOSIT_TRACKER_DELAYED');
@@ -178,6 +190,7 @@ test('Workers fetch stops on redirects before any credentials can be forwarded',
 test('CF-01 paused and idle ticks skip chain reads; a focused TRON run reads the head once and seals both pages',async t=>{
   const calls=[],finish=[];
   const starts=[];
+  let dedicatedHeads=0;
   let due=false,limited=false,disabledRetries=0;
   const now=Date.now();
   t.mock.method(globalThis,'fetch',async(url,init)=>{
@@ -191,6 +204,12 @@ test('CF-01 paused and idle ticks skip chain reads; a focused TRON run reads the
     if(hostname==='private.example'){
       assert.ok(!init.headers?.['TRON-PRO-API-KEY']);
       return new Response(null,{status:403});
+    }
+    if(hostname==='solidity.example'){
+      assert.ok(!init.headers?.['TRON-PRO-API-KEY']);
+      assert.ok(pathname.startsWith('/walletsolidity/'));
+      dedicatedHeads++;
+      return Response.json({block_header:{raw_data:{timestamp:now+60000}}});
     }
     assert.equal(hostname,'api.trongrid.io');
     starts.push(Date.now());
@@ -217,6 +236,10 @@ test('CF-01 paused and idle ticks skip chain reads; a focused TRON run reads the
   assert.equal(disabledRetries,4);
   await assert.rejects(tick('HISTORY',{CRYPTO_RPC_TRON_URL:'https://private.example/'}),/TRON_DENIED/);
   assert.equal(finish[2].p_outcome,'DENIED');
+  limited=false;
+  await tick('HISTORY',{CRYPTO_RPC_TRON_SOLIDITY_URL:'https://solidity.example'});
+  assert.equal(dedicatedHeads,1);assert.equal(finish[3].p_outcome,'OK');
+  assert.equal(starts.slice(-2).length,2);
 });
 
 test('CF-01 a partial Solana window resumes and reaches idle without leaving a new partial scan',async()=>{

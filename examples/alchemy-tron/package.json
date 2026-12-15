@@ -1,0 +1,20 @@
+{
+  "name": "alchemy-tron-example",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "block": "node index.js block",
+    "logs": "node index.js logs",
+    "sent": "node index.js sent",
+    "tokens": "node index.js tokens",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dotenv": "16.6.1"
+  }
+}
