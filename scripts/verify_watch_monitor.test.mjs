@@ -4,13 +4,26 @@ import {cpuReport,songSample} from '../wallet-watcher/metrics.mjs';
 import {operationsDb,pollOperations,auditReceipt} from '../wallet-watcher/operations.mjs';
 import {CRYPTO_PAYMENT_ASSETS} from '../server/crypto-oracle.mjs';
 
+test('CF-02 rejects redirects without forwarding database or metrics credentials on the deployed Workers compatibility date',async()=>{
+ let calls=0;
+ const redirect=async(url,init)=>{
+  assert.equal(init.redirect,'manual');
+  calls++;
+  return new Response(null,{status:302,headers:{location:'https://other.example/'}});
+ };
+ const db=operationsDb({SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'test'},redirect);
+ await assert.rejects(db('watch_ops_tick',{p_mail:false}),/OPS_DATABASE/);
+ await assert.rejects(cpuReport('account','test',redirect),/METRICS_HTTP/);
+ assert.equal(calls,2);
+});
+
 test('CF-02 separates CPU limits from other errors and reports milliseconds',async()=>{
  const accounts=[{all:[{dimensions:{scriptName:'song-food'},sum:{requests:24},quantiles:{cpuTimeP50:0,cpuTimeP99:21500}},
   {dimensions:{scriptName:'unrelated'}}],over:[{dimensions:{scriptName:'song-food'},sum:{requests:2}}]}];
  const result=await cpuReport('account','test',async(url,init)=>{
   const {query,variables}=JSON.parse(init.body);
   assert.equal(Date.parse(variables.end)-Date.parse(variables.start),86400000);
-  assert.match(query,/exceededResources/);assert.equal(init.redirect,'error');
+  assert.match(query,/exceededResources/);assert.equal(init.redirect,'manual');
   return Response.json({data:{viewer:{accounts}}});
  });
  assert.deepEqual(result.rows,[{name:'song-food',requests:24,exceeded:2,p50:0,p99:21.5}]);
@@ -34,7 +47,7 @@ test('CF-02 email retries reuse one incident key, never include customer evidenc
   assert.equal(name,'watch_ops_finish');finish.push(data);return true;
  };
  const request=async(url,init)=>{
-  assert.equal(url,'https://api.resend.com/emails');assert.equal(init.redirect,'error');
+  assert.equal(url,'https://api.resend.com/emails');assert.equal(init.redirect,'manual');
   ids.push(init.headers['Idempotency-Key']);
   assert.ok(!init.body.includes('hidden'));assert.deepEqual(JSON.parse(init.body).to,[env.OPS_ALERT_TO]);
   return ids.length===1?new Response(null,{status:429}):Response.json({id:'test'});
@@ -49,7 +62,7 @@ test('CF-02 email retries reuse one incident key, never include customer evidenc
 test('CF-02 read-only first receipt check distinguishes mismatch and upstream failure',async()=>{
  const row={asset:'ETH_ETH',sender:'0x'+'aa'.repeat(20),recipient:CRYPTO_PAYMENT_ASSETS.ETH_ETH.treasuryAddress,units:'42',hash:'0x'+'b'.repeat(64)};
  const request=async(url,init)=>{
-  assert.equal(init.redirect,'error');
+  assert.equal(init.redirect,'manual');
   const {method}=JSON.parse(init.body);
   const replies={eth_getTransactionByHash:{from:row.sender,to:row.recipient,value:'0x2a'},
    eth_getTransactionReceipt:{blockNumber:'0x10',status:'0x1',from:row.sender},eth_blockNumber:'0x40'};

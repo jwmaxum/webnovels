@@ -13,7 +13,7 @@ export async function cpuReport(account,key,request=fetch,now=Date.now()){
  const iso=ms=>new Date(ms).toISOString().slice(0,19)+'Z';
  const end=now-120000;
  const variables={id:account,start:iso(end-86400000),end:iso(end)};
- const r=await request('https://api.cloudflare.com/client/v4/graphql',{method:'POST',redirect:'error',
+ const r=await request('https://api.cloudflare.com/client/v4/graphql',{method:'POST',redirect:'manual',
   headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({query,variables}),signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error('METRICS_HTTP');
  const data=await r.json(),accountData=data.data?.viewer?.accounts?.[0];

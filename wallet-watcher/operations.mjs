@@ -10,7 +10,7 @@ export function operationsDb(env,request=fetch){
  if(!key||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base))throw Error('OPS_CONFIG');
  return async(name,body)=>{
   if(!['watch_ops_metrics','watch_ops_tick','watch_ops_finish'].includes(name))throw Error('OPS_METHOD');
-  const res=await request(base+'/rest/v1/rpc/'+name,{method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+  const res=await request(base+'/rest/v1/rpc/'+name,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(12000),
    headers:{'Content-Type':'application/json',apikey:key,...(key.startsWith('eyJ')?{Authorization:'Bearer '+key}:{})},
    body:JSON.stringify(body)});
   if(!res.ok)throw Error('OPS_DATABASE');
@@ -32,7 +32,7 @@ export async function auditReceipt(receipt,env,request=fetch){
     const delay=nextTron++*1100;
     if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
    }
-   return request(url,{...init,headers,redirect:'error'});
+   return request(url,{...init,headers,redirect:'manual'});
   }});
   return recorded.receivedUnits===receipt.units&&same(recorded.toAddress,receipt.recipient)&&same(recorded.fromAddress,receipt.sender)
     ?'MATCHED':'MISMATCH';
@@ -43,7 +43,7 @@ export async function auditReceipt(receipt,env,request=fetch){
 
 async function emailIncident(env,incident,request){
  if(!['ETH','TRON','SOLANA','AVAX_C'].includes(incident.network)||!/^[a-f0-9-]{36}$/.test(incident.id))return false;
- const res=await request('https://api.resend.com/emails',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+ const res=await request('https://api.resend.com/emails',{method:'POST',redirect:'manual',signal:AbortSignal.timeout(10000),
   headers:{'Content-Type':'application/json',Authorization:'Bearer '+env.RESEND_API_KEY,'Idempotency-Key':'watch-delay-'+incident.id},
   body:JSON.stringify({from:'WebNovels <no-reply@webnovels.uk>',to:[env.OPS_ALERT_TO],
    subject:'[WebNovels] '+incident.network+' deposit monitoring delayed',
