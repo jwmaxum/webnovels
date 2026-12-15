@@ -38,6 +38,8 @@
 
   function actionSignature(payload) {
     return [
+      String(window.WebNovelsAuth?.getActor()?.userId || ''),
+      String(payload.workId || ''),
       String(payload.episodeId || ''),
       String(payload.mode || ''),
       String(payload.bundleKind || ''),
@@ -113,7 +115,7 @@
       headers: { 'Idempotency-Key': key },
       body: JSON.stringify(body)
     });
-    pendingAction = null;
+    if (pendingAction?.key === key) pendingAction = null;
     return res;
   }
 
@@ -426,6 +428,7 @@
   window.ReaderUnlockSheet = Object.freeze({
     active,
     fetchQuote,
+    navigateToWallet,
     unlock,
     render,
     open,

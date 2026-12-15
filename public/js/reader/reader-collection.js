@@ -2,6 +2,11 @@
 (function(){
   'use strict';
   const labels={
+    buyRead:['Buy and read','구매하고 읽기','購入して読む','购买并阅读','شراء وقراءة'],
+    episodePrice:['Price','회차 가격','価格','价格','السعر'],
+    purchasing:['Confirming purchase…','구매 확인 중…','購入を確認中…','正在确认购买…','جارٍ تأكيد الشراء…'],
+    quoteError:['Check access and price before trying again.','열람권과 가격을 다시 확인해 주세요.','閲覧権と価格を再確認してください。','请重新确认阅读权限和价格。','تحقق من حق القراءة والسعر قبل المحاولة مجددًا.'],
+    retryQuote:['Check again','다시 확인','再確認','重新确认','تحقق مجددًا'],
     free:['Free for members','회원 무료','会員無料','会员免费','مجاني للأعضاء'],
     locked:['Not purchased','미구매','未購入','未购买','غير مشترى'],
     nextGuide:['Next episode','다음 회차','次の話','下一章','الفصل التالي'],
@@ -187,26 +192,151 @@
       if(rows.children.length)add(rows,'a',t('libraryLink'),'personal-library').href='/library';
     }).catch(()=>{if(current())add(rows,'a',t('libraryLink')).href='/library';});
   }
-  function ending(work,next,valid){
-    const box=document.getElementById('readerNextGuide'),turn=++endTurn,user=owner();
+  let refreshEnding;
+  window.addEventListener?.('reader:localechange', () => refreshEnding?.());
+  function ending(work, next, valid) {
+    const box = document.getElementById('readerNextGuide');
+    const navigate = document.getElementById('btnNextEp');
+    const turn = ++endTurn, user = owner();
     endObserver?.disconnect();
-    if(!box)return;
-    box.replaceChildren();box.hidden=!work||!enabled();
-    if(box.hidden)return;
-    if(!next){add(box,'p',t('last'));return;}
-    const n=next.episodeNumber;
-    add(box,'strong',t('nextGuide')+' · #'+num(n)+(next.title?' · '+next.title:'')).dir='auto';
-    const hint=add(box,'span',n<=2?t('free'):t('help'));
-    const update=async()=>{
+    endObserver = null;
+    refreshEnding = null;
+    if (navigate && navigate !== box) navigate.hidden = false;
+    if (!box) return;
+    box.replaceChildren();
+    box.hidden = !work || !enabled();
+    if (box.hidden) return;
+    const current = () => turn === endTurn && owner() === user && valid();
+    if (!next) {
+      refreshEnding = () => { if (current()) box.textContent = t('last'); };
+      refreshEnding();
+      return;
+    }
+    const n = Number(next.episodeNumber);
+    const heading = add(box, 'div', '', 'reader-next-heading');
+    const label = add(heading, 'small', '');
+    const title = add(heading, 'strong', '');
+    title.dir = 'auto';
+    const details = add(box, 'div', '', 'reader-next-cost');
+    const status = add(box, 'div', '', 'reader-next-status');
+    status.setAttribute('role', 'status');
+    const sheet = window.ReaderUnlockSheet;
+    let quote, busy = false, message = '', action, caption;
+    const matches = q => q && String(q.workId) === String(work.id) && Number(q.episodeNumber) === n &&
+      /^[1-9]\d*$/.test(String(q.episodeId)) && (next.id == null || String(next.id) === String(q.episodeId));
+    const points = amount => num(amount) + 'P';
+
+    function refresh() {
+      if (!current()) return;
+      label.textContent = t('nextGuide') + ' · #' + num(n);
+      title.textContent = window.ReaderI18n?.episode?.(work.id, next)?.title || next.title || quote?.episodeTitle || '';
+      details.replaceChildren();
+      if (quote) {
+        const free = quote.freeEpisode || quote.authorOwned;
+        const price = quote.own?.finalPoints;
+        const costLabel = free ? t('free') : quote.accessGranted
+          ? t(quote.activeGrant?.grantType === 'RENTAL_72H' ? 'rent' : 'purchased')
+          : t('episodePrice') + ' ' + points(price);
+        add(details, 'strong', costLabel + (free || quote.accessGranted ? ' · ' + points(0) : ''));
+        if (user && !quote.authRequired && Number.isSafeInteger(quote.balance)) {
+          add(details, 'span', t('balance') + ' ' + points(quote.balance));
+          if (!quote.accessGranted && !free) add(details, 'span', cost(quote.balance, price));
+        }
+      }
+      status.textContent = message ? t(message) : '';
+      if (action) action.textContent = t(caption) + (caption === 'buyRead' ? ' · ' + points(quote.own.finalPoints) : '');
+    }
+    refreshEnding = refresh;
+    function button(key, handler) {
+      caption = key;
+      const btn = action = add(box, 'button', '', 'btn ' + (key === 'retryQuote' ? 'btn-outline' : 'btn-primary'));
+      btn.type = 'button';
+      btn.onclick = () => {
+        if (current() && !busy && action === btn) return handler();
+      };
+    }
+    function present(q, notice = '') {
+      if (!current()) return;
+      action?.remove();
+      action = null;
+      if (navigate) navigate.hidden = false;
+      quote = null;
+      message = notice;
+      const price = q?.own?.finalPoints;
+      if (!matches(q) || (!q.accessGranted && !q.freeEpisode && !(Number.isSafeInteger(price) && price > 0))) {
+        message = 'quoteError';
+        button('retryQuote', update);
+      } else {
+        quote = q;
+        // Navigation never becomes a payment button. Only a fresh, explicit
+        // ownership action may spend the exact amount printed on that button.
+        if (user && n > 2 && q.authRequired === false && q.accessGranted === false && !q.freeEpisode && !q.authorOwned &&
+            q.policy?.globalPrice === true && !q.activeGrant && q.own?.eligible === true && Number.isSafeInteger(q.balance)) {
+          if (navigate) navigate.hidden = true;
+          if (q.balance < price) button('topup', () => sheet.navigateToWallet(q));
+          else button('buyRead', () => buy(q));
+        }
+      }
+      refresh();
+    }
+    async function buy(q) {
+      if (q !== quote || !current() || busy) return;
+      busy = true;
+      action.disabled = true;
+      message = 'purchasing';
+      refresh();
+      let result;
+      try {
+        result = await sheet.unlock({workId: work.id, episodeId: q.episodeId, mode: 'OWN', expectedPoints: q.own.finalPoints});
+        if (!result?.unlocked) throw Error('UNCONFIRMED');
+      } catch (error) {
+        if (!current()) return;
+        const fresh = error?.detail?.quote;
+        const same = matches(fresh) && String(fresh.episodeId) === String(q.episodeId);
+        if (same && fresh.accessGranted === true && ['ALREADY_OWNED','ALREADY_ACCESSIBLE'].includes(error?.code)) {
+          result = fresh;
+        } else {
+          busy = false;
+          if (error?.code === 'PRICE_CHANGED' || error?.code === 'INSUFFICIENT_POINTS') {
+            if (same) present(fresh, 'change');
+            else await update('change');
+          } else {
+            // Check the grant before retrying an uncertain network outcome.
+            present(null);
+          }
+          return;
+        }
+      }
+      if (!current()) return;
+      if (Number.isSafeInteger(result.balance)) window.userPoints = result.balance;
+      // The usual route verifies access again before retrieving any content.
+      return window.openReaderDirect(work.id, n);
+    }
+    async function update(notice = '') {
+      if (!current() || busy) return;
       endObserver?.disconnect();
-      const info=await detail(work.id);
-      if(turn===endTurn&&valid()&&owner()===user&&info)hint.textContent=info.label(n)||hint.textContent;
-    };
-    if(n<=2)return;
-    if(typeof IntersectionObserver==='function'){
-      endObserver=new IntersectionObserver(entries=>{if(turn===endTurn&&entries.some(e=>e.isIntersecting))void update();},{rootMargin:'300px'});
+      if (!sheet?.active?.()) {
+        const info = await detail(work.id);
+        if (current() && info) details.textContent = info.label(n) || '';
+        return;
+      }
+      busy = true;
+      if (action) action.disabled = true;
+      message = 'loading';
+      refresh();
+      let q;
+      try { q = await sheet.fetchQuote({workId:work.id, episodeNumber:n}); }
+      catch { /* Keep the regular next-episode route available for a retry. */ }
+      busy = false;
+      present(q, notice);
+    }
+    refresh();
+    if (typeof IntersectionObserver === 'function') {
+      endObserver = new IntersectionObserver(entries => {
+        if (current() && entries.some(entry => entry.isIntersecting)) void update();
+      }, {rootMargin:'400px'});
       endObserver.observe(box);
-    }else void update();
+    } else void update();
   }
   async function detail(id){
     if(!enabled())return null;

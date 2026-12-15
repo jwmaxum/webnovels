@@ -157,6 +157,32 @@ test('verified remote preferences render the same selected controls and subseque
   assert.equal(app.storage.get('webnovels_reader_preferences'),JSON.stringify({theme:'theme-dark'}),'remote behavior must not overwrite local legacy settings');
 });
 
+test('rapid settings edits serialize snapshots, retry the latest, and ignore stale account loads',async()=>{
+  const app=fixture({remote:{}});app.init();
+  const {ReaderPreferencesManager:manager,ReaderHub:hub}=app.context;
+  const writes=[];
+  let finish,loaded;
+  hub.activity=()=>new Promise(resolve=>{loaded=resolve;});
+  const old=manager.syncRemote('reader-a');
+  hub.change=async (action,scope,{settings})=>{
+    writes.push(settings);
+    if(writes.length===1)await new Promise(resolve=>{finish=resolve;});
+    if(writes.length===2)throw Error('OFFLINE');
+  };
+  manager.changeFontSize(2);manager.setTheme('theme-sepia');manager.setLineHeight(2.2);
+  assert.equal(writes.length,1);assert.equal(writes[0].theme,'theme-light');
+  finish();loaded({preferences:{fontSize:14}});await old;await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(writes.length,2);assert.equal(writes[1].fontSize,20);assert.equal(writes[1].lineHeight,2.2);
+  assert.equal(writes[1].theme,'theme-sepia');
+  const retry=app.get('btnReaderSettingsRetry');
+  assert.equal(retry.hidden,false);retry.onclick();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(writes.length,3);assert.equal(retry.hidden,true);
+  assert.equal(app.get('readerSettingsStatus').textContent,'Saved to your account');
+  const late=manager.syncRemote('reader-a');app.setActor({userId:'reader-b',reader:{}});manager.reset();
+  loaded({preferences:{theme:'theme-dark'}});await late;
+  assert.equal(manager.pref.theme,'theme-light');assert.equal(app.get('readerSettingsStatus').textContent,'');
+});
+
 test('guest preference changes remain local to the displayed reader when the account service is active',()=>{
   const app=fixture({remote:{theme:'theme-dark'},authenticated:false});app.init();
   app.click(app.groups.lineHeight.find(button=>button.dataset.lineHeight==='2.2'));

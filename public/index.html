@@ -45,7 +45,7 @@
 <link rel="stylesheet" href="/css/growth.css?v=20261031">
 <link rel="stylesheet" href="/css/policies.css?v=20261031r6">
   <link rel="stylesheet" href="/css/reader-shell.css?v=20261216cards">
-  <link rel="stylesheet" href="/css/reader-experience.css?v=20261216cards">
+  <link rel="stylesheet" href="/css/reader-experience.css?v=20261216viewer">
   <link rel="stylesheet" href="/css/reader-locales.css?v=20261106mlar">
   <link rel="stylesheet" href="/css/author-studio.css?v=20261212s93">
   <link rel="stylesheet" href="/css/operations-account.css?v=20261214conflicts">
@@ -556,6 +556,7 @@
               <option value="ar" lang="ar" dir="rtl">العربية</option>
             </select>
             <button type="button" class="btn btn-outline btn-sm" id="btnReaderEpisodes" disabled data-i18n="static.episodeList">회차 목록</button>
+            <button type="button" class="btn btn-icon btn-ghost" id="btnReaderFullscreen" hidden aria-label="Full screen" aria-pressed="false"><i data-lucide="maximize" aria-hidden="true"></i></button>
             <button class="btn btn-icon btn-ghost" id="btnReaderSettings" aria-label="읽기 환경 설정" data-i18n-aria-label="static.readingSettings"><i data-lucide="sliders" aria-hidden="true"></i></button>
           </div>
         </header>
@@ -1674,6 +1675,10 @@
           <button type="button" class="btn btn-icon btn-ghost modal-close" aria-label="읽기 환경 설정 닫기" data-i18n-aria-label="static.closeReadingSettings"><i data-lucide="x" aria-hidden="true"></i></button>
         </div>
         <div class="modal-body" style="gap:16px;">
+          <div class="reader-settings-feedback">
+            <span id="readerSettingsStatus" role="status" aria-live="polite"></span>
+            <button id="btnReaderSettingsRetry" type="button" class="btn btn-outline btn-sm" hidden>Retry</button>
+          </div>
           <!-- 1. 독서 배경 테마 (4종) -->
           <div class="form-group">
             <label id="readerThemeLabel" class="small text-muted mb-2 block font-bold" data-i18n="static.readingTheme">독서 배경 테마</label>
@@ -2568,14 +2573,14 @@
   <script src="/js/reader/crypto-wallet-topup.js?v=20261215deposit"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-collection.js?v=20261216library"></script>
+  <script src="/js/reader/reader-collection.js?v=20261216viewer"></script>
   <script src="/js/reader/work-share.js?v=20261211share"></script>
   <script src="/js/reader/reader-discovery.js?v=20261216cards"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
-  <script src="/js/reader/reader-position.js?v=20261216library"></script>
+  <script src="/js/reader/reader-position.js?v=20261216viewer"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
-  <script src="/js/reader/reader.js?v=20261214search"></script>
-  <script src="/js/reader/reader-unlock-sheet.js?v=20261211bx3"></script>
+  <script src="/js/reader/reader.js?v=20261216viewer"></script>
+  <script src="/js/reader/reader-unlock-sheet.js?v=20261216viewer"></script>
   <script src="/js/reader/reader-hub.js?v=20261214search"></script>
   <script src="/js/reader/reader-work-actions.js?v=20261214shelf"></script>
   <script src="/js/reader/reader-notifications.js?v=20261216library"></script>

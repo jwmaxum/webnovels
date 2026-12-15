@@ -741,7 +741,7 @@ async function saveReadingProgress(workId, epNum, progress, position, session = 
   const status=text=>{
     if(session&&!window.ReaderSession.valid(session))return;
     const element=document.getElementById('readerProgressStatus');
-    if(element){element.textContent=text;element.setAttribute('role','status');element.setAttribute('aria-live','polite');}
+    if(element){element.textContent = window.ReaderI18n?.t?.(text) ?? text;element.setAttribute('role','status');element.setAttribute('aria-live','polite');}
   };
   if(session?.positionBlocked)return;
   if (window.ReaderHub?.active()) {
@@ -751,7 +751,12 @@ async function saveReadingProgress(workId, epNum, progress, position, session = 
     session.pendingProgress=position&&window.ReaderCatalog?.active()?{progress,position}:{progress};
     if(session.progressFlight)return session.progressFlight;
     session.progressFlight=(async()=>{
-      while(session.pendingProgress&&window.ReaderSession.valid(session)){
+      // A final sample may be queued behind a write when the chapter closes.
+      // The hub rejects changes of account. Never overwrite a reopened chapter.
+      const writable = () => window.ReaderSession.valid(session) ||
+        (session.userId && window.WebNovelsAuth?.getActor()?.userId === session.userId &&
+          window.ReaderSession.current?.episode?.id !== episode.id);
+      while (session.pendingProgress && writable()) {
         const payload=session.pendingProgress;session.pendingProgress=null;
         status('읽은 위치를 저장하는 중입니다.');
         try {
@@ -1693,26 +1698,15 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
 
   // Save only after reader movement; opening/restoring never writes a fabricated zero.
   window._readerScrollCleanup?.();
-  let scrollTimeout = null;
-  let lastTop=window.scrollY;
-  const onReaderScroll = () => {
-    if(!valid()||currentActiveView!=='view-reader')return;
-    if(window.scrollY===lastTop)return;
-    lastTop=window.scrollY;
-    if (scrollTimeout) clearTimeout(scrollTimeout);
-    scrollTimeout = setTimeout(() => {
-      if(!valid()||currentActiveView!=='view-reader')return;
-      const measured=window.ReaderPosition?.measure(isWebtoon?webtoonViewerEl:textBodyEl,versionId,isWebtoon);
-      if(!measured)return;
-      const pct=measured.progress;
-      saveReadingProgress(work.id,epNum,pct,measured.position,session);
+  window._readerScrollCleanup = window.ReaderPosition?.follow?.(
+    isWebtoon ? webtoonViewerEl : textBodyEl, versionId, isWebtoon,
+    restored === 'RESTORED' ? savedPosition : null, valid, ({progress, position}) => {
+      saveReadingProgress(work.id, epNum, progress, position, session);
       if (!window.ReaderHub?.active() && window.WebNovelsAdmin?.recordReaderEventInDB) {
-        window.WebNovelsAdmin.recordReaderEventInDB(work.id, ep.id || epNum, pct >= 90 ? 'COMPLETE' : 'PROGRESS', pct, `${ep.id || epNum}:${ep.updatedAt || ep.createdAt || 'v1'}`);
+        window.WebNovelsAdmin.recordReaderEventInDB(work.id, ep.id || epNum, progress >= 90 ? 'COMPLETE' : 'PROGRESS',
+          progress, `${ep.id || epNum}:${ep.updatedAt || ep.createdAt || 'v1'}`);
       }
-    }, 500);
-  };
-  window.addEventListener('scroll', onReaderScroll, { passive: true });
-  window._readerScrollCleanup=()=>{clearTimeout(scrollTimeout);window.removeEventListener('scroll',onReaderScroll);};
+    });
   if (window.lucide) window.lucide.createIcons();
 };
 
@@ -1815,6 +1809,8 @@ class ReaderPreferencesStore {
   constructor() {
     this.pref = { ...DEFAULT_READER_PREFERENCES };
     this.initialized = false;
+    this.revision = 0;
+    this.saving = null;
   }
 
   init() {
@@ -1839,10 +1835,62 @@ class ReaderPreferencesStore {
     } catch (_) {}
   }
 
+  feedback(key, retry) {
+    const status = document.getElementById('readerSettingsStatus');
+    const button = document.getElementById('btnReaderSettingsRetry');
+    const messages = {
+      saving: ['Saving…','저장 중…','保存中…','保存中…','جارٍ الحفظ…'],
+      saved: ['Saved to your account','내 계정에 저장했습니다','アカウントに保存しました','已保存至账号','تم الحفظ في حسابك'],
+      local: ['For this session only','이번 접속에만 적용됩니다','このセッションのみ','仅本次访问有效','لهذه الجلسة فقط'],
+      failed: ['Settings not saved','설정을 저장하지 못했습니다','設定を保存できませんでした','设置未保存','تعذّر حفظ الإعدادات'],
+      retry: ['Retry','다시 시도','再試行','重试','إعادة المحاولة']
+    };
+    const copy = name => {
+      const index = ['en','ko','ja','zh','ar'].indexOf(window.ReaderI18n?.locale?.().split('-')[0]);
+      return messages[name]?.[index] || messages[name]?.[0] || '';
+    };
+    if (status) status.textContent = copy(key);
+    if (button) {
+      button.hidden = !retry;
+      button.textContent = copy('retry');
+      button.onclick = retry || null;
+    }
+  }
+
+  async persist(userId) {
+    if (this.saving?.userId === userId) return;
+    const job = this.saving = {userId};
+    const current = () => this.saving === job && window.WebNovelsAuth?.getActor()?.userId === userId;
+    try {
+      while (current()) {
+        const revision = this.revision;
+        this.feedback('saving');
+        try {
+          await window.ReaderHub.change('preferences', {}, {settings: {...this.pref}});
+        } catch {
+          if (!current()) return;
+          if (revision !== this.revision) continue;
+          this.feedback('failed', () => {
+            if (revision === this.revision && window.WebNovelsAuth?.getActor()?.userId === userId) this.save();
+          });
+          return;
+        }
+        if (current() && revision === this.revision) {
+          this.feedback('saved');
+          return;
+        }
+      }
+    } finally {
+      if (this.saving === job) this.saving = null;
+    }
+  }
+
   save() {
+    this.revision++;
     if (window.ReaderHub?.active()) {
-      if(window.WebNovelsAuth?.getActor()?.reader)
-        window.ReaderHub.change('preferences',{}, {settings:this.pref}).catch(()=>{});
+      const actor = window.WebNovelsAuth?.getActor();
+      if (actor?.reader && actor.userId) void this.persist(actor.userId);
+      else this.feedback('local');
       return;
     }
     try {
@@ -1860,9 +1908,12 @@ class ReaderPreferencesStore {
 
   async syncRemote(identifier) {
     if (window.ReaderHub?.active()) {
-      if(!window.WebNovelsAuth?.getActor()?.reader)return;
+      const actor = window.WebNovelsAuth?.getActor();
+      if (!actor?.reader || actor.userId !== identifier || this.saving) return;
+      const revision = this.revision;
       try {
-        const activity=await window.ReaderHub.activity(true);
+        const activity = await window.ReaderHub.activity(true);
+        if (revision !== this.revision || window.WebNovelsAuth?.getActor()?.userId !== identifier) return;
         this.pref={...DEFAULT_READER_PREFERENCES,...activity.preferences};
         this.apply();
       } catch { /* Existing local view remains usable while remote settings fail. */ }
@@ -1989,7 +2040,10 @@ class ReaderPreferencesStore {
     this.apply();
   }
   reset() {
-    this.pref={...DEFAULT_READER_PREFERENCES};
+    this.revision++;
+    this.saving = null;
+    this.feedback('');
+    this.pref = { ...DEFAULT_READER_PREFERENCES };
     this.apply();
   }
 }

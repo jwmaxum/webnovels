@@ -102,6 +102,58 @@ test('real Word paragraphs restore after settled font geometry without modifying
  await app.advance(1000);assert.equal(app.writes.length,0,'opening/restoring must not fabricate a zero or progress event');
 });
 
+test('chrome folds on downward scroll, reveals on reversal and keyboard, and cleans up full screen', async()=>{
+ const app=fixture(),{c,get}=app,keys=new Map();
+ const header=get('readerHeader'),button=get('btnReaderFullscreen');
+ c.document.addEventListener=(key,fn)=>keys.set(key,fn);
+ c.document.removeEventListener=key=>keys.delete(key);
+ c.document.fullscreenEnabled=true;
+ c.document.documentElement.requestFullscreen=async()=>{c.document.fullscreenElement=c.document.documentElement;keys.get('fullscreenchange')();};
+ c.document.exitFullscreen=async()=>{c.document.fullscreenElement=null;};
+ const opened=c.openReaderDirect('10',5);await ticks();app.loaded();app.fontsReady();await opened;
+ assert.equal(button.getAttribute('aria-pressed'),'false');button.emit('click');await ticks();
+ assert.equal(button.getAttribute('aria-pressed'),'true');
+ app.emitScroll(710);assert(header.classes.has('is-folded'));
+ app.emitScroll(690);assert(!header.classes.has('is-folded'));
+ app.emitScroll(800);keys.get('keydown')({key:'Tab'});assert(!header.classes.has('is-folded'));
+ app.emitScroll(900);header.emit('focusin');assert(!header.classes.has('is-folded'));
+ c.ReaderSession.leave('view-home');
+ assert.equal(c.document.fullscreenElement,null);assert.equal(keys.size,0);
+ assert.equal(app.events.get('scroll').size,0);
+});
+
+test('resize tracks the restored paragraph until the reader moves, without saving layout corrections', async()=>{
+ const app=fixture(),{c}=app;
+ let resize,disconnected=false;
+ c.ResizeObserver=class {constructor(cb){resize=cb;} observe(){} disconnect(){disconnected=true;}};
+ const opened=c.openReaderDirect('10',5);await ticks();app.loaded();app.fontsReady();await opened;
+ const p=app.get('readerBody').children[1];
+ p.getBoundingClientRect=()=>({top:600-c.scrollY,height:500,bottom:1100-c.scrollY});
+ resize();assert.equal(c.scrollY,754);
+ app.emitScroll(754);await app.advance(600);assert.equal(app.writes.length,0);
+ app.emitScroll(900);resize();assert.equal(c.scrollY,900);
+ await app.advance(600);assert.equal(app.writes.length,1);
+ c.ReaderSession.leave('view-home');assert(disconnected);
+});
+
+test('webtoon panel positions survive rescaling, wait for decode and never jump on a stale callback',async()=>{
+ const app=fixture(),{c}=app;
+ let resize,decoded,live=true,height=1200;
+ c.ResizeObserver=class {constructor(cb){resize=cb;} observe(){} disconnect(){}};
+ c.MutationObserver=class {constructor(cb){decoded=cb;} observe(){} disconnect(){}};
+ const panel={dataset:{panelIndex:'3',loaded:'false'},getBoundingClientRect:()=>({top:400-c.scrollY,bottom:400+height-c.scrollY,height})};
+ const root={querySelectorAll:()=>[panel],getBoundingClientRect:()=>({top:-c.scrollY,height:400+height})};
+ const mark={versionId:version,panelIndex:3,offset:.25};
+ assert.equal(c.ReaderPosition.restore(root,mark,version),'RESTORED');
+ const dispose=c.ReaderPosition.follow(root,version,true,mark,()=>live,sample=>app.writes.push(sample));
+ height=2000;resize();assert.equal(c.scrollY,804);assert.equal(app.writes.length,0);
+ app.emitScroll(1304);await app.advance(600);assert.equal(app.writes.length,0);
+ panel.dataset.loaded='true';decoded();decoded();
+ assert.equal(app.writes.length,1);assert.equal(app.writes[0].position.panelIndex,3);
+ assert.equal(app.writes[0].position.offset,.5);
+ live=false;height=1000;resize();assert.equal(c.scrollY,1304);dispose();
+});
+
 test('manual scrolling during a font wait cancels restoration and a later font completion never moves the reader',async()=>{
  const app=fixture(),opened=app.c.openReaderDirect('10',5);await ticks();app.emitScroll(350);await opened;
  assert.equal(app.c.scrollY,350);assert.match(app.get('readerProgressStatus').textContent,/이동한 읽기 위치/);assert.deepEqual(app.scrolls,[0]);

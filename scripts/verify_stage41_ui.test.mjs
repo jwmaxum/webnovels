@@ -26,7 +26,8 @@ class Element {
   set textContent(v) { this._text = String(v ?? ''); this.children = []; }
   get textContent() { return this._text + this.children.map(c => c.textContent).join(''); }
   set innerHTML(_) { throw Error('XSS check: reader-unlock-sheet.js must not use innerHTML'); }
-  append(...children) { this.children.push(...children); }
+  append(...children) { for(const child of children) child.parent=this;this.children.push(...children); }
+  remove() { this.parent.children=this.parent.children.filter(node=>node!==this); }
   replaceChildren(...children) { this._text = ''; this.children = [...children]; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return this.attrs[k] ?? null; }
@@ -64,9 +65,9 @@ test('index.html mounts #readerUnlockSheet inside #view-reader and loads reader-
 
   const scripts = nodes.filter(n => n.tagName === 'script').map(n => attr(n, 'src')).filter(Boolean);
   const readerIdx = scripts.findIndex(s => s.startsWith('/js/reader/reader.js?v='));
-  const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261211bx3');
+  const sheetIdx = scripts.findIndex(s => s === '/js/reader/reader-unlock-sheet.js?v=20261216viewer');
   assert.ok(readerIdx >= 0 && sheetIdx === readerIdx + 1);
-  assert.ok(html.includes('/js/reader/reader-position.js?v=20261216library'));
+  assert.ok(html.includes('/js/reader/reader-position.js?v=20261216viewer'));
   assert.ok(html.includes('/js/core/auth-session.js?v=20261204e'));
 });
 
@@ -430,6 +431,100 @@ test('unpaid favorites expose filing, new episodes, saved progress and dashboard
  form.onsubmit({preventDefault(){}});await tick();
  assert.deepEqual(JSON.parse(calls.find(([path])=>path.endsWith('/folder'))[1].body),{workId:'8',folder:'Night'});
  ctx.ReaderCollection.showAlerts();await tick();assert.match(calls.at(-1)[0],/filter=alerts/);
+});
+
+const endingSource = await read('public/js/reader/reader-collection.js');
+const finishUI = () => new Promise(resolve => setImmediate(resolve));
+function chapterEndFixture() {
+  const guide = new Element(), next = new Element('button'), calls = [], opened = [], routes = [];
+  let observer;
+  const app = {
+    actor: {userId:'reader-a'}, locale:'en',
+    quote: {workId:'5', episodeNumber:5, episodeId:'105', balance:300, policy:{globalPrice:true},
+      authRequired:false, accessGranted:false, freeEpisode:false, own:{eligible:true, finalPoints:120}},
+    buy: async () => ({unlocked:true, balance:180})
+  };
+  const ctx = {
+    URLSearchParams, WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},
+    document:{getElementById:id=>({readerNextGuide:guide,btnNextEp:next})[id],createElement:tag=>new Element(tag)},
+    IntersectionObserver:class {constructor(fn){observer=fn;} observe(){} disconnect(){}},
+    ReaderI18n:{locale:()=>app.locale},
+    WebNovelsAuth:{getActor:()=>app.actor,api:async (url,opts)=>{
+      calls.push([url,opts]);
+      if (!opts) return app.quote;
+      return app.buy(JSON.parse(opts.body));
+    }},
+    PurchaseReturn:{start:(...args)=>routes.push(args)},navigateTo:path=>routes.push(path)
+  };
+  ctx.window=ctx;vm.createContext(ctx);
+  vm.runInContext(sheetSrc,ctx);
+  vm.runInContext(endingSource,ctx);
+  ctx.openReaderDirect=(...args)=>opened.push(args);
+  return Object.assign(app,{ctx,calls,guide,next,opened,routes,
+    button:()=>findAll(guide,el=>el.tagName==='BUTTON')[0],
+    start:()=>ctx.ReaderCollection.ending({id:'5'},{id:'105',episodeNumber:5,title:'<b>Title</b>'},()=>true),
+    near:async()=>{observer([{isIntersecting:true}]);await finishUI();}
+  });
+}
+
+test('lazy episode quote, exact explicit purchase, double click and next public episode with a gap',async()=>{
+  const app=chapterEndFixture();
+  app.start();assert.equal(app.calls.length,0);
+  await app.near();assert.equal(app.calls.length,1);
+  assert.match(app.calls[0][0],/quote\?workId=5&episodeNumber=5/);
+  assert.match(app.guide.textContent,/Price 120P.*Balance 300P.*Balance after purchase 180P/);
+  assert.match(app.button().textContent,/Buy and read · 120P/);
+  assert.equal(app.next.hidden,true);
+  let done;app.buy=()=>new Promise(resolve=>{done=resolve;});
+  const btn=app.button(),pending=btn.onclick();await btn.onclick();
+  assert.equal(app.calls.length,2);assert.equal(btn.disabled,true);
+  const post=JSON.parse(app.calls[1][1].body);
+  assert.equal(post.mode,'OWN');assert.equal(post.episodeId,'105');assert.equal(post.expectedPoints,120);
+  assert.equal(post.idempotencyKey,app.calls[1][1].headers['Idempotency-Key']);
+  done({unlocked:true,balance:180});await pending;
+  assert.deepEqual(app.opened,[['5',5]]);assert.equal(app.ctx.userPoints,180);
+});
+
+test('free, owned, low balance, invalid, stale and final episodes never trigger a charge',async()=>{
+  const app=chapterEndFixture(), original=app.quote;
+  for(const entry of [{freeEpisode:true,accessGranted:true},{accessGranted:true},{authRequired:true},{episodeId:'106'}]){
+    app.quote={...original,...entry};app.start();await app.near();
+    assert.equal(app.next.hidden,false);assert.doesNotMatch(app.guide.textContent,/Buy and read/);
+  }
+  app.quote={...original,balance:50};app.start();await app.near();
+  assert.match(app.guide.textContent,/Additional points needed 70P/);app.button().onclick();
+  assert.deepEqual(app.routes,[['5',5],'/wallet']);
+  app.quote=original;
+  for(const [lang,caption] of Object.entries({en:'Buy and read',ko:'구매하고 읽기',ja:'購入して読む','zh-Hans':'购买并阅读',ar:'شراء وقراءة'})){
+    app.locale=lang;app.start();await app.near();assert(app.button().textContent.includes(caption));
+  }
+  const old=app.button();app.actor={userId:'reader-b'};await old.onclick();
+  app.ctx.ReaderCollection.ending({id:'5'},null,()=>true);
+  assert.equal(app.button(),undefined);assert.equal(app.next.hidden,false);
+  assert(!app.calls.some(([,opts])=>opts));assert.equal(app.opened.length,0);
+});
+
+test('a new price requires a fresh click and another device’s purchase opens without a second debit',async()=>{
+  const app=chapterEndFixture();app.start();await app.near();
+  const fresh={...app.quote,own:{eligible:true,finalPoints:150}};
+  app.buy=async()=>{throw {code:'PRICE_CHANGED',detail:{quote:fresh}};};
+  const old=app.button();await old.onclick();await old.onclick();
+  assert.equal(app.calls.length,2);assert.match(app.button().textContent,/150P/);assert.equal(app.opened.length,0);
+  app.buy=async()=>{throw {code:'ALREADY_OWNED',detail:{quote:{...fresh,accessGranted:true,balance:150}}};};
+  await app.button().onclick();assert.equal(JSON.parse(app.calls[2][1].body).expectedPoints,150);
+  assert.deepEqual(app.opened,[['5',5]]);assert.equal(app.ctx.userPoints,150);
+});
+
+test('an interrupted purchase rechecks access and reuses its key, late replies cannot move a different session',async()=>{
+  const app=chapterEndFixture();app.start();await app.near();
+  app.buy=async()=>{throw Error('NETWORK');};await app.button().onclick();
+  assert.equal(app.button().textContent,'Check again');await app.button().onclick();
+  assert.equal(app.calls.length,3);assert.equal(app.calls[2][1],undefined);
+  let finish;app.buy=()=>new Promise(resolve=>{finish=resolve;});
+  const pending=app.button().onclick();
+  assert.equal(app.calls[1][1].headers['Idempotency-Key'],app.calls[3][1].headers['Idempotency-Key']);
+  app.ctx.ReaderCollection.ending(null);finish({unlocked:true,balance:180});await pending;
+  assert.equal(app.guide.hidden,true);assert.equal(app.ctx.userPoints,undefined);assert.equal(app.opened.length,0);
 });
 
 test('personal home, exclusions and next guide never purchase without confirmation',async()=>{

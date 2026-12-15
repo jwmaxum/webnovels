@@ -116,7 +116,33 @@ test('anonymous-to-account transition and delayed scroll timers cannot write int
   slow.resolve({ok:true,json:async()=>({versionId:version,episode:{content:'이전 익명 본문'}})});await pending;
   assert.equal(f.node('readerBody').children.length,0);assert.equal(f.writes.length,0);
   await f.context.openReaderDirect('20',5);f.context.scrollY=600;f.events.get('scroll')();
-  assert.equal(f.timers.size,1);f.context.ReaderSession.leave('view-home');assert.equal(f.timers.size,0);await f.runTimers();assert.equal(f.writes.length,0);
+  assert.equal(f.timers.size,1);
+  f.setAccount('reader-c');
+  f.context.ReaderSession.leave('view-home');assert.equal(f.timers.size,0);await f.runTimers();assert.equal(f.writes.length,0);
+});
+
+test('leaving within the debounce interval flushes the last position only once for the same account',async()=>{
+  const f=fixture();
+  await f.context.openReaderDirect('20',5);f.context.scrollY=600;f.events.get('scroll')();
+  assert.equal(f.writes.length,0);
+  f.context.ReaderSession.leave('view-home');
+  assert.equal(f.timers.size,0);await f.runTimers();
+  assert.equal(f.writes.length,1);
+  assert.equal(f.writes[0].account,'reader-a');
+  assert.equal(f.writes[0].ids.episodeId,'205');
+  assert.equal(f.writes[0].data.position.offset,0.496);
+});
+
+test('leaving during a save delivers the last queued paragraph without writing into the new chapter',async()=>{
+  const f=fixture(),gate=deferred();
+  f.context.ReaderHub.change=async(action,ids,data)=>{f.writes.push({ids,data});await gate.promise;};
+  await f.context.openReaderDirect('10',5);await f.scroll(300);
+  f.context.scrollY=600;f.events.get('scroll')();
+  await f.context.openReaderDirect('20',9);
+  gate.resolve();await ticks();
+  assert.deepEqual(f.writes.map(w=>w.ids.episodeId),['105','105']);
+  assert.equal(f.writes[1].data.progress,60);
+  assert.equal(f.context.ReaderSession.current.episodeNumber,9);
 });
 
 test('progress writes serialize latest location and discard queued writes after account change',async()=>{
