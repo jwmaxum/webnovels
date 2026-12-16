@@ -227,7 +227,60 @@
     };
     image.src = src;
   }
-  function workRow(work, item, {cover = work, label = 'static.readEpisode'} = {}) {
+  const readingPath = '/api/v2/entitlements/reading';
+  const lastRead = item => Date.parse(item?.last_read_at) || 0;
+  let removing = null;
+  function historyRow(button, work, item, container, valid) {
+    if (!item.version) return button;
+    const group = node('div', null, 'library-entry');
+    const remove = localized(node('button', null, 'library-remove'), 'static.removeReading');
+    const name = () => window.ReaderI18n?.work(work)?.title || work.title;
+    localized(remove, () => t('static.removeReadingLabel', {title:name()}), 'aria-label');
+    remove.type = 'button';
+    remove.onclick = async () => {
+      if (removing || !valid() || (window.currentActiveView && window.currentActiveView !== 'view-mypage')) return;
+      if (!window.confirm(t('static.removeReadingConfirm', {title:name()})) || !valid()) return;
+      const key = removing = {};
+      const account = user();
+      const tab = container.id === 'libraryReadList' ? 'read' : 'continue';
+      const index = Array.from(container.children).indexOf(group);
+      remove.disabled = true;
+      let messageKey = 'static.readingRemoved';
+      try {
+        const result = await window.WebNovelsAuth.api(readingPath, {
+          method:'POST', body:JSON.stringify({workId:String(work.id), version:item.version})
+        });
+        if (!result?.removed) throw Error('HISTORY_UNCONFIRMED');
+      } catch (error) {
+        messageKey = error?.code === 'HISTORY_CHANGED' ? 'static.readingChanged' : 'static.readingFailed';
+      } finally {
+        if (removing === key) removing = null;
+        remove.disabled = false;
+      }
+      if (account !== user()) return;
+      // Even a lost response may follow a committed removal. Re-read both sources.
+      window.ReaderHub.reset?.();
+      if (window.currentActiveView && window.currentActiveView !== 'view-mypage') return;
+      const restoreFocus = valid() && (!document.activeElement || document.activeElement === remove
+        || document.activeElement === document.body);
+      const focusTicket = generation + 1;
+      void window.ReaderNotifications?.load?.().catch(() => {});
+      await render(renderedLimit, false);
+      if (account !== user() || generation !== focusTicket ||
+          (window.currentActiveView && window.currentActiveView !== 'view-mypage')) return;
+      const status = document.getElementById('libraryLoadStatus');
+      localized(status, messageKey);
+      window.showToast?.(t(messageKey));
+      if (restoreFocus && !container.closest?.('[hidden]')) {
+        const next = container.children[index] || container.children[index - 1];
+        const target = next?.querySelector?.('.library-row') || document.getElementById('library-tab-' + tab);
+        target?.focus();
+      }
+    };
+    group.append(button, remove);
+    return group;
+  }
+  function workRow(work, item, {cover = work, label = 'static.readEpisode', fresh = false} = {}) {
     const button = node('button', null, 'library-row');
     button.type = 'button';
     const image = node('img', null, 'library-cover');
@@ -239,7 +292,13 @@
     image.referrerPolicy = 'no-referrer';
     setCover(image, cover);
     const info = node('span', null, 'library-row-info');
-    info.append(title(node('strong'), work));
+    const heading = title(node('strong'), work);
+    if (fresh || item?.finished) {
+      const line = node('span', null, 'library-heading');
+      line.append(heading, localized(node('span', null, fresh ? 'library-new' : 'library-finished'),
+        fresh ? 'static.libraryNew' : 'static.libraryFinished'));
+      info.append(line);
+    } else info.append(heading);
     if (item && Number.isSafeInteger(Number(item.episodeNumber)) && Number(item.episodeNumber) > 0
         && item.progress != null && Number.isFinite(Number(item.progress))) {
       const progress = Math.max(0, Math.min(100, Math.round(Number(item.progress))));
@@ -459,7 +518,7 @@
     }, {rootMargin: '120px'});
     for (const image of pending.keys()) coverObserver.observe(image);
   }
-  function favoriteList(container, ids, {limit, valid, markSaved, more, restore, worksById, latestById}) {
+  function favoriteList(container, ids, {limit, valid, markSaved, more, restore, worksById, latestById, updates, order}) {
     const initialWorks = ids.slice(0, limit).map(id => worksById.get(id)).filter(Boolean);
     const input = searchInput('favorites');
     if (!ids.length && input && !restore?.entry.favoriteQuery) input.value = '';
@@ -473,10 +532,11 @@
       let returnRow = null;
       if (savedRow?.tab === 'favorites') savedRow = null;
       container.replaceChildren();
-      for (const work of works) {
+      const rows = query ? [...works].sort((a,b) => order(String(a.id),String(b.id))) : works;
+      for (const work of rows) {
         const id = String(work.id);
         const cached = worksById.get(id);
-        const button = workRow(work, latestById.get(id), {cover:cached});
+        const button = workRow(work, latestById.get(id), {cover:cached, fresh:updates.has(id)});
         if (!cached && window.ReaderCatalog?.active()) pending.set(button.children[0], id);
         button.onclick = () => {
           if (!current() || (window.currentActiveView && window.currentActiveView !== 'view-mypage')) return;
@@ -604,14 +664,23 @@
     for(const el of [recent,read,favorites,authors]){message(el,'서재를 불러오는 중입니다.');el?.setAttribute('aria-busy','true');}
     notice('서재를 불러오는 중입니다.');
     try {
-      const activity=await window.ReaderHub.activity(true);if(!valid())return;
+      const enabled = window.WEBNOVELS_CONFIG?.episodeEntitlementsEnabled === true;
+      const [activity, state] = await Promise.all([
+        window.ReaderHub.activity(true),
+        enabled ? window.WebNovelsAuth.api(readingPath).catch(() => null) : null
+      ]);
+      if (!valid()) return;
+      const full = Array.isArray(state?.history) && Array.isArray(state.updates);
+      const records = full ? state.history : activity.readingHistory || [];
+      const updates = new Set(full ? state.updates.map(String) : []);
       const latestById = new Map(), worksById = new Map();
-      for (const item of activity.readingHistory || []) {
+      for (const item of [...records].sort((a,b) => lastRead(b) - lastRead(a))) {
         const id = String(item.workId);
         if (!latestById.has(id)) latestById.set(id, item);
       }
       const history = [...latestById.values()];
-      const ids=[...new Set((activity.favorites||[]).map(String))];
+      const order = (a,b) => lastRead(latestById.get(b)) - lastRead(latestById.get(a));
+      const ids=[...new Set((activity.favorites||[]).map(String))].sort(order);
       if (target?.tab === 'favorites') {
         const index = ids.indexOf(target.id);
         if (index > 0) ids.unshift(...ids.splice(index, 1));
@@ -632,23 +701,25 @@
         for (const entry of entries) if (entry) worksById.set(String(entry.work.id), entry.work);
         // Finished at the latest public episode stays in Read. A newly
         // published neighbour makes the work resumable on the next visit.
-        const caughtUp = entry => entry?.atEnd && Number(entry.item.progress) >= 100;
+        const caughtUp = entry => entry?.atEnd && Number(entry.item.progress) >= 100
+          && !updates.has(String(entry.work.id));
         if(recent){
           recent.replaceChildren();
           for(const entry of entries.filter(entry => entry && !caughtUp(entry))){
             const {work,item} = entry;
-            const button = workRow(work, item, {label:'{number}화 · 현재 회차 {progress}% · 이어보기'});
-            button.onclick=()=>{if(valid())window.openReaderDirect(work.id,item.episodeNumber);};recent.append(button);
+            const button = workRow(work, item, {label:'{number}화 · 현재 회차 {progress}% · 이어보기', fresh:updates.has(String(work.id))});
+            button.onclick=()=>{if(valid())window.openReaderDirect(work.id,item.episodeNumber);};
+            recent.append(historyRow(button, work, item, recent, valid));
           }
           if(!recent.children.length)message(recent,history.length?'이어볼 수 있는 공개 회차가 없습니다.':'아직 읽은 작품이 없습니다. 작품 탐색에서 읽기를 시작해 보세요.');
           more(recent,history.length>limit);
         }
         if (read) {
           read.replaceChildren();
-          // Activity is newest first, including rereads. A finished episode qualifies
-          // the work for Read, but its current position can be in a different episode.
-          const readIds = new Set((activity.readingHistory || [])
-            .filter(item => Number(item.progress) >= 90).map(item => String(item.workId)));
+          // Older servers return individual episodes. The shelf groups all eligible
+          // episodes before selecting the latest position, including partial rereads.
+          const readIds = new Set(records.filter(item => item.hasRead || Number(item.progress) >= 90)
+            .map(item => String(item.workId)));
           const readWorks = history.filter(item => readIds.has(String(item.workId)));
           const page = readWorks.slice(0, limit);
           // A reader may have started many more works since the last finished
@@ -665,9 +736,9 @@
           for (const item of page) {
             const work = worksById.get(String(item.workId));
             if (!work) continue;
-            const row = workRow(work, item);
+            const row = workRow(work, item, {fresh:updates.has(String(work.id))});
             row.onclick = () => { if (valid()) window.openReaderDirect(work.id, item.episodeNumber); };
-            read.append(row);
+            read.append(historyRow(row, work, item, read, valid));
           }
           if (!read.children.length) message(read, readWorks.length ? '이어볼 수 있는 공개 회차가 없습니다.' : 'static.readEmpty');
           more(read, readWorks.length > limit);
@@ -686,12 +757,19 @@
           if (!valid()) return;
           for (const work of batch) if (work) worksById.set(String(work.id), work);
         }
-        if (favorites) favoriteList(favorites, ids, {limit, valid, markSaved, more, restore, worksById, latestById});
+        if (favorites) favoriteList(favorites, ids, {limit, valid, markSaved, more, restore, worksById, latestById, updates, order});
         count(groups[1],ids.length);
       } catch(error) {
         if(!valid())return;failed=true;bindSearch(searchInput('favorites'),null);
         message(favorites,'관심 작품 목록을 불러오지 못했습니다. 연결 상태를 확인하고 다시 시도해주세요.',retry);
         favorites?.setAttribute('aria-busy','false');
+      }
+      if (enabled && !full && valid()) {
+        for (const list of [recent, read]) {
+          const warning = node('div', null, 'library-retry');
+          message(warning, 'static.readingLimited', retry);
+          list?.append(warning);
+        }
       }
       if(valid())notice(failed?'일부 서재 목록을 불러오지 못했습니다. 각 목록에서 다시 시도해 주세요.':'서재를 표시했습니다.');
     } catch(error) {
@@ -703,7 +781,7 @@
     }
   }
   function reset(){
-    generation++;renderedLimit=20;savedRow=null;
+    generation++;renderedLimit=20;savedRow=null;removing=null;
     stopWatchingCovers();
     historyEntries.clear(); returning=null; searchEntry=null;
     prepareSearch(null, null);

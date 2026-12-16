@@ -70,6 +70,10 @@ test('library rows reserve cover space and wrap localized progress at small size
   assert.match(css,/\.library-cover \{[^}]*aspect-ratio: 2 \/ 3;[^}]*object-fit: cover/);
   assert.match(css,/\.library-row-info \{[^}]*overflow-wrap: anywhere/);
   assert.match(css,/\.library-reading-progress \{[^}]*width: min\(100%, 22rem\)/);
+  assert.match(css,/\.library-remove \{[^}]*min-height: 44px;[^}]*min-width: 44px;/);
+  assert.match(css,/\.library-remove:focus-visible \{[^}]*outline: 2px/);
+  assert.match(css,/@media \(max-width: 420px\) \{\s*#view-mypage \.library-entry \{ grid-template-columns: minmax\(0, 1fr\)/);
+  assert.ok(css.includes('body:not([data-active-view="view-home"]) #view-home > #freeBetaNotice { display: none !important; }'));
   assert.match(css,/\.library-row:focus-visible \{[^}]*outline: 2px solid/);
 });
 
@@ -83,7 +87,7 @@ test('reading layout uses document scroll, keeps manuscript properties and reser
   assert.match(css,/\.webtoon-panel:has\(button:not\(\[hidden\]\)\) \.webtoon-panel-status[^}]*clip-path: inset\(50%\)/,'error text must not overlap the retry control');
   assert.match(css,/\n\.webtoon-panel-status \{ position: absolute/,'shared author preview status must not alter reserved panel geometry');
   assert.match(css,/\.webtoon-panel:has\(button:not\(\[hidden\]\)\) \{ overflow: visible/,'short failed cuts must not clip the retry target');
-  assert(html.includes('/css/reader-experience.css?v=20261216shelf'));
+  assert(html.includes('/css/reader-experience.css?v=20261216reading'));
 });
 
 test('chapter loading errors provide a guarded retry and actual gap neighbours stay authoritative',async()=>{

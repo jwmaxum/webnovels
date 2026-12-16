@@ -43,6 +43,15 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
       if (path.endsWith('/authors')) return Response.json([{ id: 7, auth_user_id: uid, status: 'APPROVED' }]);
       if (path.endsWith('/admin_users')) return Response.json([]);
 
+      if(path.endsWith('/rpc/reader_library_state')){
+        assert.deepEqual(body,{p_user:uid,p_webtoon:false});
+        return Response.json({history:[{workId:'11',episodeNumber:2,progress:40,hasRead:true,finished:false,
+          last_read_at:'2026-12-14T01:00:00Z',version:'a'.repeat(64),private:'hidden'}],updates:['11']});
+      }
+      if(path.endsWith('/rpc/remove_reader_history')){
+        assert.deepEqual(body,{p_user:uid,p_work:'11',p_version:body.p_version});
+        return Response.json(body.p_version==='a'.repeat(64)?{removed:true}:{error:'HISTORY_CHANGED',status:409});
+      }
       if(path.endsWith('/rpc/file_favorite'))return Response.json({folder:body.p_folder,scope:body});
       if(path.endsWith('/rpc/subscription_shelf'))return Response.json({works:[],scope:body});
       if(path.endsWith('/rpc/dashboard_history'))return Response.json({entries:[],scope:body});
@@ -108,6 +117,21 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
   const library=(path,auth=true)=>api(new Request('https://app.test/api/v2/entitlements/'+path,{
     headers:auth?{Authorization:'Bearer a.b.c'}:{}
   }),baseEnv);
+  assert.equal((await library('reading',false)).status,401);
+  assert.equal((await library('reading?userId=other')).status,400);
+  const reading=await (await library('reading')).json();
+  assert.deepEqual(reading.updates,['11']);
+  assert.equal(reading.history[0].private,undefined);
+  const remove=(body,origin='https://app.test')=>api(new Request('https://app.test/api/v2/entitlements/reading',{
+    method:'POST',headers:{Origin:origin,Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:JSON.stringify(body)
+  }),baseEnv);
+  const deletion={workId:'11',version:'a'.repeat(64)};
+  assert.equal((await remove(deletion,'https://other.test')).status,403);
+  assert.equal((await remove({...deletion,userId:uid})).status,400);
+  assert.equal((await remove({...deletion,workId:'0'})).status,400);
+  assert.equal((await remove({workId:'11'})).status,400);
+  assert.equal((await remove({...deletion,version:'b'.repeat(64)})).status,409);
+  assert.deepEqual(await (await remove(deletion)).json(),{removed:true});
   assert.equal((await library('home',false)).status,401);
   assert.equal((await library('home?userId=other')).status,400);
   const dismiss=body=>api(new Request('https://app.test/api/v2/entitlements/suggestion-choice',{

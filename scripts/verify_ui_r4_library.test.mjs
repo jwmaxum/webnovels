@@ -100,6 +100,94 @@ test('a return to the exact favorites history entry re-queries its search pages,
   app.library.revealSavedRow('favorites');history.paint();assert.equal(history.scrolls.length,1);
 });
 
+function progressFixture(){
+  const app=fixture({readingHistory:[{workId:'8',episodeNumber:3,progress:90}],favorites:['9','2','1']});
+  const state={updates:['1','9'],history:[
+    {workId:'2',episodeNumber:7,progress:100,last_read_at:'2026-10-05T08:00:01Z',finished:true,hasRead:true,version:'b'.repeat(64)},
+    {workId:'1',episodeNumber:2,progress:31,last_read_at:'2026-10-05T15:30:00+05:00',finished:false,hasRead:true,version:'a'.repeat(64)}
+  ]};
+  const read=app.nodes.libraryReadList=new Element();read.id='libraryReadList';
+  const recent=app.nodes.libraryContinueList, favorites=app.nodes.libraryFavoritesList;
+  const c=app.context, calls=[], alerts=[];
+  c.WEBNOVELS_CONFIG={episodeEntitlementsEnabled:true};
+  c.currentActiveView='view-mypage';
+  c.ReaderI18n={locale:()=> 'en',work:w=>w,t:(key,p)=>key+(p.title?' '+p.title:'')};
+  c.ReaderNotifications={load:async()=>alerts.push('refresh')};
+  c.ReaderHub.reset=()=>alerts.push('reset');
+  c.WebNovelsAuth.api=async(path,opts)=>{
+    assert.equal(path,'/api/v2/entitlements/reading');
+    if(!opts)return state;
+    const body=JSON.parse(opts.body);
+    calls.push([opts.method,body]);
+    state.history=state.history.filter(item=>item.workId!==body.workId);
+    state.updates=state.updates.filter(id=>id!==body.workId);
+    return {removed:true};
+  };
+  c.showToast=text=>alerts.push(text);
+  return {...app,state,read,recent,favorites,calls,alerts};
+}
+
+test('full shelf sorts before paging, preserves a partially reread title and labels new episodes and finished works',async()=>{
+  const app=progressFixture(), {recent,read,favorites}=app;
+  const original=app.context.ReaderCatalog.reading;
+  app.context.ReaderCatalog.reading=async(...args)=>({...await original(...args),next:null});
+  await app.library.render(1);
+  assert.match(recent.children[0].textContent,/작품 1static.libraryNew/);
+  assert.match(read.children[0].textContent,/작품 1static.libraryNew/);
+  assert.match(favorites.children[0].textContent,/작품 1static.libraryNew/);
+  await read.children.at(-1).onclick();
+  assert.equal(recent.children.length,1);
+  assert.equal(read.children.length,2);
+  assert.match(read.children[1].textContent,/작품 2static.libraryFinished/);
+  assert.match(favorites.children[1].textContent,/작품 2static.libraryFinished/);
+  assert.equal(favorites.children[2].textContent,'작품 9static.libraryNew');
+  assert.doesNotMatch(favorites.textContent,/removeReading/);
+  assert.doesNotMatch(read.textContent,/작품 8/);
+  read.children[0].children[0].onclick();assert.deepEqual(app.opens,[{id:'1',number:2}]);
+});
+
+test('remove confirms the exact work, clears both lists and cached progress, and keeps favorites',async()=>{
+  const app=progressFixture(),{context:c,recent,read,alerts,calls}=app;
+  await app.library.render();
+  const remove=recent.children[0].children[1];
+  assert.equal(remove.tagName,'BUTTON');assert.match(remove.getAttribute('aria-label'),/작품 1/);
+  c.confirm=msg=>{assert.match(msg,/작품 1/);return false;};
+  await remove.onclick();assert.equal(calls.length,0);
+  c.confirm=()=>true;
+  await Promise.all([remove.onclick(),read.children[0].children[1].onclick()]);
+  assert.deepEqual(calls,[['POST',{workId:'1',version:'a'.repeat(64)}]]);
+  assert.deepEqual(alerts,['reset','refresh','static.readingRemoved']);
+  assert.doesNotMatch(read.textContent+recent.textContent,/작품 1/);
+  assert.equal(app.favorites.children.find(el=>el.textContent.includes('작품 1')).textContent,'작품 1');
+  assert.equal(app.opens.length,0);
+  await remove.onclick();assert.equal(calls.length,1);
+  await app.library.render();
+  assert.doesNotMatch(read.textContent,/작품 1/);
+});
+
+test('deletion reloads on conflict, falls back on state errors and ignores account changes',async()=>{
+  const app=progressFixture(),{context:c,read,alerts}=app;
+  const api=c.WebNovelsAuth.api, pending=deferred();
+  c.confirm=()=>true;
+  c.WebNovelsAuth.api=async(path,opts)=>{
+    if(opts)throw Object.assign(Error('changed'),{code:'HISTORY_CHANGED'});
+    return api(path);
+  };
+  await app.library.render();
+  await read.children[0].children[1].onclick();
+  assert.match(read.textContent,/작품 1/);assert.equal(alerts.at(-1),'static.readingChanged');
+  c.WebNovelsAuth.api=async()=>{throw Error('unavailable');};
+  await app.library.render();
+  assert.match(read.textContent,/작품 8/);assert.match(read.textContent,/static.readingLimited/);
+  assert.doesNotMatch(read.textContent,/removeReading/);
+  c.WebNovelsAuth.api=(path,opts)=>opts?pending.promise:api(path);
+  await read.children.at(-1).children[1].onclick();
+  const action=read.children[0].children[1].onclick();
+  alerts.length=0;app.setAccount('other');app.library.reset();
+  pending.resolve({removed:true});await action;
+  assert.equal(read.children.length,0);assert.deepEqual(alerts,[]);
+});
+
 test('library rows share the public cover and last episode progress without duplicate lookups', async()=>{
   const app=fixture({readingHistory:[
     {workId:'10',episodeNumber:2,progress:42.6},{workId:10,episodeNumber:5,progress:100}

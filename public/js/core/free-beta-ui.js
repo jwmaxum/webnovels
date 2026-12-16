@@ -29,7 +29,8 @@
   document.documentElement.dataset.freeBeta='true';
   document.documentElement.dataset.settlementLedger=String(window.WEBNOVELS_CONFIG?.settlementLedgerV2Enabled===true);
   if(!document.getElementById('freeBetaNotice')){
-   const host=document.querySelector('.webnovels-body')||document.getElementById('mainContentWrapper');
+   const host = pointsReading() ? document.getElementById('view-home')
+     : document.querySelector('.webnovels-body') || document.getElementById('mainContentWrapper');
    if(host){const notice=element('aside',null,'free-beta-notice');notice.id='freeBetaNotice';
     if(pointsReading()){
      notice.setAttribute('aria-label', t('episodePricingNotice', '회차 이용 안내'));

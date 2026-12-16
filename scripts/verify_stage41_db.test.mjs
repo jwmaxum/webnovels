@@ -740,3 +740,55 @@ test('release inbox follows creators for launches and actual readers for episode
   assert.equal(alertList.works[0].id,String(novelWorkId));
  }finally{await db.exec('rollback');}
 });
+
+test('reader library distinguishes unread releases, completed series and account-bound history deletion',async()=>{
+ const sql=await readFile(new URL('../database/launch/107_reader_library_progress.sql',import.meta.url),'utf8');
+ await db.exec(sql);await db.exec(sql);
+ const state=(user=reader)=>query('select public.reader_library_state($1,true) result',[user]);
+ const remove=(user,version)=>query('select public.remove_reader_history($1,$2,$3) result',[user,novelWorkId,version]);
+ for(const role of ['anon','authenticated']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(state(),/permission denied/);
+   await assert.rejects(remove(reader,'a'.repeat(64)),/permission denied/);
+  }finally{await db.exec('reset role');}
+ }
+ const work=String(novelWorkId);
+ const entry=async user=>(await state(user)).history.find(row=>row.workId===work);
+ await db.exec('begin');
+ try{
+  await db.exec('delete from authoring.reader_progress;delete from authoring.collection_releases;delete from authoring.reader_favorites');
+  await db.query("insert into authoring.reader_favorites(user_id,work_id,created_at) values($1,$2,now()-interval '3 days')",[reader,work]);
+  await db.query("insert into authoring.collection_releases(work_id,episode_id,released_at) values($1,$2,now()-interval '1 day'),($1,$3,now()+interval '1 day')",[work,epIds.get(2),epIds.get(3)]);
+  assert.deepEqual((await state()).updates,[work]);
+  assert.equal(await entry(),undefined);
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress,last_read_at) values($1,$2,$3,96,now()-interval '2 days'),($4,$2,$3,96,now()-interval '2 days')",[reader,work,epIds.get(1),admin]);
+  const initial=await entry();
+  assert.equal(initial.finished,false);assert.equal(initial.hasRead,true);
+  assert.deepEqual((await state()).updates,[work]);
+  await db.query('update authoring.work_state set trashed_at=now() where work_id=$1',[work]);
+  assert.equal(await entry(),undefined);assert.deepEqual((await state()).updates,[]);
+  await db.query('update authoring.work_state set trashed_at=null where work_id=$1',[work]);
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress,last_read_at) select $1,$2,id,90,now()-interval '1 hour' from public.episodes where work_id=$2 on conflict do nothing",[reader,work]);
+  await db.query('update public.works set is_completed=true where id=$1',[work]);
+  assert.deepEqual((await state()).updates,[]);
+  assert.equal((await entry()).finished,true);
+  await db.query("update authoring.reader_progress set progress=25,last_read_at=now() where user_id=$1 and episode_id=$2",[reader,epIds.get(1)]);
+  assert.equal((await remove(reader,initial.version)).status,409);
+  const current=await entry();
+  assert.equal(current.episodeNumber,1);assert.equal(current.progress,25);
+  assert.equal(current.finished,false);assert.equal(current.hasRead,true);
+  assert.equal((await remove(admin,current.version)).status,409);
+  const owned=()=>query('select count(*) result from authoring.episode_entitlements where auth_user_id=$1 and work_id=$2',[reader,work]);
+  const before=await owned();assert.ok(Number(before)>0);
+  await db.exec('set local role service_role');
+  assert.equal((await entry()).version,current.version);
+  assert.deepEqual(await remove(reader,current.version),{removed:true});
+  assert.equal((await remove(reader,current.version)).status,409);
+  assert.equal(await entry(),undefined);
+  assert.ok(await entry(admin));
+  await db.exec('reset role');
+  assert.equal(await owned(),before);
+  assert.ok(await query('select exists(select from authoring.reader_favorites where user_id=$1 and work_id=$2) result',[reader,work]));
+ }finally{await db.exec('rollback');}
+});

@@ -9,7 +9,7 @@ function documentFixture(){
  function node(tag='div'){
   return {tag,dataset:{},children:[],textContent:'',setAttribute(k,v){this[k]=v;},appendChild(child){this.children.push(child);if(child.id)ids.set(child.id,child);return child;},prepend(child){this.children.unshift(child);if(child.id)ids.set(child.id,child);},querySelector(s){if(s==='[data-beta-email-help]')return this.children.find(c=>c.dataset.betaEmailHelp);return null;}};
  }
- for(const id of ['mainContentWrapper','authForm-login','authForm-signup','authForm-signup-author'])ids.set(id,node());
+ for(const id of ['view-home','mainContentWrapper','authForm-login','authForm-signup','authForm-signup-author'])ids.set(id,node());
  const intro=node('p'),profile=node('button'),html=node('html');
  return {ids,intro,profile,html,listeners,document:{readyState:'complete',documentElement:html,
   getElementById:id=>ids.get(id)||null,createElement:node,createTextNode:text=>({textContent:text}),
@@ -46,7 +46,10 @@ test('the points-enabled reader notice uses the current episode policy in every 
   const f=documentFixture(),dictionary=locales[locale],toasts=[];
   const c={document:f.document,WEBNOVELS_CONFIG:{freeBetaEnabled:true,episodeEntitlementsEnabled:true},ReaderI18n:{t:key=>dictionary[key]},showToast:value=>toasts.push(value)};
   c.window=c;vm.createContext(c);vm.runInContext(source,c);
+  c.FreeBetaUI.init();
   const notice=f.ids.get('freeBetaNotice');
+  assert.deepEqual(f.ids.get('view-home').children,[notice]);
+  assert.equal(f.ids.get('mainContentWrapper').children.length,0);
   for(const [element,key] of [[notice.children[0],'static.episodePricingNotice'],[notice.children[1],'static.episodePricingIntro']]){
    assert.ok(dictionary[key],locale+' '+key);assert.equal(element.textContent,dictionary[key]);assert.equal(element['data-i18n'],key);
   }
@@ -61,6 +64,12 @@ test('the points-enabled reader notice uses the current episode policy in every 
   toggle.onclick();assert.equal(toggle['aria-expanded'],'false');
   f.listeners.get('click')({target:{closest:()=>({})},preventDefault(){},stopImmediatePropagation(){}});
   assert.equal(toasts[0],dictionary['static.betaFeatureUnavailable']);
+  for (const key of ['libraryNew','libraryFinished','removeReading','removeReadingLabel','removeReadingConfirm',
+    'readingRemoved','readingChanged','readingFailed','readingLimited']) {
+    const translation=dictionary['static.'+key];
+    assert.ok(translation,locale+' '+key);
+    if (['removeReadingLabel','removeReadingConfirm'].includes(key)) assert.match(translation,/\{title\}/);
+  }
   assert.ok(dictionary['static.company']);
   assert.equal(dictionary['static.mailOrderRegistration'],undefined);
  }

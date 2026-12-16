@@ -150,6 +150,57 @@
 #view-mypage .library-tabs button { min-height: 48px; padding: 10px 12px; font-size: 15px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--text-secondary); background: transparent; }
 #view-mypage .library-tabs button[aria-selected="true"] { color: var(--selected-fg); border-bottom-color: var(--selected-fg); }
 #view-mypage .library-list, #view-mypage .library-author-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+/* The pricing notice is inside Home, aligned with its content edges. */
+body[data-active-view="view-home"] #view-home > #freeBetaNotice { width: 100%; margin: 0 0 16px; }
+body:not([data-active-view="view-home"]) #view-home > #freeBetaNotice { display: none !important; }
+
+#view-mypage .library-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  background: var(--bg-elevated);
+  border-block-end: 1px solid var(--border-default);
+}
+#view-mypage .library-entry .library-row { border-block-end: 0; }
+#view-mypage .library-row-info > .library-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--text-primary);
+}
+#view-mypage :is(.library-new, .library-finished) {
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  border-radius: 4px;
+}
+#view-mypage .library-new { color: var(--selected-fg); background: var(--color-primary-50); }
+#view-mypage .library-finished { color: var(--text-secondary); background: var(--color-neutral-100); }
+#view-mypage .library-remove {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 8rem;
+  margin-inline-end: 6px;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#view-mypage .library-remove:hover { color: var(--selected-fg); background: var(--color-primary-50); }
+#view-mypage .library-remove:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
+#view-mypage .library-remove:disabled { cursor: progress; }
+@media (max-width: 420px) {
+  #view-mypage .library-entry { grid-template-columns: minmax(0, 1fr); }
+  #view-mypage .library-entry .library-row { padding-block-end: 2px; }
+  #view-mypage .library-remove { justify-self: start; margin-inline: 50px 0; max-width: calc(100% - 50px); }
+}
 #view-mypage .library-row {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);

@@ -84,6 +84,25 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const path = url.pathname;
   const rpc = (name, body) => db('rpc/' + name, {}, { method: 'POST', body });
 
+  if (path === '/api/v2/entitlements/reading' && request.method === 'GET') {
+    if (url.search) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    const who = await actor();
+    if (who.reader?.status !== 'ACTIVE') fail(403, 'READER_REQUIRED');
+    const result = await rpc('reader_library_state', {p_user:who.userId, p_webtoon:webtoonEnabled(env)});
+    if (result?.status === 401) fail(401, 'AUTH_REQUIRED');
+    if (!Array.isArray(result?.history) || !Array.isArray(result.updates)
+        || !result.updates.every(validBigint)) fail(503, 'DATABASE_UNAVAILABLE');
+    const history = result.history.map(item => {
+      if (!validBigint(item?.workId) || !Number.isSafeInteger(item.episodeNumber) || item.episodeNumber < 1
+          || !Number.isFinite(item.progress) || item.progress < 0 || item.progress > 100
+          || typeof item.finished !== 'boolean' || typeof item.hasRead !== 'boolean'
+          || !Number.isFinite(Date.parse(item.last_read_at)) || !/^[a-f0-9]{64}$/.test(item.version))
+        fail(503, 'DATABASE_UNAVAILABLE');
+      const {workId, episodeNumber, progress, last_read_at, hasRead, finished, version} = item;
+      return {workId, episodeNumber, progress, last_read_at, hasRead, finished, version};
+    });
+    return {history, updates:result.updates};
+  }
   if(path==='/api/v2/entitlements/home'){
     if(request.method!=='GET'||url.search)fail(400,'INVALID_ENTITLEMENT_REQUEST');
     const result=await rpc('reader_home_shelf',{p_user:(await actor()).userId});
@@ -165,6 +184,17 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
   const who = await actor();
   const body = await readBody(request);
 
+  if (path === '/api/v2/entitlements/reading') {
+    if (who.reader?.status !== 'ACTIVE') fail(403, 'READER_REQUIRED');
+    assertAllowedKeys(body, ['workId','version'], fail);
+    if (!validBigint(body.workId) || typeof body.version !== 'string' || !/^[a-f0-9]{64}$/.test(body.version))
+      fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    const result = await rpc('remove_reader_history', {p_user:who.userId, p_work:body.workId, p_version:body.version});
+    if (result?.error === 'HISTORY_CHANGED') fail(409, 'HISTORY_CHANGED');
+    if (result?.status === 401) fail(401, 'AUTH_REQUIRED');
+    if (result?.removed !== true) fail(503, 'DATABASE_UNAVAILABLE');
+    return {removed:true};
+  }
   if(path==='/api/v2/entitlements/suggestion-choice'){
     assertAllowedKeys(body,['workId','hide','restoreAll'],fail);
     const all=body.restoreAll===true;
