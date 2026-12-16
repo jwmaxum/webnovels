@@ -41,6 +41,19 @@ function assertAllowedKeys(body, allowed, fail) {
   if (Object.keys(body).some(k => !allowed.includes(k))) fail(400, 'INVALID_ENTITLEMENT_REQUEST');
 }
 
+const HOME_GENRES = new Set(['romance','fantasy','slice of life','adventure','mystery','horror']);
+const validGenres = values => Array.isArray(values) && values.length <= HOME_GENRES.size &&
+  values.every(value => HOME_GENRES.has(value)) && new Set(values).size === values.length;
+
+function homeSchedule(schedule, unavailable) {
+  const {at, estimated, weekdays, zone} = schedule || {};
+  if (typeof at !== 'string' || !Number.isFinite(Date.parse(at)) || typeof estimated !== 'boolean' ||
+      !['UTC','Asia/Seoul'].includes(zone) || !Array.isArray(weekdays) || weekdays.length > 7 ||
+      !weekdays.every(n => Number.isInteger(n) && n >= 0 && n < 7) ||
+      (estimated && !weekdays.length)) unavailable();
+  return {at, estimated, weekdays, zone};
+}
+
 function projectEntitledEpisode(episode, env, fail) {
   if (!episode || typeof episode !== 'object'
     || !validBigint(episode.id) || !validBigint(episode.work_id)
@@ -116,16 +129,27 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     const unavailable = () => fail(503, 'DATABASE_UNAVAILABLE');
     const positive = value => Number.isSafeInteger(value) && value > 0;
     if (!Number.isSafeInteger(data?.hiddenCount) || data.hiddenCount < 0) unavailable();
-    const projected = {hiddenCount:data.hiddenCount}, ids = new Set();
-    for (const group of ['recent','updates','works']) {
+    if (!validGenres(data.genres)) unavailable();
+    const projected = {hiddenCount:data.hiddenCount, genres:data.genres}, ids = new Set();
+    const groups = ['recent','updates','launches','upcoming','works'];
+    for (const group of groups) {
       if (!Array.isArray(data[group]) || data[group].length > 4) unavailable();
       projected[group] = data[group].map(row => {
         if (!validBigint(row?.id) || ids.has(row.id) || typeof row.title !== 'string' || !row.title.trim()) unavailable();
         ids.add(row.id);
         const item = {id:row.id, title:row.title, cover_image:publicGrowthCover(row.cover_image, env)};
         if (group === 'works') {
-          if (typeof row.genre !== 'string' || !row.genre.trim()) unavailable();
-          return {...item,genre:row.genre};
+          if (!HOME_GENRES.has(row.genre) || !['preferred','favorite','owned','reading'].includes(row.reason)) unavailable();
+          return {...item,genre:row.genre,reason:row.reason};
+        }
+        if (group === 'launches') {
+          if (typeof row.author !== 'string' || typeof row.releasedAt !== 'string' ||
+              !Number.isFinite(Date.parse(row.releasedAt))) unavailable();
+          return {...item,author:row.author,releasedAt:row.releasedAt};
+        }
+        if (group === 'upcoming' || (group === 'recent' && row.schedule)) {
+          item.schedule = homeSchedule(row.schedule, unavailable);
+          if (group === 'upcoming') return item;
         }
         if (!positive(row.episode)) unavailable();
         item.episode = row.episode;
@@ -141,7 +165,7 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
       });
     }
     await attachReaderTranslations({locale, env, rpc, fail, webtoon,
-      works:[...projected.recent, ...projected.updates, ...projected.works]});
+      works:groups.flatMap(group => projected[group])});
     return projected;
   }
   if(path==='/api/v2/entitlements/suggestions'){
@@ -230,6 +254,16 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     if (result?.removed !== true) fail(503, 'DATABASE_UNAVAILABLE');
     return {removed:true};
   }
+  if (path === '/api/v2/entitlements/home-genres') {
+    if (who.reader?.status !== 'ACTIVE') fail(403, 'READER_REQUIRED');
+    assertAllowedKeys(body, ['genres'], fail);
+    if (!validGenres(body.genres)) fail(400, 'INVALID_GENRES');
+    const result = await rpc('reader_set_home_genres', {p_user:who.userId, p_genres:body.genres});
+    if (result?.status === 403) fail(403, 'READER_REQUIRED');
+    if (result?.saved !== true) fail(503, 'DATABASE_UNAVAILABLE');
+    return {saved:true};
+  }
+
   if(path==='/api/v2/entitlements/suggestion-choice'){
     assertAllowedKeys(body,['workId','hide','restoreAll'],fail);
     const all=body.restoreAll===true;

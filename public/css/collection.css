@@ -145,6 +145,41 @@
 .personal-work:hover h3, .personal-library:hover { text-decoration: underline; }
 .personal-jump:hover, .personal-card .btn:hover { color: var(--selected-fg); background: var(--selected-bg); }
 #personalReaderHome button { min-height: 44px; height: auto; white-space: normal; overflow-wrap: anywhere; }
+.personal-release, .personal-genre {
+  color: var(--selected-fg); font-size: .875rem; line-height: 1.4; font-weight: 600;
+}
+.personal-release { font-variant-numeric: tabular-nums; }
+.personal-pen, .personal-weekdays { color: var(--text-primary); }
+.personal-pen { justify-self: start; }
+#personalReaderHome .taste-panel[hidden] { display: none; }
+.taste-panel {
+  margin-block: 8px 12px; padding: 14px; border-radius: 10px;
+  background: var(--bg-elevated); border: 1px solid var(--border-default);
+}
+.taste-options, .taste-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.taste-options { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.taste-options legend { padding: 0; margin-block-end: 10px; font-size: .9375rem; color: var(--text-primary); }
+.taste-options label {
+  display: flex; align-items: center; gap: 8px; min-block-size: 44px; max-inline-size: 100%;
+  border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px 12px;
+  font-size: .9375rem; cursor: pointer;
+}
+.taste-options label:has(:checked) {
+  background: var(--selected-bg); color: var(--selected-fg); border-color: currentColor;
+}
+.taste-options input[type="checkbox"] {
+  margin: 0; flex: none; inline-size: 18px; block-size: 18px; accent-color: var(--selected-fg);
+}
+.taste-actions { margin-block-start: 14px; }
+.taste-actions button:last-child { margin-inline-start: auto; }
+.taste-error:not(:empty) { margin-block-start: 8px; color: var(--text-primary); font-weight: 600; }
+.taste-empty { color: var(--text-secondary); margin: 4px 0; font-size: .9375rem; }
+@media(max-width: 600px) {
+  .taste-options label { flex: 1 1 7rem; padding-inline: 8px; }
+  .taste-actions button { flex: 1 1 auto; }
+  .pick-controls { gap: 8px; max-inline-size: 100%; }
+  #personalReaderHome button { max-inline-size: 100%; }
+}
 .pick-status { color: var(--text-secondary); }
 @media(max-width: 1050px) {
   .personal-grid { grid-auto-columns: calc((100% - 12px) / 2); }

@@ -623,6 +623,69 @@ test('one localized snapshot replaces legacy continue and keeps a separate short
  assert.ok(slot>0 && slot<html.indexOf('id="readerDisplayHome"'));
 });
 
+test('followed launches, calendar and reasons use the active locale and never open unreleased content',async()=>{
+ const schedule={at:'2027-01-08T13:00:00Z',estimated:false,weekdays:[1,5],zone:'Asia/Seoul'};
+ const {ctx,home,byClass}=await personalHomeFixture(async()=>({
+  recent:[{id:'1',title:'Now',episode:3,percent:35,schedule}],updates:[],
+  launches:[{id:'2',title:'New',author:'작가 <b>',releasedAt:'2026-12-15T17:00:00Z'}],
+  upcoming:[{id:'3',title:'Later',schedule:{...schedule,estimated:true}}],
+  genres:['fantasy'],works:['preferred','reading','favorite','owned'].map((reason,i)=>({
+   id:String(i+4),genre:'fantasy',title:'Book '+i,reason
+  })),hiddenCount:0
+ }));
+ for(const [language,heading] of Object.entries({en:'New from authors you follow',ko:'구독 작가 신작',ja:'フォロー中の作家の新作','zh-Hans':'关注作家的新作',ar:'جديد المؤلفين الذين تتابعهم'})){
+  ctx.language=language;await ctx.renderContinueReadingHome();
+  assert.ok(home.textContent.includes(heading));
+  assert.deepEqual(byClass('personal-work').slice(0,3).map(a=>a.href),['/read/1/3','/works/3','/works/2']);
+  assert.ok(byClass('personal-library').some(x=>x.href==='/library/authors'));
+  assert.equal(byClass('personal-pen')[0].textContent,'작가 <b>');
+  assert.equal(byClass('personal-release')[1].dateTime,schedule.at);
+  assert.equal(new Set(byClass('personal-genre').map(x=>x.textContent)).size,4);
+  assert.doesNotMatch(home.textContent,/undefined|Invalid Date|\{genre\}/);
+  if(language==='en'){
+   assert.match(home.textContent,/Weekly · Mon · Fri/);assert.match(home.textContent,/Scheduled · .*KST/);
+   assert.match(home.textContent,/Estimated · /);assert.match(home.textContent,/You chose Fantasy/);
+  }
+ }
+ const css=await read('public/css/collection.css');
+ assert.match(css,/\.taste-options label:has\(:checked\)/);
+ assert.match(css,/\.taste-options input\[type="checkbox"\]/);
+});
+
+test('genre controls save just the selected values, support reset and cancel, and retain edits after failure',async()=>{
+ let genres=[],fail=false;
+ const writes=[];
+ const {ctx,home,byClass}=await personalHomeFixture(async(path,opts)=>{
+  if(opts){
+   assert.equal(path,'/api/v2/entitlements/home-genres');assert.equal(opts.method,'POST');
+   if(fail)throw Error('offline');
+   const data=JSON.parse(opts.body);writes.push(data);genres=data.genres;return {saved:true};
+  }
+  return {genres,recent:[],updates:[],works:[],launches:[],upcoming:[],hiddenCount:0};
+ });
+ const button=name=>findAll(home,x=>x.tagName==='BUTTON'&&x.textContent===name)[0];
+ const inputs=()=>findAll(home,x=>x.type==='checkbox');
+ const toggle=()=>findAll(home,x=>x.attrs['aria-controls']==='homeGenreEditor')[0];
+ await ctx.renderContinueReadingHome();
+ assert.equal(toggle().attrs['aria-expanded'],'false');
+ toggle().onclick();assert.equal(byClass('taste-panel')[0].hidden,false);
+ assert.equal(inputs().length,6);assert.ok(inputs().every(x=>x.parentNode.tagName==='LABEL'));
+ inputs()[0].checked=true;button('Cancel').onclick();
+ toggle().onclick();assert.ok(inputs().every(x=>!x.checked));
+ inputs()[1].checked=true;inputs()[3].checked=true;
+ fail=true;await button('Save').onclick();
+ assert.match(byClass('taste-error')[0].textContent,/Could not save/);
+ assert.equal(inputs()[1].checked,true);
+ fail=false;await button('Save').onclick();
+ assert.deepEqual(writes,[{genres:['fantasy','adventure']}]);
+ assert.equal(toggle().textContent,'Genre preferences (2)');
+ toggle().onclick();assert.equal(inputs()[3].checked,true);
+ button('Clear selection').onclick();await button('Save').onclick();
+ assert.deepEqual(writes[1],{genres:[]});
+ const stale=button('Save');ctx.actor={userId:'second',reader:{status:'ACTIVE'}};
+ await stale.onclick();assert.equal(writes.length,2);
+});
+
 test('personal home discards stale responses and keeps retry, undo and restore scoped to the active reader',async()=>{
  const choices=[];
  let resolveRequest, mode='late', hidden=false;

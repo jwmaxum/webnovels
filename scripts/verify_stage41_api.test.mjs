@@ -43,16 +43,22 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
       if (path.endsWith('/authors')) return Response.json([{ id: 7, auth_user_id: uid, status: 'APPROVED' }]);
       if (path.endsWith('/admin_users')) return Response.json([]);
 
+      if(path.endsWith('/rpc/reader_set_home_genres')){
+        assert.equal(body.p_user,uid);assert.deepEqual(Object.keys(body).sort(),['p_genres','p_user']);
+        assert.ok(Array.isArray(body.p_genres));return Response.json({saved:true,secret:'omit'});
+      }
       if(path.endsWith('/rpc/reader_personal_home')){
         assert.deepEqual(body,{p_user:uid,p_webtoon:false});
         return Response.json({
           recent:[{id:'7',title:'Saved',episode:4,percent:59,newEpisode:6,unread:2,cover_image:'/images/seven.webp',secret:1}],
           updates:[{id:'10',title:'Next',episode:3,unread:1,cover_image:'https://untrusted.test/image'}],
-          works:[{id:'12',title:'Suggestion',genre:'Adventure',weight:5}],hiddenCount:1,privateRows:['private']
+          launches:[{id:'14',title:'New',author:'Pen',releasedAt:'2026-12-12T12:00:00Z',userId:uid}],
+          upcoming:[{id:'16',title:'Later',schedule:{at:'2027-01-01T04:00:00Z',estimated:true,zone:'UTC',weekdays:[5],draft:'private'}}],
+          genres:['adventure'],works:[{id:'12',title:'Suggestion',genre:'adventure',reason:'preferred',weight:5}],hiddenCount:1,privateRows:['private']
         });
       }
       if(path.endsWith('/rpc/reader_catalog_translations')){
-        assert.deepEqual(body.p_work_ids,['7','10','12']);
+        assert.deepEqual(body.p_work_ids,['7','10','14','16','12']);
         return Response.json({works:[{id:'7',locale:'ja',sourceLocale:'en',sourceTitle:'Saved',title:'保存'}],episodes:[]});
       }
       if(path.endsWith('/rpc/reader_library_state')){
@@ -155,9 +161,19 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
     recent:[{id:'7',title:'Saved',episode:4,percent:59,newEpisode:6,unread:2,cover_image:'/images/seven.webp',
       localization:{locale:'ja',sourceLocale:'en',title:'保存'}}],
     updates:[{id:'10',title:'Next',episode:3,unread:1,cover_image:null}],
-    works:[{id:'12',title:'Suggestion',genre:'Adventure',cover_image:null}],hiddenCount:1
+    launches:[{id:'14',title:'New',author:'Pen',releasedAt:'2026-12-12T12:00:00Z',cover_image:null}],
+    upcoming:[{id:'16',title:'Later',cover_image:null,schedule:{at:'2027-01-01T04:00:00Z',estimated:true,zone:'UTC',weekdays:[5]}}],
+    genres:['adventure'],works:[{id:'12',title:'Suggestion',genre:'adventure',reason:'preferred',cover_image:null}],hiddenCount:1
   });
   assert.equal((await library('home?userId=other')).status,400);
+  const genres=(body,origin='https://app.test',auth=true)=>api(new Request('https://app.test/api/v2/entitlements/home-genres',{
+    method:'POST',headers:{Origin:origin,...(auth?{Authorization:'Bearer a.b.c'}:{}),'Content-Type':'application/json'},body:JSON.stringify(body)
+  }),baseEnv);
+  assert.equal((await genres({genres:[]},undefined,false)).status,401);
+  assert.equal((await genres({genres:[]},'https://other.test')).status,403);
+  for(const invalid of [{},{userId:uid,genres:[]},{genres:['ads']},{genres:['romance','romance']},{genres:[null]},{genres:'romance'}])
+    assert.equal((await genres(invalid)).status,400);
+  for(const valid of [[],['fantasy','slice of life']])assert.deepEqual(await (await genres({genres:valid})).json(),{saved:true});
   const dismiss=body=>api(new Request('https://app.test/api/v2/entitlements/suggestion-choice',{
     method:'POST',headers:{Origin:'https://app.test',Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:JSON.stringify(body)
   }),baseEnv);

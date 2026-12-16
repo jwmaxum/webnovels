@@ -841,3 +841,96 @@ test('personal home prioritizes actual reading, groups new releases and never re
   assert.deepEqual((await home()).works,[]);
  }finally{await db.exec('rollback');}
 });
+
+test('discovery home uses followed debuts, scoped preferences, transparent genre signals and real release slots',async()=>{
+ const sql=await readFile(new URL('../database/launch/109_reader_discovery_home.sql',import.meta.url),'utf8');
+ const browse=await readFile(new URL('../database/launch/104_browse_keywords.sql',import.meta.url),'utf8');
+ await db.exec(browse.slice(0,browse.indexOf('-- Change predicates'))+'commit;');
+ await db.exec(sql);await db.exec(sql);
+ const home=(u=reader)=>query('select public.reader_personal_home($1,false) result',[u]);
+ const save=(genres,u=reader)=>query('select public.reader_set_home_genres($1,$2::text[]) result',[u,genres]);
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query('select recommendation_genres from authoring.reader_home_preferences'),/permission denied/);
+   if(role!=='service_role'){
+    await assert.rejects(save(['fantasy']),/permission denied/);
+    await assert.rejects(home(),/permission denied/);
+   }else{
+    assert.equal((await save([],null)).status,403);
+    assert.equal((await save(['romance','romance'])).status,400);
+    assert.equal((await save(['invalid'])).status,400);
+    assert.equal((await save([null])).status,400);
+    assert.equal((await save([])).saved,true);
+   }
+  }finally{await db.exec('reset role');}
+ }
+ await db.exec('begin');
+ try{
+  // An unread title with no grants from the earlier purchase tests.
+  const creation=await query("select public.creator_works($1,'create',null,$2,$3) result",[admin,j({title:'Debut',contentType:'NOVEL'}),uid()]);
+  const work=String(novelWorkId),other=String(creation.work.id),first=uid();
+  await db.query("update public.works set description='Intro',genre=array['판타지'] where id=$1",[other]);
+  await db.query('update authoring.work_state set rating_confirmed=true,ai_confirmed=true where work_id=$1',[other]);
+  await query("select public.creator_drafts($1,'save',$2,$3,$4,$5) result",[admin,other,first,j({title:'Opening',content:'Opening text '.repeat(30),authorComment:'',expectedRevision:'0'}),uid()]);
+  const opened=await query("select public.creator_publications_v18($1,'publish',$2,$3,null,$4,$5) result",[admin,other,first,j({revision:'1',episodeNumber:1,mode:'NOW',rightsConfirmed:true}),uid()]);
+  assert.ok(opened.publication,opened.error);
+  await db.exec('delete from authoring.reader_progress;delete from authoring.reader_subscriptions;delete from authoring.reader_favorites;delete from authoring.collection_releases;delete from authoring.dismissed_suggestions');
+  await db.query("update public.works set rating='ALL',genre=array['로맨스 판타지'],is_completed=false where id in ($1,$2)",[work,other]);
+  await db.query("insert into authoring.reader_preferences(user_id,settings) values($1,$2) on conflict(user_id) do update set settings=excluded.settings",[reader,j({fontSize:18})]);
+  assert.equal((await save(['romance','horror'])).saved,true);
+  assert.deepEqual((await home()).genres,['romance','horror']);
+  assert.deepEqual((await home(admin)).genres,[]);
+  assert.deepEqual(await query('select settings result from authoring.reader_preferences where user_id=$1',[reader]),{fontSize:18});
+  const pick=(await home()).works.find(w=>w.id===other);
+  assert.equal(pick?.reason,'preferred');assert.equal(pick.genre,'romance');
+  await db.query("insert into authoring.reader_subscriptions(user_id,author_id,created_at) select $1,author_id,now()-interval '40 days' from public.works where id=$2",[reader,other]);
+  await db.query("insert into authoring.collection_releases(episode_id,work_id,released_at) select id,work_id,now()-interval '2 days' from public.episodes where work_id=$1 and episode_number=1",[other]);
+  const followed=await home();
+  assert.deepEqual(followed.launches.map(x=>x.id),[other]);assert.ok(followed.launches[0].author);
+  assert.ok(!followed.works.some(x=>x.id===other));
+  assert.deepEqual((await home(admin)).launches,[]);
+  await db.exec("update authoring.collection_releases set released_at=now()-interval '31 days'");
+  assert.deepEqual((await home()).launches,[]);
+  await db.exec("update authoring.collection_releases set released_at=now()-interval '1 day';update authoring.reader_subscriptions set created_at=now()");
+  assert.deepEqual((await home()).launches,[]);
+  await save([]);
+  assert.deepEqual((await home()).genres,[]);
+  assert.equal((await home()).works.find(x=>x.id===other)?.reason,'owned');
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress) values($1,$2,$3,42)",[admin,work,epIds.get(1)]);
+  const recent=async()=>(await home(admin)).recent[0];
+  assert.equal((await home(admin)).works.find(w=>w.id===other)?.reason,'reading');
+  await db.query('insert into authoring.reader_favorites(user_id,work_id) values($1,$2)',[admin,work]);
+  assert.equal((await home(admin)).works.find(w=>w.id===other)?.reason,'favorite');
+  assert.equal((await recent()).schedule,undefined);
+  await db.query("insert into authoring.work_recurring_schedules(work_id,weekdays,publish_time_hm,updated_by) values($1,'{1,5}','22:00',$2)",[work,admin]);
+  const estimate=(await recent()).schedule;
+  assert.deepEqual(estimate.weekdays,[1,5]);assert.equal(estimate.zone,'Asia/Seoul');
+  assert.equal(estimate.estimated,true);assert.equal(new Date(estimate.at).getUTCHours(),13);
+  const draft=uid(),dueAt=new Date(Date.now()+86400000).toISOString();
+  const n=await query('select max(episode_number)+1 result from public.episodes where work_id=$1',[work]);
+  await query("select public.creator_drafts($1,'save',$2,$3,$4,$5) result",[admin,work,draft,j({title:'Private schedule',content:'Private text '.repeat(35),authorComment:'',expectedRevision:'0'}),uid()]);
+  const scheduled=await query("select public.creator_publications_v18($1,'publish',$2,$3,null,$4,$5) result",[admin,work,draft,j({revision:'1',episodeNumber:n,mode:'SCHEDULED',rightsConfirmed:true,dueAt,displayTimezone:'UTC'}),uid()]);
+  assert.ok(scheduled.publication,scheduled.error);
+  const live=await recent();
+  assert.equal(live.schedule.estimated,false);assert.equal(Date.parse(live.schedule.at),Date.parse(dueAt));
+  assert.doesNotMatch(j(live),/Private|version_id|draft_id/);
+  await db.query("update authoring.schedules set status='CANCELLED' where episode_id=$1",[scheduled.publication.episodeId]);
+  assert.equal((await recent()).schedule.estimated,true);
+  await db.exec('update authoring.work_recurring_schedules set enabled=false');
+  assert.equal((await recent()).schedule,undefined);
+  await db.query("insert into authoring.work_recurring_schedules(work_id,weekdays,publish_time_hm,updated_by,display_timezone) values($1,'{0}','08:00',$2,'UTC')",[other,admin]);
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress) values($1,$2,$3,100)",[reader,other,opened.publication.episodeId]);
+  await db.exec("update authoring.reader_subscriptions set created_at=now()-interval '4 days'");
+  const caught=await home();
+  assert.deepEqual(caught.recent,[]);assert.deepEqual(caught.launches,[]);
+  assert.deepEqual(caught.upcoming.map(x=>x.id),[other]);
+  assert.equal(caught.upcoming[0].schedule.zone,'UTC');
+  assert.equal(new Date(caught.upcoming[0].schedule.at).getUTCDay(),0);
+  await db.query('update authoring.work_state set trashed_at=now() where work_id=$1',[other]);
+  assert.deepEqual((await home()).upcoming,[]);
+  await db.exec('update authoring.work_recurring_schedules set enabled=true');
+  await db.query('update public.works set is_completed=true where id=$1',[work]);
+  assert.equal((await recent()).schedule,undefined);
+ }finally{await db.exec('rollback');}
+});

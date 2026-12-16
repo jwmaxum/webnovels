@@ -31,6 +31,21 @@
     homeEpisode:['Episode {n}','{n}화','第{n}話','第{n}章','الحلقة {n}'],
     newCount:['{n} new','새 회차 {n}개','新着{n}話','更新 {n} 章','جديد · {n}'],
     favoritesLink:['Favorites','관심 작품','お気に入り','收藏作品','المفضلة'],
+    launches:['New from authors you follow','구독 작가 신작','フォロー中の作家の新作','关注作家的新作','جديد المؤلفين الذين تتابعهم'],
+    followingLink:['Following','구독 작가','フォロー中','关注的作家','المؤلفون المتابَعون'],
+    upcoming:['Next releases','다음 공개 일정','次回の更新','下次更新','الإصدارات القادمة'],
+    weekly:['Weekly','연재','毎週','每周','أسبوعيًا'],
+    scheduled:['Scheduled','공개 예정','公開予定','定时发布','مجدول'],
+    estimated:['Estimated','예상','更新予想','预计','متوقع'],
+    editTaste:['Genre preferences','추천 장르 설정','ジャンル設定','推荐偏好','تفضيلات الأنواع'],
+    tasteHint:['Show these genres first. Leave all unchecked for automatic picks.','선택한 장르를 먼저 추천합니다. 모두 해제하면 자동 추천으로 돌아갑니다.','選んだジャンルを優先します。すべて外すと自動でおすすめします。','优先推荐所选类型。全部取消后恢复自动推荐。','نعرض الأنواع المحددة أولًا. ألغِ كل الخيارات للعودة إلى التوصيات التلقائية.'],
+    clearTaste:['Clear selection','모두 해제','すべて外す','全部取消','إلغاء تحديد الكل'],
+    noPicks:['Choose genres or start reading to find new works here.','장르를 선택하거나 작품을 읽으면 이곳에서 새 작품을 추천합니다.','ジャンルを選ぶか作品を読むと、おすすめが表示されます。','选择类型或开始阅读，发现更多作品。','اختر أنواعًا أو ابدأ القراءة لاكتشاف أعمال جديدة.'],
+    emptyTaste:['No new matches yet. Try adding a genre.','아직 새 추천작이 없습니다. 장르를 추가해 보세요.','新しい候補はありません。ジャンルを追加してみてください。','暂无新的匹配作品。请尝试添加其他类型。','لا توجد اقتراحات جديدة بعد. جرّب إضافة نوع آخر.'],
+    whyPreferred:['You chose {genre}','직접 선택한 장르 · {genre}','選択したジャンル · {genre}','你选择了{genre}','اخترت هذا النوع · {genre}'],
+    whyReading:['You read {genre}','읽은 작품과 같은 장르 · {genre}','読んだ作品と同じジャンル · {genre}','与你读过的作品同类 · {genre}','من قراءاتك · {genre}'],
+    whyFavorite:['{genre} is in your favorites','관심 작품과 같은 장르 · {genre}','お気に入りと同じジャンル · {genre}','与收藏作品同类 · {genre}','من أنواع أعمالك المفضلة · {genre}'],
+    whyOwned:['Like {genre} in your library','보유 회차와 같은 장르 · {genre}','本棚の作品と同じジャンル · {genre}','与你书架中的作品同类 · {genre}','من أنواع أعمال مكتبتك · {genre}'],
     homeError:['Could not load your reading list.','독서 목록을 불러오지 못했습니다.','読書リストを読み込めませんでした。','无法加载阅读列表。','تعذّر تحميل قائمة القراءة.'],
     alerts:['Work alerts','작품 알림','作品通知','作品通知','إشعارات العمل'],
     on:['On','켜짐','オン','开启','مفعلة'],off:['Off','꺼짐','オフ','关闭','متوقفة'],
@@ -127,10 +142,82 @@
   }
   const episodeText = n => t('homeEpisode').replace('{n}', num(n));
   const freshText = work => t('newCount').replace('{n}', num(work.unread));
+  const genreLabels = {
+    romance:'romance', fantasy:'fantasy', 'slice of life':'sliceOfLife',
+    adventure:'adventure', mystery:'mystery', horror:'horror'
+  };
+  function genreName(code) {
+    const key = 'static.' + genreLabels[code];
+    const translated = window.ReaderI18n?.t?.(key);
+    return translated && translated !== key ? translated : code[0].toUpperCase() + code.slice(1);
+  }
+  function renderRelease(info, schedule) {
+    const {at,estimated,weekdays,zone} = schedule;
+    if (weekdays.length) {
+      // The author's calendar uses Sunday = 0. Format in its declared zone.
+      const format = new Intl.DateTimeFormat(locale(), {weekday:'short', timeZone:'UTC'});
+      const days = weekdays.map(d => format.format(Date.UTC(2023,0,1+d)));
+      add(info, 'span', t('weekly') + ' · ' + days.join(' · '), 'personal-weekdays');
+    }
+    const date = new Intl.DateTimeFormat(locale(), {
+      timeZone:zone, month:'short', day:'numeric', weekday:'short', hour:'numeric', minute:'2-digit'
+    }).format(new Date(at));
+    const line = add(info, 'time', t(estimated ? 'estimated' : 'scheduled') + ' · ' + date + ' ', 'personal-release');
+    line.dateTime = at;
+    add(line, 'bdi', zone === 'UTC' ? 'UTC' : 'KST');
+  }
+
+  function genreEditor(section, controls, selected, commit) {
+    const caption = t('editTaste') + (selected.length ? ' (' + num(selected.length) + ')' : '');
+    const toggle = action(controls, caption, () => show(panel.hidden));
+    const panel = add(section, 'div', '', 'taste-panel');
+    panel.id = 'homeGenreEditor';
+    panel.hidden = true;
+    toggle.setAttribute('aria-controls', panel.id);
+    toggle.setAttribute('aria-expanded', 'false');
+    const group = add(panel, 'fieldset', '', 'taste-options');
+    add(group,'legend',t('tasteHint'));
+    const inputs = Object.keys(genreLabels).map(code => {
+      const label = add(group, 'label', '');
+      const input = add(label,'input','');
+      input.type = 'checkbox';
+      input.value = code;
+      input.checked = selected.includes(code);
+      add(label, 'span', genreName(code));
+      return input;
+    });
+    const actions = add(panel, 'div', '', 'taste-actions');
+    const error = add(panel,'div','','taste-error');
+    error.setAttribute('role','alert');
+    const save = action(actions, t('save'), async () => {
+      const genres = inputs.filter(input => input.checked).map(input => input.value);
+      error.textContent = '';
+      group.disabled = save.disabled = cancel.disabled = clear.disabled = toggle.disabled = true;
+      try { await commit(genres); }
+      catch { error.textContent = t('saveError'); }
+      finally { group.disabled = save.disabled = cancel.disabled = clear.disabled = toggle.disabled = false; }
+    }, true);
+    const cancel = action(actions, t('cancel'), () => show(false));
+    const clear = action(actions, t('clearTaste'), () => { for (const input of inputs) input.checked = false; });
+    function show(open) {
+      panel.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      if (!open) {
+        error.textContent = '';
+        for (const input of inputs) input.checked = selected.includes(input.value);
+        toggle.focus?.();
+      }
+    }
+    panel.onkeydown = event => {
+      if (event.key === 'Escape' && !save.disabled) { event.preventDefault(); show(false); }
+    };
+    return toggle;
+  }
   function homeCard(grid, work, key, current) {
     const pick = key === 'works', fresh = key === 'updates' || work.episode === work.newEpisode;
     const card = add(grid, 'article', '', 'personal-card');
-    const path = pick ? '/works/' + work.id : '/read/' + work.id + '/' + work.episode;
+    const path = key === 'recent' || key === 'updates'
+      ? '/read/' + work.id + '/' + work.episode : '/works/' + work.id;
     const link = homeLink(card, path, '', 'personal-work', current);
     homeCover(link, work);
     const info = add(link, 'div', '', 'personal-info');
@@ -139,7 +226,16 @@
     heading.dir = 'auto';
     if (work.localization?.locale === locale()) heading.lang = work.localization.locale;
     if (pick) {
-      add(info, 'span', window.ReaderI18n?.t?.(work.genre) || work.genre, 'personal-genre').dir = 'auto';
+      const reasons = {preferred:'whyPreferred', favorite:'whyFavorite', owned:'whyOwned', reading:'whyReading'};
+      const genre = genreName(work.genre);
+      const reason = reasons[work.reason];
+      add(info, 'span', reason ? t(reason).replace('{genre}', genre) : genre, 'personal-genre');
+    } else if (key === 'launches') {
+      add(info,'bdi',work.author,'personal-pen');
+      const when = new Intl.DateTimeFormat(locale(), {month:'short',day:'numeric'}).format(new Date(work.releasedAt));
+      add(info,'time',when,'personal-debut').dateTime = work.releasedAt;
+    } else if (key === 'upcoming') {
+      renderRelease(info, work.schedule);
     } else {
       const episode = episodeText(work.episode);
       const meta = fresh ? episode + ' · ' + freshText(work) : episode + ' · ' + num(work.percent) + '%';
@@ -150,6 +246,7 @@
         bar.value = work.percent;
         bar.setAttribute('aria-hidden', 'true');
       }
+      if (work.schedule) renderRelease(info, work.schedule);
       if (!fresh && work.newEpisode) {
         const label = freshText(work) + ' · ' + episodeText(work.newEpisode);
         const jump = homeLink(card, '/read/' + work.id + '/' + work.newEpisode, label, 'personal-jump', current);
@@ -163,7 +260,7 @@
     const box=document.getElementById('personalReaderHome');
     if(box?.id==='personalReaderHome'){box.replaceChildren();box.hidden=true;box.removeAttribute?.('aria-busy');}
   }
-  function home(undo = null, refocus = false) {
+  function home(undo = null, refocus = false, savedGenres = false) {
     clearHome();
     const box = document.getElementById('personalReaderHome'), user = owner(), ticket = homeTurn;
     const language = locale();
@@ -190,10 +287,13 @@
     return window.WebNovelsAuth.api(url).then(data => {
       if (!current()) return;
       const used = new Set();
-      for (const [key,label] of [['recent','continueReading'],['updates','newFavorites'],['works','picks']]) {
+      let toggle;
+      const groups = [['recent','continueReading'], ['updates','newFavorites'], ['upcoming','upcoming'],
+        ['launches','launches'], ['works','picks']];
+      for (const [key,label] of groups) {
         const picks = key === 'works';
-        const items = data[key].filter(w => !used.has(w.id) && used.add(w.id));
-        if (!items.length && !(picks && (data.hiddenCount || undo))) continue;
+        const items = (data[key] || []).filter(w => !used.has(w.id) && used.add(w.id));
+        if (!items.length && !picks) continue;
         const section = add(box, 'section', '', 'personal-group');
         const header = add(section, 'div', '', 'personal-heading');
         const heading = add(header, 'h2', t(label));
@@ -206,9 +306,21 @@
           status.setAttribute('role', 'status');
           if (undo) choice(controls, t('undo'), {workId:undo,hide:false}, status);
           if (data.hiddenCount) choice(controls, t('resetPicks') + ' (' + num(data.hiddenCount) + ')', {restoreAll:true,hide:false}, status);
+          toggle = genreEditor(section,controls,data.genres || [],async genres => {
+            if (!current() || saving) return;
+            saving = true;
+            try {
+              await window.WebNovelsAuth.api('/api/v2/entitlements/home-genres', {method:'POST',body:JSON.stringify({genres})});
+              if (current()) await home(null, true, true);
+            } finally { saving = false; }
+          });
+          if (savedGenres) status.textContent = t('filed');
+          if (!items.length) add(section,'p',t(data.genres?.length ? 'emptyTaste' : 'noPicks'),'taste-empty');
+        } else if (key === 'launches') {
+          homeLink(header, '/library/authors', t('followingLink'), 'personal-library', current);
         } else if (key === 'recent') {
           homeLink(header, '/library', t('libraryLink'), 'personal-library', current);
-        } else {
+        } else if (key === 'updates') {
           homeLink(header, '/library/favorites', t('favoritesLink'), 'personal-library', current);
         }
         if (!items.length) continue;
@@ -219,7 +331,8 @@
         }
       }
       box.hidden = !box.children.length;
-      if (refocus) box.querySelector?.('.pick-controls button, .personal-card button, .personal-work')?.focus();
+      if (savedGenres) toggle?.focus?.();
+      else if (refocus) box.querySelector?.('.pick-controls button, .personal-card button, .personal-work')?.focus();
     }).catch(() => {
       if (!current()) return;
       box.replaceChildren();
