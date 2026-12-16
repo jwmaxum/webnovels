@@ -529,6 +529,16 @@
         { created: date(work.createdAt), first: date(work.firstPublishedAt), latest: date(work.lastPublishedAt) })
     };
     for (const [key, value] of Object.entries(text)) localized($(key), value);
+    const author = $('detailAuthor'), authorId = String(work.authorId || work.author_id || '');
+    if (author && /^[1-9]\d{0,18}$/.test(authorId) && window.ReaderNavigator?.enabled()) {
+      const path = '/authors/' + authorId;
+      author.setAttribute('href',path);
+      author.onclick = event => {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button>0) return;
+        event.preventDefault();
+        if (String(work.id)===detailId) window.navigateTo(path);
+      };
+    }
     localized($('detailTitle'), () => copy().titleLanguage || work.originalLanguage || 'ko', 'lang');
     localized($('detailDescription'), () => copy().description ? copy().descriptionLanguage || work.originalLanguage || 'ko' : '', 'lang');
     if ($('detailCoverImg')) {
@@ -615,6 +625,10 @@
     $('detailExplore')?.replaceChildren();
     window.WorkShare?.reset();
     ['detailTitle','detailAuthor','detailGenreBadge','detailRatingBadge','detailAiBadge','detailDescription','detailDates','detailPublicationStatus','detailContentType'].forEach(key => localized($(key), ''));
+    if ($('detailAuthor')) {
+      $('detailAuthor').removeAttribute('href');
+      $('detailAuthor').onclick = null;
+    }
     if ($('detailLanguages')) $('detailLanguages').hidden=true;
     if ($('detailOriginalLanguage')) $('detailOriginalLanguage').hidden = true;
     localized($('detailEpisodesHeading'), '공개 회차');

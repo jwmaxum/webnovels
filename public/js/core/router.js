@@ -132,6 +132,7 @@ function switchWebNovelsView(viewId, activeLink, shouldPushState = true, options
   window.ReaderDisplay?.leave(viewId);
   window.ReaderSession?.leave(viewId);
   window.ReaderDiscovery?.leave(viewId);
+  if (viewId !== 'view-author-profile') window.ReaderNavigator?.leaveProfile?.();
   if (!window.ReaderDiscovery?.active() && (viewId === 'view-home' || viewId === 'view-discover') && window.WEBNOVELS_CONFIG?.authorPublishEnabled)
     window.refreshReaderCatalog?.().catch(() => {});
 
@@ -290,6 +291,12 @@ function resolveRoute(pathname, isInitial = false) {
 
   if(parts[0]==='wallet'){switchWebNovelsView('view-wallet',null,false);window.LiveCommerce?.render(document.getElementById('liveCommerceReader'),{isCurrent:()=>window.currentActiveView==='view-wallet'});window.CryptoWalletTopup?.render?.(document.getElementById('cryptoTopupPanel'),{isCurrent:()=>window.currentActiveView==='view-wallet'});return;}
 
+  // Plural /authors is public. The existing /author alias still enters the studio.
+  if (parts[0] === 'authors' && parts.length === 2 && /^[1-9]\d{0,18}$/.test(parts[1])) {
+    switchWebNovelsView('view-author-profile', null, false);
+    return window.ReaderNavigator?.profile(parts[1], route.searchParams.get('filter'));
+  }
+
   // 3. 작품 상세 경로 (/works/:id)
   if (parts[0] === 'works') {
     const workId = parts[1] || '';
@@ -424,6 +431,8 @@ function openAccountHome({ restore = false } = {}) {
     return resolveRoute(currentPath, true);
   if (!actor) return;
 
+  if (actor.reader && /^\/authors\/[1-9]\d{0,18}\/?$/.test(route.pathname))
+    return resolveRoute(currentPath, true);
   const requestedPath = route.pathname === '/' && /^#(?:creator|author|admin)$/i.test(route.hash)
     ? '/' + route.hash.slice(1).toLowerCase() : route.pathname;
   const requestedPortal = (/^\/(?:creator|author)(?:\/|$)/i.test(requestedPath) && actor.author) ||

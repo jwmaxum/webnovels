@@ -89,3 +89,14 @@ test('genre and section navigation use shareable discovery filters rather than l
   app.context.scrollToSection('completedWorksSection'); assert.equal(new URLSearchParams(app.queries.at(-1)).get('status'), 'COMPLETED');
   assert.equal(app.queries.length, 5); assert.equal(app.legacyRefreshes(), 0);
 });
+
+test('public author URLs open a reader profile without loading the studio alias',()=>{
+ const f=fixture(), calls=[];
+ f.context.ReaderNavigator={profile:(id,filter)=>calls.push([id,filter])};
+ f.context.navigateTo('/authors/9007199254740993?filter=completed');
+ assert.equal(f.context.currentActiveView,'view-author-profile');
+ assert.deepEqual(calls,[['9007199254740993','completed']]);
+ f.context.openAccountHome({restore:true});
+ assert.equal(calls.length,2);
+ f.context.navigateTo('/authors/foo');assert.equal(calls.length,2);
+});

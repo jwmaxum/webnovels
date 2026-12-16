@@ -270,10 +270,11 @@ test('Following loads only the selected author, paginates, and ignores responses
   toggle.onclick();await tick();
   assert.equal(toggle.getAttribute('aria-expanded'),'true');
   assert.match(section.textContent,/<img>Web novel/);
-  const [grid,,pager]=section.children[1].children;
+  assert.equal(section.children[1].href,'/authors/9007199254740993');
+  const [grid,,pager]=section.children[2].children;
   await pager.children[0].onclick();
   assert.equal(grid.children.length,2);assert.match(section.textContent,/TwoWebtoon/);
-  grid.children[1].onclick(click);assert.deepEqual(paths,['/works/7']);
+  grid.children[1].children[0].onclick(click);assert.deepEqual(paths,['/works/7']);
 });
 
 test('episode tools switch between five languages, including Arabic, and guests never see private filters',async()=>{
@@ -288,4 +289,88 @@ test('episode tools switch between five languages, including Arabic, and guests 
     assert.ok(tools.children[0].children[0].getAttribute('aria-label'));
     assert.equal(tools.children[2].getAttribute('role'),'status');
   }
+});
+
+const authorPage=(extra={})=>({id:'12',name:'<pen>',bio:'A writer',counts:{all:2,new:1,ongoing:1,completed:1},
+  works:[{id:'10',title:'Novel',type:'NOVEL',episodes:9,fresh:true,debut:true},
+    {id:'8',title:'Cartoon',type:'WEBTOON',episodes:4,finished:true,firstUnread:3,unread:2}],next:null,...extra});
+
+test('the detail byline preserves the full author ID and clears stale links',async()=>{
+  const app=await navigationFixture(()=>page([1]));
+  const paths=[];app.context.navigateTo=path=>paths.push(path);
+  await app.ui.detail('10');
+  const name=app.nodes.detailAuthor;
+  assert.equal(name.getAttribute('href'),'/authors/9007199254740993');
+  name.onclick({ctrlKey:true});assert.equal(paths.length,0);
+  name.onclick(click);assert.deepEqual(paths,['/authors/9007199254740993']);
+  await app.ui.detail('missing');assert.equal(name.getAttribute('href'),null);
+});
+
+test('profile filters use shareable paths and current reader status, with separate work and episode links',async()=>{
+  let following=true;
+  const {context:c,nodes:n}=await navigationFixture(p=>{
+    assert.equal(p.get('authorId'),'12');
+    return authorPage({following,followWorkId:'10'});
+  });
+  const root=n.authorCatalog=new Element(), paths=[];
+  c.currentActiveView='view-author-profile';c.navigateTo=path=>paths.push(path);
+  let mutations=0;
+  c.ReaderHub={active:()=>true,change:async(key,ids,data)=>{
+    assert.equal(key,'subscribe');assert.equal(ids.workId,'10');
+    mutations++;following=data.enabled;return {enabled:following};
+  }};
+  await c.ReaderNavigator.profile('12','new');
+  const [head,tabs,hint,grid]=root.children;
+  assert.match(head.textContent,/A writer/);assert.match(head.textContent,/<pen>/);
+  assert.match(hint.textContent,/30/);
+  assert.deepEqual(tabs.children.map(a=>a.href),['/authors/12','/authors/12?filter=new','/authors/12?filter=ongoing','/authors/12?filter=completed']);
+  assert.equal(tabs.children[1].getAttribute('aria-current'),'page');
+  assert.match(grid.textContent,/New since you followed/);
+  const [work,ep]=grid.children[1].children;
+  work.onclick(click);ep.onclick(click);
+  assert.deepEqual(paths,['/works/8','/read/8/3']);
+  const follow=head.children.find(x=>x.className==='author-identity').children.at(-1);
+  await Promise.all([follow.onclick(),follow.onclick()]);
+  assert.equal(mutations,1);assert.equal(following,false);assert.match(root.textContent,/You unfollowed/);
+});
+
+test('public profile switches languages, handles missing authors and cancels late responses',async()=>{
+  const {context:c,nodes:n}=await navigationFixture(()=>{throw Error('no private route');});
+  const root=n.authorCatalog=new Element();
+  c.currentActiveView='view-author-profile';c.WebNovelsAuth.getActor=()=>null;
+  c.fetch=async()=>ok(authorPage({works:[]}));
+  for(const [locale,label] of Object.entries({en:'Author profile',ko:'작가 프로필',ja:'作家プロフィール','zh-Hans':'作者主页',ar:'الملف الشخصي للكاتب'})){
+    c.ReaderI18n={locale:()=>locale};
+    await c.ReaderNavigator.profile('12','all');assert.ok(root.textContent.includes(label));
+  }
+  c.ReaderI18n={locale:()=>'en'};
+  const delayed=deferred();
+  c.fetch=()=>delayed.promise;const pending=c.ReaderNavigator.profile('12','new');
+  c.fetch=async()=>new Response(null,{status:404});
+  await c.ReaderNavigator.profile('99',null);delayed.resolve(ok(authorPage()));await pending;
+  assert.match(root.textContent,/No public profile/);assert.doesNotMatch(root.textContent,/A writer/);
+  c.ReaderNavigator.leaveProfile();assert.equal(root.children.length,0);
+});
+
+test('Following loads one badge summary on activation, keeps it after name search and guards account switches',async()=>{
+  const {context:c}=await navigationFixture(()=>authorPage());
+  const list=new Element();let loads=0;
+  c.WebNovelsAuth.api=async path=>{
+    assert.equal(path,'/api/v2/entitlements/following-updates');loads++;
+    return {updates:[{authorId:'12',debuts:2,unread:3}]};
+  };
+  const nav=c.ReaderNavigator, bind=nav.followingBadges(()=>true,2);
+  const row=id=>nav.author(list,{name:'Author',authorId:id},()=>true,bind);
+  const a=row('12'), b=row('13');
+  assert.equal(loads,0);
+  await nav.showFollowing();await nav.showFollowing();
+  assert.equal(loads,1);assert.match(a.textContent,/New works · 2/);assert.match(a.textContent,/unread episodes · 3/);
+  assert.doesNotMatch(b.textContent,/New works/);assert.match(row('12').textContent,/New works/);
+  const late=deferred();
+  c.WebNovelsAuth.api=()=>late.promise;
+  const next=nav.followingBadges(()=>true,1);
+  const old=nav.author(list,{name:'Old',authorId:'12'},()=>true,next);
+  const pending=nav.showFollowing();c.WebNovelsAuth.getActor=()=>null;
+  late.resolve({updates:[{authorId:'12',debuts:4,unread:2}]});await pending;
+  assert.doesNotMatch(old.textContent,/New works/);
 });

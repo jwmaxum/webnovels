@@ -451,6 +451,7 @@
   // Either the tab or its member data may arrive first.
   function revealSavedRow(selectedTab) {
     restorePosition(selectedTab);
+    if (selectedTab==='authors') window.ReaderNavigator?.showFollowing?.();
     if (selectedTab === 'continue' && window.location?.search === '?filter=updates') {
       const inbox = document.getElementById('readerNotificationsPanel');
       if (inbox && !inbox.hidden) {
@@ -474,6 +475,7 @@
 
   function authorList(container, subscriptions, valid, markSaved) {
     const input = searchInput('authors');
+    const badges = window.ReaderNavigator?.followingBadges?.(valid,subscriptions.length);
     if (!subscriptions.length && input) input.value = '';
     function draw(initial) {
       if (!valid()) return;
@@ -483,7 +485,7 @@
       for (const author of subscriptions) {
         if (query && !normalizeSearch(author.name).includes(query)) continue;
         const expandedList = window.ReaderNavigator?.enabled() && /^[1-9]\d{0,18}$/.test(author.authorId);
-        const row = expandedList ? window.ReaderNavigator.author(container,author,valid)
+        const row = expandedList ? window.ReaderNavigator.author(container,author,valid,badges)
           : node('p',author.name,'library-author-card');
         if (!expandedList) container.append(row);
         if (!query) markSaved(row, 'authors', author.authorId, initial);
@@ -785,6 +787,7 @@
   }
   function reset(){
     generation++;renderedLimit=20;savedRow=null;removing=null;
+    window.ReaderNavigator?.resetAuthors?.();
     stopWatchingCovers();
     historyEntries.clear(); returning=null; searchEntry=null;
     prepareSearch(null, null);

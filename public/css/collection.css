@@ -339,3 +339,56 @@ html:has(#readerEpisodeDialog[open]) { overflow:hidden; }
 .transfer-qr summary { cursor:pointer; padding-block:6px; font-weight:700; }
 .transfer-qr img { display:block; width:min(100%,260px); height:auto; image-rendering:pixelated; margin:8px auto; }
 .transfer-qr code { display:block; text-align:center; overflow-wrap:anywhere; }
+
+/* Public author pages share work cards with Following. */
+#view-work-detail #detailAuthor[href] {
+  display:inline-flex; align-items:center; min-block-size:44px; max-inline-size:100%;
+  color:var(--selected-fg,#8f357c); font-weight:600; text-decoration:underline;
+  text-underline-offset:.2em; overflow-wrap:anywhere;
+}
+#authorCatalog { max-inline-size:68rem; overflow-wrap:anywhere; }
+.author-heading { padding-block:12px 18px; }
+.author-identity { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.author-initial {
+  display:grid; place-items:center; border-radius:50%; inline-size:3.5rem; block-size:3.5rem;
+  background:#feeefa; color:#4f1d45; font-size:1.6rem; font-weight:700;
+}
+.author-name { flex:1 1 10rem; min-inline-size:0; }
+.author-name small, .author-hint, .author-status { color:var(--text-secondary); font-size:.9rem; }
+#publicAuthorName { margin:0; line-height:1.25; font-size:clamp(1.35rem,1.1rem + 1vw,2rem); }
+.author-bio { margin-block:14px 0; max-inline-size:68ch; white-space:pre-line; line-height:1.55; }
+.author-hint:empty, .author-status:empty, .author-signals:empty { display:none; }
+.author-hint:not(:empty), .author-status:not(:empty) { margin-block:10px 0; }
+#authorCatalog .btn { min-block-size:44px; height:auto; white-space:normal; }
+#authorCatalog .author-follow[data-following="false"] { background:#8f357c; border-color:#8f357c; color:white; }
+.author-categories { display:flex; flex-wrap:wrap; gap:4px 12px; border-block-end:1px solid var(--border-default); }
+.author-category, .following-profile, .author-episode {
+  display:flex; flex-wrap:wrap; align-items:center; min-block-size:44px; gap:6px; text-decoration:none;
+}
+.author-category { padding:6px 4px; border-block-end:3px solid transparent; color:var(--text-primary); font-weight:600; }
+.author-category span { font-size:.87em; font-variant-numeric:tabular-nums; }
+.author-category[aria-current] { border-color:#8f357c; color:#8f357c; }
+.author-catalog-grid {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr)); gap:12px;
+  margin-block-start:16px;
+}
+.author-book { display:flex; flex-direction:column; min-inline-size:0; background:var(--bg-elevated); border:1px solid var(--border-default); border-radius:10px; }
+.author-book .following-work { flex:1; min-inline-size:0; }
+.author-catalog-grid .following-work { padding:12px; align-items:start; }
+.author-catalog-grid .following-work img { inline-size:clamp(4rem,26%,5.5rem); height:auto; aspect-ratio:2/3; }
+.author-book .following-work strong { font-size:1rem; line-height:1.35; }
+.author-book .following-work small { font-size:.875rem; }
+.author-episode { justify-content:space-between; margin-inline:10px; border-block-start:1px solid var(--border-default); font-size:.875rem; color:#8f357c; }
+.author-episode strong, .following-profile { text-decoration:underline; text-underline-offset:.2em; }
+.author-signals:not(:empty) { display:flex; flex-wrap:wrap; gap:6px; }
+.author-debut, .author-update { padding:3px 7px; border-radius:5px; font-size:.82rem; font-weight:600; justify-self:start; }
+.author-debut { color:#702960; background:#feeefa; }
+.author-update { color:#43318d; background:#f0edff; }
+#view-mypage .following-entry { display:flex; flex-wrap:wrap; align-items:center; background:var(--bg-elevated); border-radius:10px; }
+#view-mypage .following-entry .following-toggle { flex:1 1 13rem; min-inline-size:0; border:0; justify-content:flex-start; }
+#view-mypage .following-toggle .following-label { margin-inline-start:auto; }
+.following-profile { margin-inline:12px; font-size:.875rem; font-weight:600; color:#8f357c; }
+.following-entry .following-books { flex:1 1 100%; min-inline-size:0; }
+#view-work-detail #detailAuthor[href]:focus-visible,
+#authorCatalog :is(a,button):focus-visible { outline:2px solid #8f357c; outline-offset:2px; }
+@media (forced-colors:active) { .author-category[aria-current] { border-color:Highlight; } }

@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
   <link rel="stylesheet" href="/css/compact.css?v=20261214search">
-  <link rel="stylesheet" href="/css/collection.css?v=20261216nav">
+  <link rel="stylesheet" href="/css/collection.css?v=20261216authors">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261215cf01">
   <link rel="stylesheet" href="/css/global-ui.css?v=20261211a">
   <link rel="stylesheet" href="/css/file-picker.css?v=20261211files">
@@ -433,6 +433,10 @@
         </div>
       </section>
 
+      <section id="view-author-profile" class="main-view" aria-labelledby="publicAuthorName">
+        <div class="container section-padding" id="authorCatalog"></div>
+      </section>
+
       <!-- View 3: Work Detail Page (design.md Section 22~25) -->
       <section id="view-work-detail" class="main-view" aria-labelledby="detailTitle">
         <div class="container section-padding">
@@ -458,7 +462,7 @@
                 <span class="badge badge-outline" id="detailAiBadge"></span>
               </div>
               <h1 id="detailTitle" class="detail-title" dir="auto">작품 정보를 불러오는 중</h1>
-              <p class="detail-author" id="detailAuthor">작가 정보 확인 중</p>
+              <a class="detail-author" id="detailAuthor" dir="auto">Loading author…</a>
               <div id="detailRelease" class="journey-calendar"></div>
               <div class="detail-actions">
                 <button class="btn btn-primary btn-lg" id="btnDetailReadFirst" disabled>
@@ -2570,7 +2574,7 @@
   <script src="/js/core/discovery-insights.js?v=20261216tabs"></script>
   <script src="/js/core/work-languages.js?v=20261211bx5"></script>
   <script src="/js/core/role-modules.js?v=20261215cf03"></script>
-  <script src="/js/core/router.js?v=20261216library"></script>
+  <script src="/js/core/router.js?v=20261216authors"></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124"></script>
   <script src="/js/reader/translation-shelf.js?v=1"></script>
@@ -2585,10 +2589,10 @@
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
   <script src="/js/reader/reader-collection.js?v=20261216nav"></script>
   <script src="/js/reader/work-share.js?v=20261211share"></script>
-  <script src="/js/reader/reader-navigator.js?v=20261216nav"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261216nav"></script>
+  <script src="/js/reader/reader-navigator.js?v=20261216authors"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261216authors"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
-  <script src="/js/reader/reader-position.js?v=20261216nav"></script>
+  <script src="/js/reader/reader-position.js?v=20261216authors"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
   <script src="/js/reader/reader.js?v=20261216nav"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261216viewer"></script>

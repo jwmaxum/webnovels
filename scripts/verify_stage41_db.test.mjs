@@ -1079,3 +1079,62 @@ test('episode index uses public numbers, approved titles, per-reader filters and
   assert.ok(!(await books()).works.some(w=>w.id===work));
  }finally{await db.exec('rollback');}
 });
+
+test('public author catalog, follow-only activity, filtered paging and first releases stay scoped',async()=>{
+ const sql=await readFile(new URL('../database/launch/112_reader_author_profiles.sql',import.meta.url),'utf8');
+ // The legacy fixture predates the author profile field.
+ await db.exec('alter table public.authors add column if not exists bio text');
+ await db.exec(sql);await db.exec(sql);
+ const work=String(novelWorkId),other=String(adultWorkId);
+ const author=await query('select author_id::text result from public.works where id=$1',[work]);
+ const profile=(user=null,filter='all',before=null,privateList=false,aid=author)=>
+  query('select public.reader_author_profile($1,$2,false,$3,$4,$5) result',[user,aid,filter,before,privateList]);
+ const updates=(user=reader)=>query('select public.reader_following_updates($1,false) result',[user]);
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query('select * from authoring.followed_activity($1,false,null)',[reader]),/permission denied/);
+   if(role!=='service_role'){
+    await assert.rejects(profile(),/permission denied/);await assert.rejects(updates(),/permission denied/);
+   }else{
+    assert.equal((await profile()).id,author);
+    assert.equal((await updates(null)).status,401);
+   }
+  }finally{await db.exec('reset role');}
+ }
+ await db.exec('begin');
+ try{
+  await db.exec('delete from authoring.reader_progress;delete from authoring.reader_subscriptions;delete from authoring.collection_releases;delete from authoring.reader_alert_settings');
+  await db.query("update public.authors set bio='Public introduction' where id=$1",[author]);
+  const guest=await profile();
+  assert.equal(guest.bio,'Public introduction');
+  assert.ok(!('following' in guest)&&!guest.works.some(w=>w.id===other));
+  assert.equal((await profile(null,'all',null,false,'999999')).status,404);
+  assert.equal((await profile(reader,'all',null,true)).status,404);
+  assert.equal((await profile(null,'bad')).status,400);
+  await db.query("update public.works set is_completed=true,published_at=now()-interval '45 days' where id=$1",[work]);
+  await db.query("update public.works set rating='ALL',is_completed=false,published_at=now()-interval '2 days' where id=$1",[other]);
+  await db.query("insert into authoring.reader_subscriptions(user_id,author_id,created_at) values($1,$2,now()-interval '10 days')",[reader,author]);
+  await db.query("insert into authoring.collection_releases(episode_id,work_id,released_at) select id,work_id,now()-interval '2 days' from public.episodes where work_id=$1 and episode_number=1",[other]);
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress,last_read_at) values($1,$2,$3,76,now()-interval '7 days')",[reader,work,epIds.get(1)]);
+  await db.query("insert into authoring.collection_releases(episode_id,work_id,released_at) values($1,$2,now()-interval '1 day')",[epIds.get(2),work]);
+  await db.query("insert into authoring.collection_releases(episode_id,work_id,released_at) values($1,$2,now()-interval '45 days')",[epIds.get(1),work]);
+  const result=await profile(reader,'all',null,true);
+  assert.equal(result.following,true);assert.equal(result.works.find(w=>w.id===work).firstUnread,2);
+  assert.equal(result.works.find(w=>w.id===other).debut,true);
+  assert.deepEqual((await updates()).updates,[{authorId:author,debuts:1,unread:1}]);
+  assert.deepEqual((await updates(admin)).updates,[]);
+  assert.ok((await profile()).works.every(w=>!('unread' in w)&&!('debut' in w)));
+  assert.ok((await profile(null,'new')).works.every(w=>w.fresh && w.id!==work));
+  assert.ok((await profile(null,'ongoing')).works.some(w=>w.id===other));
+  assert.ok((await profile(null,'completed')).works.some(w=>w.id===work));
+  assert.ok((await profile(null,'all',other)).works.every(w=>BigInt(w.id)<BigInt(other)));
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress,last_read_at) values($1,$2,$3,12,now())",[reader,work,epIds.get(2)]);
+  assert.equal((await updates()).updates[0].unread,0);
+  await db.query("update authoring.work_state set trashed_at=now() where work_id=$1",[other]);
+  assert.deepEqual((await updates()).updates,[]);
+  assert.ok(!(await profile()).works.some(w=>w.id===other));
+  await db.query("update public.authors set status='PENDING' where id=$1",[author]);
+  assert.equal((await profile()).status,404);
+ }finally{await db.exec('rollback');}
+});

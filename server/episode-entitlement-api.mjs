@@ -194,6 +194,68 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     if(!Array.isArray(history?result?.entries:result?.works))fail(503,'DATABASE_UNAVAILABLE');
     return result;
   }
+  if (path === '/api/v2/entitlements/author-profile' || path === '/api/v2/entitlements/following-updates') {
+    if (request.method !== 'GET') fail(405,'METHOD_NOT_ALLOWED');
+    const invalid = () => fail(400,'INVALID_ENTITLEMENT_REQUEST');
+    const unavailable = () => fail(503,'DATABASE_UNAVAILABLE');
+    const count = n => Number.isSafeInteger(n) && n>=0;
+    const positive = n => count(n) && n>0;
+    const webtoon = webtoonEnabled(env);
+    if (path.endsWith('/following-updates')) {
+      if (url.search) invalid();
+      const who = await actor();
+      if (who.reader?.status !== 'ACTIVE') fail(403,'READER_REQUIRED');
+      const data = await rpc('reader_following_updates',{p_user:who.userId,p_webtoon:webtoon});
+      if (data?.status===401) fail(401,'AUTH_REQUIRED');
+      if (!Array.isArray(data?.updates)) unavailable();
+      const updates = data.updates.map(row => {
+        if (!validBigint(row?.authorId) || !count(row.debuts) || !count(row.unread)) unavailable();
+        return {authorId:row.authorId,debuts:row.debuts,unread:row.unread};
+      });
+      return {updates};
+    }
+    const params = url.searchParams;
+    const allowed = ['authorId','filter','before','scope','locale'];
+    if ([...params.keys()].some(k => !allowed.includes(k) || params.getAll(k).length!==1)) invalid();
+    const id = params.get('authorId'), before = params.get('before'), locale = readerLocale(params,fail);
+    const filter = params.get('filter') ?? 'all', scope = params.get('scope') ?? 'public';
+    const keys = ['all','new','ongoing','completed'];
+    if (!validBigint(id) || (before!==null && !validBigint(before)) ||
+        !keys.includes(filter) || !['public','following'].includes(scope)) invalid();
+    const privateList = scope==='following', who = await actor(privateList);
+    if (privateList && who.reader?.status!=='ACTIVE') fail(403,'READER_REQUIRED');
+    const data = await rpc('reader_author_profile',{p_user:who?.userId || null,p_author:id,
+      p_webtoon:webtoon,p_filter:filter,p_before:before,p_followed_only:privateList});
+    if (data?.error) fail([401,403,404].includes(data.status) ? data.status : 503,data.error);
+    if (!Array.isArray(data?.works) || data.works.length>24) unavailable();
+    if (privateList && !data.id && !data.works.length && data.next===null) return {works:[],next:null};
+    if (data.id!==id || typeof data.name!=='string' || !data.name.trim() || typeof data.bio!=='string' ||
+        !validBigint(data.followWorkId) || !keys.every(k=>count(data.counts?.[k])) ||
+        data.counts.all!==data.counts.ongoing+data.counts.completed || data.counts.new>data.counts.all ||
+        (who && typeof data.following!=='boolean') || (privateList && !data.following)) unavailable();
+    const following = Boolean(who?.userId && data.following);
+    let cursor = before;
+    const works = data.works.map(w => {
+      if (!validBigint(w?.id) || (cursor && BigInt(w.id)>=BigInt(cursor)) || typeof w.title!=='string' ||
+          !w.title.trim() || !(w.type==='NOVEL' || (webtoon && w.type==='WEBTOON')) ||
+          !positive(w.episodes) || !['fresh','finished','paused'].every(k=>typeof w[k]==='boolean')) unavailable();
+      cursor = w.id;
+      const item = {id:w.id,title:w.title,type:w.type,cover_image:publicGrowthCover(w.cover_image,env),
+        fresh:w.fresh,finished:w.finished,paused:w.paused,episodes:w.episodes};
+      if (following && w.unread!==undefined) {
+        if (!count(w.unread) || typeof w.debut!=='boolean' ||
+            (w.unread ? !positive(w.firstUnread) : w.firstUnread!==null)) unavailable();
+        Object.assign(item,{debut:w.debut,unread:w.unread,firstUnread:w.firstUnread});
+      }
+      return item;
+    });
+    if (data.next!==null && (works.length!==24 || cursor!==data.next)) unavailable();
+    await attachReaderTranslations({locale,env,rpc,fail,webtoon,works});
+    const counts = Object.fromEntries(keys.map(k=>[k,data.counts[k]]));
+    return {id,name:data.name,bio:data.bio,counts,works,next:data.next,
+      ...(who?.reader?.status==='ACTIVE' ? {following,followWorkId:data.followWorkId} : {})};
+  }
+
   if (path === '/api/v2/entitlements/episodes' || path === '/api/v2/entitlements/followed-works') {
     if (request.method !== 'GET') fail(405,'METHOD_NOT_ALLOWED');
     const params = url.searchParams, followed = path.endsWith('/followed-works');

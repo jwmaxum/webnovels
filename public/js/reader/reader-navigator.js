@@ -20,6 +20,27 @@
     loading: ['Loading…','불러오는 중…','読み込み中…','加载中…','جارٍ التحميل…'],
     error: ['Couldn’t load the list.','목록을 불러오지 못했습니다.','一覧を取得できませんでした。','列表加载失败。','تعذر تحميل القائمة.'],
     retry: ['Try again','다시 시도','再試行','重试','إعادة المحاولة'],
+    profile: ['Author profile','작가 프로필','作家プロフィール','作者主页','الملف الشخصي للكاتب'],
+    viewProfile: ['View profile','프로필 보기','プロフィールを見る','查看主页','عرض الملف الشخصي'],
+    works: ['Works','작품','作品','作品','الأعمال'],
+    new: ['New','신작','新作','新作','جديد'],
+    paused: ['On hiatus','휴재','休載中','暂停更新','متوقف مؤقتًا'],
+    newHelp: ['First published in the last 30 days.','최근 30일 이내 처음 공개된 작품입니다.','過去30日以内に公開された新作です。','过去30天内首次发布的作品。','الأعمال المنشورة لأول مرة خلال آخر 30 يومًا.'],
+    published: ['Episodes · {n}','공개 {n}화','全{n}話','已发布 {n} 集','الحلقات · {n}'],
+    debuts: ['New works · {n}','신작 {n}편','新作 {n}件','新作 {n} 部','أعمال جديدة · {n}'],
+    newUpdates: ['New unread episodes · {n}','미열람 신규 회차 {n}개','未読の新着 {n}話','未读新章节 {n} 集','حلقات جديدة لم تُقرأ · {n}'],
+    startUpdate: ['Open #{n}','{n}화 보기','第{n}話を読む','阅读第{n}集','افتح الحلقة {n}'],
+    newForYou: ['New since you followed','구독 후 신작','フォロー後の新作','关注后的新作','جديد منذ المتابعة'],
+    follow: ['Follow author','작가 구독','フォローする','关注作者','متابعة الكاتب'],
+    following: ['Following','구독 중','フォロー中','已关注','تتابع هذا الكاتب'],
+    unfollow: ['Unfollow author','구독 취소','フォローを解除','取消关注','إلغاء المتابعة'],
+    signIn: ['Sign in to follow','로그인하고 구독하기','ログインしてフォロー','登录后关注','سجّل الدخول للمتابعة'],
+    saved: ['You’re following this author.','작가를 구독했습니다.','フォローしました。','已关注该作者。','تمت متابعة الكاتب.'],
+    removed: ['You unfollowed this author.','구독을 취소했습니다.','フォローを解除しました。','已取消关注。','تم إلغاء المتابعة.'],
+    failed: ['Couldn’t confirm your follow status. Refresh to check.','구독 상태를 확인하지 못했습니다. 새로고침해 주세요.','フォロー状態を確認できません。再読み込みしてください。','无法确认关注状态，请刷新。','تعذّر تأكيد حالة المتابعة. أعد تحميل الصفحة.'],
+    missing: ['No public profile available.','현재 볼 수 있는 공개 프로필이 없습니다.','現在表示できるプロフィールはありません。','暂无可查看的公开主页。','الملف الشخصي غير متاح.'],
+    browse: ['Browse works','작품 탐색','作品を探す','浏览作品','تصفح الأعمال'],
+    noMatches: ['No works in this category.','이 분류에 해당하는 작품이 없습니다.','この分類の作品はありません。','该分类暂无作品。','لا توجد أعمال في هذه الفئة.'],
     books: ['View works','작품 보기','作品を見る','查看作品','عرض الأعمال'],
     collapse: ['Hide works','작품 접기','作品を閉じる','收起作品','إخفاء الأعمال'],
     none: ['No public works available.','현재 볼 수 있는 공개 작품이 없습니다.','閲覧できる公開作品はありません。','暂无可阅读的公开作品。','لا توجد أعمال متاحة للقراءة.'],
@@ -52,7 +73,7 @@
     const url = '/api/v2/entitlements/' + path + '?' + new URLSearchParams({...values,locale:locale()});
     if (account()) return window.WebNovelsAuth.api(url);
     const res = await fetch(url,{cache:'no-store'});
-    if (!res.ok) throw Error('LIST_UNAVAILABLE');
+    if (!res.ok) throw Object.assign(Error('LIST_UNAVAILABLE'),{status:res.status});
     return res.json();
   }
   // Every result page is bounded. The server resolves numeric anchors even across publication gaps.
@@ -229,21 +250,94 @@
   }
   window.addEventListener?.('reader:localechange',() => closeViewer());
 
-  function author(container, entry, valid) {
+  const authorUrl = (id,filter) => '/authors/' + id + (filter && filter!=='all' ? '?filter='+filter : '');
+  function routeLink(parent,cls,path,text,active) {
+    const link = element(parent,'a',cls,text);
+    link.href = path;
+    link.onclick = e => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.button>0) return;
+      e.preventDefault();
+      if (active()) window.navigateTo(path);
+    };
+    return link;
+  }
+
+  // Use one scoped summary when the Following tab becomes active, even after filtering by name.
+  let showUpdates;
+  function followingBadges(valid,count) {
+    const user=account(), language=locale(), rows=new Map();
+    let pending=false, totals;
+    const active=()=>valid() && user===account() && language===locale() && showUpdates===load;
+    function paint(id,node) {
+      node.replaceChildren();
+      const data=totals?.get(String(id));
+      if (data?.debuts) element(node,'span','author-debut',t('debuts',data.debuts));
+      if (data?.unread) element(node,'span','author-update',t('newUpdates',data.unread));
+    }
+    async function load() {
+      if (pending || totals || !active() || !user || !count || !enabled()) return;
+      pending=true;
+      try {
+        const data=await window.WebNovelsAuth.api('/api/v2/entitlements/following-updates');
+        if (!active()) return;
+        totals=new Map(data.updates.map(item=>[item.authorId,item]));
+        for (const [id,node] of rows) paint(id,node);
+      } catch { /* The author list and per-author catalog remain usable. */ }
+      finally { pending=false; }
+    }
+    showUpdates=load;
+    if (document.getElementById('libraryTab-authors')?.classList.contains('active')) void load();
+    return (id,node) => { rows.set(String(id),node);paint(id,node); };
+  }
+
+  function workCard(list,work,active,full=false) {
+    const card=element(list,'article','author-book');
+    const link=routeLink(card,'following-work','/works/'+work.id,'',active);
+    const cover=element(link,'img');
+    cover.width=full?80:44;
+    cover.height=full?120:66;
+    cover.alt='';
+    cover.loading='lazy';
+    cover.referrerPolicy='no-referrer';
+    cover.onerror=()=>{cover.onerror=null;cover.src='/images/cover-placeholder.png';};
+    cover.src=window.getWorkCover?.(work) || '/images/cover-placeholder.png';
+    const info=element(link,'span');
+    const translated=work.localization?.locale===locale() && work.localization.title;
+    const title=element(info,'strong','',translated || work.title);
+    title.dir='auto';
+    if (translated) title.lang=locale();
+    element(info,'small','',t(work.type==='WEBTOON'?'webtoon':'novel')+' · '+t(work.finished?'finished':work.paused?'paused':'ongoing'));
+    if (work.episodes) element(info,'small','',t('published',work.episodes));
+    if (work.debut || (full && work.fresh))
+      element(info,'span','author-debut',t(work.debut?'newForYou':'new'));
+    if (work.unread && work.firstUnread) {
+      const action=routeLink(card,'author-episode','/read/'+work.id+'/'+work.firstUnread,'',active);
+      element(action,'span','',t('newUpdates',work.unread));
+      element(action,'strong','',t('startUpdate',work.firstUnread));
+      action.setAttribute('aria-label',action.textContent+' · '+title.textContent);
+    }
+    return link;
+  }
+
+  function author(container, entry, valid, badges) {
     const section = element(container,'div','following-entry');
     const toggle = element(section,'button','library-author-card following-toggle');
     toggle.type = 'button';
     const name = element(toggle,'bdi','',entry.name);
     name.dir = 'auto';
+    const signals=element(toggle,'span','author-signals');
+    badges?.(entry.authorId,signals);
     const label = element(toggle,'span','following-label',t('books'));
+    const user = account(), language = locale();
+    let turn = 0;
+    const active = () => user===account() && valid() && language===locale() && section.isConnected!==false;
+    routeLink(section,'following-profile',authorUrl(entry.authorId),t('viewProfile'),active)
+      .setAttribute('aria-label',t('viewProfile')+' · '+entry.name);
     const panel = element(section,'div','following-books');
     panel.id = 'followingWorks-' + entry.authorId;
     panel.hidden = true;
     toggle.setAttribute('aria-controls',panel.id);
     toggle.setAttribute('aria-expanded','false');
-    const user = account(), language = locale();
-    let turn = 0;
-    const active = () => user===account() && valid() && language===locale() && section.isConnected!==false;
     const list = element(panel,'div','following-grid');
     const status = element(panel,'div','following-status');
     status.setAttribute('role','status');
@@ -254,34 +348,10 @@
       status.textContent = t('loading');
       pager.replaceChildren();
       try {
-        const result = await request('followed-works',{authorId:entry.authorId,...(before ? {before} : {})});
+        const result = await request('author-profile',{authorId:entry.authorId,scope:'following',...(before ? {before} : {})});
         if (!live()) return;
-        let first;
-        for (const work of result.works) {
-          const link = element(list,'a','following-work');
-          if (!first) first=link;
-          link.href = '/works/' + work.id;
-          link.onclick = e => {
-            if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.button>0) return;
-            e.preventDefault();
-            if (active()) window.navigateTo('/works/' + work.id);
-          };
-          const cover = element(link,'img');
-          cover.width = 44;
-          cover.height = 66;
-          cover.alt = '';
-          cover.loading = 'lazy';
-          cover.referrerPolicy = 'no-referrer';
-          cover.onerror = () => { cover.onerror=null; cover.src='/images/cover-placeholder.png'; };
-          cover.src = window.getWorkCover?.(work) || '/images/cover-placeholder.png';
-          const info = element(link,'span');
-          const translated = work.localization?.locale===language && work.localization.title;
-          const title = element(info,'strong','',translated || work.title);
-          title.dir = 'auto';
-          if (translated) title.lang = language;
-          element(info,'small','',t(work.type==='WEBTOON'?'webtoon':'novel')+' · '+t(work.finished?'finished':'ongoing'));
-        }
-        if (before) first?.focus();
+        const links=result.works.map(work=>workCard(list,work,active));
+        if (before) links[0]?.focus();
         status.textContent = list.children.length ? '' : t('none');
         if (result.next) button(pager,t('nextBooks'),() => load(result.next));
       } catch {
@@ -301,5 +371,123 @@
     };
     return toggle;
   }
-  window.ReaderNavigator = Object.freeze({enabled,finder,open,closeViewer,author});
+
+  let profileTurn=0, currentProfile=null;
+  function leaveProfile() {
+    if (!currentProfile) return;
+    ++profileTurn;
+    currentProfile=null;
+    document.getElementById('authorCatalog')?.replaceChildren();
+  }
+  function profile(id, requested, feedback='') {
+    const root=document.getElementById('authorCatalog');
+    if (!root) return;
+    const user=account(), language=locale(), turn=++profileTurn;
+    const filters=['all','new','ongoing','completed'];
+    const filter=filters.includes(requested)?requested:'all';
+    currentProfile={id,filter};
+    const live=()=>turn===profileTurn && user===account() && language===locale() &&
+      window.currentActiveView==='view-author-profile';
+    root.replaceChildren();
+    const header=element(root,'header','author-heading');
+    const title=element(header,'h1','',t('profile'));
+    title.id='publicAuthorName';
+    title.dir='auto';
+    title.tabIndex=-1;
+    const tabs=element(root,'nav','author-categories');
+    tabs.setAttribute('aria-label',t('works'));
+    const hint=element(root,'p','author-hint');
+    const grid=element(root,'div','author-catalog-grid');
+    const status=element(root,'p','author-status');
+    status.setAttribute('role','status');
+    const pager=element(root,'div','episode-pages');
+    let saving=false;
+    function overview(data) {
+      const identity=element(header,'div','author-identity');
+      const initial=element(identity,'span','author-initial',Array.from(data.name.trim())[0]);
+      initial.setAttribute('aria-hidden','true');
+      const info=element(identity,'div','author-name');
+      element(info,'small','',t('profile'));
+      title.textContent=data.name;
+      info.append(title);
+      if (data.bio.trim()) {
+        const bio=element(header,'p','author-bio',data.bio);
+        bio.dir='auto';
+      }
+      const notice=element(header,'p','author-status',feedback);
+      notice.setAttribute('role','status');
+      if (!user) {
+        button(identity,t('signIn'),()=>{
+          if (!live()) return;
+          document.getElementById('authTab-login')?.click();
+          window.openModal?.('modalAuth');
+        });
+      } else if (typeof data.following==='boolean' && window.ReaderHub?.active()) {
+        const follow=button(identity,t(data.following?'unfollow':'follow'),async()=>{
+          if (saving || !live()) return;
+          saving=true;
+          follow.disabled=true;
+          const desired=!data.following;
+          try {
+            const receipt=await window.ReaderHub.change('subscribe',{workId:data.followWorkId},{enabled:desired});
+            if (!live()) return;
+            if (receipt?.enabled!==desired) throw Error('UNCONFIRMED');
+            await profile(id,filter,t(desired?'saved':'removed'));
+          } catch {
+            if (!live()) return;
+            notice.textContent=t('failed');
+            button(notice,t('retry'),()=>{if(live()) void profile(id,filter);});
+          }
+        });
+        follow.classList.add('author-follow');
+        follow.dataset.following=String(data.following);
+        if (feedback) follow.focus({preventScroll:true});
+      }
+      for (const key of filters) {
+        const link=routeLink(tabs,'author-category',authorUrl(id,key),t(key==='completed'?'finished':key),live);
+        element(link,'span','',data.counts[key].toLocaleString(language));
+        if (filter===key) link.setAttribute('aria-current','page');
+      }
+      if (filter==='new') hint.textContent=t('newHelp');
+      if (!feedback) title.focus({preventScroll:true});
+    }
+    let busy=false;
+    async function load(before) {
+      if (!live() || busy) return;
+      busy=true;
+      pager.replaceChildren();
+      grid.setAttribute('aria-busy','true');
+      status.textContent=t('loading');
+      try {
+        const data=await request('author-profile',{authorId:id,filter,...(before?{before}:{})});
+        if (!live()) return;
+        if (!before) overview(data);
+        const links=data.works.map(work=>workCard(grid,work,live,true));
+        if (before) links[0]?.focus();
+        status.textContent=grid.children.length?'':t('noMatches');
+        if (data.next) button(pager,t('nextBooks'),()=>load(data.next));
+      } catch(error) {
+        if (!live()) return;
+        if (error?.status===404) {
+          header.replaceChildren(title);title.textContent=t('missing');
+          grid.replaceChildren();tabs.replaceChildren();hint.textContent=status.textContent='';
+          routeLink(pager,'btn btn-outline','/discover',t('browse'),live);
+        } else {
+          status.textContent=t('error');
+          button(pager,t('retry'),()=>before ? load(before) : profile(id,filter));
+        }
+      } finally {
+        busy=false;
+        if (live()) grid.setAttribute('aria-busy','false');
+      }
+    }
+    return load();
+  }
+  window.addEventListener?.('reader:localechange',()=>{
+    if (currentProfile) void profile(currentProfile.id,currentProfile.filter);
+  });
+  window.ReaderNavigator = Object.freeze({
+    enabled,finder,open,closeViewer,author,profile,leaveProfile,followingBadges,
+    showFollowing:()=>showUpdates?.(), resetAuthors:()=>{showUpdates=null;leaveProfile();}
+  });
 })();

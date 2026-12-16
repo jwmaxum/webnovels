@@ -80,6 +80,18 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
         return Response.json({episodes:[{id:'123',work_id:body.p_query==='wrong'?'11':'10',episode_number:27,
           title:'Rain',versionId:uid,published_at:'2026-03-20T00:00:00Z',content:'hidden'}],previous:27,next:null,total:28,final:27});
       }
+      if(path.endsWith('/rpc/reader_following_updates')){
+        assert.deepEqual(body,{p_user:uid,p_webtoon:false});
+        return Response.json({updates:[{authorId:'12',debuts:2,unread:3,private:1}]});
+      }
+      if(path.endsWith('/rpc/reader_author_profile')){
+        assert.equal(body.p_author,'12');assert.equal(body.p_webtoon,false);
+        assert.equal(body.p_followed_only,body.p_user===uid);
+        return Response.json({id:'12',name:'Cloud',bio:'Writer',email:'private',wallet:'private',
+          counts:{all:1,new:0,ongoing:1,completed:0,private:0},following:true,followWorkId:'10',
+          works:[{id:'10',title:'Clouds',type:'NOVEL',finished:false,fresh:false,paused:false,
+            episodes:7,cover_image:null,firstUnread:5,unread:3,debut:false,private:true}],next:null});
+      }
       if(path.endsWith('/rpc/reader_followed_works')){
         assert.deepEqual(body,{p_user:uid,p_author:'12',p_webtoon:false,p_before:'34'});
         return Response.json({works:[{id:'10',title:'Clouds',type:'NOVEL',finished:true,cover_image:'https://unsafe.test/c',private:1}],next:null});
@@ -175,6 +187,21 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
     const data=await res.json();assert.equal(data.previous,27);
     assert.equal(data.episodes[0].content,undefined);assert.equal(data.episodes[0].title,'Rain');
   }
+  const profile='author-profile?authorId=12';
+  for (const suffix of ['&authorId=9','&filter=x','&before=-1','&userId=reader','&scope=bad','&locale=xx'])
+    assert.equal((await library(profile+suffix)).status,400);
+  assert.equal((await library(profile+'&scope=following',false)).status,401);
+  assert.equal((await library('following-updates',false)).status,401);
+  assert.equal((await library('following-updates?userId=other')).status,400);
+  const publicProfile=await library(profile,false);
+  assert.equal(publicProfile.status,200);assert.match(publicProfile.headers.get('cache-control'),/no-store/);
+  const publicData=await publicProfile.json();
+  assert.equal(publicData.name,'Cloud');assert.equal(publicData.bio,'Writer');
+  assert.ok(!('following' in publicData) && !('followWorkId' in publicData) && !('unread' in publicData.works[0]));
+  assert.doesNotMatch(JSON.stringify(publicData),/private|email|wallet|userId|firstUnread/);
+  const followedData=await (await library(profile+'&filter=ongoing&scope=following')).json();
+  assert.equal(followedData.following,true);assert.equal(followedData.works[0].firstUnread,5);
+  assert.deepEqual((await (await library('following-updates')).json()).updates,[{authorId:'12',debuts:2,unread:3}]);
   const followed='followed-works?authorId=12&before=34';
   assert.equal((await library(followed,false)).status,401);
   assert.equal((await library(followed+'&userId=other')).status,400);
