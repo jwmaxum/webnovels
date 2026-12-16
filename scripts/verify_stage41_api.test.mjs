@@ -73,6 +73,17 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
       if(path.endsWith('/rpc/file_favorite'))return Response.json({folder:body.p_folder,scope:body});
       if(path.endsWith('/rpc/subscription_shelf'))return Response.json({works:[],scope:body});
       if(path.endsWith('/rpc/dashboard_history'))return Response.json({entries:[],scope:body});
+      if(path.endsWith('/rpc/reader_episode_index')){
+        assert.equal(body.p_work,'10');
+        assert.equal(body.p_locale,null);
+        if(body.p_filter==='unread') assert.equal(body.p_user,uid);
+        return Response.json({episodes:[{id:'123',work_id:body.p_query==='wrong'?'11':'10',episode_number:27,
+          title:'Rain',versionId:uid,published_at:'2026-03-20T00:00:00Z',content:'hidden'}],previous:27,next:null,total:28,final:27});
+      }
+      if(path.endsWith('/rpc/reader_followed_works')){
+        assert.deepEqual(body,{p_user:uid,p_author:'12',p_webtoon:false,p_before:'34'});
+        return Response.json({works:[{id:'10',title:'Clouds',type:'NOVEL',finished:true,cover_image:'https://unsafe.test/c',private:1}],next:null});
+      }
       if(path.endsWith('/rpc/reader_related_works')){
         assert.deepEqual(body,{p_user:uid,p_work:'10',p_webtoon:false});
         return Response.json({finished:false,works:[{id:'20',genre:'fantasy',title:'Moon',cover_image:'https://untrusted.test/a',secret:1}],
@@ -152,6 +163,23 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
   }),baseEnv);
   for (const query of ['','?workId=0','?workId=10&userId=other','?workId=10&workId=11','?workId=10&locale=bad'])
     assert.equal((await library('related'+query)).status,400);
+  for(const suffix of ['workId=0','workId=10&anchor=0','workId=10&filter=all&filter=unread',
+    'workId=10&filter=bad','workId=10&q=%00','workId=10&anchor=2&before=5','workId=10&q='+'a'.repeat(101),
+    'workId=10&after=2147483648','workId=10&userId=other','workId=10&locale=bad'])
+    assert.equal((await library('episodes?'+suffix)).status,400,suffix);
+  assert.equal((await library('episodes?workId=10&filter=unread',false)).status,401);
+  assert.equal((await library('episodes?workId=10&q=wrong')).status,503);
+  for(const auth of [false,true]){
+    const res=await library('episodes?workId=10&locale=en&anchor=27'+(auth?'&filter=unread':''),auth);
+    assert.equal(res.status,200);assert.match(res.headers.get('cache-control'),/no-store/);
+    const data=await res.json();assert.equal(data.previous,27);
+    assert.equal(data.episodes[0].content,undefined);assert.equal(data.episodes[0].title,'Rain');
+  }
+  const followed='followed-works?authorId=12&before=34';
+  assert.equal((await library(followed,false)).status,401);
+  assert.equal((await library(followed+'&userId=other')).status,400);
+  assert.equal((await library(followed+'&authorId=13')).status,400);
+  assert.deepEqual(await (await library(followed)).json(),{works:[{id:'10',title:'Clouds',type:'NOVEL',finished:true,cover_image:null}],next:null});
   const similar=await library('related?workId=10&locale=en');
   assert.equal(similar.status,200);assert.match(similar.headers.get('cache-control'),/no-store/);
   assert.deepEqual(await similar.json(),{finished:false,works:[{id:'20',genre:'fantasy',title:'Moon',cover_image:null}],

@@ -173,3 +173,119 @@ test('only the last public episode of a completed work carries the finale label,
     assert.equal(rows[1].textContent.includes('완결'),status==='COMPLETED');
   }
 });
+
+async function navigationFixture(handler) {
+  const app=fixture(url=>ok({work:work()})),{context:c,nodes:n}=app;
+  n.episodeFinder=new Element();
+  const dialog=n.readerEpisodeDialog=new Element('dialog');
+  dialog.showModal=()=>{dialog.open=true;};dialog.close=()=>{dialog.open=false;};
+  c.currentActiveView='view-work-detail';
+  c.WEBNOVELS_CONFIG.episodeEntitlementsEnabled=true;
+  const api=async path=>{
+    const url=new URL(path,c.location);
+    if(url.pathname.endsWith('/collection'))return {policy:{ownPricePoints:100},works:[],
+      reading:{read:[1,31],positions:{1:97,31:100},resume:31,next:35}};
+    if(url.pathname.endsWith('/catalog'))return {work:work()};
+    return handler(url.searchParams);
+  };
+  c.WebNovelsAuth={getActor:()=>({userId:'reader',reader:{}}),api};
+  for(const name of ['reader-collection','reader-navigator'])
+    vm.runInContext(await readFile(new URL('../public/js/reader/'+name+'.js',import.meta.url),'utf8'),c);
+  return app;
+}
+const page=(ns,extra={})=>({episodes:ns.map(n=>episode(n)),previous:null,next:null,total:ns.length,...extra});
+const click={preventDefault(){}};
+
+test('search and filters use the whole public index; last-read targets the actual row, not the continue CTA',async()=>{
+  const pending=deferred(),requests=[];
+  const app=await navigationFixture(p=>{
+    requests.push(Object.fromEntries(p));
+    if(p.has('anchor'))return page([31,35],{previous:31,final:35});
+    if(p.get('q')==='sea' && p.get('filter')==='all')return pending.promise;
+    return p.get('filter')==='unread'?page([35]):page([1,4],{next:4,total:40});
+  });
+  const {nodes:n}=app;
+  await app.ui.detail('10');
+  assert.equal(app.context.activeWork.resumeNumber(),35);
+  const [form,options]=n.episodeFinder.children;
+  const [all,unread,unowned,jump]=options.children;
+  assert.equal(jump.textContent,'Jump to last read · #31');
+  form.children[0].value='sea';
+  form.onsubmit(click);
+  unread.onclick();await tick();
+  assert.equal(unread.getAttribute('aria-pressed'),'true');
+  assert.equal(requests.at(-1).filter,'unread');assert.equal(requests.at(-1).q,'sea');
+  pending.resolve(page([98]));await tick();
+  assert.equal(n.detailEpisodeList.children[0].href,'/read/10/35');
+  unowned.onclick();await tick();assert.equal(requests.at(-1).filter,'unowned');
+  jump.onclick();await tick();assert.equal(requests.at(-1).anchor,'31');
+  assert.equal(requests.at(-1).q,undefined);assert.equal(all.getAttribute('aria-pressed'),'true');
+  assert.equal(n.detailEpisodeList.children[0].focused,true);
+  assert.equal(n.detailEpisodeList.children[0].dataset.reading,'last');
+  await n.detailEpisodePager.children[0].onclick();
+  assert.equal(requests.at(-1).before,'31');
+  await n.detailEpisodePager.children[0].onclick();
+  assert.equal(requests.at(-1).after,'4');
+  app.ui.leave('view-home');assert.equal(n.episodeFinder.children.length,0);
+});
+
+test('the in-reader dialog keeps the original scroll and focus, rejects stale results and navigates only on selection',async()=>{
+  const pending=deferred();let calls=0;
+  const {context:c,nodes:n}=await navigationFixture(p=>{
+    assert.equal(p.get('anchor'),'31');
+    return ++calls===1?pending.promise:page([31,35]);
+  });
+  const trigger=new Element('button'),dialog=n.readerEpisodeDialog;
+  const nav=c.ReaderNavigator;
+  c.currentActiveView='view-reader';c.scrollY=718;c.scrollX=0;
+  const paths=[];c.navigateTo=path=>paths.push(path);
+  c.scrollTo=({top})=>{c.scrollY=top;};
+  assert.equal(nav.open('10',31,trigger,()=>true),true);
+  c.scrollY=45;dialog.oncancel(click);
+  assert.equal(dialog.open,false);assert.equal(trigger.focused,true);assert.equal(c.scrollY,718);
+  pending.resolve(page([60]));await tick();assert.equal(dialog.children.length,0);
+  nav.open('10',31,trigger,()=>true);await tick();
+  const rows=()=>dialog.children[2].children[0].children;
+  assert.equal(rows()[0].getAttribute('aria-current'),'page');
+  rows()[0].onclick(click);assert.equal(dialog.open,false);assert.deepEqual(paths,[]);
+  nav.open('10',31,trigger,()=>true);await tick();
+  rows()[1].onclick(click);assert.equal(dialog.open,false);assert.deepEqual(paths,['/read/10/35']);
+});
+
+test('Following loads only the selected author, paginates, and ignores responses after collapse',async()=>{
+  const delayed=deferred();let count=0;
+  const {context:c}=await navigationFixture(p=>{
+    assert.equal(p.get('authorId'),'9007199254740993');
+    if(++count===1)return delayed.promise;
+    const next=p.has('before');
+    return {works:[{id:next?'7':'12',title:next?'Two':'<img>',type:next?'WEBTOON':'NOVEL',finished:next}],next:next?null:'12'};
+  });
+  const container=new Element(), paths=[];
+  c.navigateTo=path=>paths.push(path);
+  const toggle=c.ReaderNavigator.author(container,{name:'<b>Author',authorId:'9007199254740993'},()=>true);
+  const section=container.children[0];
+  assert.equal(count,0);toggle.onclick();toggle.onclick();
+  delayed.resolve({works:[{title:'STALE'}]});await tick();
+  assert.doesNotMatch(section.textContent,/STALE/);
+  toggle.onclick();await tick();
+  assert.equal(toggle.getAttribute('aria-expanded'),'true');
+  assert.match(section.textContent,/<img>Web novel/);
+  const [grid,,pager]=section.children[1].children;
+  await pager.children[0].onclick();
+  assert.equal(grid.children.length,2);assert.match(section.textContent,/TwoWebtoon/);
+  grid.children[1].onclick(click);assert.deepEqual(paths,['/works/7']);
+});
+
+test('episode tools switch between five languages, including Arabic, and guests never see private filters',async()=>{
+  for(const [language,label] of Object.entries({en:'Search',ko:'검색',ja:'検索','zh-Hans':'搜索',ar:'بحث'})){
+    const {context:c}=await navigationFixture(()=>page([]));
+    c.ReaderI18n={locale:()=>language};c.WebNovelsAuth.getActor=()=>null;
+    c.fetch=async()=>ok(page([]));
+    const tools=new Element(), list=new Element(), pager=new Element();
+    await c.ReaderNavigator.finder({id:'10',tools,list,pager,valid:()=>true}).ready;
+    assert.equal(tools.children[0].children[1].textContent,label);
+    assert.equal(tools.children[1].hidden,true);
+    assert.ok(tools.children[0].children[0].getAttribute('aria-label'));
+    assert.equal(tools.children[2].getAttribute('role'),'status');
+  }
+});

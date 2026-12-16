@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   let listRequest = 0, homeRequest = 0, detailRequest = 0, searchRequest = 0, genreRequest = 0;
   let currentQuery = new URLSearchParams(), detailId = null, episodeCursor = null, episodeBusy = false;
-  let searchTimer, readObserver, detailAccess = null, readingRevision = 0;
+  let finder, searchTimer, readObserver, detailAccess = null, readingRevision = 0;
   let searchSortReady = false;
   const initialWork = document.querySelector('link[rel="canonical"]');
   const defaultTitle = (!initialWork && document.title) || 'WebNovels - 웹소설 연재 플랫폼';
@@ -479,6 +479,15 @@
   }
   async function loadEpisodes(id, request, append = false) {
     if (request !== detailRequest || id !== detailId || episodeBusy) return;
+    const tools = $('episodeFinder');
+    if (tools && window.ReaderNavigator?.enabled()) {
+      finder?.dispose();
+      finder = window.ReaderNavigator.finder({
+        id,tools,list:$('detailEpisodeList'),pager:$('detailEpisodePager'),access:detailAccess,
+        valid:() => request === detailRequest && id === detailId,detailStatus
+      });
+      return finder.ready;
+    }
     episodeBusy = true;
     const el = $('detailEpisodeList'), pager = $('detailEpisodePager');
     el?.setAttribute('aria-busy', 'true');
@@ -572,6 +581,7 @@
     }
   }
   function clearReading() {
+    finder?.dispose(); finder = null;
     ++readingRevision;
     detailAccess = null;
     $('collectionSummary')?.replaceChildren();
@@ -584,6 +594,7 @@
     const snapshot = await window.ReaderCollection?.detail(work.id);
     if (!snapshot || revision !== readingRevision || request !== detailRequest || activeWork !== work) return;
     detailAccess = snapshot;
+    finder?.update(snapshot);
     readingButtons(work, snapshot.recent);
     for (const row of $('detailEpisodeList')?.children || []) row.paintAccess?.(snapshot);
     snapshot.render($('collectionSummary'), $('detailRelease'));
@@ -650,6 +661,7 @@
   }
   function leave(view) {
     if (view !== 'view-work-detail') {
+      finder?.dispose(); finder = null;
       ++detailRequest; detailId = null; episodeBusy = false;
       readObserver?.disconnect(); readObserver = null;
       window.ReaderWorkActions?.reset(); window.WorkShare?.reset(); resetMeta();
@@ -703,6 +715,6 @@
   window.toggleDiscoverExcludeTag = tag => toggleExcludeTag(tag);
   window.setDiscoverWeekday = day => setWeekday(day);
   window.toggleDiscoverNewBooster = () => toggleNewBooster();
-  window.ReaderDiscovery = Object.freeze({ renderCatalogHome, active, home, discover, detail, genre, search, filter, toggleTag, toggleExcludeTag, setWeekday, toggleNewBooster, clearReading, leave, parse, values, path,
+  window.ReaderDiscovery = Object.freeze({ episodeRow, renderCatalogHome, active, home, discover, detail, genre, search, filter, toggleTag, toggleExcludeTag, setWeekday, toggleNewBooster, clearReading, leave, parse, values, path,
     reset: () => window.navigateTo('/discover?type=' + (currentQuery.get('type') || 'ALL')), submit: event => { event?.preventDefault(); filter('q', $('discoverQuery')?.value.trim() || ''); } });
 })();

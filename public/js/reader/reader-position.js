@@ -6,6 +6,7 @@
   let generation = 0, current = null, comments = 0, readerFullscreen = false;
   function cleanup() { window._readerScrollCleanup?.(); window._readerScrollCleanup = null; }
   function reset() {
+    window.ReaderNavigator?.closeViewer(false);
     cleanup(); // Flush a genuine last movement before invalidating this reader session.
     generation++; comments++; window.ReaderWebtoon?.reset(); current = null;
     window.ReaderCollection?.ending?.(null);
@@ -481,8 +482,10 @@
       container.replaceChildren();
       for (const author of subscriptions) {
         if (query && !normalizeSearch(author.name).includes(query)) continue;
-        const row = node('p', author.name, 'library-author-card');
-        container.append(row);
+        const expandedList = window.ReaderNavigator?.enabled() && /^[1-9]\d{0,18}$/.test(author.authorId);
+        const row = expandedList ? window.ReaderNavigator.author(container,author,valid)
+          : node('p',author.name,'library-author-card');
+        if (!expandedList) container.append(row);
         if (!query) markSaved(row, 'authors', author.authorId, initial);
       }
       if (!container.children.length) message(container, query ? 'static.noAuthorMatches' : '구독 중인 작가가 없습니다.');
@@ -639,7 +642,7 @@
     function markSaved(row, tab, id, initial) {
       if (restore || target?.tab !== tab || target.id !== String(id)) return;
       row.classList.add('library-saved-target');
-      if (tab === 'authors') row.tabIndex = -1;
+      if (tab === 'authors' && row.tagName !== 'BUTTON') row.tabIndex = -1;
       savedRow = {row, tab, id: target.id, account, focused: !focusTarget || !initial};
       revealSavedRow();
     }

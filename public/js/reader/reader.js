@@ -1640,7 +1640,10 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
   };
   for(const id of ['btnReaderEpisodes','btnReaderEpisodeList']){
     const button=document.getElementById(id);if(!button)continue;
-    button.disabled=false;button.onclick=()=>{if(valid())window.openWorkDetailDirect(work.id);};
+    button.disabled = false;
+    button.onclick = () => {
+      if (valid() && !window.ReaderNavigator?.open(work.id, epNum, button, valid)) window.openWorkDetailDirect(work.id);
+    };
   }
 
   // 5. 회차별 독자 댓글 및 대댓글 렌더링 (실제 DB 연동)

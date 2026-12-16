@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
   <link rel="stylesheet" href="/css/compact.css?v=20261214search">
-  <link rel="stylesheet" href="/css/collection.css?v=20261216journey">
+  <link rel="stylesheet" href="/css/collection.css?v=20261216nav">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261215cf01">
   <link rel="stylesheet" href="/css/global-ui.css?v=20261211a">
   <link rel="stylesheet" href="/css/file-picker.css?v=20261211files">
@@ -522,6 +522,7 @@
               </div>
             </dialog>
             <div id="collectionSummary" aria-live="polite"></div>
+            <div id="episodeFinder" class="episode-tools"></div>
             <div class="episode-list" id="detailEpisodeList">
               <!-- Dynamic Episode Rows -->
             </div>
@@ -538,6 +539,7 @@
 
       <!-- View 4: Fullscreen Web Novel Reader (design.md Section 26~31) -->
       <section id="view-reader" class="main-view full-screen-reader">
+        <dialog id="readerEpisodeDialog" aria-labelledby="episodeDialogHeading"></dialog>
         <header class="reader-header" id="readerHeader">
           <button class="btn btn-icon btn-ghost" id="btnReaderBack" aria-label="작품 상세로 돌아가기" data-i18n-aria-label="static.backToWork">
             <i data-lucide="arrow-left" aria-hidden="true"></i>
@@ -2581,13 +2583,14 @@
   <script src="/js/reader/crypto-wallet-topup.js?v=20261215deposit"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-collection.js?v=20261216journey"></script>
+  <script src="/js/reader/reader-collection.js?v=20261216nav"></script>
   <script src="/js/reader/work-share.js?v=20261211share"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261216journey"></script>
+  <script src="/js/reader/reader-navigator.js?v=20261216nav"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261216nav"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
-  <script src="/js/reader/reader-position.js?v=20261216reading"></script>
+  <script src="/js/reader/reader-position.js?v=20261216nav"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
-  <script src="/js/reader/reader.js?v=20261216viewer"></script>
+  <script src="/js/reader/reader.js?v=20261216nav"></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261216viewer"></script>
   <script src="/js/reader/reader-hub.js?v=20261214search"></script>
   <script src="/js/reader/reader-work-actions.js?v=20261214shelf"></script>

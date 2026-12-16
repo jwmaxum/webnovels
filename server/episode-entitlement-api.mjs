@@ -1,6 +1,6 @@
 import '../public/js/shared/manuscript-document.js';
 import { publicGrowthCover } from './growth-api.mjs';
-import { attachReaderTranslations, readerLocale } from './reader-catalog-localization.mjs';
+import { attachReaderTranslations, readerLocale, readerMetadataLocalizationEnabled } from './reader-catalog-localization.mjs';
 import { projectWebtoon, webtoonEnabled } from './webtoon-api.mjs';
 import { novelTranslationV2Enabled, withNovelTranslation } from './novel-translation-api.mjs';
 
@@ -194,6 +194,72 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     if(!Array.isArray(history?result?.entries:result?.works))fail(503,'DATABASE_UNAVAILABLE');
     return result;
   }
+  if (path === '/api/v2/entitlements/episodes' || path === '/api/v2/entitlements/followed-works') {
+    if (request.method !== 'GET') fail(405,'METHOD_NOT_ALLOWED');
+    const params = url.searchParams, followed = path.endsWith('/followed-works');
+    const keys = followed ? ['authorId','locale','before'] : ['workId','locale','q','filter','anchor','before','after'];
+    const invalid = () => fail(400,'INVALID_ENTITLEMENT_REQUEST');
+    const unavailable = () => fail(503,'DATABASE_UNAVAILABLE');
+    const check = data => {
+      if (data?.error) fail([401,403,404].includes(data.status) ? data.status : 503,data.error);
+    };
+    if ([...params.keys()].some(k => !keys.includes(k) || params.getAll(k).length !== 1)) invalid();
+    const id = params.get(followed ? 'authorId' : 'workId'), locale = readerLocale(params,fail);
+    if (!validBigint(id)) invalid();
+    const webtoon = webtoonEnabled(env);
+    if (followed) {
+      const before = params.get('before');
+      if (before !== null && !validBigint(before)) invalid();
+      const who = await actor();
+      if (who.reader?.status !== 'ACTIVE') fail(403,'READER_REQUIRED');
+      const data = await rpc('reader_followed_works',{p_user:who.userId,p_author:id,p_webtoon:webtoon,p_before:before});
+      check(data);
+      if (!Array.isArray(data?.works) || data.works.length>24) unavailable();
+      let cursor = before;
+      const works = data.works.map(w => {
+        if (!validBigint(w?.id) || (cursor && BigInt(w.id)>=BigInt(cursor)) ||
+            typeof w.title!=='string' || !w.title.trim() || typeof w.finished!=='boolean' ||
+            !(w.type==='NOVEL' || (webtoon && w.type==='WEBTOON'))) unavailable();
+        cursor = w.id;
+        return {id:w.id,title:w.title,type:w.type,finished:w.finished,cover_image:publicGrowthCover(w.cover_image,env)};
+      });
+      if (data.next!==null && (works.length!==24 || data.next!==cursor)) unavailable();
+      await attachReaderTranslations({locale,env,rpc,fail,webtoon,works});
+      return {works,next:data.next};
+    }
+    const q = (params.get('q') || '').normalize('NFKC'), filter = params.get('filter') ?? 'all';
+    if ([...q].length>100 || /\p{Cc}/u.test(q) || !['all','unread','unowned'].includes(filter)) invalid();
+    const positive = n => Number.isInteger(n) && n>0 && n<=2147483647;
+    function position(key) {
+      if (!params.has(key)) return null;
+      const v = params.get(key);
+      if (!validBigint(v) || !positive(Number(v))) invalid();
+      return Number(v);
+    }
+    const anchor=position('anchor'), before=position('before'), after=position('after');
+    if ([anchor,before,after].filter(Boolean).length>1) invalid();
+    const who = await actor(filter!=='all');
+    const data = await rpc('reader_episode_index',{p_user:who?.userId || null,p_work:id,p_webtoon:webtoon,
+      p_filter:filter,p_query:q.trim(),p_locale:readerMetadataLocalizationEnabled(env,locale)?locale:null,
+      p_anchor:anchor,p_after:after,p_before:before});
+    check(data);
+    if (!Array.isArray(data?.episodes) || data.episodes.length>24 || !Number.isSafeInteger(data.total) ||
+        data.total<data.episodes.length || !(data.final===null || positive(data.final))) unavailable();
+    let cursor = after || 0;
+    const episodes = data.episodes.map(e => {
+      if (!validBigint(e?.id) || e.work_id!==id || !positive(e.episode_number) || e.episode_number<=cursor ||
+          (anchor && e.episode_number<anchor) || (before && e.episode_number>=before) ||
+          !UUID_RE.test(e.versionId || '') || typeof e.title!=='string' || !e.title.trim() ||
+          typeof e.published_at!=='string' || !Number.isFinite(Date.parse(e.published_at))) unavailable();
+      cursor = e.episode_number;
+      return {id:e.id,work_id:id,episode_number:cursor,title:e.title,versionId:e.versionId,published_at:e.published_at};
+    });
+    if ((data.previous!==null && (!episodes.length || data.previous!==episodes[0].episode_number)) ||
+        (data.next!==null && (!episodes.length || data.next!==cursor))) unavailable();
+    await attachReaderTranslations({locale,env,rpc,fail,webtoon,episodes});
+    return {episodes,total:data.total,previous:data.previous,next:data.next,final:data.final};
+  }
+
   if (path === '/api/v2/entitlements/related') {
     if (request.method !== 'GET') fail(405,'METHOD_NOT_ALLOWED');
     const params = url.searchParams, work = params.get('workId');

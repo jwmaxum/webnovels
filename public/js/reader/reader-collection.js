@@ -629,7 +629,7 @@
           : n === last ? '' : t('unreadEpisode');
         return {kind,access,status,mark:n === last ? [t('lastVisit'),mark].filter(Boolean).join(' · ') : mark};
       }
-      return {recent,state,render(box, release) {
+      return {recent,state,last,author:reading?.author===true,render(box, release) {
         box?.replaceChildren();
         release?.replaceChildren();
         if (!current()) return;

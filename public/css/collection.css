@@ -189,6 +189,68 @@
   .personal-grid:has(> :only-child) { grid-auto-columns: 100%; }
 }
 /* Shared between the detail page and the end of a published chapter. */
+/* One set of episode tools for work details and the in-reader dialog. */
+.episode-tools:not(:empty) { display:grid; gap:8px; margin-block:12px; min-inline-size:0; }
+.episode-query { display:flex; flex-wrap:wrap; gap:8px; }
+.episode-query input {
+  flex:1 1 11rem; min-inline-size:0; max-inline-size:100%; padding:8px 12px;
+  font:inherit; font-size:1rem; color:var(--text-primary); background:var(--bg-elevated);
+  border:1px solid var(--border-strong,#c6cbcd); border-radius:8px;
+}
+.episode-options:not([hidden]), .episode-pages, #detailEpisodePager, .episode-dialog-head {
+  display:flex; flex-wrap:wrap; gap:8px; align-items:center;
+}
+:is(.episode-tools,.episode-pages,.episode-dialog-head,#detailEpisodePager) .btn {
+  white-space:normal; height:auto; min-block-size:44px; padding-inline:12px; overflow-wrap:anywhere;
+}
+.episode-tools [hidden], .following-entry [hidden] { display:none !important; }
+.episode-query input { min-block-size:44px; }
+.episode-options .btn[aria-pressed] { border-radius:999px; }
+.episode-options .btn[aria-pressed="true"] { color:white; background:#8f357c; border-color:#8f357c; }
+.episode-result, .following-status { margin:0; color:var(--text-secondary); font-size:.875rem; }
+.episode-pages:not(:empty), #detailEpisodePager:not(:empty) { justify-content:center; padding-block:10px; }
+html:has(#readerEpisodeDialog[open]) { overflow:hidden; }
+#readerEpisodeDialog {
+  inline-size:min(38rem,calc(100% - 24px)); max-block-size:90dvh; margin:auto; padding:16px;
+  border:1px solid var(--border-default); border-radius:14px; background:var(--bg-elevated);
+  color:var(--text-primary); overflow:auto; overscroll-behavior:contain;
+}
+#readerEpisodeDialog[open] { display:flex; flex-direction:column; }
+#readerEpisodeDialog::backdrop { background:rgba(0,0,0,.5); }
+.episode-dialog-head { justify-content:space-between; }
+.episode-dialog-head h2 { margin:0; font-size:1.16rem; overflow-wrap:anywhere; }
+.episode-dialog-body { min-block-size:8rem; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; padding:4px; }
+#readerEpisodeDialog .discovery-episode {
+  display:grid; grid-template-columns:minmax(44px,20%) minmax(0,1fr); align-items:baseline;
+  gap:4px 8px; padding:10px 8px; border-block-start:1px solid var(--border-default); color:inherit;
+  line-height:1.45; text-decoration:none; overflow-wrap:anywhere;
+}
+#readerEpisodeDialog .discovery-episode-meta { grid-column:2; justify-content:start; flex-wrap:wrap; }
+#readerEpisodeDialog .discovery-episode-meta time { min-inline-size:0; }
+#readerEpisodeDialog .episode-progress[hidden] { display:none; }
+#readerEpisodeDialog [aria-current="page"] { background:#feeefa; border-inline-start:3px solid #8f357c; }
+#view-work-detail .discovery-episode { scroll-margin-block:6rem; }
+.following-entry { min-inline-size:0; }
+.following-entry:has(.following-toggle[aria-expanded="true"]) { grid-column:1/-1; }
+#view-mypage .following-entry .following-toggle {
+  inline-size:100%; min-block-size:52px; flex-direction:row; align-items:center; flex-wrap:wrap;
+  padding:12px 14px; gap:8px; text-align:start; cursor:pointer; font-weight:600; transform:none;
+}
+.following-label { display:inline-flex; align-items:center; gap:10px; color:#8f357c; font-size:.875rem; }
+.following-label::after { content:""; border-inline-end:2px solid; border-block-end:2px solid; inline-size:7px; block-size:7px; transform:rotate(45deg); }
+[dir="rtl"] .following-label::after { transform:rotate(-45deg); }
+.following-toggle[aria-expanded="true"] .following-label::after { rotate:180deg; }
+.following-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:8px; }
+.following-books { padding:10px; background:var(--bg-subtle); }
+.following-work { display:flex; align-items:center; padding:8px; gap:12px; border-radius:8px; background:var(--bg-elevated); text-decoration:none; color:var(--text-primary); }
+.following-work img { flex:none; object-fit:cover; border-radius:4px; }
+.following-work span { display:grid; gap:4px; min-inline-size:0; overflow-wrap:anywhere; }
+.following-work small { color:var(--text-secondary); }
+.following-work:hover strong, #readerEpisodeDialog .discovery-episode:hover .discovery-episode-title { text-decoration:underline; }
+:is(.episode-tools,.episode-pages,#detailEpisodePager,#readerEpisodeDialog,.following-entry) :focus-visible,
+#view-work-detail #detailEpisodeList a:focus-visible { outline:2px solid #8f357c; outline-offset:2px; }
+@media (prefers-reduced-motion:reduce) { #view-mypage .following-entry .following-toggle { transition:none; } }
+
 .journey-calendar:empty { display: none; }
 .journey-calendar:not(:empty), .journey-missing {
   display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px;

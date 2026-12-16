@@ -1005,3 +1005,77 @@ test('work journey scopes schedules, read state, missing purchases and similar t
   assert.equal((await detail()).reading.positions[3],52);
  }finally{await db.exec('rollback');}
 });
+
+test('episode index uses public numbers, approved titles, per-reader filters and followed author IDs',async()=>{
+ const source=await readFile(new URL('../database/authoring/032_reader_catalog_localization.sql',import.meta.url),'utf8');
+ // Use the real metadata table without replacing other catalog functions in the older fixture.
+ const sql=await readFile(new URL('../database/launch/111_reader_navigation.sql',import.meta.url),'utf8');
+ await db.exec(sql);await db.exec(sql);
+ const work=String(novelWorkId),other=String(adultWorkId);
+ const index=({user=reader,id=work,q='',filter='all',anchor=null,after=null,before=null,locale=null}={})=>
+  query("select public.reader_episode_index($1,$2,false,$3,$4,$5,$6,$7,$8) result",[user,id,q,filter,locale,anchor,after,before]);
+ const author=await query('select author_id::text result from public.works where id=$1',[work]);
+ const books=(user=reader,before=null)=>query("select public.reader_followed_works($1,$2,false,$3) result",[user,author,before]);
+ const numbers=async options=>(await index(options)).episodes.map(e=>e.episode_number);
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   if(role!=='service_role'){
+    await assert.rejects(index(),/permission denied/);await assert.rejects(books(),/permission denied/);
+   }else{
+    assert.ok((await index({user:null})).total>0);
+    assert.equal((await index({user:null,filter:'unread'})).status,401);
+    assert.equal((await index({user:null,id:other})).status,404);
+    assert.equal((await books(null)).status,401);
+   }
+  }finally{await db.exec('reset role');}
+ }
+ await db.exec('begin');
+ try{
+  await db.exec('delete from authoring.reader_progress;delete from authoring.reader_subscriptions');
+  assert.equal((await books()).status,404);
+  await db.query('insert into authoring.reader_subscriptions(user_id,author_id) values($1,$2)',[reader,author]);
+  assert.ok((await books()).works.some(w=>w.id===work));
+  assert.equal((await books()).works.some(w=>w.id===other),Boolean((await index({id:other})).total));
+  assert.equal((await books(admin)).status,404);
+  assert.ok(!(await books(reader,work)).works.some(w=>w.id===work));
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress,last_read_at) values($1,$2,$3,52,now())",[reader,work,epIds.get(1)]);
+  assert.deepEqual(await numbers({q:'#1'}),[1]);
+  assert.deepEqual(await numbers({filter:'unread',q:'1'}),[]);
+  assert.deepEqual(await numbers({filter:'unread',q:'2'}),[2]);
+  assert.deepEqual(await numbers({filter:'unowned',user:admin}),[]);
+  const detail=await query('select public.reader_work_journey($1,$2,false) result',[reader,work]);
+  const grants=detail.works[0].grants;
+  assert.deepEqual(await numbers({filter:'unowned'}),(await numbers()).filter(n=>n>2&&grants[n]!=='OWN'));
+  assert.deepEqual(await numbers({q:'%_'}),[]);
+  await db.exec(source.slice(source.indexOf('create table if not exists authoring.reader_episode_translations'),source.indexOf('alter table authoring.reader_work_translations')));
+  await db.query("insert into authoring.reader_episode_translations(episode_id,version_id,locale,source_locale,title,approval_ref) select episode_id,version_id,'en','ko','The 100%_moon','test' from authoring.publication_heads where episode_id=$1",[epIds.get(1)]);
+  assert.deepEqual(await numbers({q:'%_MOON',locale:'en'}),[1]);
+  assert.deepEqual(await numbers({q:'%_MOON'}),[]);
+  await db.query("update public.episodes set scheduled_at=now()+interval '2 days' where id=$1",[epIds.get(2)]);
+  const anchored=await index({anchor:3});
+  assert.equal(anchored.previous,3);assert.equal(anchored.episodes[0].episode_number,3);
+  assert.deepEqual(await numbers({before:3}),[1]);
+  assert.deepEqual(await numbers({after:1}),await numbers({anchor:3}));
+  assert.equal((await index({before:3,after:1})).status,400);
+  assert.ok(anchored.episodes.every(e=>!('content' in e)));
+  const start=await query('select max(episode_number)+1 result from public.episodes where work_id=$1',[work]);
+  for(let i=0;i<20;i++){
+   const draft=uid();
+   await query("select public.creator_drafts($1,'save',$2,$3,$4,$5) result",[admin,work,draft,
+    j({title:'Across pages '+i,content:'Body text '.repeat(35),authorComment:'',expectedRevision:'0'}),uid()]);
+   const result=await query("select public.creator_publications_v18($1,'publish',$2,$3,null,$4,$5) result",[admin,work,draft,
+    j({revision:'1',episodeNumber:start+i,mode:'NOW',rightsConfirmed:true}),uid()]);
+   assert.ok(result.publication,result.error);
+  }
+  const first=await index(),second=await index({after:first.next});
+  assert.equal(first.episodes.length,24);assert.equal(first.next,first.episodes.at(-1).episode_number);
+  assert.equal(second.episodes.length,first.total-24);assert.equal(second.next,null);
+  assert.deepEqual(await numbers({before:second.previous}),first.episodes.map(e=>e.episode_number));
+  assert.deepEqual(await numbers({q:'ACROSS PAGES 19'}),[start+19]);
+  assert.deepEqual(await numbers({anchor:start+19}),[start+19]);
+  await db.query("update authoring.work_state set trashed_at=now() where work_id=$1",[work]);
+  assert.equal((await index()).status,404);
+  assert.ok(!(await books()).works.some(w=>w.id===work));
+ }finally{await db.exec('rollback');}
+});
