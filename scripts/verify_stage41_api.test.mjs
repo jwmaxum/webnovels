@@ -43,6 +43,18 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
       if (path.endsWith('/authors')) return Response.json([{ id: 7, auth_user_id: uid, status: 'APPROVED' }]);
       if (path.endsWith('/admin_users')) return Response.json([]);
 
+      if(path.endsWith('/rpc/reader_personal_home')){
+        assert.deepEqual(body,{p_user:uid,p_webtoon:false});
+        return Response.json({
+          recent:[{id:'7',title:'Saved',episode:4,percent:59,newEpisode:6,unread:2,cover_image:'/images/seven.webp',secret:1}],
+          updates:[{id:'10',title:'Next',episode:3,unread:1,cover_image:'https://untrusted.test/image'}],
+          works:[{id:'12',title:'Suggestion',genre:'Adventure',weight:5}],hiddenCount:1,privateRows:['private']
+        });
+      }
+      if(path.endsWith('/rpc/reader_catalog_translations')){
+        assert.deepEqual(body.p_work_ids,['7','10','12']);
+        return Response.json({works:[{id:'7',locale:'ja',sourceLocale:'en',sourceTitle:'Saved',title:'保存'}],episodes:[]});
+      }
       if(path.endsWith('/rpc/reader_library_state')){
         assert.deepEqual(body,{p_user:uid,p_webtoon:false});
         return Response.json({history:[{workId:'11',episodeNumber:2,progress:40,hasRead:true,finished:false,
@@ -133,6 +145,18 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
   assert.equal((await remove({...deletion,version:'b'.repeat(64)})).status,409);
   assert.deepEqual(await (await remove(deletion)).json(),{removed:true});
   assert.equal((await library('home',false)).status,401);
+  assert.equal((await library('home?locale=bad')).status,400);
+  assert.equal((await library('home?locale=en&locale=ja')).status,400);
+  const home=await api(new Request('https://app.test/api/v2/entitlements/home?locale=ja',{
+    headers:{Authorization:'Bearer a.b.c'}
+  }),{...baseEnv,READER_METADATA_LOCALIZATION_ENABLED:'true'});
+  assert.equal(home.status,200);assert.match(home.headers.get('Cache-Control'),/no-store/);
+  assert.deepEqual(await home.json(),{
+    recent:[{id:'7',title:'Saved',episode:4,percent:59,newEpisode:6,unread:2,cover_image:'/images/seven.webp',
+      localization:{locale:'ja',sourceLocale:'en',title:'保存'}}],
+    updates:[{id:'10',title:'Next',episode:3,unread:1,cover_image:null}],
+    works:[{id:'12',title:'Suggestion',genre:'Adventure',cover_image:null}],hiddenCount:1
+  });
   assert.equal((await library('home?userId=other')).status,400);
   const dismiss=body=>api(new Request('https://app.test/api/v2/entitlements/suggestion-choice',{
     method:'POST',headers:{Origin:'https://app.test',Authorization:'Bearer a.b.c','Content-Type':'application/json'},body:JSON.stringify(body)

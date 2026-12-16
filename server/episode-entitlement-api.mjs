@@ -1,4 +1,6 @@
 import '../public/js/shared/manuscript-document.js';
+import { publicGrowthCover } from './growth-api.mjs';
+import { attachReaderTranslations, readerLocale } from './reader-catalog-localization.mjs';
 import { projectWebtoon, webtoonEnabled } from './webtoon-api.mjs';
 import { novelTranslationV2Enabled, withNovelTranslation } from './novel-translation-api.mjs';
 
@@ -103,11 +105,44 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     });
     return {history, updates:result.updates};
   }
-  if(path==='/api/v2/entitlements/home'){
-    if(request.method!=='GET'||url.search)fail(400,'INVALID_ENTITLEMENT_REQUEST');
-    const result=await rpc('reader_home_shelf',{p_user:(await actor()).userId});
-    if(result?.error)fail(401,'AUTH_REQUIRED');
-    return result;
+  if (path === '/api/v2/entitlements/home') {
+    if (request.method !== 'GET' || [...url.searchParams.keys()].some(k => k !== 'locale'))
+      fail(400, 'INVALID_ENTITLEMENT_REQUEST');
+    const locale = readerLocale(url.searchParams, fail), who = await actor();
+    if (who.reader?.status !== 'ACTIVE') fail(403, 'READER_REQUIRED');
+    const webtoon = webtoonEnabled(env);
+    const data = await rpc('reader_personal_home', {p_user:who.userId, p_webtoon:webtoon});
+    if (data?.status === 401) fail(401, 'AUTH_REQUIRED');
+    const unavailable = () => fail(503, 'DATABASE_UNAVAILABLE');
+    const positive = value => Number.isSafeInteger(value) && value > 0;
+    if (!Number.isSafeInteger(data?.hiddenCount) || data.hiddenCount < 0) unavailable();
+    const projected = {hiddenCount:data.hiddenCount}, ids = new Set();
+    for (const group of ['recent','updates','works']) {
+      if (!Array.isArray(data[group]) || data[group].length > 4) unavailable();
+      projected[group] = data[group].map(row => {
+        if (!validBigint(row?.id) || ids.has(row.id) || typeof row.title !== 'string' || !row.title.trim()) unavailable();
+        ids.add(row.id);
+        const item = {id:row.id, title:row.title, cover_image:publicGrowthCover(row.cover_image, env)};
+        if (group === 'works') {
+          if (typeof row.genre !== 'string' || !row.genre.trim()) unavailable();
+          return {...item,genre:row.genre};
+        }
+        if (!positive(row.episode)) unavailable();
+        item.episode = row.episode;
+        if (group === 'recent') {
+          if (!Number.isInteger(row.percent) || row.percent < 0 || row.percent > 100) unavailable();
+          item.percent = row.percent;
+          if (row.newEpisode == null && row.unread == null) return item;
+          if (!positive(row.newEpisode)) unavailable();
+          item.newEpisode = row.newEpisode;
+        }
+        if (!positive(row.unread)) unavailable();
+        return {...item,unread:row.unread};
+      });
+    }
+    await attachReaderTranslations({locale, env, rpc, fail, webtoon,
+      works:[...projected.recent, ...projected.updates, ...projected.works]});
+    return projected;
   }
   if(path==='/api/v2/entitlements/suggestions'){
     if(request.method!=='GET'||url.search)fail(400,'INVALID_ENTITLEMENT_REQUEST');

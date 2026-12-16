@@ -17,6 +17,9 @@
     const section=document.getElementById('sectionContinueReading');if(!section)return;
     const ticket=++generation,account=user(),valid=()=>ticket===generation&&account===user();
     selected=null;section.style.display='none';
+    // The personalized snapshot already includes progress. Only use the legacy card without it.
+    if (window.WEBNOVELS_CONFIG?.episodeEntitlementsEnabled === true && window.ReaderCollection?.home &&
+        document.getElementById('personalReaderHome')) return window.ReaderCollection.home();
     const card=document.getElementById('continueReadingCardHome');
     card?.setAttribute('aria-busy','true');
     try {

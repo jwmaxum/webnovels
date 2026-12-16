@@ -27,7 +27,11 @@
     resetPicks:['Restore hidden suggestions','제외한 추천 모두 복원','非表示のおすすめを戻す','恢复隐藏的推荐','استعادة الاقتراحات المخفية'],
     undo:['Undo','실행 취소','元に戻す','撤销','تراجع'],
     libraryLink:['My library','내 서재','本棚','我的书架','مكتبتي'],
-    newFavorites:['New in works you follow','관심 작품 새 회차','お気に入りの新着','关注作品更新','جديد الأعمال المتابَعة'],
+    newFavorites:['New in favorites','관심 작품 새 회차','お気に入りの新着','收藏作品更新','جديد المفضلة'],
+    homeEpisode:['Episode {n}','{n}화','第{n}話','第{n}章','الحلقة {n}'],
+    newCount:['{n} new','새 회차 {n}개','新着{n}話','更新 {n} 章','جديد · {n}'],
+    favoritesLink:['Favorites','관심 작품','お気に入り','收藏作品','المفضلة'],
+    homeError:['Could not load your reading list.','독서 목록을 불러오지 못했습니다.','読書リストを読み込めませんでした。','无法加载阅读列表。','تعذّر تحميل قائمة القراءة.'],
     alerts:['Work alerts','작품 알림','作品通知','作品通知','إشعارات العمل'],
     on:['On','켜짐','オン','开启','مفعلة'],off:['Off','꺼짐','オフ','关闭','متوقفة'],
     updates:['New & unread','미열람 신간','未読の新着','未读更新','جديد لم يُقرأ'],
@@ -38,7 +42,7 @@
     organize:['Organize','폴더 정리','整理','整理','تنظيم'],
     save:['Save','저장','保存','保存','حفظ'],
     settings:['Manage new episode alerts for works you’re reading. Follow an author for new works.','읽고 있는 작품별로 새 회차 알림을 설정하세요. 작가를 팔로우하면 신작 알림을 받습니다.','読んでいる作品の更新通知を設定できます。作者をフォローすると新作が通知されます。','设置正在阅读的作品的新章节通知。关注作者即可收到新作通知。','اختر إشعارات الفصول الجديدة للأعمال التي تقرؤها. تابع المؤلف لتصلك أعماله الجديدة.'],
-    picks:['Based on favorites, purchases and recent reads','관심·구매·최근 독서 기반 추천','お気に入り・購入・最近の読書から','根据关注、购买和近期阅读推荐','بناءً على المتابعة والمشتريات والقراءة الأخيرة'],
+    picks:['For you','맞춤 추천','あなたへのおすすめ','为你推荐','اقتراحات لك'],
     topup:['Top up points','포인트 충전','ポイントをチャージ','充值积分','شحن النقاط'],
     lastPayment:['Latest payment','최근 결제','直近の決済','最近付款','آخر دفعة'],
     episodePurchase:['Episode purchase','회차 구매','エピソード購入','章节购买','شراء فصل'],
@@ -96,71 +100,136 @@
     bar.max=w.paid;bar.value=w.owned;bar.setAttribute('aria-label',label);
     add(block,'span',num(Math.floor(100*w.owned/w.paid))+'%');
   }
-  function suggestions(box,valid,visible){
-    let turn=0;
-    async function render(undo){
-      const ticket=++turn,current=()=>valid()&&turn===ticket;
-      const data=await window.WebNovelsAuth.api('/api/v2/entitlements/suggestions');
-      if(!current())return;
-      box.replaceChildren();box.hidden=!visible()||(!data?.works?.length&&!data?.hiddenCount&&!undo);
-      if(!data?.works?.length&&!data?.hiddenCount&&!undo)return;
-      add(box,'h3',t('picks'));
-      const status=add(box,'span','','pick-status');status.setAttribute('role','status');
-      const controls=add(box,'div','','pick-controls');
-      let saving=false;
-      function choice(parent,label,payload,name){
-        const btn=action(parent,label,async()=>{
-          if(!current()||saving)return;
-          saving=true;btn.disabled=true;
-          try{
-            await window.WebNovelsAuth.api('/api/v2/entitlements/suggestion-choice',{method:'POST',body:JSON.stringify(payload)});
-            if(!current())return;
-            await render(payload.hide?payload.workId:null);
-            if(valid())box.querySelector?.('button,a')?.focus();
-          }catch{if(current())status.textContent=t('saveError');}
-          finally{saving=false;btn.disabled=false;}
-        });
-        if(name)btn.setAttribute('aria-label',label+' · '+name);
+  function homeLink(parent, path, label, cls, current) {
+    const link = add(parent, 'a', label, cls);
+    link.href = path;
+    link.onclick = event => {
+      if (!current()) { event?.preventDefault(); return; }
+      if (!window.navigateTo || event?.defaultPrevented || event?.ctrlKey || event?.metaKey ||
+          event?.shiftKey || event?.altKey || event?.button > 0) return;
+      event?.preventDefault();
+      window.navigateTo(path);
+    };
+    return link;
+  }
+  function homeCover(link, work) {
+    const image = add(link, 'img', '', 'personal-cover');
+    image.alt = '';
+    image.width = 48;
+    image.height = 72;
+    image.decoding = 'async';
+    image.loading = 'lazy';
+    image.referrerPolicy = 'no-referrer';
+    const fallback = '/images/cover-placeholder.png';
+    const source = window.getWorkCover?.(work) || fallback;
+    if (source !== fallback) image.onerror = () => { image.onerror = null; image.src = fallback; };
+    image.src = source;
+  }
+  const episodeText = n => t('homeEpisode').replace('{n}', num(n));
+  const freshText = work => t('newCount').replace('{n}', num(work.unread));
+  function homeCard(grid, work, key, current) {
+    const pick = key === 'works', fresh = key === 'updates' || work.episode === work.newEpisode;
+    const card = add(grid, 'article', '', 'personal-card');
+    const path = pick ? '/works/' + work.id : '/read/' + work.id + '/' + work.episode;
+    const link = homeLink(card, path, '', 'personal-work', current);
+    homeCover(link, work);
+    const info = add(link, 'div', '', 'personal-info');
+    const title = work.localization?.locale === locale() && work.localization.title || work.title;
+    const heading = add(info, 'h3', title);
+    heading.dir = 'auto';
+    if (work.localization?.locale === locale()) heading.lang = work.localization.locale;
+    if (pick) {
+      add(info, 'span', window.ReaderI18n?.t?.(work.genre) || work.genre, 'personal-genre').dir = 'auto';
+    } else {
+      const episode = episodeText(work.episode);
+      const meta = fresh ? episode + ' · ' + freshText(work) : episode + ' · ' + num(work.percent) + '%';
+      add(info, 'span', meta, fresh ? 'personal-new' : 'personal-position');
+      if (!fresh) {
+        const bar = add(info, 'progress', '');
+        bar.max = 100;
+        bar.value = work.percent;
+        bar.setAttribute('aria-hidden', 'true');
       }
-      if(undo)choice(controls,t('undo'),{workId:undo,hide:false});
-      if(data.hiddenCount)choice(controls,t('resetPicks')+' ('+num(data.hiddenCount)+')',{restoreAll:true,hide:false});
-      for(const w of data.works||[]){
-        const card=add(box,'article','','pick-card');
-        const link=add(card,'a','');link.href='/works/'+encodeURIComponent(w.id);
-        add(link,'small',w.genre).dir='auto';add(link,'strong',w.title).dir='auto';
-        choice(card,t('dismiss'),{workId:w.id,hide:true},w.title);
+      if (!fresh && work.newEpisode) {
+        const label = freshText(work) + ' · ' + episodeText(work.newEpisode);
+        const jump = homeLink(card, '/read/' + work.id + '/' + work.newEpisode, label, 'personal-jump', current);
+        jump.setAttribute('aria-label', label + ' · ' + title);
       }
     }
-    void render().catch(()=>{});
+    return {card, title};
   }
   function clearHome(){
     homeTurn++;
     const box=document.getElementById('personalReaderHome');
-    if(box?.id==='personalReaderHome'){box.replaceChildren();box.hidden=true;}
+    if(box?.id==='personalReaderHome'){box.replaceChildren();box.hidden=true;box.removeAttribute?.('aria-busy');}
   }
-  function home(){
+  function home(undo = null, refocus = false) {
     clearHome();
-    const box=document.getElementById('personalReaderHome'),user=owner(),ticket=homeTurn;
-    if(!box||!enabled()||!user)return;
-    const current=()=>ticket===homeTurn&&owner()===user;
-    const rows=add(box,'div','','personal-rows'),picks=add(box,'section','','shelf-picks');
-    picks.hidden=true;box.hidden=false;
-    suggestions(picks,current,()=>true);
-    void window.WebNovelsAuth.api('/api/v2/entitlements/home').then(data=>{
-      if(!current())return;
-      for(const [key,label] of [['recent','resume'],['updates','newFavorites']]){
-        if(!data[key]?.length)continue;
-        const group=add(rows,'section','','personal-group');
-        add(group,'h2',t(label));
-        for(const w of data[key]){
-          const link=add(group,'a','');link.href='/read/'+encodeURIComponent(w.id)+'/'+encodeURIComponent(w.episode);
-          add(link,'strong',w.title).dir='auto';
-          add(link,'span','#'+num(w.episode)+' · '+(key==='recent'?num(w.percent)+'%':t('updates')+' '+num(w.unread)));
+    const box = document.getElementById('personalReaderHome'), user = owner(), ticket = homeTurn;
+    const language = locale();
+    const current = () => ticket === homeTurn && owner() === user && locale() === language &&
+      window.WebNovelsAuth?.getActor()?.reader?.status === 'ACTIVE' && (!window.currentActiveView || window.currentActiveView === 'view-home');
+    if (!box || !enabled() || !user || !current()) return;
+    box.setAttribute('aria-busy', 'true');
+    let saving = false;
+    function choice(parent, label, payload, status, name) {
+      const button = action(parent, label, async () => {
+        if (!current() || saving) return;
+        saving = true;
+        button.disabled = true;
+        try {
+          await window.WebNovelsAuth.api('/api/v2/entitlements/suggestion-choice', {method:'POST',body:JSON.stringify(payload)});
+          if (current()) await home(payload.hide ? payload.workId : null, true);
+        } catch {
+          if (current()) status.textContent = t('saveError');
+        } finally { saving = false; button.disabled = false; }
+      });
+      if (name) button.setAttribute('aria-label', label + ' · ' + name);
+    }
+    const url = '/api/v2/entitlements/home?locale=' + encodeURIComponent(language);
+    return window.WebNovelsAuth.api(url).then(data => {
+      if (!current()) return;
+      const used = new Set();
+      for (const [key,label] of [['recent','continueReading'],['updates','newFavorites'],['works','picks']]) {
+        const picks = key === 'works';
+        const items = data[key].filter(w => !used.has(w.id) && used.add(w.id));
+        if (!items.length && !(picks && (data.hiddenCount || undo))) continue;
+        const section = add(box, 'section', '', 'personal-group');
+        const header = add(section, 'div', '', 'personal-heading');
+        const heading = add(header, 'h2', t(label));
+        heading.id = 'personal-' + key;
+        section.setAttribute('aria-labelledby', heading.id);
+        let status;
+        if (picks) {
+          const controls = add(header, 'div', '', 'pick-controls');
+          status = add(section, 'div', '', 'pick-status');
+          status.setAttribute('role', 'status');
+          if (undo) choice(controls, t('undo'), {workId:undo,hide:false}, status);
+          if (data.hiddenCount) choice(controls, t('resetPicks') + ' (' + num(data.hiddenCount) + ')', {restoreAll:true,hide:false}, status);
+        } else if (key === 'recent') {
+          homeLink(header, '/library', t('libraryLink'), 'personal-library', current);
+        } else {
+          homeLink(header, '/library/favorites', t('favoritesLink'), 'personal-library', current);
+        }
+        if (!items.length) continue;
+        const grid = add(section, 'div', '', 'personal-grid');
+        for (const work of items) {
+          const {card,title} = homeCard(grid, work, key, current);
+          if (picks) choice(card,t('dismiss'),{workId:work.id,hide:true},status,title);
         }
       }
-      if(data.updates?.length)window.DiscoveryInsights?.updates(rows);
-      if(rows.children.length)add(rows,'a',t('libraryLink'),'personal-library').href='/library';
-    }).catch(()=>{if(current())add(rows,'a',t('libraryLink')).href='/library';});
+      box.hidden = !box.children.length;
+      if (refocus) box.querySelector?.('.pick-controls button, .personal-card button, .personal-work')?.focus();
+    }).catch(() => {
+      if (!current()) return;
+      box.replaceChildren();
+      box.hidden = false;
+      const status = add(box, 'div', '', 'personal-retry');
+      add(status,'span',t('homeError')).setAttribute('role','status');
+      const retry = action(status,t('retryList'),() => { if (current()) return home(undo,true); });
+      homeLink(status, '/library', t('libraryLink'), 'personal-library', current);
+      if (refocus) retry.focus?.();
+    }).finally(() => { if (current()) box.setAttribute('aria-busy','false'); });
   }
   let refreshEnding;
   window.addEventListener?.('reader:localechange', () => refreshEnding?.());
@@ -763,7 +832,7 @@
   }
   // A history snapshot can predate a purchase on another device or a sign-out.
   window.addEventListener?.('pageshow',event=>{
-    if(event.persisted&&/^\/(library|works|read)(\/|$)/.test(window.location.pathname))window.location.reload();
+    if(event.persisted&&/^\/(?:$|(?:home|library|works|read)(?:\/|$))/.test(window.location.pathname))window.location.reload();
   });
   window.ReaderCollection=Object.freeze({home,clearHome,ending,detail,library,showAlerts:()=>showAlerts?.(),cost,notice,clearLabels,help:()=>t('help')});
 })();

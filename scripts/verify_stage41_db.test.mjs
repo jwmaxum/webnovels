@@ -792,3 +792,52 @@ test('reader library distinguishes unread releases, completed series and account
   assert.ok(await query('select exists(select from authoring.reader_favorites where user_id=$1 and work_id=$2) result',[reader,work]));
  }finally{await db.exec('rollback');}
 });
+
+test('personal home prioritizes actual reading, groups new releases and never recommends a finished title',async()=>{
+ const sql=await readFile(new URL('../database/launch/108_personal_reader_home.sql',import.meta.url),'utf8');
+ await db.exec(sql);await db.exec(sql);
+ const home=(u=admin)=>query('select public.reader_personal_home($1,false) result',[u]);
+ const id=String(novelWorkId),other=String(adultWorkId);
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   if(role==='service_role')assert.equal((await home(null)).status,401);
+   else await assert.rejects(home(),/permission denied/);
+  }finally{await db.exec('reset role');}
+ }
+ await db.exec('begin');
+ try{
+  await db.exec('delete from authoring.reader_progress;delete from authoring.reader_favorites;delete from authoring.collection_releases');
+  await db.query("update public.works set rating='ALL',genre=array['Fantasy'] where id in ($1,$2)",[id,other]);
+  assert.deepEqual(await home(),{updates:[],recent:[],works:[],hiddenCount:0});
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress,last_read_at) values($1,$2,$3,46,now()-interval '3 days')",[admin,id,epIds.get(1)]);
+  const start=await home();
+  assert.deepEqual(start.recent.map(w=>[w.id,w.episode,w.percent]),[[id,1,46]]);
+  assert.deepEqual(start.works.map(w=>[w.id,w.genre]),[[other,'Fantasy']]);
+  assert.deepEqual((await home(reader)).recent,[]);
+  await db.query("insert into authoring.reader_favorites(user_id,work_id,created_at) values($1,$2,now()-interval '2 days')",[admin,id]);
+  await db.query("insert into authoring.collection_releases(episode_id,work_id,released_at) select id,work_id,now()-interval '4 days'+episode_number*interval '1 day' from public.episodes where work_id=$1 and episode_number in (2,3,5)",[id]);
+  const overlap=await home();
+  assert.deepEqual(overlap.updates,[]);
+  assert.equal(overlap.recent[0].newEpisode,2);assert.equal(overlap.recent[0].unread,2);
+  await db.query("update authoring.reader_progress set progress=100 where user_id=$1",[admin]);
+  await db.query("update public.episodes set scheduled_at=now()+interval '2 days' where id=$1",[epIds.get(2)]);
+  const gap=await home();
+  assert.equal(gap.recent[0].episode,3);assert.equal(gap.recent[0].percent,0);
+  assert.equal(gap.recent[0].newEpisode,3);assert.equal(gap.recent[0].unread,1);
+  await db.query('select public.reader_suggestion_choice($1,$2,true)',[admin,other]);
+  assert.deepEqual((await home()).works,[]);assert.equal((await home()).hiddenCount,1);
+  await db.query('select public.reader_suggestion_choice($1,$2,false)',[admin,other]);
+  await db.query('delete from authoring.reader_progress where user_id=$1',[admin]);
+  assert.deepEqual((await home()).updates.map(w=>[w.id,w.episode,w.unread]),[[id,3,1]]);
+  await db.query('update public.episodes set scheduled_at=null where id=$1',[epIds.get(2)]);
+  await db.query('delete from authoring.reader_favorites where user_id=$1',[admin]);
+  await db.query('update public.works set is_completed=true where id=$1',[id]);
+  await db.query('insert into authoring.reader_progress(user_id,work_id,episode_id,progress) select $1,work_id,id,90 from public.episodes where work_id=$2',[admin,id]);
+  const finished=await home();
+  assert.deepEqual(finished.recent,[]);assert.deepEqual(finished.updates,[]);
+  assert.deepEqual(finished.works.map(w=>w.id),[other],'finished series informs interests, but is never recommended again');
+  await db.query('update authoring.work_state set trashed_at=now() where work_id=$1',[other]);
+  assert.deepEqual((await home()).works,[]);
+ }finally{await db.exec('rollback');}
+});

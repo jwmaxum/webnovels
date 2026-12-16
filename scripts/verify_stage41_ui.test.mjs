@@ -568,14 +568,95 @@ test('an interrupted purchase rechecks access and reuses its key, late replies c
   assert.equal(app.guide.hidden,true);assert.equal(app.ctx.userPoints,undefined);assert.equal(app.opened.length,0);
 });
 
+async function personalHomeFixture(api) {
+ const home = new Element(), legacy = new Element(), routes = [];
+ home.id = 'personalReaderHome';
+ const ctx = {
+  currentActiveView:'view-home', language:'en', actor:{userId:'first',reader:{status:'ACTIVE'}},
+  document:{getElementById:id=>({personalReaderHome:home,sectionContinueReading:legacy})[id],createElement:tag=>new Element(tag)},
+  WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true}, navigateTo:path=>routes.push(path),
+  WebNovelsAuth:{getActor:()=>ctx.actor,api},ReaderI18n:{locale:()=>ctx.language},
+  getWorkCover:w=>w.cover_image, ReaderHub:{active:()=>true,activity:()=>assert.fail('duplicate history request')}
+ };
+ ctx.window=ctx; vm.createContext(ctx);
+ for(const name of ['reader-collection','continue-reading']) vm.runInContext(await read('public/js/reader/'+name+'.js'),ctx);
+ return {ctx,home,legacy,routes,byClass:cls=>findAll(home,x=>x.className===cls)};
+}
+
+test('one localized snapshot replaces legacy continue and keeps a separate shortcut to new releases',async()=>{
+ const calls=[];
+ const {home,ctx,legacy,byClass,routes}=await personalHomeFixture(async(path,opts)=>{
+  calls.push(path);assert.equal(opts,undefined);
+  return {
+   recent:[{id:'5',episode:1,percent:48,title:'<img onerror=broken>',newEpisode:3,unread:2,cover_image:'/art.jpg'},
+    {id:'8',episode:7,percent:0,title:'Next',newEpisode:7,unread:1}],
+   updates:[{id:'5',episode:3,unread:2,title:'Duplicate'},{id:'6',episode:5,unread:1,title:'Sky'}],
+   works:[{id:'7',title:'Sun',genre:'Fantasy',localization:{locale:'ja',title:'太陽'}}],hiddenCount:0
+  };
+ });
+ for(const [locale,title] of Object.entries({en:'Continue reading',ko:'이어읽기',ja:'続きを読む','zh-Hans':'继续阅读',ar:'متابعة القراءة'})){
+  ctx.language=locale;
+  await ctx.renderContinueReadingHome();
+  assert.equal(legacy.style.display,'none');assert.equal(home.hidden,false);
+  assert.equal(calls.at(-1),'/api/v2/entitlements/home?locale='+locale);
+  assert.equal(home.children[0].children[0].children[0].textContent,title);
+  assert.deepEqual(home.children.map(g=>g.attrs['aria-labelledby']),['personal-recent','personal-updates','personal-works']);
+  assert.deepEqual(byClass('personal-work').map(x=>x.href),['/read/5/1','/read/8/7','/read/6/5','/works/7']);
+  assert.deepEqual(byClass('personal-jump').map(x=>x.href),['/read/5/3']);
+  assert.equal(byClass('personal-cover')[0].src,'/art.jpg');
+  assert.equal(findAll(home,x=>x.tagName==='PROGRESS')[0].value,48);
+  assert.equal(findAll(home,x=>x.tagName==='H3').at(-1).textContent,locale==='ja'?'太陽':'Sun');
+  assert.ok(home.textContent.includes('<img onerror=broken>'));assert.doesNotMatch(home.textContent,/Duplicate/);
+  if(locale==='ko')assert.match(home.textContent,/새 회차 2개 · 3화/);
+ }
+ const resume=byClass('personal-work')[0];
+ resume.onclick({ctrlKey:true}); assert.deepEqual(routes,[]);
+ resume.onclick(); byClass('personal-jump')[0].onclick();
+ assert.deepEqual(routes,['/read/5/1','/read/5/3']);
+ assert.equal(calls.length,5);
+ ctx.actor=null; await ctx.renderContinueReadingHome();
+ assert.equal(home.hidden,true);assert.equal(home.textContent,'');assert.equal(calls.length,5);
+ const css=await read('public/css/collection.css');
+ assert.match(css,/scroll-snap-type: inline proximity/);
+ assert.match(css,/\.personal-grid:has\(> :only-child\)/);
+ const slot=html.indexOf('id="personalReaderHome"');
+ assert.ok(slot>0 && slot<html.indexOf('id="readerDisplayHome"'));
+});
+
+test('personal home discards stale responses and keeps retry, undo and restore scoped to the active reader',async()=>{
+ const choices=[];
+ let resolveRequest, mode='late', hidden=false;
+ const {ctx,home}=await personalHomeFixture(async(path,opts)=>{
+  if(opts){
+   assert.equal(path,'/api/v2/entitlements/suggestion-choice');assert.equal(opts.method,'POST');
+   const change=JSON.parse(opts.body);choices.push(change);hidden=change.hide;return {};
+  }
+  if(mode==='late')return new Promise(resolve=>{resolveRequest=resolve;});
+  if(mode==='offline')throw Error('offline');
+  return {recent:[],updates:[],works:hidden?[]:[{id:'7',title:'Sun',genre:'Fantasy'}],hiddenCount:hidden?1:0};
+ });
+ const first=ctx.renderContinueReadingHome();
+ ctx.actor={userId:'other',reader:{status:'ACTIVE'}};
+ resolveRequest({recent:[{id:'1',episode:1,percent:20,title:'Private'}],updates:[],works:[]});
+ await first; assert.equal(home.hidden,true);assert.equal(home.textContent,'');
+ mode='offline';await ctx.renderContinueReadingHome();
+ const click=text=>findAll(home,x=>x.tagName==='BUTTON'&&x.textContent===text)[0].onclick();
+ assert.match(home.textContent,/Could not load/);
+ mode='ok';await click('Retry');assert.match(home.textContent,/Sun/);
+ await click('Not interested');assert.doesNotMatch(home.textContent,/Sun/);
+ await click('Undo');assert.match(home.textContent,/Sun/);
+ await click('Not interested');await click('Restore hidden suggestions (1)');assert.match(home.textContent,/Sun/);
+ assert.deepEqual(choices,[{workId:'7',hide:true},{workId:'7',hide:false},{workId:'7',hide:true},{restoreAll:true,hide:false}]);
+ ctx.currentActiveView='view-mypage';await ctx.renderContinueReadingHome();assert.equal(home.hidden,true);
+});
+
 test('personal home, exclusions and next guide never purchase without confirmation',async()=>{
  const home=new Element(),end=new Element(),summary=new Element(),calls=[];
  home.id='personalReaderHome';
  const ctx={document:{getElementById:id=>id==='personalReaderHome'?home:end,createElement:tag=>new Element(tag)},
-  WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{getActor:()=>({userId:'u'}),api:async(path,opts)=>{
+  WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{getActor:()=>({userId:'u',reader:{status:'ACTIVE'}}),api:async(path,opts)=>{
    calls.push([path,opts]);
-   if(path.endsWith('/home'))return {recent:[{id:'5',title:'Moon',episode:3,percent:42}],updates:[{id:'6',title:'Sky',episode:5,unread:2}]};
-   if(path.endsWith('/suggestions'))return {works:[{id:'7',title:'Sun',genre:'Fantasy'}]};
+   if(path.startsWith('/api/v2/entitlements/home?'))return {recent:[{id:'5',title:'Moon',episode:3,percent:42}],updates:[{id:'6',title:'Sky',episode:5,unread:2}],works:[{id:'7',title:'Sun',genre:'Fantasy'}],hiddenCount:0};
    return {works:[{id:'5',owned:1,paid:3,firstMissing:4,grants:{3:'OWN'}}],policy:{ownPricePoints:100}};
   }},ReaderUnlockSheet:{fetchQuote:async()=>{calls.push(['/quote']);return {workId:'5',balance:150,policy:{ownPricePoints:100},bundles:[{kind:'BUNDLE_ALL',grantType:'OWN',selection:'s',episodeCount:2,finalPoints:200}]};}}};
  ctx.window=ctx;vm.createContext(ctx);vm.runInContext(await read('public/js/reader/reader-collection.js'),ctx);

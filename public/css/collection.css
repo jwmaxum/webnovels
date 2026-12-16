@@ -50,13 +50,9 @@
 .reader-inbox .notification-meta { display:grid; gap:2px; font-size:.875rem; }
 .reader-inbox .is-unread .notification-kind-badge { color:#762965; font-weight:700; }
 .reader-inbox .notification-link-btn { text-align:start; color:inherit; background:transparent; border:0; padding:4px; cursor:pointer; font:inherit; overflow-wrap:anywhere; }
-.reader-inbox .notification-link-btn:hover strong,.shelf-picks a:hover strong { text-decoration:underline; }
+.reader-inbox .notification-link-btn:hover strong { text-decoration:underline; }
 .reader-inbox p { margin:3px 0; }
 #notificationsMore { margin-block-start:10px; }
-.shelf-picks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr)); gap:8px; margin-block-start:20px; }
-.shelf-picks h3 { grid-column:1/-1; font-size:1rem; }
-.shelf-picks a { display:grid; padding:10px; gap:4px; border-radius:8px; background:#f5f6f6; color:#292b2b; overflow-wrap:anywhere; }
-.shelf-picks small { color:#762965; }
 @media(max-width:640px){
   .reader-inbox .notification-item { grid-template-columns:minmax(0,1fr); gap:2px; padding:8px; }
   .reader-inbox .notification-meta { display:flex; flex-wrap:wrap; justify-content:space-between; }
@@ -102,23 +98,69 @@
   .folder-work span { justify-self: start; }
 }
 
-#personalReaderHome:not([hidden]) { margin-block:12px 20px; }
-.personal-rows { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:12px; }
-.personal-group,.purchase-estimate,#readerNextGuide:not([hidden]) { padding:14px; border:1px solid #e2e5e6; border-radius:12px; color:#292b2b; background:#fff; overflow-wrap:anywhere; }
-.personal-group h2,#personalReaderHome h3 { margin:0 0 6px; font-size:1.1rem; }
-.personal-group a,.ownership-meter { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; font-variant-numeric:tabular-nums; }
-.personal-group a { justify-content:space-between; min-height:44px; padding-block:6px; color:#292b2b; border-block-start:1px solid #ecedee; }
-.personal-group a:hover strong { text-decoration:underline; }
-.personal-group span,.personal-library { color:#762965; font-weight:600; }
-.personal-library,.pick-controls,.pick-status { grid-column:1/-1; }
-.personal-library { padding-block:10px; justify-self:start; }
+/* Private rows stay compact so the public home remains within reach. */
+#personalReaderHome:not([hidden]) {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px;
+  margin-block: 12px 20px; overflow-wrap: anywhere;
+}
+.personal-heading, .pick-controls, .personal-retry {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+}
+.personal-heading { justify-content: space-between; min-block-size: 44px; }
+.personal-heading h2 { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.35; }
+.personal-library, .personal-jump {
+  display: inline-flex; align-items: center; min-block-size: 44px;
+  color: var(--selected-fg); font-size: .9375rem; font-weight: 600;
+}
+.personal-grid {
+  display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 36px) / 4);
+  gap: 12px; padding: 5px; margin-inline: -5px;
+  overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: inline proximity;
+  scroll-padding-inline: 5px;
+}
+.personal-card {
+  display: flex; flex-direction: column; scroll-snap-align: start; min-inline-size: 0;
+  background: var(--bg-elevated); border: 1px solid var(--border-default); border-radius: 10px;
+}
+.personal-work {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center;
+  gap: 12px; flex: 1; padding: 10px; color: var(--text-primary); border-radius: 10px;
+  text-decoration: none;
+}
+.personal-cover { inline-size: 48px; block-size: 72px; object-fit: cover; border-radius: 5px; }
+.personal-info { display: grid; gap: 5px; font-size: .875rem; color: var(--text-secondary); line-height: 1.4; }
+.personal-info h3 { margin: 0; font-size: 1rem; font-weight: 650; color: var(--text-strong); }
+.personal-info progress {
+  inline-size: 100%; min-inline-size: 0; block-size: 7px;
+  accent-color: var(--selected-fg);
+}
+.personal-new { color: var(--selected-fg); font-weight: 600; }
+.personal-position, .personal-new, .personal-jump { font-variant-numeric: tabular-nums; }
+.personal-jump, .personal-card .btn {
+  justify-content: center; text-align: center; padding: 5px 10px;
+  background: transparent; border: 0; border-block-start: 1px solid var(--border-default);
+  border-radius: 0 0 10px 10px;
+}
+.personal-card .btn { color: var(--text-secondary); }
+.personal-work:hover h3, .personal-library:hover { text-decoration: underline; }
+.personal-jump:hover, .personal-card .btn:hover { color: var(--selected-fg); background: var(--selected-bg); }
+#personalReaderHome button { min-height: 44px; height: auto; white-space: normal; overflow-wrap: anywhere; }
+.pick-status { color: var(--text-secondary); }
+@media(max-width: 1050px) {
+  .personal-grid { grid-auto-columns: calc((100% - 12px) / 2); }
+}
+@media(max-width: 600px) {
+  .personal-grid { grid-auto-columns: min(86%, 19rem); }
+  .personal-grid:has(> :only-child) { grid-auto-columns: 100%; }
+}
+.purchase-estimate,#readerNextGuide:not([hidden]) { padding:14px; border:1px solid #e2e5e6; border-radius:12px; color:#292b2b; background:#fff; overflow-wrap:anywhere; }
+.ownership-meter { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; font-variant-numeric:tabular-nums; }
 .ownership-meter { margin-block:6px; }
 .ownership-meter progress { flex:1 1 7rem; min-width:0; max-width:14rem; height:12px; accent-color:#8f357c; }
 .purchase-estimate { margin-block:8px; font-weight:650; font-variant-numeric:tabular-nums; }
 .purchase-estimate span,#readerNextGuide span { display:block; margin-block-start:4px; font-weight:400; }
 #readerNextGuide:not([hidden]) { margin:16px auto 8px; max-width:48rem; border-inline-start:4px solid #8f357c; }
-.pick-card { display:grid; align-content:space-between; gap:4px; min-width:0; }
-.pick-card button,.pick-controls button,.wallet-handoff button,.wallet-picker button { min-height:44px; white-space:normal; }
+.wallet-handoff button,.wallet-picker button { min-height:44px; white-space:normal; }
 .pick-controls:empty,.pick-status:empty { display:none; }
 #personalReaderHome :focus-visible,.wallet-picker :focus-visible,.wallet-handoff :focus-visible { outline:3px solid #6e52ff; outline-offset:2px; }
 .wallet-handoff { margin-block:10px; overflow-wrap:anywhere; color:#292b2b; }

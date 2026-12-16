@@ -245,7 +245,6 @@
     for(const link of doc.querySelectorAll('a')){link.removeAttribute('href');link.onclick=null;}
   }
   async function home(){
-    window.ReaderCollection?.home?.();
     const turn=++homeTurn;homeData=null;for(const id of ['readerDisplayNew','readerDisplayCompleted'])$(id)?.replaceChildren();hideOld();const parts=mountHome();if(!parts)return;
     for(const key of ['hero','recommendations','notice']){parts[key].replaceChildren();parts[key].hidden=true;}
     parts.status.replaceChildren();parts.status.hidden=false;status(parts.status,'관리자가 선정한 추천을 불러오는 중입니다.');parts.root.setAttribute('aria-busy','true');
@@ -291,13 +290,12 @@
   }
   function leave(viewId){
     chromeTurn++;
-    if(viewId!=='view-home'){homeTurn++;homeData=null;for(const id of ['readerDisplayHero','readerDisplayFeatured','readerDisplayNotices','readerDisplayNew','readerDisplayCompleted'])$(id)?.replaceChildren();}
+    if(viewId!=='view-home'){window.ReaderCollection?.clearHome?.();homeTurn++;homeData=null;for(const id of ['readerDisplayHero','readerDisplayFeatured','readerDisplayNotices','readerDisplayNew','readerDisplayCompleted'])$(id)?.replaceChildren();}
     if(viewId!=='view-recommendations'){pageTurn++;currentPage=null;}
     if(viewId!=='view-reader'){viewerTurn++;currentViewer=null;}
   }
-  function reset(){window.ReaderCollection?.clearHome?.();leave();$('readerRecommendationsContent')?.replaceChildren();$('readerRecommendGrid')?.replaceChildren();}
+  function reset(){leave();$('readerRecommendationsContent')?.replaceChildren();$('readerRecommendGrid')?.replaceChildren();}
   window.addEventListener?.('reader:localechange', () => {
-    if(view('view-home'))window.ReaderCollection?.home?.();
     if (chromeData) chrome(chromeData);
     if (currentPage && view('view-recommendations')) void enter({...currentPage,focus:false});
     if (currentViewer && view('view-reader') && currentViewer.isCurrent()) {
