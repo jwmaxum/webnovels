@@ -194,12 +194,54 @@ export async function episodeEntitlementApi({ request, env, actor, db, readBody,
     if(!Array.isArray(history?result?.entries:result?.works))fail(503,'DATABASE_UNAVAILABLE');
     return result;
   }
+  if (path === '/api/v2/entitlements/related') {
+    if (request.method !== 'GET') fail(405,'METHOD_NOT_ALLOWED');
+    const params = url.searchParams, work = params.get('workId');
+    if (!validBigint(work) || params.getAll('workId').length !== 1 ||
+        [...params.keys()].some(k => k !== 'workId' && k !== 'locale')) fail(400,'INVALID_ENTITLEMENT_REQUEST');
+    const locale = readerLocale(params, fail), who = await actor(false), webtoon = webtoonEnabled(env);
+    const data = await rpc('reader_related_works',{p_user:who?.userId || null,p_work:work,p_webtoon:webtoon});
+    if (data?.error) fail([403,404].includes(data.status) ? data.status : 503,data.error);
+    const unavailable = () => fail(503,'DATABASE_UNAVAILABLE');
+    if (!Array.isArray(data?.works) || data.works.length > 8 || typeof data.finished !== 'boolean') unavailable();
+    const seen = new Set([work]);
+    const works = data.works.map(row => {
+      if (!validBigint(row?.id) || seen.has(row.id) || typeof row.title !== 'string' || !row.title.trim() ||
+          !(row.genre === null || HOME_GENRES.has(row.genre))) unavailable();
+      seen.add(row.id);
+      return {id:row.id,title:row.title,genre:row.genre,cover_image:publicGrowthCover(row.cover_image,env)};
+    });
+    await attachReaderTranslations({locale,env,rpc,fail,webtoon,works});
+    const schedule = !data.finished && data.schedule ? homeSchedule(data.schedule,unavailable) : null;
+    return {works,finished:data.finished,schedule};
+  }
   if(path==='/api/v2/entitlements/collection'){
     if(request.method!=='GET')fail(405,'METHOD_NOT_ALLOWED');
     const params=url.searchParams,work=params.get('workId'),before=params.get('before');
     if([...params].length>1||[...params.keys()].some(k=>!['workId','before'].includes(k))||
       (work!==null&&!validBigint(work))||(before!==null&&!validBigint(before)))fail(400,'INVALID_ENTITLEMENT_REQUEST');
     const who=await actor(work===null);
+    if (work !== null) {
+      const data = await rpc('reader_work_journey',{p_user:who?.userId || null,p_work:work,p_webtoon:webtoonEnabled(env)});
+      if (data?.error) fail([403,404].includes(data.status) ? data.status : 503,data.error);
+      const unavailable = () => fail(503,'DATABASE_UNAVAILABLE');
+      if (!data?.policy || typeof data.finished !== 'boolean' || !Array.isArray(data.works) ||
+          data.works.length > 1 || data.works.some(row => row?.id !== work)) unavailable();
+      const result = {policy:data.policy,works:who ? data.works : [],finished:data.finished,
+        schedule:!data.finished && data.schedule ? homeSchedule(data.schedule,unavailable) : null};
+      if (who) {
+        const r = data.reading;
+        const positive = n => Number.isSafeInteger(n) && n > 0;
+        if (!r || !Number.isSafeInteger(r.total) || r.total < 0 || typeof r.author !== 'boolean' ||
+            !Array.isArray(r.read) || !r.read.every(positive) || r.read.length > r.total ||
+            !Array.isArray(r.unowned) || !r.unowned.every(n => positive(n) && n > 2) || r.unowned.length > r.total ||
+            !(r.resume === null || positive(r.resume)) || !(r.next === null || positive(r.next)) ||
+            !r.positions || typeof r.positions !== 'object' || Array.isArray(r.positions) ||
+            !Object.entries(r.positions).every(([n,p]) => validBigint(n) && Number.isInteger(p) && p >= 0 && p <= 100)) unavailable();
+        result.reading = {total:r.total,author:r.author,positions:r.positions,read:r.read,resume:r.resume,next:r.next,unowned:r.unowned};
+      }
+      return result;
+    }
     const result=await rpc('reader_collection',{p_user:who?.userId||null,p_work:work,p_before:before});
     if(result?.error)fail([401,403].includes(result.status)?result.status:400,result.error);
     if(!Array.isArray(result?.works))fail(503,'DATABASE_UNAVAILABLE');

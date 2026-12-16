@@ -60,7 +60,7 @@
   <link rel="stylesheet" href="/css/payouts-test.css?v=20261102op07">
   <link rel="stylesheet" href="/css/settlement.css?v=20261204e">
   <link rel="stylesheet" href="/css/compact.css?v=20261214search">
-  <link rel="stylesheet" href="/css/collection.css?v=20261216discover">
+  <link rel="stylesheet" href="/css/collection.css?v=20261216journey">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261215cf01">
   <link rel="stylesheet" href="/css/global-ui.css?v=20261211a">
   <link rel="stylesheet" href="/css/file-picker.css?v=20261211files">
@@ -459,6 +459,7 @@
               </div>
               <h1 id="detailTitle" class="detail-title" dir="auto">작품 정보를 불러오는 중</h1>
               <p class="detail-author" id="detailAuthor">작가 정보 확인 중</p>
+              <div id="detailRelease" class="journey-calendar"></div>
               <div class="detail-actions">
                 <button class="btn btn-primary btn-lg" id="btnDetailReadFirst" disabled>
                   공개 회차 확인 중
@@ -596,6 +597,8 @@
               </div>
               <button class="btn btn-primary" id="btnNextEp"><span data-i18n="static.nextEpisode">다음 화</span> <i data-lucide="chevron-right"></i></button>
             </nav>
+
+            <section id="readerSimilar" hidden></section>
 
             <!-- Reader Comments Section (회차 댓글 & 좋아요) -->
             <div class="reader-comments-box mt-6" id="readerCommentsSection" style="border-top: 1px solid var(--border-color); padding-top: 24px;">
@@ -2578,9 +2581,9 @@
   <script src="/js/reader/crypto-wallet-topup.js?v=20261215deposit"></script>
   <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
   <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-collection.js?v=20261216discover"></script>
+  <script src="/js/reader/reader-collection.js?v=20261216journey"></script>
   <script src="/js/reader/work-share.js?v=20261211share"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261216cards"></script>
+  <script src="/js/reader/reader-discovery.js?v=20261216journey"></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
   <script src="/js/reader/reader-position.js?v=20261216reading"></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>

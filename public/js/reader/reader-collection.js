@@ -46,6 +46,16 @@
     whyReading:['You read {genre}','읽은 작품과 같은 장르 · {genre}','読んだ作品と同じジャンル · {genre}','与你读过的作品同类 · {genre}','من قراءاتك · {genre}'],
     whyFavorite:['{genre} is in your favorites','관심 작품과 같은 장르 · {genre}','お気に入りと同じジャンル · {genre}','与收藏作品同类 · {genre}','من أنواع أعمالك المفضلة · {genre}'],
     whyOwned:['Like {genre} in your library','보유 회차와 같은 장르 · {genre}','本棚の作品と同じジャンル · {genre}','与你书架中的作品同类 · {genre}','من أنواع أعمال مكتبتك · {genre}'],
+    lastVisit:['Last read','마지막 열람','前回読んだ話','上次阅读','آخر قراءة'],
+    unreadEpisode:['Unread','미열람','未読','未读','لم يُقرأ'],
+    partialEpisode:['Reading','읽는 중','読書中','阅读中','قيد القراءة'],
+    finishedCount:['Episodes read','읽은 회차','既読の話数','已读章节','الفصول المقروءة'],
+    unownedList:['Episodes not purchased','미구매 회차','未購入の話','未购章节','فصول غير مشتراة'],
+    yourWork:['Your work','내 작품','自分の作品','我的作品','عملك'],
+    similar:['More like this','이 작품과 비슷한 작품','この作品に似た作品','相似作品','أعمال مشابهة'],
+    commonTag:['Shared keywords','공통 키워드','共通のキーワード','共同关键词','كلمات مشتركة'],
+    seriesEnd:['End of the series','완결 회차입니다','最終話です','已读至大结局','نهاية السلسلة'],
+    relatedError:['Could not load similar works.','비슷한 작품을 불러오지 못했습니다.','似た作品を読み込めませんでした。','无法加载相似作品。','تعذّر تحميل الأعمال المشابهة.'],
     homeError:['Could not load your reading list.','독서 목록을 불러오지 못했습니다.','読書リストを読み込めませんでした。','无法加载阅读列表。','تعذّر تحميل قائمة القراءة.'],
     alerts:['Work alerts','작품 알림','作品通知','作品通知','إشعارات العمل'],
     on:['On','켜짐','オン','开启','مفعلة'],off:['Off','꺼짐','オフ','关闭','متوقفة'],
@@ -344,15 +354,85 @@
       if (refocus) retry.focus?.();
     }).finally(() => { if (current()) box.setAttribute('aria-busy','false'); });
   }
-  let refreshEnding;
-  window.addEventListener?.('reader:localechange', () => refreshEnding?.());
+  let refreshEnding, refreshSimilar, similarObserver;
+  window.addEventListener?.('reader:localechange', () => {
+    refreshEnding?.();
+    refreshSimilar?.();
+  });
+
+  // This shelf is independent of the CMS selection and the purchase quote.
+  function similarAtEnd(box, guide, work, next, current, user) {
+    let request = 0, reached = false;
+    async function load() {
+      if (!current()) return;
+      reached = true;
+      similarObserver?.disconnect();
+      const ticket = ++request, language = locale();
+      const active = () => current() && ticket === request && language === locale();
+      const url = '/api/v2/entitlements/related?workId=' + encodeURIComponent(work.id) +
+        '&locale=' + encodeURIComponent(language);
+      box.replaceChildren();
+      box.hidden = true;
+      try {
+        const data = user ? await window.WebNovelsAuth.api(url)
+          : await fetch(url,{cache:'no-store'}).then(r => r.ok ? r.json() : null);
+        if (!active()) return;
+        if (!data?.works) throw Error('NO_RELATED_DATA');
+        if (!next) {
+          guide.replaceChildren();
+          add(guide,'strong',t(data.finished ? 'seriesEnd' : 'last'));
+          if (data.schedule && !data.finished) renderRelease(add(guide,'div','','journey-calendar'),data.schedule);
+        }
+        if (!data.works.length) return;
+        const heading = add(box,'h2',t('similar'));
+        heading.id = 'readerSimilarTitle';
+        box.setAttribute('aria-labelledby',heading.id);
+        const grid = add(box,'div','','personal-grid');
+        const editorial = new Set(Array.from(document.querySelectorAll?.('#readerRecommendGrid a') || [],
+          link => link.getAttribute('href')));
+        const options = data.works.filter(item => String(item.id) !== String(work.id));
+        // Prefer titles not already shown in the editor selection, without changing its order.
+        options.sort((a,b) => Number(editorial.has('/works/' + a.id)) - Number(editorial.has('/works/' + b.id)));
+        for (const item of options.slice(0,4)) {
+          const card = add(grid,'article','','personal-card');
+          const link = homeLink(card,'/works/' + item.id,'','personal-work',active);
+          homeCover(link,item);
+          const info = add(link,'div','','personal-info');
+          const localized = item.localization?.locale === language && item.localization.title;
+          const name = add(info,'h3',localized || item.title);
+          name.dir = 'auto';
+          if (localized) name.lang = language;
+          add(info,'span',item.genre ? genreName(item.genre) : t('commonTag'),'personal-genre');
+        }
+        box.hidden = !grid.children.length;
+      } catch {
+        if (!active()) return;
+        box.replaceChildren();
+        box.hidden = false;
+        box.removeAttribute?.('aria-labelledby');
+        const error = add(box,'div','','personal-retry');
+        add(error,'span',t('relatedError')).setAttribute('role','status');
+        action(error,t('retryList'),load);
+      }
+    }
+    refreshSimilar = () => { if (reached) void load(); };
+    if (typeof IntersectionObserver !== 'function') { void load(); return; }
+    similarObserver = new IntersectionObserver(entries => {
+      if (!reached && entries.some(entry => entry.isIntersecting)) void load();
+    }, {rootMargin:'240px'});
+    similarObserver.observe(guide);
+  }
   function ending(work, next, valid) {
     const box = document.getElementById('readerNextGuide');
     const navigate = document.getElementById('btnNextEp');
     const turn = ++endTurn, user = owner();
     endObserver?.disconnect();
     endObserver = null;
-    refreshEnding = null;
+    refreshEnding = refreshSimilar = null;
+    similarObserver?.disconnect();
+    similarObserver = null;
+    const similar = document.getElementById('readerSimilar');
+    if (similar?.id === 'readerSimilar') { similar.replaceChildren(); similar.hidden = true; }
     if (navigate && navigate !== box) navigate.hidden = false;
     if (!box) return;
     box.replaceChildren();
@@ -360,10 +440,11 @@
     if (box.hidden) return;
     const current = () => turn === endTurn && owner() === user && valid();
     if (!next) {
-      refreshEnding = () => { if (current()) box.textContent = t('last'); };
+      refreshEnding = () => { if (current()) box.textContent = t(work.isCompleted ? 'seriesEnd' : 'last'); };
       refreshEnding();
-      return;
     }
+    if (similar?.id === 'readerSimilar') similarAtEnd(similar,box,work,next,current,user);
+    if (!next) return;
     const n = Number(next.episodeNumber);
     const heading = add(box, 'div', '', 'reader-next-heading');
     const label = add(heading, 'small', '');
@@ -490,42 +571,82 @@
       endObserver.observe(box);
     } else void update();
   }
-  async function detail(id){
-    if(!enabled())return null;
-    const user=owner(),path=endpoint+'?workId='+encodeURIComponent(id);
-    try{
-      const data=user?await window.WebNovelsAuth.api(path):await fetch(path,{cache:'no-store'}).then(r=>r.ok?r.json():null);
-      if(owner()!==user||!data?.policy)return null;
-      const work=user && data.works?.find(w=>String(w.id)===String(id));
-      const reading=user && data.reading;
-      const read=new Set(Array.isArray(reading?.read)?reading.read:[]);
-      const episode=reading?.resume;
-      const recent=Number.isSafeInteger(episode)&&episode>0?{
-        number:()=>owner()===user?episode:null,
-        label:()=>t('continueReading')+' · #'+num(episode)
-      }:null;
-      function state(n){
-        if(owner()!==user)return null;
-        const grant=work?.grants?.[n];
-        const kind=n<=2?'free':grant==='OWN'?'owned':grant==='RENTAL_72H'?'rental':'points';
-        const access=kind==='free'?t('free'):kind==='owned'?t('purchased'):kind==='rental'?t('rent'):num(data.policy.ownPricePoints)+'P';
-        return {kind,access,mark:read.has(n)?t('hasRead'):episode===n?t('resume'):''};
+  function journeySummary(box, id, reading, count, current, finished) {
+    if (reading.resume) {
+      const label = t('lastVisit') + ' · ' + episodeText(reading.resume);
+      homeLink(box, '/read/' + id + '/' + reading.resume, label, 'journey-last', current);
+    }
+    if (!finished || !reading.total) return;
+    const meter = add(box, 'div', '', 'ownership-meter journey-read');
+    const label = t('finishedCount') + ' ' + num(count) + ' / ' + num(reading.total);
+    add(meter, 'strong', label);
+    const bar = add(meter, 'progress', '');
+    bar.max = reading.total;
+    bar.value = count;
+    bar.setAttribute('aria-label', label);
+    add(meter, 'span', num(Math.floor(count * 100 / reading.total)) + '%');
+    if (reading.unowned?.length) {
+      const missing = add(box, 'div', '', 'journey-missing');
+      const episodes = ranges(reading.unowned);
+      const label = t('unownedList') + ' (' + num(reading.unowned.length) + ')';
+      if (episodes.length > 48) {
+        const expand = add(missing, 'details', '');
+        add(expand, 'summary', label);
+        add(expand, 'bdi', episodes);
+      } else {
+        add(missing, 'strong', label);
+        add(missing, 'bdi', episodes);
       }
-      return {recent,state,render(box){
-        if(!box)return;
-        box.replaceChildren();
-        if(owner()!==user)return;
-        if(user)progress(box,work);
+    }
+  }
+  async function detail(id) {
+    if (!enabled()) return null;
+    const user = owner(), path = endpoint + '?workId=' + encodeURIComponent(id);
+    const current = () => owner() === user;
+    try {
+      const data = user ? await window.WebNovelsAuth.api(path)
+        : await fetch(path,{cache:'no-store'}).then(r => r.ok ? r.json() : null);
+      if (!current() || !data?.policy) return null;
+      const work = user && data.works?.find(w => String(w.id) === String(id));
+      const reading = user && data.reading;
+      const read = new Set(reading?.read || []);
+      const last = reading?.resume;
+      const target = reading?.positions?.[last] === 100 && reading.next ? reading.next : last;
+      const recent = Number.isSafeInteger(target) && target > 0 ? {
+        number: () => current() ? target : null,
+        label: () => t('continueReading') + ' · #' + num(target)
+      } : null;
+      function state(n) {
+        if (!current()) return null;
+        const grant = work?.grants?.[n];
+        const kind = n <= 2 || reading?.author ? 'free' : grant === 'OWN' ? 'owned' : grant === 'RENTAL_72H' ? 'rental' : 'points';
+        const access = reading?.author ? t('yourWork') : kind === 'free' ? t('free') : kind === 'owned' ? t('purchased')
+          : kind === 'rental' ? t('rent') : num(data.policy.ownPricePoints) + 'P';
+        if (!reading) return {kind,access,mark:'',status:''};
+        const percent = reading.positions?.[n];
+        const status = n === last ? 'last' : read.has(n) ? 'read' : percent != null ? 'partial' : 'unread';
+        const mark = read.has(n) ? t('hasRead') : percent != null ? t('partialEpisode') + ' ' + num(percent) + '%'
+          : n === last ? '' : t('unreadEpisode');
+        return {kind,access,status,mark:n === last ? [t('lastVisit'),mark].filter(Boolean).join(' · ') : mark};
+      }
+      return {recent,state,render(box, release) {
+        box?.replaceChildren();
+        release?.replaceChildren();
+        if (!current()) return;
+        if (release && !data.finished && data.schedule) renderRelease(release, data.schedule);
+        if (!box) return;
+        if (reading && (data.finished || target !== last)) journeySummary(box,id,reading,read.size,current,data.finished);
+        if (user && !reading?.author) progress(box,work);
         notice(box,data.policy);
-        if(user&&work)purchase(box,work,()=>owner()===user&&box.isConnected!==false,
-          ()=>window.ReaderDiscovery?.detail(id,false));
-      },label(n){
-        const item=state(n);
-        if(!item)return '';
-        if(item.kind==='owned')return t('owned');
-        return item.kind==='points'?t('locked')+' · '+item.access:item.access;
+        if (user && work && !reading?.author) purchase(box,work,() => current() && box.isConnected !== false,
+          () => window.ReaderDiscovery?.detail(id,false));
+      },label(n) {
+        const item = state(n);
+        if (!item) return '';
+        if (item.kind === 'owned') return t('owned');
+        return item.kind === 'points' ? t('locked') + ' · ' + item.access : item.access;
       }};
-    }catch{return null;}
+    } catch { return null; }
   }
   const num=n=>Number(n).toLocaleString(locale());
   function action(parent,label,handler,primary=false){

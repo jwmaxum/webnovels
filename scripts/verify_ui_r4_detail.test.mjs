@@ -22,7 +22,7 @@ class Element{
 }
 function fixture(handler){
   const ids=['view-work-detail','detailLoadStatus','detailTitle','detailAuthor','detailGenreBadge','detailRatingBadge','detailAiBadge','detailDescription','detailDates','detailCoverImg',
-    'detailPublicationStatus','detailContentType','detailEpisodesHeading','btnDetailReadFirst','btnStickyRead','detailEpisodeList','detailEpisodePager','detailExternalLinks','detailShareLink','collectionSummary','detailRestart','detailSynopsis','detailAccessPolicy'];
+    'detailPublicationStatus','detailContentType','detailEpisodesHeading','btnDetailReadFirst','btnStickyRead','detailEpisodeList','detailEpisodePager','detailExternalLinks','detailShareLink','collectionSummary','detailRelease','detailRestart','detailSynopsis','detailAccessPolicy'];
   const nodes=Object.fromEntries(ids.map(id=>[id,new Element()])),head=new Element('head'),description=new Element('meta'),requests=[],pushes=[];
   const context={URL,URLSearchParams,Date,setTimeout,clearTimeout,clearInterval,activeWork:null,location:new URL('https://app.test/home'),
     WEBNOVELS_CONFIG:{readerDiscoveryEnabled:true,webtoonServiceEnabled:true},history:{pushState(_state,_title,path){pushes.push(path);context.location=new URL(path,context.location);}},
@@ -84,19 +84,24 @@ test('chapters render before private history, share one access lookup across pag
   await app.ui.detail('10');
   const [free,purchased]=nodes.detailEpisodeList.children;
   assert.match(free.textContent,/회원 무료/);assert.match(purchased.textContent,/포인트 열람/);
-  pending.resolve({policy:{ownPricePoints:120},works:[{id:'10',grants:{4:'OWN'}}],reading:{resume:4,read:[1]}});
+  pending.resolve({policy:{ownPricePoints:120},works:[{id:'10',grants:{4:'OWN'}}],schedule:{at:'2027-01-01T12:00:00Z',weekdays:[5],zone:'UTC',estimated:false},reading:{resume:4,read:[1],positions:{1:94,4:45}}});
   await tick();
   assert.match(free.textContent,/Free for membersRead/);
-  assert.match(purchased.textContent,/PurchasedContinue/);
+  assert.match(purchased.textContent,/PurchasedLast read · Reading 45%/);
+  assert.equal(purchased.dataset.reading,'last');
+  assert.equal(free.dataset.reading,'read');
+  assert.match(nodes.detailRelease.textContent,/Scheduled.*UTC/);
   assert.equal(context.activeWork.resumeNumber(),4);
   assert.equal(nodes.btnDetailReadFirst.textContent,'Continue reading · #4');
   assert.equal(nodes.btnStickyRead.textContent,nodes.btnDetailReadFirst.textContent);
   assert.equal(nodes.detailRestart.getAttribute('href'),'/read/10/1');
   await nodes.detailEpisodePager.children[0].onclick();
-  assert.match(nodes.detailEpisodeList.children[2].textContent,/120P/);
+  assert.match(nodes.detailEpisodeList.children[2].textContent,/120PUnread/);
   assert.deepEqual(paths,['/api/v2/entitlements/collection?workId=10']);
   userId=null;context.ReaderCollection.clearLabels();
   assert.equal(context.activeWork.resumeNumber,null);
+  assert.equal(nodes.detailRelease.textContent,'');
+  assert.equal(purchased.dataset.reading,'');
   assert.equal(nodes.detailRestart.hidden,true);assert.equal(nodes.detailRestart.getAttribute('href'),null);
   assert.match(nodes.btnDetailReadFirst.textContent,/1화/);
   assert.doesNotMatch(nodes.detailEpisodeList.textContent,/Purchased|Continue|Read|120P/);

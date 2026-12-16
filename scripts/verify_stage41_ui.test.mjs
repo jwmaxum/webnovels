@@ -508,6 +508,66 @@ function chapterEndFixture() {
   });
 }
 
+test('series completion separates latest, read, in progress, unread, and paid ownership in all reader locales',async()=>{
+ const data={finished:true,works:[{id:'15',title:'Sun',paid:4,owned:1,firstMissing:6,grants:{4:'OWN',5:'RENTAL_72H'}}],
+  policy:{ownPricePoints:100},reading:{total:6,resume:1,next:4,read:[1,2],positions:{1:100,2:90,4:72},unowned:[5,6,8]}};
+ let lang='en',userId='a';
+ const calls=[],box=new Element(),calendar=new Element();
+ const ctx={document:{createElement:tag=>new Element(tag)},ReaderI18n:{locale:()=>lang},
+  WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},WebNovelsAuth:{getActor:()=>({userId}),api:async path=>{calls.push(path);return data;}}};
+ ctx.window=ctx;vm.createContext(ctx);vm.runInContext(endingSource,ctx);
+ const view=await ctx.ReaderCollection.detail('15');
+ assert.equal(view.recent.number(),4);
+ assert.deepEqual([1,2,4,5,6].map(n=>view.state(n).status),['last','read','partial','unread','unread']);
+ assert.equal(view.state(5).kind,'rental');
+ assert.equal(view.state(6).kind,'points');assert.equal(view.state(4).kind,'owned');
+ for(const [locale,last] of Object.entries({en:'Last read',ko:'마지막 열람',ja:'前回読んだ話','zh-Hans':'上次阅读',ar:'آخر قراءة'})){
+  lang=locale;view.render(box,calendar);
+  assert.ok(view.state(1).mark.includes(last));assert.ok(view.state(4).mark.includes((72).toLocaleString(locale)));
+  assert.equal(findAll(box,x=>x.tagName==='A')[0].href,'/read/15/1');
+  assert.deepEqual(findAll(box,x=>x.tagName==='PROGRESS').map(x=>[x.value,x.max]),[[2,6],[1,4]]);
+  assert.equal(calendar.textContent,'');assert.doesNotMatch(box.textContent,/undefined|NaN/);
+  if(locale==='en')assert.match(box.textContent,/Episodes read 2 \/ 633%.*Episodes not purchased \(3\)5–6, 8.*Paid episodes owned 1 \/ 425%/);
+ }
+ assert.equal(calls.length,1);
+ userId='b';view.render(box,calendar);assert.equal(box.textContent,'');assert.equal(view.state(1),null);
+});
+
+test('end-of-chapter discovery loads near the end, never purchases, and ignores stale results',async()=>{
+ const guide=new Element(),similar=new Element(),callbacks=[],routes=[],calls=[];
+ similar.id='readerSimilar';
+ let resolveLate,lang='en',fail=false;
+ const data={finished:false,schedule:{estimated:true,at:'2027-01-01T15:00:00Z',weekdays:[5],zone:'UTC'},
+  works:[{id:'5',title:'Self'},{id:'7',title:'Moon',genre:'fantasy',localization:{locale:'ja',title:'月'}},
+         {id:'8',title:'<b>Sky</b>',genre:null}]};
+ const ctx={document:{createElement:tag=>new Element(tag),getElementById:id=>({readerNextGuide:guide,readerSimilar:similar})[id]},
+  ReaderI18n:{locale:()=>lang},WEBNOVELS_CONFIG:{episodeEntitlementsEnabled:true},
+  IntersectionObserver:class {constructor(fn){callbacks.push(fn);} observe(){} disconnect(){}},
+  navigateTo:path=>routes.push(path),WebNovelsAuth:{getActor:()=>({userId:'a'}),api:async(path,opts)=>{
+   calls.push(path);assert.equal(opts,undefined);if(fail)throw Error('offline');
+   if(path.includes('workId=9'))return new Promise(resolve=>{resolveLate=resolve;});
+   return data;
+  }}};
+ ctx.window=ctx;vm.createContext(ctx);vm.runInContext(endingSource,ctx);
+ const start=id=>ctx.ReaderCollection.ending({id},null,()=>true);
+ const end=async()=>{callbacks.at(-1)([{isIntersecting:true}]);await finishUI();};
+ start('5');assert.equal(calls.length,0);await end();
+ assert.match(guide.textContent,/Estimated.*UTC/);assert.equal(similar.hidden,false);
+ assert.equal(calls[0],'/api/v2/entitlements/related?workId=5&locale=en');
+ assert.deepEqual(findAll(similar,x=>x.tagName==='A').map(x=>x.href),['/works/7','/works/8']);
+ assert.match(similar.textContent,/More like this.*<b>Sky<\/b>.*Shared keywords/);
+ findAll(similar,x=>x.tagName==='A')[0].onclick();assert.deepEqual(routes,['/works/7']);
+ start('9');await end();lang='ja';data.finished=true;start('5');await end();
+ resolveLate({works:[{id:'11',title:'Stale'}]});await finishUI();
+ assert.match(guide.textContent,/最終話/);assert.doesNotMatch(guide.textContent,/UTC/);
+ assert.match(similar.textContent,/月/);assert.doesNotMatch(similar.textContent,/Stale/);
+ fail=true;lang='en';start('5');await end();
+ assert.match(similar.textContent,/Retry/);fail=false;await findAll(similar,x=>x.tagName==='BUTTON')[0].onclick();
+ assert.match(similar.textContent,/Moon/);
+ ctx.ReaderCollection.ending(null);assert.equal(similar.hidden,true);assert.equal(similar.textContent,'');
+ assert.ok(calls.every(path=>path.includes('/related?')));
+});
+
 test('lazy episode quote, exact explicit purchase, double click and next public episode with a gap',async()=>{
   const app=chapterEndFixture();
   app.start();assert.equal(app.calls.length,0);

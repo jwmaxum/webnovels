@@ -469,6 +469,7 @@
       const item = snapshot?.state(n);
       badge.dataset.access = item?.kind || (n <= 2 ? 'free' : 'points');
       badge.textContent = item?.access || t(n <= 2 ? '회원 무료' : '포인트 열람');
+      row.dataset.reading = item?.status || '';
       progress.hidden = !item?.mark;
       progress.textContent = item?.mark || '';
     };
@@ -574,6 +575,7 @@
     ++readingRevision;
     detailAccess = null;
     $('collectionSummary')?.replaceChildren();
+    $('detailRelease')?.replaceChildren();
     if (typeof activeWork !== 'undefined' && activeWork && detailId) readingButtons(activeWork);
     for (const row of $('detailEpisodeList')?.children || []) row.paintAccess?.(null);
   }
@@ -584,7 +586,7 @@
     detailAccess = snapshot;
     readingButtons(work, snapshot.recent);
     for (const row of $('detailEpisodeList')?.children || []) row.paintAccess?.(snapshot);
-    snapshot.render($('collectionSummary'));
+    snapshot.render($('collectionSummary'), $('detailRelease'));
   }
   async function detail(id, push = true) {
     window.switchWebNovelsView('view-work-detail', null, false);

@@ -73,6 +73,17 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
       if(path.endsWith('/rpc/file_favorite'))return Response.json({folder:body.p_folder,scope:body});
       if(path.endsWith('/rpc/subscription_shelf'))return Response.json({works:[],scope:body});
       if(path.endsWith('/rpc/dashboard_history'))return Response.json({entries:[],scope:body});
+      if(path.endsWith('/rpc/reader_related_works')){
+        assert.deepEqual(body,{p_user:uid,p_work:'10',p_webtoon:false});
+        return Response.json({finished:false,works:[{id:'20',genre:'fantasy',title:'Moon',cover_image:'https://untrusted.test/a',secret:1}],
+          schedule:{zone:'UTC',weekdays:[2],estimated:false,at:'2027-03-23T12:00:00Z',privateTitle:'do not expose'}});
+      }
+      if(path.endsWith('/rpc/reader_work_journey')){
+        assert.equal(body.p_work,'10');assert.equal(body.p_webtoon,false);
+        assert.ok([null,uid].includes(body.p_user));
+        return Response.json({finished:true,policy:{ownPricePoints:100},works:[{id:'10',grants:{3:'OWN'}}],
+          reading:{resume:3,next:5,read:[1,2,3],positions:{1:100,2:100,3:100},total:4,unowned:[5],author:false,private:1}});
+      }
       if(path.endsWith('/rpc/reader_collection'))return Response.json({works:[],scope:body});
       if (path.endsWith('/rpc/stage41_episode_quote')) {
         rpcCalls.push({ fn: 'quote', body });
@@ -130,11 +141,21 @@ test('entitlement API gates disabled state, enforces origin & UUID idempotency, 
   assert.equal((await shelf('',false)).status,401);
   assert.equal((await shelf('?userId=other')).status,400);
   assert.equal((await shelf('?workId=10&before=9')).status,400);
-  assert.equal((await (await shelf('?workId=10',false)).json()).scope.p_user,null);
+  const guest=await shelf('?workId=10',false);
+  assert.equal(guest.status,200);assert.deepEqual(await guest.json(),{policy:{ownPricePoints:100},works:[],finished:true,schedule:null});
+  const member=await shelf('?workId=10');
+  assert.match(member.headers.get('cache-control'),/no-store/);
+  assert.deepEqual((await member.json()).reading,{resume:3,next:5,read:[1,2,3],positions:{1:100,2:100,3:100},total:4,unowned:[5],author:false});
   assert.deepEqual((await (await shelf('?before=12')).json()).scope,{p_user:uid,p_work:null,p_before:'12'});
   const library=(path,auth=true)=>api(new Request('https://app.test/api/v2/entitlements/'+path,{
     headers:auth?{Authorization:'Bearer a.b.c'}:{}
   }),baseEnv);
+  for (const query of ['','?workId=0','?workId=10&userId=other','?workId=10&workId=11','?workId=10&locale=bad'])
+    assert.equal((await library('related'+query)).status,400);
+  const similar=await library('related?workId=10&locale=en');
+  assert.equal(similar.status,200);assert.match(similar.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await similar.json(),{finished:false,works:[{id:'20',genre:'fantasy',title:'Moon',cover_image:null}],
+    schedule:{zone:'UTC',weekdays:[2],estimated:false,at:'2027-03-23T12:00:00Z'}});
   assert.equal((await library('reading',false)).status,401);
   assert.equal((await library('reading?userId=other')).status,400);
   const reading=await (await library('reading')).json();

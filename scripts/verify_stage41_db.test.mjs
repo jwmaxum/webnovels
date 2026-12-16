@@ -934,3 +934,74 @@ test('discovery home uses followed debuts, scoped preferences, transparent genre
   assert.equal((await recent()).schedule,undefined);
  }finally{await db.exec('rollback');}
 });
+
+test('work journey scopes schedules, read state, missing purchases and similar titles to public episodes', async()=>{
+ const sql=await readFile(new URL('../database/launch/110_work_journey.sql',import.meta.url),'utf8');
+ await db.exec(sql);await db.exec(sql);
+ const work=String(novelWorkId),other=String(adultWorkId);
+ const detail=(user=reader,id=work)=>query('select public.reader_work_journey($1,$2,false) result',[user,id]);
+ const related=(user=reader,id=work)=>query('select public.reader_related_works($1,$2,false) result',[user,id]);
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query('select authoring.reader_release_slot($1)',[work]),/permission denied/);
+   if(role!=='service_role'){
+    await assert.rejects(detail(),/permission denied/);await assert.rejects(related(),/permission denied/);
+   }else{
+    assert.ok((await detail()).policy);
+    assert.equal((await detail(null)).reading,undefined);
+    assert.equal((await related(null,other)).status,404);
+   }
+  }finally{await db.exec('reset role');}
+ }
+ await db.exec('begin');
+ try{
+  await db.exec('delete from authoring.reader_progress;delete from authoring.dismissed_suggestions');
+  await db.query("update public.works set genre=array['판타지'],tags=array['winter'],is_completed=false where id=$1",[work]);
+  await db.query("update public.works set rating='ALL',genre=array['romance fantasy'],tags=array['storm'] where id=$1",[other]);
+  const match=async (user=reader)=>(await related(user)).works.find(w=>w.id===other);
+  assert.equal((await match()).genre,'fantasy');
+  assert.ok(!(await related()).works.some(w=>w.id===work));
+  await db.query("update public.works set genre=array['horror'] where id=$1",[other]);
+  assert.equal(await match(),undefined);
+  await db.query("update public.works set tags=array['winter'] where id=$1",[other]);
+  assert.equal((await match(null)).genre,null);
+  await db.query('select public.reader_suggestion_choice($1,$2,true)',[reader,other]);
+  assert.equal(await match(),undefined);assert.ok(await match(null));
+  await db.query("update authoring.work_state set trashed_at=now() where work_id=$1",[other]);
+  assert.equal(await match(null),undefined);assert.equal((await detail(reader,other)).status,404);
+
+  await db.query("insert into authoring.reader_progress(user_id,work_id,episode_id,progress,last_read_at) values($1,$2,$3,100,now()),($1,$2,$4,52,now()-interval '1 day')",[reader,work,epIds.get(1),epIds.get(3)]);
+  await db.query("update public.episodes set scheduled_at=now()+interval '2 days' where id=$1",[epIds.get(2)]);
+  const start=await detail();
+  assert.equal(start.reading.resume,1);assert.equal(start.reading.next,3);
+  assert.deepEqual(start.reading.read,[1]);assert.deepEqual(start.reading.positions,{'1':100,'3':52});
+  assert.equal((await detail(admin)).reading.author,true);assert.deepEqual((await detail(admin)).reading.positions,{});
+  await db.query("insert into authoring.work_recurring_schedules(work_id,weekdays,publish_time_hm,updated_by) values($1,'{2,4}','21:30',$2)",[work,admin]);
+  const estimate=(await detail(null)).schedule;
+  assert.equal(estimate.estimated,true);assert.deepEqual(estimate.weekdays,[2,4]);
+  assert.deepEqual((await related()).schedule,estimate);
+  const n=await query('select max(episode_number)+1 result from public.episodes where work_id=$1',[work]);
+  async function publish(number,mode){
+   const draft=uid();
+   await query("select public.creator_drafts($1,'save',$2,$3,$4,$5) result",[admin,work,draft,j({title:'Private chapter',content:'Body text '.repeat(35),authorComment:'',expectedRevision:'0'}),uid()]);
+   const settings={revision:'1',episodeNumber:number,mode,rightsConfirmed:true};
+   if(mode==='SCHEDULED')Object.assign(settings,{dueAt:new Date(Date.now()+86400000).toISOString(),displayTimezone:'UTC'});
+   const result=await query("select public.creator_publications_v18($1,'publish',$2,$3,null,$4,$5) result",[admin,work,draft,j(settings),uid()]);
+   assert.ok(result.publication,result.error);return settings;
+  }
+  await publish(n,'NOW');const scheduled=await publish(n+1,'SCHEDULED');
+  const snapshot=await detail();
+  assert.equal(snapshot.schedule.estimated,false);
+  assert.equal(Date.parse(snapshot.schedule.at),Date.parse(scheduled.dueAt));
+  assert.equal(snapshot.reading.total,start.reading.total+1);
+  assert.doesNotMatch(j(snapshot),/Private chapter|draft_id|version_id/);
+  await db.query('update public.works set is_completed=true where id=$1',[work]);
+  const done=await detail();
+  assert.equal(done.schedule,null);assert.equal(done.finished,true);
+  assert.ok(done.reading.unowned.includes(n));
+  assert.ok(!done.reading.unowned.some(v=>[1,2,3,n+1].includes(v)));
+  assert.equal((await detail(null)).reading,undefined);
+  assert.equal((await detail()).reading.positions[3],52);
+ }finally{await db.exec('rollback');}
+});

@@ -188,6 +188,42 @@
   .personal-grid { grid-auto-columns: min(86%, 19rem); }
   .personal-grid:has(> :only-child) { grid-auto-columns: 100%; }
 }
+/* Shared between the detail page and the end of a published chapter. */
+.journey-calendar:empty { display: none; }
+.journey-calendar:not(:empty), .journey-missing {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px;
+  min-inline-size: 0; font: .875rem/1.45 var(--font-ui); overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#detailRelease { grid-column: 1 / -1; }
+#view-reader #readerNextGuide .journey-calendar { grid-column: 1 / -1; }
+#view-reader #readerNextGuide .journey-calendar span { margin: 0; color: inherit; }
+#view-work-detail .episode-row[data-reading="last"] {
+  background: var(--selected-bg); border-inline-start: 4px solid var(--selected-fg);
+}
+#view-work-detail [data-reading="last"] .episode-progress,
+#view-work-detail [data-reading="partial"] .episode-progress { color: var(--selected-fg); }
+#view-work-detail [data-reading="unread"] .episode-progress { font-weight: 400; }
+#view-work-detail .journey-read, #view-work-detail .journey-missing { flex-basis: 100%; }
+#view-work-detail .journey-last {
+  display: inline-flex; align-items: center; min-block-size: 44px; color: var(--selected-fg);
+  font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere;
+}
+.journey-missing { color: var(--text-primary); }
+.journey-missing summary { cursor: pointer; min-block-size: 44px; align-content: center; font-weight: 600; }
+.journey-missing bdi { direction: ltr; }
+#readerSimilar:not([hidden]) { margin-block-start: 20px; font: 1rem/1.45 var(--font-ui); }
+#readerSimilar h2 { font: 650 1.125rem/1.4 var(--font-ui); margin: 0 0 8px; text-align: start; }
+#readerSimilar .personal-grid { grid-auto-columns: calc((100% - 12px) / 2); }
+#readerSimilar .personal-work { text-align: start; }
+#readerSimilar :focus-visible { outline: 3px solid var(--border-focus); outline-offset: 2px; }
+#readerSimilar .btn { min-height: 44px; white-space: normal; }
+#view-reader .is-webtoon #readerSimilar { margin-inline: 16px; }
+@media(max-width: 640px) {
+  #readerSimilar .personal-grid { grid-auto-columns: min(86%, 19rem); }
+  #readerSimilar .personal-grid:has(> :only-child) { grid-auto-columns: 100%; }
+  #view-work-detail .episode-progress:not([hidden]) { font-size: .875rem; }
+}
 .purchase-estimate,#readerNextGuide:not([hidden]) { padding:14px; border:1px solid #e2e5e6; border-radius:12px; color:#292b2b; background:#fff; overflow-wrap:anywhere; }
 .ownership-meter { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; font-variant-numeric:tabular-nums; }
 .ownership-meter { margin-block:6px; }
