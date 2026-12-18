@@ -32,10 +32,11 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='3' y1='3' x2='25' y2='25'%3E%3Cstop stop-color='%2325D1FF'/%3E%3Cstop offset='.6' stop-color='%239C65FF'/%3E%3Cstop offset='1' stop-color='%23FF4F9A'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M5.8 4.1c0-1.2 1.4-1.9 2.4-1.3l14 9c1 .6 1 2.1 0 2.7l-14 9c-1 .7-2.4-.1-2.4-1.3V4.1Z' fill='url(%23g)'/%3E%3Cpath d='M9.3 8.2v11.6l8.9-5.8-8.9-5.8Z' fill='%23fff'/%3E%3C/svg%3E">
   <!-- Fonts -->
   <link id="readerFontStylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=Noto+Serif+KR:wght@400;600;700&display=swap" rel="stylesheet" disabled>
+  <link rel="preload" href="/api/public-config.js" as="script">
   <!-- Lucide Icons -->
-  <script src="/vendor/lucide/lucide-1.52.0.min.js" integrity="sha384-SSRIJfpvnhji4rCcULgpNXRJjQ9P/odU9OaWxSumsZiokvJ7zAu4PGQVWyWxTG3u"></script>
+  <script src="/vendor/lucide/lucide-1.52.0.min.js" integrity="sha384-SSRIJfpvnhji4rCcULgpNXRJjQ9P/odU9OaWxSumsZiokvJ7zAu4PGQVWyWxTG3u" defer></script>
   <!-- Supabase JS SDK -->
-  <script src="/vendor/supabase/supabase-2.112.3.js" integrity="sha384-qafw21c/iciq0VXsi9FzkfoQv5I/V0iqE4lSNcKXPnW9/UTJLnv5CcN4FHxVLnKg"></script>
+  <script src="/vendor/supabase/supabase-2.112.3.js" integrity="sha384-qafw21c/iciq0VXsi9FzkfoQv5I/V0iqE4lSNcKXPnW9/UTJLnv5CcN4FHxVLnKg" defer></script>
   <link rel="preload" href="/fonts/suit-v2.0.5/SUIT-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/design-tokens.css?v=20261031">
   <link rel="stylesheet" href="/styles.css?v=20261031">
@@ -2561,46 +2562,46 @@
   </div>
 
   <!-- Core Architecture Modules -->
-  <script src="/js/core/reader-static-messages.js?v=20261216reading"></script>
-  <script src="/js/core/reader-feature-messages.js?v=20261214return"></script>
-  <script src="/js/core/reader-shell-messages.js?v=20261106ml01"></script>
-  <script src="/js/core/reader-arabic-messages.js?v=20261216reading"></script>
-  <script src="/js/core/reader-i18n.js?v=20261211a"></script>
-  <script src="/js/core/global-messages.js?v=20261215cf03"></script>
-  <script src="/js/core/global-ui.js?v=20261212a"></script>
-  <script src="/js/core/studio-menus.js?v=20261211a"></script>
-  <script src="/js/core/state.js?v=20261012"></script>
-  <script src="/js/core/ui-utils.js?v=20261214search"></script>
-  <script src="/js/core/discovery-insights.js?v=20261216tabs"></script>
-  <script src="/js/core/work-languages.js?v=20261211bx5"></script>
-  <script src="/js/core/role-modules.js?v=20261215cf03"></script>
-  <script src="/js/core/router.js?v=20261216authors"></script>
+  <script src="/js/core/reader-static-messages.js?v=20261216reading" defer></script>
+  <script src="/js/core/reader-feature-messages.js?v=20261214return" defer></script>
+  <script src="/js/core/reader-shell-messages.js?v=20261106ml01" defer></script>
+  <script src="/js/core/reader-arabic-messages.js?v=20261216reading" defer></script>
+  <script src="/js/core/reader-i18n.js?v=20261211a" defer></script>
+  <script src="/js/core/global-messages.js?v=20261215cf03" defer></script>
+  <script src="/js/core/global-ui.js?v=20261212a" defer></script>
+  <script src="/js/core/studio-menus.js?v=20261211a" defer></script>
+  <script src="/js/core/state.js?v=20261012" defer></script>
+  <script src="/js/core/ui-utils.js?v=20261214search" defer></script>
+  <script src="/js/core/discovery-insights.js?v=20261216tabs" defer></script>
+  <script src="/js/core/work-languages.js?v=20261211bx5" defer></script>
+  <script src="/js/core/role-modules.js?v=20261215cf03" defer></script>
+  <script src="/js/core/router.js?v=20261216authors" defer></script>
   <!-- Domain Functional Modules -->
-  <script src="/js/shared/manuscript-document.js?v=124"></script>
-  <script src="/js/reader/translation-shelf.js?v=1"></script>
-  <script src="/js/reader/reader-content.js?v=20261211a"></script>
-  <script src="/js/reader/reader-catalog.js?v=20261204b"></script>
-  <script src="/js/reader/reader-display.js?v=20261216personal"></script>
-  <script src="/js/shared/live-commerce.js?v=20261214wallet"></script>
+  <script src="/js/shared/manuscript-document.js?v=124" defer></script>
+  <script src="/js/reader/translation-shelf.js?v=1" defer></script>
+  <script src="/js/reader/reader-content.js?v=20261211a" defer></script>
+  <script src="/js/reader/reader-catalog.js?v=20261218pf" defer></script>
+  <script src="/js/reader/reader-display.js?v=20261216personal" defer></script>
+  <script src="/js/shared/live-commerce.js?v=20261214wallet" defer></script>
   <script defer src="/vendor/qrcode-generator/qrcode-2.0.4.js" integrity="sha384-e9EFD6BGC90bkW9aDV5xbbBfzwN7G8YImHao2lfLVKV/hPB0E0go+H3I64h7oHtA" crossorigin="anonymous"></script>
-  <script src="/js/reader/purchase-return.js?v=20261211bx3"></script>
-  <script src="/js/reader/crypto-wallet-topup.js?v=20261215deposit"></script>
-  <script src="/js/reader/reader-points-test.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-topups.js?v=20261102op06"></script>
-  <script src="/js/reader/reader-collection.js?v=20261216nav"></script>
-  <script src="/js/reader/work-share.js?v=20261211share"></script>
-  <script src="/js/reader/reader-navigator.js?v=20261216authors"></script>
-  <script src="/js/reader/reader-discovery.js?v=20261216authors"></script>
-  <script src="/js/reader/reader-webtoon.js?v=20261201points"></script>
-  <script src="/js/reader/reader-position.js?v=20261216authors"></script>
-  <script src="/js/reader/reader-fonts.js?v=20261031r8"></script>
-  <script src="/js/reader/reader.js?v=20261216nav"></script>
-  <script src="/js/reader/reader-unlock-sheet.js?v=20261216viewer"></script>
-  <script src="/js/reader/reader-hub.js?v=20261214search"></script>
-  <script src="/js/reader/reader-work-actions.js?v=20261214shelf"></script>
-  <script src="/js/reader/reader-notifications.js?v=20261216tabs"></script>
-  <script src="/js/reader/growth-studio.js?v=122"></script>
-  <script src="/js/reader/continue-reading.js?v=20261216personal"></script>
+  <script src="/js/reader/purchase-return.js?v=20261211bx3" defer></script>
+  <script src="/js/reader/crypto-wallet-topup.js?v=20261215deposit" defer></script>
+  <script src="/js/reader/reader-points-test.js?v=20261102op06" defer></script>
+  <script src="/js/reader/reader-topups.js?v=20261102op06" defer></script>
+  <script src="/js/reader/reader-collection.js?v=20261216nav" defer></script>
+  <script src="/js/reader/work-share.js?v=20261211share" defer></script>
+  <script src="/js/reader/reader-navigator.js?v=20261218pf" defer></script>
+  <script src="/js/reader/reader-discovery.js?v=20261218pf" defer></script>
+  <script src="/js/reader/reader-webtoon.js?v=20261201points" defer></script>
+  <script src="/js/reader/reader-position.js?v=20261216authors" defer></script>
+  <script src="/js/reader/reader-fonts.js?v=20261031r8" defer></script>
+  <script src="/js/reader/reader.js?v=20261216nav" defer></script>
+  <script src="/js/reader/reader-unlock-sheet.js?v=20261216viewer" defer></script>
+  <script src="/js/reader/reader-hub.js?v=20261214search" defer></script>
+  <script src="/js/reader/reader-work-actions.js?v=20261214shelf" defer></script>
+  <script src="/js/reader/reader-notifications.js?v=20261216tabs" defer></script>
+  <script src="/js/reader/growth-studio.js?v=122" defer></script>
+  <script src="/js/reader/continue-reading.js?v=20261216personal" defer></script>
   <div class="modal-backdrop" id="modalCreatorFiles" role="dialog" aria-modal="true" aria-labelledby="creatorFilesWorkTitle" hidden>
     <div class="modal-dialog creator-files-modal">
       <div class="modal-header"><h3 data-global-copy id="creatorFilesWorkTitle">작품 파일 관리</h3><button data-global-copy type="button" class="modal-close" aria-label="파일 관리 닫기">×</button></div>
@@ -2749,21 +2750,21 @@
     </section>
   </div>
   <!-- Supabase Extension & Bootstrap Entry -->
-  <script src="/supabase-public-config.js?v=20261103op13"></script>
-  <script src="/api/public-config.js"></script>
-  <script src="/supabase-admin.js?v=20261130s48"></script>
-  <script src="/js/core/auth-session.js?v=20261204e"></script>
-  <script src="/js/core/author-enrollment.js?v=20261211a"></script>
-  <script src="/js/core/account-access.js?v=20261031r6"></script>
-  <script src="/js/core/appeals.js?v=117"></script>
-  <script src="/js/core/beta-support.js?v=20261204k"></script>
-  <script id="wcBridge" src="/js/core/wallet-pairing.js?v=20261206c" data-integrity="sha384-wvZd64Z0rON7xTsIaF5vmRK1Mirte+vc9Op/j+OUgNdNdXc0fx4kz2zSc5J7my7K"></script>
-  <script src="/js/core/wallet-profile.js?v=20261211wp"></script>
-  <script src="/js/core/wallet-connect.js?v=20261214return"></script>
-  <script src="/js/core/auth-ui.js?v=20261214return"></script>
-  <script src="/js/core/service-status.js?v=114"></script>
-  <script src="/js/core/free-beta-ui.js?v=20261216reading"></script>
-  <script src="/js/core/file-picker.js?v=20261211files"></script>
-  <script src="/app.js?v=20261216library"></script>
+  <script src="/supabase-public-config.js?v=20261103op13" defer></script>
+  <script src="/api/public-config.js" defer></script>
+  <script src="/supabase-admin.js?v=20261130s48" defer></script>
+  <script src="/js/core/auth-session.js?v=20261204e" defer></script>
+  <script src="/js/core/author-enrollment.js?v=20261211a" defer></script>
+  <script src="/js/core/account-access.js?v=20261031r6" defer></script>
+  <script src="/js/core/appeals.js?v=117" defer></script>
+  <script src="/js/core/beta-support.js?v=20261204k" defer></script>
+  <script id="wcBridge" src="/js/core/wallet-pairing.js?v=20261206c" data-integrity="sha384-wvZd64Z0rON7xTsIaF5vmRK1Mirte+vc9Op/j+OUgNdNdXc0fx4kz2zSc5J7my7K" defer></script>
+  <script src="/js/core/wallet-profile.js?v=20261211wp" defer></script>
+  <script src="/js/core/wallet-connect.js?v=20261214return" defer></script>
+  <script src="/js/core/auth-ui.js?v=20261214return" defer></script>
+  <script src="/js/core/service-status.js?v=114" defer></script>
+  <script src="/js/core/free-beta-ui.js?v=20261216reading" defer></script>
+  <script src="/js/core/file-picker.js?v=20261211files" defer></script>
+  <script src="/app.js?v=20261216library" defer></script>
 </body>
 </html>

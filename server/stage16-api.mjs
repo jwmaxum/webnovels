@@ -14,7 +14,7 @@ const fields = ['id','title','author','author_id','genre','tags','cover_image','
 const episodeFields = ['id','work_id','episode_number','title','status','view_count','is_free',
   'access_policy','scheduled_at','published_at','versionId'];
 const actions = {
-  home: ['action'],
+  home: ['action','layout'],
   list: ['action','q','genre','status','epRange','rating','tag','sort','type','limit','cursor'],
   work: ['action','workId'],
   episodes: ['action','workId','limit','cursor'],
@@ -103,6 +103,8 @@ export async function stage16Catalog({url,env,actor,db,fail}) {
   for(const key of url.searchParams.keys()) {
     if(!allowed.includes(key) || (key!=='tag' && url.searchParams.getAll(key).length!==1))fail(400,'INVALID_QUERY');
   }
+  const separate=action==='home' && url.searchParams.has('layout');
+  if(separate && url.searchParams.get('layout')!=='separate') fail(400,'INVALID_QUERY');
   const locale=readerLocale(url.searchParams,fail), webtoon=webtoonEnabled(env);
   const rpc=(name,body)=>db('rpc/'+name,{}, {method:'POST',body});
   const translate=(works,episodes)=>attachReaderTranslations({locale,env,rpc,works,episodes,webtoon,fail});
@@ -149,31 +151,39 @@ export async function stage16Catalog({url,env,actor,db,fail}) {
     }
   }
   if(action==='list'&&data.type==='ALL'&&!webtoon)data.type='NOVEL';
-  const result=localizedSearch
-    ?await rpc('reader_catalog_localized_search',{p_locale:locale,p_query:data,p_webtoon:webtoon})
+  const catalog=localizedSearch
+    ?rpc('reader_catalog_localized_search',{p_locale:locale,p_query:data,p_webtoon:webtoon})
     :adultMode
-      ?await rpc('stage38_catalog',{p_user:who?.userId||null,p_action:action,p_query:data})
-      :await rpc(webtoon?'stage18_catalog':'stage16_catalog',{p_action:action,p_query:data});
+      ?rpc('stage38_catalog',{p_user:who?.userId||null,p_action:action,p_query:data})
+      :rpc(webtoon?'stage18_catalog':'stage16_catalog',{p_action:action,p_query:data});
+  // The live home has its own CMS feed. Standalone consumers still receive the complete projection.
+  async function curation(){
+    if(action!=='home'||separate)return null;
+    if(await rpc('site_display_ready',{})!==true)return null;
+    return {display:await rpc('site_display_public',{p_data:{offset:0,type:'ALL'}})};
+  }
+  const [result,managed]=await Promise.all([catalog,curation()]);
   if(result?.error)fail([400,404].includes(result.status)?result.status:503,result.error);
   if(!object(result))fail(503,'CATALOG_UNAVAILABLE');
   if(action==='home') {
     if(!object(result.sections))fail(503,'CATALOG_UNAVAILABLE');
-    const displayReady=await db('rpc/site_display_ready',{}, {method:'POST',body:{}})===true;
     const sections={};
     for(const key of ['recommended','popular','new','completed',...(webtoon?['webtoons']:[])]) {
-      if(key==='recommended'&&displayReady){sections[key]=[];continue;}
+      if((key==='recommended'&&managed)||(separate&&['recommended','new','completed'].includes(key))){
+        sections[key]=[];continue;
+      }
       if(!Array.isArray(result.sections[key])||result.sections[key].length>8)fail(503,'CATALOG_UNAVAILABLE');
       sections[key]=result.sections[key].map(work=>projectWork(work,fail,false,webtoon,allowAdult));
     }
-    if(displayReady){
-      const display=await db('rpc/site_display_public',{}, {method:'POST',body:{p_data:{offset:0,type:'ALL'}}});
+    if(managed){
+      const {display}=managed;
       if(display?.ready!==true||!object(display.home)||!Array.isArray(display.home.featured)||display.home.featured.length>8)fail(503,'CURATION_UNAVAILABLE');
       sections.recommended=display.home.hero===null?[]:[projectWork(display.home.hero,fail,true,true)];
       for(const key of ['new','completed'])if(Array.isArray(display.home[key])){
         sections[key]=display.home[key].slice(0,8).map(work=>projectWork(work,fail,true,true));
       }
       sections.spotlight=display.home.featured.map(work=>projectWork(work,fail,true,true));
-    }else if(adminWorkflowEnabled(env)) {
+    }else if(!separate&&adminWorkflowEnabled(env)) {
       const editorial=await db('rpc/stage17_editorial',{}, {method:'POST',body:{}});
       if(!Array.isArray(editorial?.placements)||editorial.placements.length>16)fail(503,'CURATION_UNAVAILABLE');
       sections.recommended=[];sections.spotlight=[];

@@ -1,3 +1,4 @@
+import { approvedCover } from './public-reader-cache.mjs';
 import '../public/js/creator/file-image.js';
 import '../public/js/creator/file-codec.js';
 import * as fflate from 'fflate';
@@ -10,7 +11,7 @@ async function limited(request,limit,fail){
  while(true){const {value,done}=await reader.read();if(done)break;length+=value.length;if(length>limit){await reader.cancel();fail(413,'FILE_TOO_LARGE');}chunks.push(value);}
  const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return bytes;
 }
-export async function creatorFileApi({request,env,actor,db,fetchImpl,base,serviceHeaders,fail}){
+export async function creatorFileApi({request,env,actor,db,fetchImpl,base,serviceHeaders,fail,context}){
  if(env.AUTHOR_FILES_ENABLED!=='true'||env.AUTHOR_DRAFTS_ENABLED!=='true'||env.AUTHOR_WORKS_ENABLED!=='true')fail(503,'AUTHOR_FILES_NOT_ACTIVATED');
  const url=new URL(request.url),match=url.pathname.match(/^\/api\/v2\/creator\/files(?:\/(import|cover|export|read|cancel|public-cover|review-image)(?:\/([^/]+))?)?$/);
  if(!match)fail(404,'NOT_FOUND');const action=match[1]||'list',id=match[2]||null,workId=url.searchParams.get('workId');
@@ -46,7 +47,8 @@ export async function creatorFileApi({request,env,actor,db,fetchImpl,base,servic
  if(request.method==='GET'){
   if(action==='list')return rpc('list');if(action==='export')return rpc('export');
   if(['read','public-cover'].includes(action)&&id){
-    const file=await rpc(action);if(publicRead){const r=await storage('object/'+objectPath(file));if(!r.ok)fail(503,'STORAGE_UNAVAILABLE');return new Response(r.body,{headers:{'Content-Type':'image/jpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}
+    const file=await rpc(action);
+    if(publicRead)return approvedCover({request,base,id,context,fail,load:()=>storage('object/'+objectPath(file))});
     const r=await storage('object/sign/'+objectPath(file),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:60})});
     if(!r.ok)fail(503,'STORAGE_UNAVAILABLE');const value=await r.json(),path=value.signedURL||value.signedUrl;
     if(typeof path!=='string'||!path.startsWith('/object/sign/'))fail(503,'STORAGE_UNAVAILABLE');

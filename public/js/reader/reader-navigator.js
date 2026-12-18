@@ -77,7 +77,18 @@
     return res.json();
   }
   // Every result page is bounded. The server resolves numeric anchors even across publication gaps.
-  function finder({id, tools, list, pager, valid, access, current, detailStatus}) {
+  function firstPage(id) {
+    const user = account(), language = locale();
+    // Settle failures immediately, including when the work request fails or navigation changes.
+    const result = request('episodes',{workId:id,filter:'all'}).then(data=>({data}),error=>({error}));
+    return async () => {
+      const page = await result;
+      if (user !== account() || language !== locale()) throw Error('CONTEXT_CHANGED');
+      if (page.error) throw page.error;
+      return page.data;
+    };
+  }
+  function finder({id, tools, list, pager, valid, access, current, detailStatus, initial}) {
     const user = account(), language = locale();
     let turn = 0, disposed = false, filter = 'all', query = '';
     const active = () => !disposed && valid() && account() === user && language === locale();
@@ -152,7 +163,8 @@
       pager.replaceChildren();
       status.textContent = t('loading');
       try {
-        const data = await request('episodes',{workId:id,filter,...(query ? {q:query} : {}),...page});
+        const data = ticket===1 && !current && initial ? await initial()
+          : await request('episodes',{workId:id,filter,...(query ? {q:query} : {}),...page});
         if (!live()) return;
         const anchored = !page.anchor || data.episodes[0]?.episode_number===page.anchor;
         const rows = (anchored ? data.episodes : []).map(item => {
@@ -487,7 +499,7 @@
     if (currentProfile) void profile(currentProfile.id,currentProfile.filter);
   });
   window.ReaderNavigator = Object.freeze({
-    enabled,finder,open,closeViewer,author,profile,leaveProfile,followingBadges,
+    enabled,finder,firstPage,open,closeViewer,author,profile,leaveProfile,followingBadges,
     showFollowing:()=>showUpdates?.(), resetAuthors:()=>{showUpdates=null;leaveProfile();}
   });
 })();

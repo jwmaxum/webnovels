@@ -392,7 +392,7 @@
       renderCatalogHome($,{summary,recent,summaryFailed,recentFailed,hasRecent,optional,genreAtStart});
       window.ReaderDisplay?.syncHome();
     };
-    const loadSummary = window.ReaderCatalog.home().then(result => {
+    const loadSummary = window.ReaderCatalog.home(false,Boolean(window.ReaderDisplay)).then(result => {
       if (!valid()) return; summary = result; render(); if (!window.ReaderDisplay) window.GrowthStudio?.home();
     }, () => { if (valid()) { summaryFailed = true; render(); } });
     const loadRecent = hasRecent ? window.ReaderCatalog.list({ type: 'NOVEL', sort: 'latest', limit: 6 }).then(result => {
@@ -477,13 +477,20 @@
     row.append(message('span', () => t('{number}화', { number: ep.episodeNumber }), 'discovery-episode-number'), title,meta);
     return row;
   }
-  async function loadEpisodes(id, request, append = false) {
+  function prepareDetail(id) {
+    const owner=window.WebNovelsAuth?.getActor()?.userId, language=locale();
+    const initial=$('episodeFinder') && window.ReaderNavigator?.enabled()
+      ? window.ReaderNavigator.firstPage?.(String(id)) : null;
+    const reading=window.ReaderCollection?.detail(String(id))?.catch(()=>null);
+    return {initial,reading,current:()=>owner===window.WebNovelsAuth?.getActor()?.userId && language===locale()};
+  }
+  async function loadEpisodes(id, request, append = false, initial) {
     if (request !== detailRequest || id !== detailId || episodeBusy) return;
     const tools = $('episodeFinder');
     if (tools && window.ReaderNavigator?.enabled()) {
       finder?.dispose();
       finder = window.ReaderNavigator.finder({
-        id,tools,list:$('detailEpisodeList'),pager:$('detailEpisodePager'),access:detailAccess,
+        id,tools,list:$('detailEpisodeList'),pager:$('detailEpisodePager'),access:detailAccess,initial,
         valid:() => request === detailRequest && id === detailId,detailStatus
       });
       return finder.ready;
@@ -599,9 +606,9 @@
     if (typeof activeWork !== 'undefined' && activeWork && detailId) readingButtons(activeWork);
     for (const row of $('detailEpisodeList')?.children || []) row.paintAccess?.(null);
   }
-  async function syncReading(work, request) {
+  async function syncReading(work, request, reading) {
     const revision = ++readingRevision;
-    const snapshot = await window.ReaderCollection?.detail(work.id);
+    const snapshot = await reading;
     if (!snapshot || revision !== readingRevision || request !== detailRequest || activeWork !== work) return;
     detailAccess = snapshot;
     finder?.update(snapshot);
@@ -635,17 +642,19 @@
     if ($('detailCoverImg')) { $('detailCoverImg').removeAttribute('src'); localized($('detailCoverImg'), '', 'alt'); }
     for (const key of ['btnDetailReadFirst','btnStickyRead']) if ($(key)) { $(key).disabled = true; localized($(key), '공개 회차 확인 중'); }
     try {
-      const work = await window.ReaderCatalog.work(id);
-      if (request !== detailRequest) return;
+      const metadata = window.ReaderCatalog.work(id);
+      const prepared = prepareDetail(id);
+      const work = await metadata;
+      if (request !== detailRequest || !prepared.current()) return;
       activeWork = work;
       renderWork(work);
-      void syncReading(work,request);
+      void syncReading(work,request,prepared.reading);
       window.updateFavoriteButtons?.(work.id); window.updateSubscribeButtons?.(work);
       distribution(work);
       window.GrowthStudio?.referral?.(work.id);
       if((window.WEBNOVELS_CONFIG?.publicSearchEnabled===true||window.WEBNOVELS_CONFIG?.growthServiceEnabled===true)&&['ALL','AGE_15'].includes(work.rating))window.WorkShare?.enable(work.id);
       $('detailTitle')?.setAttribute('tabindex', '-1'); $('detailTitle')?.focus({ preventScroll: true });
-      await loadEpisodes(String(id), request);
+      await loadEpisodes(String(id), request, false, prepared.initial);
     } catch (error) {
       if (request !== detailRequest) return;
       activeWork = null;
@@ -703,16 +712,17 @@
       $('detailEpisodePager')?.replaceChildren();
       clearReading();
       if (activeWork) renderWork(activeWork);
+      const prepared = prepareDetail(id);
       void window.ReaderCatalog.work(id).then(work => {
-        if (request !== detailRequest || id !== detailId) return;
-        activeWork = work; renderWork(work); distribution(work); void syncReading(work,request);
+        if (request !== detailRequest || id !== detailId || !prepared.current()) return;
+        activeWork = work; renderWork(work); distribution(work); void syncReading(work,request,prepared.reading);
         window.updateFavoriteButtons?.(id); window.updateSubscribeButtons?.(work);
-        return loadEpisodes(id, request);
+        return loadEpisodes(id, request, false, prepared.initial);
       }).catch(error => {
-        if (request === detailRequest) {
+        if (request === detailRequest && prepared.current()) {
           if (activeWork && ![403, 404].includes(error?.status)) {
-            void syncReading(activeWork,request);
-            void loadEpisodes(id, request);
+            void syncReading(activeWork,request,prepared.reading);
+            void loadEpisodes(id, request, false, prepared.initial);
           }
           else void detail(id, false);
         }

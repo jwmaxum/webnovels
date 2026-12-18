@@ -157,3 +157,13 @@ test('authors reading their public work also use the immutable head; RPC errors 
   failed=true;assert.equal((await request()).status,404);
   assert.equal(calls.includes('secure_episode_contents'),false);
 });
+
+test('PF renders the live home ranking and webtoons without re-fetching the separately loaded CMS feed',async()=>{
+ const sections={recommended:[work],popular:[work],new:[work],completed:[work],webtoons:[]};
+ const res=await invoke('/api/v2/catalog?action=home&layout=separate',{result:{sections,ranking}});
+ assert.deepEqual(res.calls.map(call=>call.route),['rpc/stage16_catalog']);
+ assert.equal(res.output.sections.popular.length,1);
+ for(const shelf of ['recommended','new','completed'])assert.deepEqual(res.output.sections[shelf],[]);
+ for(const query of ['action=home&layout=anything','action=work&workId=10&layout=separate','action=home&layout=separate&layout=separate'])
+   await assert.rejects(invoke('/api/v2/catalog?'+query),{status:400});
+});

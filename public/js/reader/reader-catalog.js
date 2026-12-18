@@ -59,9 +59,9 @@
     if (!Array.isArray(result.works)) throw Error('CATALOG_UNAVAILABLE');
     return { ...result, works: result.works.map(row => mapWork(row, locale)) };
   }
-  async function home(guest = false) {
+  async function home(guest = false, separate = false) {
     const locale = selectedLocale();
-    const result = await request('home', {}, locale, guest);
+    const result = await request('home', separate ? { layout:'separate' } : {}, locale, guest);
     if (!result.sections) throw Error('CATALOG_UNAVAILABLE');
     const sections = {};
     for (const key of ['recommended', 'popular', 'new', 'completed']) {

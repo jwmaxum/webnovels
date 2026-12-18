@@ -1138,3 +1138,45 @@ test('public author catalog, follow-only activity, filtered paging and first rel
   assert.equal((await profile()).status,404);
  }finally{await db.exec('rollback');}
 });
+
+test('PF scoped public queries preserve cards, restrict revisions and invalidate changed or hidden works',async()=>{
+ const sql=await readFile(new URL('../database/launch/113_reader_performance.sql',import.meta.url),'utf8');
+ const id=String(novelWorkId),args=j({workId:id});
+ const rows=async()=>Promise.all([
+  query("select public.stage18_catalog('work',$1) result",[args]),
+  query("select public.stage38_catalog(null,'work',$1) result",[args]),
+  query("select jsonb_agg(item order by work_id) result from authoring.stage38_work_rows(now(),false)"),
+  query("select jsonb_agg(item order by work_id) result from authoring.stage18_work_rows(now())"),
+  query("select jsonb_agg(item order by episode_number) result from authoring.stage38_episode_rows($1,now(),false)",[id])
+ ]);
+ const before=await rows();
+ // This fixture predates the deployment gate. Simulate its two outcomes independently.
+ await db.exec("create or replace function public.new_serials_ready() returns boolean language sql stable as $$select true$$");
+ await db.exec(sql);await db.exec(sql);
+ assert.deepEqual(await rows(),before);
+ const revision=(work=id)=>query('select public.reader_public_revision($1) result',[work]);
+ const meta=()=>query("select public.public_search_metadata($1) result",[args]);
+ assert.equal((await meta()).items[0].id,id);
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query("select * from authoring.reader_work_rows_at(now(),false,1)"),/permission denied/);
+   if(role==='service_role')assert.match((await revision()).revision,/^[a-f0-9]{32}$/);
+   else await assert.rejects(revision(),/permission denied/);
+  }finally{await db.exec('reset role');}
+ }
+ const v=(await revision()).revision;
+ assert.equal((await revision()).revision,v);
+ await db.query("update public.works set title=title||' latest' where id=$1",[id]);
+ assert.notEqual((await revision()).revision,v);
+ assert.match((await meta()).items[0].title,/ latest$/);
+ const published=(await revision()).revision;
+ await db.query("update public.episodes set view_count=coalesce(view_count,0)+1 where id=$1",[epIds.get(1)]);
+ assert.notEqual((await revision()).revision,published);
+ await db.query('update authoring.work_state set trashed_at=now() where work_id=$1',[id]);
+ assert.equal((await revision()).revision,null);
+ assert.equal((await meta()).items.length,0);
+ assert.equal((await rows())[1].status,404);
+ await db.exec("create or replace function public.new_serials_ready() returns boolean language sql stable as $$select false$$");
+ assert.deepEqual(await revision(),{ready:false});
+});

@@ -51,7 +51,9 @@ export async function growthSeo(request,env,{workId=null,bucket=null,fetchImpl=f
   const w=items.find(x=>x.id===workId);if(!w)return error(404);
   const url=canonical+'/works/'+w.id,image=publicCover(w.cover,env,canonical);
   const locales=seoV2?approvedLocales(w):[];
-  const head=
+  const preload=renderHead && image && image.startsWith(canonical+'/api/v2/creator/files/public-cover/')
+    ? '<link rel="preload" as="image" fetchpriority="high" href="'+esc(new URL(image).pathname)+'">' : '';
+  const head=preload+
    '<title>'+esc(w.title)+' · webnovels</title><meta name="description" content="'+esc(w.description)+'">'+
    '<link rel="canonical" href="'+esc(url)+'">'+hreflangHtml(url,locales)+'<meta property="og:type" content="book">'+
    '<meta property="og:title" content="'+esc(w.title)+'"><meta property="og:description" content="'+esc(w.description)+'">'+

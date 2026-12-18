@@ -374,3 +374,30 @@ test('Following loads one badge summary on activation, keeps it after name searc
   late.resolve({updates:[{authorId:'12',debuts:4,unread:2}]});await pending;
   assert.doesNotMatch(old.textContent,/New works/);
 });
+
+test('PF opens the work, first page and reading state together but never paints an unpublished work',async()=>{
+ const pending=deferred(),started=[];
+ const {context:c,nodes:n,ui}=await navigationFixture(()=>page([]));
+ c.WEBNOVELS_CONFIG.adultSelfAttestationEnabled=true;
+ c.WebNovelsAuth.api=async path=>{
+   const url=new URL(path,c.location),kind=url.pathname.split('/').at(-1);
+   started.push(kind);
+   if(kind==='catalog')return pending.promise;
+   return kind==='episodes'?page([4]):{policy:{ownPricePoints:100},works:[]};
+ };
+ const opening=ui.detail('10');await tick();
+ assert.deepEqual(started.sort(),['catalog','collection','episodes']);
+ assert.doesNotMatch(n.detailEpisodeList.textContent,/회차 4/);
+ pending.resolve({work:work()});await opening;
+ assert.match(n.detailEpisodeList.textContent,/회차 4/);
+ assert.equal(started.length,3);
+ c.WebNovelsAuth.api=async path=>{
+   if(path.includes('/catalog'))throw Object.assign(Error('hidden'),{status:404});
+   if(path.includes('episodes'))throw Error('no access');
+   return null;
+ };
+ await ui.detail('10');
+ assert.equal(c.activeWork,null);
+ assert.doesNotMatch(n.detailEpisodeList.textContent,/회차 4/);
+ assert.equal(n.btnDetailReadFirst.disabled,true);
+});

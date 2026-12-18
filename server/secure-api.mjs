@@ -1,3 +1,4 @@
+import { publicCard, publicMetadata } from './public-reader-cache.mjs';
 import { globalPilot } from './global-pilot-api.mjs';
 import {webtoonApi,webtoonEnabled} from './webtoon-api.mjs';
 // Cloudflare-compatible Web API. No Express, SQLite, Node runtime, or client role trust.
@@ -70,7 +71,7 @@ async function readBody(request) {
   return body;
 }
 export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), topupsProviderTransport } = {}) {
-  const handle=async function(request, env) {
+  const handle = async function (request, env, context) {
     // An isolated TEST reader must not bypass its gate through legacy FREE URLs.
     const testPath=new URL(request.url).pathname;
     if(pointsTestEnabled(env)&&(/^\/api\/v2\/episodes\/[^/]+\/content\/?$/.test(testPath)||testPath.startsWith('/api/v2/webtoon/images/')))
@@ -123,10 +124,16 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
         return response.json();
       }
       const newSerials = env.NEW_SERIALS_ENABLED === 'true';
+      const card = newSerials ? publicCard(request, env) : null;
+      let revision;
       if (newSerials) {
         if (!webtoonEnabled(env) || env.AUTHOR_PUBLICATION_REVIEW_ENABLED !== 'true' || env.AUTHOR_RICH_TEXT_ENABLED !== 'true')
           fail(503, 'NEW_SERIAL_CONFIGURATION_REQUIRED');
-        if (await db('rpc/new_serials_ready', {}, {method:'POST',body:{}}) !== true)
+        if (card) {
+          const state = await db('rpc/reader_public_revision', {}, {method:'POST', body:{p_work:card.id}});
+          if (state?.ready !== true) fail(503, 'NEW_SERIAL_MIGRATION_REQUIRED');
+          revision = state.revision;
+        } else if (await db('rpc/new_serials_ready', {}, {method:'POST',body:{}}) !== true)
           fail(503, 'NEW_SERIAL_MIGRATION_REQUIRED');
       } else {
         const version = one(await db('p0_migration_status', { select: 'version,phase', version: 'eq.' + SCHEMA_VERSION, limit: '1' }));
@@ -180,7 +187,7 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       if (path === '/api/v2/copyright-reports')
         return reply(await copyrightReportsApi({ request, actor, db, readBody, fail, secret }));
       if (['/api/v2/reader/growth','/api/v2/creator/growth','/api/v2/admin/growth','/api/v2/growth/seo'].includes(path))
-        return reply(await growthApi({request,env,actor,db,readBody,fail}));
+        return await publicMetadata({request,base,card,revision,context,reply,load:()=>growthApi({request,env,actor,db,readBody,fail})});
       if (path === '/api/v2/payments' || path.startsWith('/api/v2/payments/'))
         return reply(await paidEpisodeApi({request,env,actor,db,readBody,fail,fetchImpl}));
       if(path.startsWith('/api/v2/creator/webtoon')||path.startsWith('/api/v2/webtoon/images/')){
@@ -198,7 +205,7 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       }
       if (path === '/api/v2/catalog' || path === '/api/v2/reader/hub' ||
           path === '/api/v2/creator/operations') {
-        return reply(await stage8Api({request,env,actor,db,readBody,fail}));
+        return await publicMetadata({request,base,card,revision,context,reply,load:()=>stage8Api({request,env,actor,db,readBody,fail})});
       }
       if (['/api/v2/reader/work-languages','/api/v2/creator/translation-review','/api/v2/reader/translations','/api/v2/admin/translations','/api/v2/creator/translation-terms'].includes(path)) {
         return reply(await globalPilot({request,url,env,actor,db,readBody,fail}));
@@ -222,7 +229,7 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
         return reply(await creatorPublicationApi({ request, env, actor, db, readBody, fail }));
       }
       if (path === '/api/v2/creator/files' || path.startsWith('/api/v2/creator/files/')) {
-        const result = await creatorFileApi({ request, env, actor, db, fetchImpl, base, serviceHeaders, fail });
+        const result = await creatorFileApi({ context, request, env, actor, db, fetchImpl, base, serviceHeaders, fail });
         if (result instanceof Response) { result.headers.set('X-Request-ID',requestId); return result; }
         return reply(result);
       }
@@ -308,7 +315,7 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       return reply({ error: error instanceof ApiError ? error.code : 'SERVICE_UNAVAILABLE', requestId }, error instanceof ApiError ? error.status : 503);
     }
   };
-  return (request,env,context)=>observeOperation(request,env,()=>handle(request,env),{fetchImpl,now,context});
+  return (request,env,context)=>observeOperation(request,env,()=>handle(request, env, context),{fetchImpl,now,context});
 }
 
 export const handleSecureApi = createSecureApi();
