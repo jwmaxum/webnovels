@@ -34,7 +34,12 @@ test('favorite title search is read-only and passes only the signed-in reader to
   await run(path,'GET',who,env); assert.equal(calls.pop()[1].p_locale,null);
   for(const tail of ['&q=other','&userId=other','&offset=0','&action=activity']) await assert.rejects(run(path+tail),{code:'INVALID_QUERY'});
   await assert.rejects(run(path.replace('offset=20','offset=-2')),{code:'INVALID_QUERY'});
-  await assert.rejects(run(path.replace('locale=ja','locale=es')),{code:'INVALID_LOCALE'});
+  // A reader may search in a supported UI locale even without approved localized metadata.
+  for(const language of ['es','id']){
+    assert.deepEqual(await run(path.replace('locale=ja','locale='+language)),result);
+    assert.deepEqual(calls.pop(),['rpc/search_reader_favorites',{p_user:who.userId,p_query:'100%_',p_offset:20,p_locale:null,p_webtoon:false}]);
+  }
+  await assert.rejects(run(path.replace('locale=ja','locale=fr')),{code:'INVALID_LOCALE'});
   await assert.rejects(run(path,'POST'),{status:405});
   await assert.rejects(run(path,'GET',{userId:who.userId}),{status:403});
   assert.equal(calls.length,0);
