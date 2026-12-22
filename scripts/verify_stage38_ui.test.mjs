@@ -60,7 +60,7 @@ test('index.html exposes 19+ self-attestation modal controls with valid HTML and
   }
   assert.ok(!nodes.some(n => ['static.adultVerificationIntro', 'static.startPass'].includes(attr(n, 'data-i18n'))));
   for (const scriptName of ['role-modules.js', 'reader-catalog.js', 'reader.js']) {
-    assert.ok(html.includes(scriptName + '?v=' + (scriptName==='role-modules.js'?'20261222gt4':'20261222gt')), `Expected cache-busted ${scriptName}`);
+    assert.ok(html.includes(scriptName + '?v=' + (scriptName==='role-modules.js'?'20261222gt4b':'20261222gt')), `Expected cache-busted ${scriptName}`);
   }
   assert.ok(html.includes('reader-discovery.js?v=20261218pf'), 'Expected cache-busted reader-discovery.js');
 });

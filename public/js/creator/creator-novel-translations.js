@@ -131,8 +131,10 @@
     const get=extra=>window.WebNovelsAuth.api(path+'?'+new URLSearchParams({workId,...extra}));
     const post=(action,data={})=>window.WebNovelsAuth.api(path,{method:'POST',body:JSON.stringify({action,workId,...data})});
     let busy=false,epoch=0,loaded=false;
-    const say=text=>{
+    let showingProgress=false;
+    const say=(text,progress=false)=>{
       if(!live())return;
+      showingProgress=progress;
       if(!status.isConnected)body.before(status);
       status.textContent=text;
     };
@@ -144,7 +146,7 @@
         b.before(status);
         const controls=[...body.querySelectorAll('button:not(:disabled),select:not(:disabled),textarea:not(:disabled),input:not(:disabled)')];
         busy=true;body.setAttribute('aria-busy','true');controls.forEach(control=>{control.disabled=true;});
-        try{say('처리 중입니다.');await action();}
+        try{say('처리 중입니다.',true);await action();}
         catch(error){say(({DEVICE_CANCELLED:'기기 번역을 중단했습니다. 직접 입력하거나 다시 시도하세요.',INVALID_FIELD:'용어를 중복 없이 원어 = 번역어 형식으로 입력하세요. 최대 100개입니다.',DEVICE_UNAVAILABLE:'기기 번역을 사용할 수 없습니다. 직접 번역해 저장하세요.',
           TRANSLATION_INVALID_SEGMENTS:'제목과 모든 문단의 번역을 확인하세요.',
           TRANSLATION_PILOT_LIMIT:'시범 번역 한도에 도달했습니다.',
@@ -153,7 +155,12 @@
           TRANSLATION_EPISODE_UNAVAILABLE:window.WorkLanguages?.t('eligible'),
           TRANSLATION_SOURCE_CHANGED:'현재 발행 원문이 변경됐습니다. 화면을 새로 불러와 주세요.'})[error.code]||
           '번역 요청을 완료하지 못했습니다. 다시 불러온 뒤 상태를 확인해주세요.');}
-        finally{busy=false;body.setAttribute('aria-busy','false');controls.forEach(control=>{control.disabled=control.dataset?.keepDisabled==='true';});}
+        finally{
+          // A cancelled confirmation returns without a result. Preserve success and error notices.
+          if(showingProgress)say('');
+          busy=false;body.setAttribute('aria-busy','false');
+          controls.forEach(control=>{control.disabled=control.dataset?.keepDisabled==='true';});
+        }
       };
       return b;
     }

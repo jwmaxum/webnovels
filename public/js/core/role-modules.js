@@ -54,7 +54,7 @@
       const user = actor().userId;
       const flight = (async () => {
         const sources = group === 'creator' && window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled === true
-          ? [...groups[group], '/js/creator/novel-review.js?v=20261222gt4', '/js/creator/creator-novel-translations.js?v=20261222gt4'] : groups[group];
+          ? [...groups[group], '/js/creator/novel-review.js?v=20261222gt4', '/js/creator/creator-novel-translations.js?v=20261222gt4b'] : groups[group];
         for (const src of sources) {
           if (actor()?.userId !== user || !allowed(group)) throw new Error('MODULE_SESSION_CHANGED');
           await load(src);

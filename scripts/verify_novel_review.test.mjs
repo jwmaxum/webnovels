@@ -128,6 +128,8 @@ test('GT-03 author starts a local translation, explicitly saves then separately 
   app.find('Next issue').onclick();assert.equal(app.active(),field);
   check.checked=true;await approve.onclick();assert.equal(app.posts.length,1);
   assert.match(app.prompts.at(-1),/English.*1\n.*remaining warnings/);
+  assert.equal(app.root.all().find(n=>n.role==='status').textContent,'');
+  assert.equal(app.fields()[2].value,'Day 20');
   app.confirm();await approve.onclick();
   assert.deepEqual(app.posts.map(p=>p.action),['create-draft','approve']);
   assert.equal(app.posts[1].locale,'en');assert.equal(app.posts[1].reviewed,true);
@@ -222,6 +224,18 @@ test('GT-04 paused work has no editor, opt-in requires consent, only chosen lang
  assert.equal(detail.length,1);assert.match(detail[0],/locale=es/);
  assert.equal(app.fields().length,0);
  assert.equal(app.root.all().filter(n=>n.lang==='es'&&n.tagName==='TEXTAREA').length,3);
+ // Cancelling a language change must keep the selection editable without a stale busy message.
+ const en=app.root.all().find(n=>n.type==='checkbox'&&n.value==='en');
+ en.checked=true;
+ await app.find('Save languages').onclick();
+ assert.equal(changes.length,1);
+ assert.equal(en.checked,true);
+ const status=app.root.all().find(n=>n.role==='status');
+ assert.equal(status.textContent,'');
+ app.confirm();
+ await app.find('Save languages').onclick();
+ assert.deepEqual(changes[1].targets,['en','es']);
+ assert.equal(status.textContent,app.ctx.WorkLanguages.t('settingsSaved'));
 });
 
 test('GT-04 a reader reports only a displayed translation and never submits the manuscript',async()=>{
