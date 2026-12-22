@@ -28,6 +28,30 @@
   white-space:normal;
   overflow-wrap:anywhere;
 }
+#cwNovelTranslations .translation-checks {
+  display:flex;
+  align-items:center;
+  gap:.4rem .85rem;
+  flex-wrap:wrap;
+  padding:.75rem;
+  margin-block:.7rem;
+  color:var(--text-strong,#121212);
+  background:var(--bg-elevated,#fff);
+  border:1px solid var(--border-strong,#c6cbcd);
+  border-radius:.55rem;
+}
+#cwNovelTranslations .translation-checks label { display:flex; align-items:center; margin:0; min-height:44px; }
+#cwNovelTranslations .translation-checks small { flex:1 0 100%; color:var(--text-secondary,#606567); }
+#cwNovelTranslations .translation-pair[hidden] { display:none; }
+#cwNovelTranslations .translation-flagged { border-inline-start:3px solid #a75312; }
+#cwNovelTranslations .term-warning:not([hidden]) {
+  grid-column:1 / -1;
+  padding:.35rem .65rem;
+  color:#873600;
+  background:#fff2e8;
+  border-radius:.35rem;
+}
+#cwNovelTranslations .translation-pair :is(textarea,p) { line-height:1.65; font-size:1rem; }
 #cwNovelTranslations :is(section,fieldset,label,textarea,select,p) { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
 #cwNovelTranslations .translation-pair {
   display:grid;
