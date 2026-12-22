@@ -8,14 +8,17 @@
     'zh-Hans':/[不未没无非别莫]/u,
     ar:/(?:^|[^\p{L}])(?:لا|لم|لن|ما|ليس\p{L}*|بلا|دون|غير)(?=$|[^\p{L}])/u,
     es:/\b(?:no|sin|ni|nunca|ning[uú]n\w*|nada|jamás|nadie)\b/iu,
-    id:/\b(?:tak|tidak|belum|bukan|jangan|tanpa|tiada|enggak)\b/iu
+    id:/\b(?:tak|tidak|belum|bukan|jangan|tanpa|tiada|enggak)\b/iu,
+    fr:/\b(?:ne|non|sans|pas|jamais|rien|aucune?)\b|n['’]/iu,
+    pt:/\b(?:não|nunca|sem|nada|ninguém|nenhum)\b/iu
   };
   // Explicit self-reference only. An inflected or implicit translation can be valid.
   const reflexive = {
     ko:/내가\s*나를|나는\s*나를|나\s*자신|자기\s*자신|스스로를/u,
     en:/\b(?:myself|yourself|himself|herself|itself|ourselves|yourselves|themselves)\b/iu,
     ja:/自分|自身|みずから/u,'zh-Hans':/自己|自身/u,ar:/نفس[يكه]|أنفس/u,
-    es:/\bmism[oa]s?\b|\bsí\b/iu,id:/\b(?:sendiri|diri(?:ku|mu|nya)?)\b/iu
+    es:/\bmism[oa]s?\b|\bsí\b/iu,id:/\b(?:sendiri|diri(?:ku|mu|nya)?)\b/iu,
+    fr:/mêmes?\b/iu,pt:/\bmesm[oa]s?\b/iu
   };
   const scripts = {ko:/[가-힣]/u,ja:/[ぁ-ヿ]/u,'zh-Hans':/\p{Script=Han}/u,ar:/\p{Script=Arabic}/u};
   const normalize = s=>s.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
@@ -42,7 +45,27 @@
     }
     return missing;
   }
-  function inspect(source,output,src,locale,terms=[]) {
+  // Surface likely wrong senses, never replace literary wording automatically.
+  const fullMoon=/full moon|満月|满月|圓月|بدر|القمر المكتمل|luna llena|bulan purnama|pleine lune|lua cheia/iu;
+  const duration=/fifteen days|fortnight|15\s*(?:days?|日|天|días|jours|dias|hari|يوم)|十五[日天]|半月|半个月|أسبوعين|خمسة عشر يوم|quince días|quincena|lima belas hari|quinze (?:jours|dias)/iu;
+  function contextChecks(original,text,nearby){
+    const result=[];
+    if(/보름/u.test(original)){
+      const moon=/보름달|정월 대보름|달빛|둥근 달/u;
+      const interval=/보름\s*(?:뒤|후|간|동안|만에|전|째)|얼마나|언제|걸리|돌아오|약속|기다|남은|며칠/u;
+      if(moon.test(original)?duration.test(text)&&!fullMoon.test(text):
+        fullMoon.test(text)&&interval.test(original+' '+nearby))result.push('moonSense');
+    }
+    if(/(?:갓을|갓을? 쓰|갓을? 벗|저고리|고름을|도련님|나리|사또|아씨|마님|전하|상감)/u.test(original)&&
+      (/(?:갓을|갓[을 ]+쓰|갓[을 ]+벗)/u.test(original)&&/\b(?:god|freshly|just now|dios|dieu|deus|tuhan)\b|神様|上帝|إله/iu.test(text)||
+       /고름/u.test(original)&&/저고리|옷|매듭|끈|소매/u.test(original+nearby)&&/\b(?:pus|nanah)\b|膿|脓|قيح/iu.test(text)||
+       /(?:도련님|사또|아씨|전하|상감|마님)/u.test(original)&&/\b(?:dude|bro|buddy|boss|president|ceo|volt(?:age)?|electric charge|amigo|bos|président)\b|社長|老板|رئيس الشركة/iu.test(text)))result.push('periodSense');
+    if(/말(?:을|에|에서|이|의)/u.test(original)&&/올라타|말을 타|고삐|안장|말에서 내|말을 세웠|말에 올라/u.test(original)&&
+       /\b(?:speech|words?|palabras|paroles|palavras|ucapan)\b|言葉|话语|كلمات/iu.test(text)&&
+       !/horse|steed|mare|馬|马|حصان|جواد|cheval|caballo|cavalo|kuda/iu.test(text))result.push('horseSense');
+    return result;
+  }
+  function inspect(source,output,src,locale,terms=[],nearby='') {
     const text=output.trim();
     const issues=[];
     const hits=termsIn(source,terms);
@@ -50,6 +73,7 @@
     if(!text)issues.push('blank');
     else{
       if(missing.length)issues.push('term');
+      if(src==='ko')issues.push(...contextChecks(source,text,nearby));
       if(numbers(source)!==numbers(text))issues.push('number');
       if(negative[src]?.test(source)&&!negative[locale]?.test(text))issues.push('negation');
       if(reflexive[src]?.test(source)&&!reflexive[locale]?.test(text))issues.push('referent');
@@ -137,5 +161,20 @@
     }
     return [...counts].filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([name])=>name);
   }
-  root.NovelReview=Object.freeze({suggest,inspect,termsIn,previousEpisode,contextual});
+  // Infer a spelling only from an approved, aligned, stand-alone line. Prose is never a glossary.
+  function recurringTerms(source,translated,parts,saved=[]){
+    const seen=new Map(),fixed=new Set(saved.map(term=>term.source));
+    const strip=value=>String(value||'').trim().replace(/^[“”‘’"'「『«\s]+|[“”‘’"'」』».,。!！?？\s]+$/gu,'');
+    if(!Array.isArray(source)||source.length!==translated?.length)return [];
+    const current=parts.join('\n');
+    for(let i=1;i<source.length;i++){
+      const key=strip(source[i]),value=strip(translated[i]);
+      if(fixed.has(key)||!current.includes(key)||!value||value.length>60||
+        !/^(?:[김이박최정강조윤장임한오서신권황안송전고문손양성남유홍백][가-힣]{2}(?:\s*(?:씨|님|도련님|아씨|대감|공자|선생님))?|도련님|아씨|대감|사또|마님|전하|폐하|\p{Lu}\p{Ll}{1,20} \p{Lu}\p{Ll}{1,20})$/u.test(key)||
+        !/^[\p{L}\p{M}.'’ -]+$/u.test(value)||value.split(/\s+/u).length>5)continue;
+      seen.set(key,seen.has(key)&&seen.get(key)!==value?null:value);
+    }
+    return [...seen].filter(([,target])=>target).slice(0,20).map(([source,target])=>({source,target}));
+  }
+  root.NovelReview=Object.freeze({suggest,inspect,termsIn,previousEpisode,contextual,recurringTerms});
 })(typeof window==='object'?window:globalThis);

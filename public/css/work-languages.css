@@ -105,3 +105,20 @@
 #cwNovelTranslations .language-preferences [hidden], #cwNovelTranslations .term-picks[hidden], #cwNovelTranslations .translation-queue[hidden],
 .translation-report[hidden],.translation-report [hidden] {display:none}
 #cwNovelTranslations :is(button,summary,input,select,textarea):focus-visible,.translation-report :focus-visible {outline:2px solid currentColor;outline-offset:3px}
+#cwNovelTranslations :is(.translation-batch,.translation-budget,.translation-prior),.translation-metrics {
+  margin-block:.75rem;padding:.75rem;border:1px solid var(--border-default,#ecedee);
+  border-radius:.6rem;background:var(--bg-elevated,#fff);overflow-wrap:anywhere;min-inline-size:0
+}
+#cwNovelTranslations .translation-budget {display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap;font-size:.875rem}
+#cwNovelTranslations .translation-budget progress {flex:1 1 6rem;max-inline-size:100%;accent-color:var(--color-primary-800,#8f357c)}
+#cwNovelTranslations .translation-batch label {display:flex;align-items:center;gap:.65rem;min-height:44px;cursor:pointer}
+#cwNovelTranslations .translation-batch input {flex:none}
+#cwNovelTranslations .translation-batch output {display:block;margin-block:.35rem}
+#cwNovelTranslations .translation-batch [hidden] {display:none}
+#cwNovelTranslations .translation-prior div {display:flex;gap:.4rem;flex-wrap:wrap}
+.translation-metrics > div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.25rem .75rem;
+  padding-block:.55rem;border-block-start:1px solid var(--border-default,#ecedee);font-size:.9rem;font-variant-numeric:tabular-nums}
+.translation-metrics bdi {font-weight:650}
+.translation-metrics p {font-size:.875rem;color:var(--text-secondary,#606567)}
+.translation-metrics summary,#cwNovelTranslations .translation-batch summary {cursor:pointer;line-height:1.45;font-weight:600}
+@media(max-width:520px){.translation-metrics > div {grid-template-columns:repeat(2,minmax(0,1fr))}}

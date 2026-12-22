@@ -68,7 +68,10 @@ function studio(){
       this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.events={};this.isConnected=true;
       this.style={};this.classList={toggle:()=>{}};this.value='';this.textContent='';
     }
-    append(...els){for(const el of els){el.parent=this;this.children.push(el);}}
+    append(...els){
+      if(this.tagName==='SELECT'&&!this.children.length&&els.length)this.value=els[0].value;
+      for(const el of els){el.parent=this;this.children.push(el);}
+    }
     before(el){if(el.parent)el.remove();this.parent.append(el);}
     after(el){this.parent.append(el);}
     remove(){this.parent.children=this.parent.children.filter(e=>e!==this);}
@@ -141,7 +144,7 @@ test('GT-03 no translator means manual review, no automatic request, seven local
   assert.equal(app.posts.length,0);
   for(const l of ['ko','en','ja','zh-Hans','ar','es','id']){
     app.ctx.ReaderI18n.locale=()=>l;
-    for(const key of ['checks','start','stop','term','publish','unsupported','number','negation','referent','context','prior']){
+    for(const key of ['checks','start','stop','term','publish','unsupported','number','negation','referent','context','prior','moonSense','nameDrift','adminStats','freeBudget','estimate','statsHint']){
       assert.notEqual(app.ctx.WorkLanguages.t(key),key);
     }
   }
@@ -214,7 +217,7 @@ test('GT-04 paused work has no editor, opt-in requires consent, only chosen lang
  app.root.open=true;app.root.events.toggle();await tick();
  assert.equal(app.fields().length,0);assert.equal(detail.length,0);
  const boxes=app.root.all().filter(n=>n.type==='checkbox');
- assert.equal(boxes.length,8);
+ assert.equal(boxes.length,10);
  boxes[0].checked=true;boxes[0].onchange();
  boxes.find(c=>c.value==='es').checked=true;
  await app.find('Save languages').onclick();assert.equal(changes.length,0);
@@ -260,7 +263,79 @@ test('GT-04 a reader reports only a displayed translation and never submits the 
  const send=app.find('신고 보내기');assert(send);
  panel.all().filter(n=>n.tagName==='SELECT').at(-1).value='meaning';
  await send.onclick();await send.onclick();
- assert.deepEqual(requests,[['/api/v2/reader/translations',{locale:'en',revision:2,versionId:'v1',category:'meaning'}]]);
+ const url='/api/v2/reader/translations',hit={action:'read',versionId:'v1',locale:'en',revision:2,completed:false};
+ assert.deepEqual(requests,[[url,hit],[url,{locale:'en',revision:2,versionId:'v1',category:'meaning'}]]);
+ ctx.scrollY=100;ctx.ReaderContent.translationProgress(body,89);
+ ctx.scrollY=120;ctx.ReaderContent.translationProgress(body,90);
+ ctx.scrollY=130;ctx.ReaderContent.translationProgress(body,100);
+ assert.deepEqual(requests.slice(2),[[url,{...hit,completed:true}]]);
  picker.value='original';await picker.events.change();
- assert(panel.children.at(-1).hidden);
+ ctx.scrollY=150;ctx.ReaderContent.translationProgress(body,100);
+ assert.equal(requests.length,3);assert(panel.children.at(-1).hidden);
+});
+
+test('GT-05 ambiguous Korean, period terms and conflicting prior names',()=>{
+ const flags=(s,out,near='')=>inspect(s,out,'ko','en',[],near).issues;
+ assert(flags('보름 뒤에 와.','Come at the full moon.').includes('moonSense'));
+ assert(flags('보름.','A full moon.','얼마나 기다리면 될까?').includes('moonSense'));
+ assert(!flags('보름달','A full moon.','보름 뒤').includes('moonSense'));
+ assert(!flags('보름 뒤','In fifteen days.').includes('moonSense'));
+ assert(flags('도련님,','Dude,').includes('periodSense'));
+ assert(flags('고름을 풀었다.','She released the pus.','저고리').includes('periodSense'));
+ assert(flags('말에 올라탔다.','He got on the words.').includes('horseSense'));
+ assert(!flags('말을 타고','riding a horse').includes('horseSense'));
+ const prior=globalThis.NovelReview.recurringTerms;
+ const source=['왕궁','“이춘향!”','도련님','도련님','나는 간다.'];
+ const target=['Palace','Chunhyang','Master','Sir','I go.'];
+ assert.deepEqual(prior(source,target,['도련님과 이춘향이 만났다.']),[{source:'이춘향',target:'Chunhyang'}]);
+ assert.deepEqual(prior(source,target,['이춘향'],[{source:'이춘향',target:'Lee'}]),[]);
+});
+
+async function batchStudio(remaining=90,stopAfterOne=false){
+ const app=studio(),auth=app.ctx.WebNovelsAuth,base=auth.api,jobs=new Map();
+ const episodes=[1,2,3].map(number=>({id:String(10+number),number,title:'Title '+number}));
+ const allowance={limit:100,used:100-remaining,remaining,jobsLeft:5,enabled:true};
+ auth.api=async(path,init)=>{
+   if(path.includes('translation-review'))return {items:episodes.map(({id,number})=>({
+     episodeId:id,number,locale:'en',status:number===1?'LIVE':jobs.has(id)?'DRAFT':'EMPTY'
+   })),source:'ko',options:{revision:1,consented:true,targets:['en']},allowance,metrics:[]};
+   if(path.includes('translation-terms'))return base(path,init);
+   if(init?.method==='POST'){
+     const row=JSON.parse(init.body);app.posts.push(row);
+     jobs.set(row.episodeId,{state:'DRAFT',revision:1,segments:row.segments});
+     if(stopAfterOne)remaining=0;
+     return jobs.get(row.episodeId);
+   }
+   const id=new URLSearchParams(path.split('?')[1]).get('episodeId');
+   if(id)return {source:['제목','이춘향','19일'],versionId:'v'+id,consentRevision:1,glossaryVersion:0,
+     job:id==='11'?{state:'APPROVED',segments:['Title','Chunhyang','day 19']}:jobs.get(id)};
+   return {selected:true,consented:true,generationEnabled:true,remainingCharacters:remaining,episodes};
+ };
+ app.root.open=true;app.root.events.toggle();await tick();
+ const picks=app.root.all().filter(n=>n.type==='checkbox'&&/^1[123]$/.test(n.value));
+ assert.deepEqual(picks.map(c=>c.value),['12','13']);
+ for(const pick of picks){pick.checked=true;pick.onchange();}
+ await app.find('Check free allowance').onclick();
+ return app;
+}
+test('GT-05 one device makes private drafts for selected empty episodes and flags name drift',async()=>{
+ const app=await batchStudio();
+ assert.equal(app.posts.length,0);
+ assert(!app.find('Translate and save drafts').hidden);
+ let devices=0,destroyed=0;
+ const original=app.ctx.Translator.create;
+ app.ctx.Translator.create=async()=>{devices++;return {...await original(),destroy:()=>destroyed++};};
+ await app.find('Translate and save drafts').onclick();
+ assert.equal(devices,1);assert.equal(destroyed,1);
+ assert.deepEqual(app.posts.map(d=>[d.action,d.episodeId,d.versionId]),[['create-draft','12','v12'],['create-draft','13','v13']]);
+ assert(app.root.all().some(n=>n.textContent.includes('previous episode')&&n.className==='term-warning'));
+});
+test('GT-05 insufficient quota prevents generation and concurrent consumption stops remaining drafts',async()=>{
+ const low=await batchStudio(3);
+ assert(low.find('Translate and save drafts').hidden);
+ assert.equal(low.posts.length+low.translated.length,0);
+ const partial=await batchStudio(90,true);
+ await partial.find('Translate and save drafts').onclick();
+ assert.deepEqual(partial.posts.map(row=>row.episodeId),['12']);
+ assert(partial.root.all().some(n=>n.role==='status'&&n.textContent.includes('1 / 2')));
 });

@@ -1,5 +1,6 @@
 import {novelTranslationEnabled,novelTranslationV2Enabled,NOVEL_TRANSLATION_LOCALES} from './novel-translation-api.mjs';
 
+const isSource=code=>NOVEL_TRANSLATION_LOCALES.includes(code)&&!['fr','pt'].includes(code);
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 const exact=(data,fields)=>data&&typeof data==='object'&&!Array.isArray(data)&&
  Object.keys(data).length===fields.length&&fields.every(k=>Object.hasOwn(data,k));
@@ -34,15 +35,15 @@ export async function globalPilot({request,url,env,actor,db,readBody,fail}){
    if(!Number.isSafeInteger(data.revision)||data.revision<0)invalid();
    if(data.action==='options'){
     if(!exact(data,['action','revision','source','targets','accepted','version'])||
-       data.version!=='device-translation-v1'||typeof data.accepted!=='boolean'||!NOVEL_TRANSLATION_LOCALES.includes(data.source)||
-       !Array.isArray(data.targets)||data.targets.length>6||new Set(data.targets).size!==data.targets.length||
+       data.version!=='device-translation-v1'||typeof data.accepted!=='boolean'||!isSource(data.source)||
+       !Array.isArray(data.targets)||data.targets.length>8||new Set(data.targets).size!==data.targets.length||
        data.targets.some(t=>t===data.source||!NOVEL_TRANSLATION_LOCALES.includes(t)))invalid();
    }else if(!exact(data,['action','episodeId','versionId','locale','revision'])||!uuid(data.versionId)||
      !NOVEL_TRANSLATION_LOCALES.includes(data.locale)||typeof data.episodeId!=='string'||!/^[1-9]\d{0,18}$/.test(data.episodeId))invalid();
   }
   else if(write){
    if(data?.action==='source'){
-    if(!exact(data,['action','locale'])||!NOVEL_TRANSLATION_LOCALES.includes(data.locale))invalid();
+    if(!exact(data,['action','locale'])||!isSource(data.locale))invalid();
    }else{
     const fields=['action','episodeId','versionId'];
     if(data?.action==='previous'&&NOVEL_TRANSLATION_LOCALES.includes(data.locale))fields.push('locale');
@@ -50,6 +51,7 @@ export async function globalPilot({request,url,env,actor,db,readBody,fail}){
     if(!active||!exact(data,fields)||typeof data.episodeId!=='string'||!/^[1-9]\d{0,18}$/.test(data.episodeId)||!uuid(data.versionId))invalid();
    }
   }
+  if(control&&!write)return rpc('translation_dashboard',{p_user:who.userId,p_work:id,p_v2:v2});
   const result=await rpc(control?'translation_control':'author_translation_review',{p_user:who.userId,p_work:id,p_v2:v2,p_data:data});
   return active?result:{source:result.source,items:[],pin:null};
  }
@@ -59,6 +61,12 @@ export async function globalPilot({request,url,env,actor,db,readBody,fail}){
    const who=await actor();
    if(who.reader?.status!=='ACTIVE')fail(403,'READER_REQUIRED');
    const data=await readBody(request);
+   if(data?.action==='read'){
+    if(!exact(data,['action','versionId','locale','revision','completed'])||!uuid(data.versionId)||
+      !NOVEL_TRANSLATION_LOCALES.includes(data.locale)||!Number.isSafeInteger(data.revision)||data.revision<1||
+      typeof data.completed!=='boolean')invalid();
+    return rpc('translation_reading',{p_user:who.userId,p_v2:v2,p_data:data});
+   }
    if(!exact(data,['versionId','locale','revision','category'])||!uuid(data.versionId)||!NOVEL_TRANSLATION_LOCALES.includes(data.locale)
      ||!Number.isSafeInteger(data.revision)||data.revision<1||!['meaning','name','missing','wording'].includes(data.category))invalid();
    return rpc('report_translation',{p_user:who.userId,p_v2:v2,p_data:data});
@@ -75,7 +83,7 @@ export async function globalPilot({request,url,env,actor,db,readBody,fail}){
   const change=write?await readBody(request):null;
   if(write&&(!exact(change,['jobId','requestId','held','reason'])||!uuid(change.jobId)||!uuid(change.requestId)||
    typeof change.held!=='boolean'||typeof change.reason!=='string'||change.reason.trim().length<3||change.reason.length>500))invalid();
-  const report=await rpc('admin_pilot',{p_user:who.userId,p_v2:v2,p_change:change});
+  const report=await rpc('translation_admin_dashboard',{p_user:who.userId,p_v2:v2,p_change:change});
   return {...report,active,items:report.items.map(row=>({...row,live:active&&row.live}))};
  }
  if(who.author?.status!=='APPROVED')fail(403,'AUTHOR_FORBIDDEN');

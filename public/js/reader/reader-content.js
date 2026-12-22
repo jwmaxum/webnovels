@@ -31,11 +31,36 @@
     }
   }
   const controllers=new WeakMap();
+  // Keep the viewer independent of telemetry. A language switch invalidates the old progress hook.
+  const progressHooks=new WeakMap();
+  function translationProgress(body,progress){progressHooks.get(body)?.(progress);}
+  function trackEdition(body,versionId,locale,revision,current){
+    const auth=window.WebNovelsAuth,actor=auth?.getActor?.();
+    if(!actor?.userId||actor.reader?.status!=='ACTIVE'||!Number.isInteger(revision))return;
+    let sent=false,baseline=window.scrollY;
+    async function record(completed){
+      try{
+        if(!current()||auth.getActor()?.userId!==actor.userId)return;
+        const result=await auth.api('/api/v2/reader/translations',{method:'POST',body:JSON.stringify({
+          action:'read',versionId,locale,revision,completed
+        })});
+        if(!result?.received)throw Error();
+      }catch{if(completed)sent=false;}
+    }
+    progressHooks.set(body,value=>{
+      const moved=window.scrollY>baseline;
+      baseline=window.scrollY;
+      if(sent||!moved||!Number.isFinite(value)||value<90||!current())return;
+      sent=true;void record(true);
+    });
+    void record(false);
+  }
   function syncTranslation(panel){controllers.get(panel?.querySelector?.('select'))?.();}
   function mountTranslation({panel,body,heading,original,locales,load,isCurrent,onParagraph,sourceLanguage}) {
-    const names={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية',es:'Español',id:'Bahasa Indonesia',ko:'한국어'};
+    const names={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية',es:'Español',id:'Bahasa Indonesia',ko:'한국어',fr:'Français',pt:'Português'};
     const originalCode=()=>sourceLanguage?.()||original.originalLanguage||'ko';
     const available=Object.keys(names).filter(locale=>locales.includes(locale));
+    progressHooks.delete(body);
     if(!panel||!available.length)return;
     const label=document.createElement('label'),title=document.createElement('span'),select=document.createElement('select');
     const status=document.createElement('p');status.setAttribute('role','status');status.className='small text-muted';
@@ -93,6 +118,7 @@
     quick.addEventListener('click',()=>{manual=true;select.value=select.value==='original'?last:'original';return show();});
     const show=async()=>{
       const request=++seq,locale=select.value;
+      progressHooks.delete(body);
       let snapshot=original,title=originalTitle,lang=originalCode(),message='';
       feedback.hidden=true;
       if(locale!=='original'){
@@ -117,6 +143,8 @@
       if(heading){heading.textContent=shown?.title??originalTitle;heading.lang=shown?.lang??originalLang;heading.dir='auto';}
       if(notice)notice.hidden=!!shown||hideNotice;
       if(top!==undefined&&body.children[anchor])window.scrollBy(0,body.children[anchor].getBoundingClientRect().top-top);
+      if(shown)trackEdition(body,original.version,lang,snapshot.revision,
+        ()=>request===seq&&isCurrent()&&panel.contains(select));
       if(message)text(status,message);else{status.removeAttribute('data-i18n');status.textContent='';}
     };
     select.addEventListener('change',()=>{manual=true;return show();});
@@ -139,5 +167,5 @@
     manual=available.includes(requested);
     if(available.includes(preferred)){select.value=preferred;void show();}
   }
-  window.ReaderContent = Object.freeze({render,mountTranslation,syncTranslation});
+  window.ReaderContent = Object.freeze({render,mountTranslation,syncTranslation,translationProgress});
 })();

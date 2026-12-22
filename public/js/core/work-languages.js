@@ -1,7 +1,30 @@
 (() => {
   'use strict';
-  const names={en:'English',ko:'한국어',ja:'日本語','zh-Hans':'简体中文',ar:'العربية',es:'Español',id:'Bahasa Indonesia'};
+  const originals={en:'English',ko:'한국어',ja:'日本語','zh-Hans':'简体中文',ar:'العربية',es:'Español',id:'Bahasa Indonesia'};
+  const names={...originals,fr:'Français',pt:'Português'};
   const copy={
+    moonSense:["Check whether this means fifteen days or a full moon.","보름이 기간인지 보름달인지 확인하세요.","十五日間か満月かを確認してください。","请核对是十五天还是满月。","راجع إن كان المقصود خمسة عشر يومًا أم بدرًا.","Comprueba si significa quince días o luna llena.","Periksa apakah maksudnya lima belas hari atau bulan purnama."],
+    periodSense:["Check the historical title or clothing term.","시대에 맞는 호칭과 복식 표현을 확인하세요.","時代に合った敬称や衣服の訳を確認してください。","请核对当时的称谓或服饰。","راجع اللقب أو الزي في سياقه التاريخي.","Revisa el tratamiento o la vestimenta de la época.","Periksa sapaan atau pakaian sesuai zaman."],
+    horseSense:["Check whether 말 means a horse or speech.","‘말’이 동물인지 말소리인지 확인하세요.","「말」は馬か言葉か確認してください。","请核对“말”指马还是话语。","هل المقصود حصان أم كلام؟","Comprueba si 말 significa caballo o habla.","Periksa apakah 말 berarti kuda atau ucapan."],
+    priorNames:["Names and titles in the previous approved episode","직전 회차 승인본의 이름·호칭","直前の承認済み話の人名と敬称","上一话已批准的姓名和称谓","الأسماء والألقاب في الحلقة السابقة المعتمدة","Nombres y tratamientos del episodio anterior aprobado","Nama dan sapaan di episode sebelumnya yang disetujui"],
+    nameDrift:["Compare with the previous episode","직전 회차와 표기 비교","前話の表記と比較","与上一话的写法比较","قارن بالحلقة السابقة","Comparar con el episodio anterior","Bandingkan dengan episode sebelumnya"],
+    freeBudget:["Free storage · source characters left","무료 저장 · 남은 원문 글자 수","無料保存枠・残り原文文字数","免费存储 · 剩余原文字数","التخزين المجاني · أحرف الأصل المتبقية","Almacenamiento gratuito · caracteres de origen restantes","Penyimpanan gratis · sisa karakter sumber"],
+    jobsLeft:["Draft slots left","남은 번역 건수","残りの翻訳枠","剩余翻译名额","الترجمات المتبقية","Traducciones disponibles","Sisa kuota draf"],
+    quotaStop:["Free limit reached or insufficient. No paid fallback.","무료 저장 한도가 부족합니다. 유료로 전환되지 않습니다.","無料枠が不足しています。有料には切り替わりません。","免费额度不足，不会转为付费。","الحصة المجانية لا تكفي. لن نستخدم خدمة مدفوعة.","Cuota gratuita insuficiente. No se activará un servicio de pago.","Kuota gratis tidak cukup. Layanan berbayar tidak akan diaktifkan."],
+    batch:["Translate multiple episodes","여러 회차 번역","複数話を翻訳","批量翻译","ترجمة عدة حلقات","Traducir varios episodios","Terjemahkan beberapa episode"],
+    batchHint:["Choose untranslated episodes. Drafts stay private until you approve each one.","미작성 회차를 선택하세요. 각 회차를 승인하기 전까지 초안은 비공개입니다.","未翻訳の話を選択してください。各話の承認まで下書きは非公開です。","选择未翻译的章节。草稿需逐话批准后才会公开。","اختر حلقات غير مترجمة. تبقى المسودات خاصة حتى تعتمد كل حلقة.","Elige episodios sin traducir. Cada borrador es privado hasta que lo apruebes.","Pilih episode yang belum diterjemahkan. Setiap draf tetap privat hingga disetujui."],
+    estimate:["Check free allowance","무료 한도 확인","無料枠を確認","检查免费额度","تحقق من الحصة المجانية","Consultar cuota gratuita","Periksa kuota gratis"],
+    characters:["Characters needed","필요 글자 수","必要文字数","所需字数","الأحرف المطلوبة","Caracteres necesarios","Karakter yang dibutuhkan"],
+    runBatch:["Translate and save drafts","번역 후 초안 저장","翻訳して下書き保存","翻译并保存草稿","ترجمة وحفظ المسودات","Traducir y guardar borradores","Terjemahkan dan simpan draf"],
+    finishFirst:["Save your current edits first.","작성 중인 내용을 먼저 저장하세요.","先に変更を保存してください。","请先保存修改。","احفظ تعديلاتك أولًا.","Guarda primero tus cambios.","Simpan perubahan terlebih dulu."],
+    batchStopped:["Stopped. Saved drafts are safe. Refresh before retrying.","작업 중단. 저장된 초안은 유지됩니다. 새로고침 후 다시 시도하세요.","中断しました。保存済みの下書きは残ります。更新して再試行してください。","已停止。已保存的草稿会保留。请刷新后重试。","توقفت العملية. حُفظت المسودات السابقة. حدّث الصفحة قبل المحاولة.","Proceso detenido. Se conservan los borradores guardados. Actualiza antes de reintentar.","Proses terhenti. Draf tersimpan tetap ada. Muat ulang sebelum mencoba lagi."],
+    draftCount:["Drafts saved","저장한 초안","保存した下書き","已保存草稿","المسودات المحفوظة","Borradores guardados","Draf tersimpan"],
+    audience:["Translation statistics by language","언어별 번역 통계","言語別の翻訳統計","各语言翻译统计","إحصاءات الترجمة حسب اللغة","Estadísticas por idioma","Statistik terjemahan per bahasa"],
+    readers:["Readers","독자 수","読者数","读者数","القراء","Lectores","Pembaca"],
+    completion:["Completion","완독률","読了率","完读率","نسبة الإكمال","Finalización","Tingkat selesai"],
+    statsHint:["Live editions only. Completion means reaching 90% of an episode. Small groups are hidden.","현재 공개본에서 회차의 90%까지 읽으면 완독으로 집계합니다. 소수 독자 통계는 숨깁니다.","公開中のみ。各話の90%到達で読了とし、少人数の数値は非表示です。","仅统计当前公开版。读到单话的90%计为完读。小样本不显示。","للنسخ المنشورة فقط. تُحتسب الحلقة عند بلوغ 90٪ منها. تُخفى المجموعات الصغيرة.","Solo versiones públicas actuales. Se cuenta al llegar al 90 % del episodio. Los grupos pequeños se ocultan.","Hanya versi publik saat ini. Selesai jika mencapai 90% episode. Kelompok kecil disembunyikan."],
+    adminStats:["Current editions · Unique readers per language · Completion per reader and episode at 90%","현재 공개본 · 언어별 중복 제외 독자 수 · 독자별 회차의 90% 도달 기준","現在公開中・言語別の実読者数・各読者の各話90%到達率","当前公开版 · 按语言去重 · 每位读者每话读至90%计为完读","النسخ المنشورة حاليًا · قراء فريدون لكل لغة · 90٪ لكل قارئ وحلقة","Versiones actuales · Lectores únicos por idioma · 90 % por lector y episodio","Versi publik saat ini · Pembaca unik per bahasa · 90% per pembaca dan episode"],
+    noLive:["No published translations yet.","아직 공개된 번역이 없습니다.","公開中の翻訳はありません。","暂无公开译文。","لا توجد ترجمات منشورة بعد.","Todavía no hay traducciones publicadas.","Belum ada terjemahan yang terbit."],
     optIn:["Offer translations","번역 제공","翻訳を提供","提供翻译","إتاحة الترجمة","Ofrecer traducciones","Sediakan terjemahan"],
     languageSettings:["Translation settings","번역 설정","翻訳設定","翻译设置","إعدادات الترجمة","Ajustes de traducción","Pengaturan terjemahan"],
     optHint:["Optional. Only approved versions in the selected languages are visible.","선택한 언어의 승인본만 공개됩니다. 번역 없이도 연재할 수 있습니다.","選択した言語の承認済み翻訳だけを公開します。設定は任意です。","仅公开所选语言的已批准版本。翻译为可选项。","الترجمة اختيارية. تظهر النسخ المعتمدة باللغات المحددة فقط.","Opcional. Solo se muestran versiones aprobadas en los idiomas elegidos.","Opsional. Hanya versi yang disetujui dalam bahasa terpilih yang tampil."],
@@ -111,7 +134,7 @@
       const field=make(panel,'label');label(make(field,'span'),()=>t('set'));
       const select=make(field,'select');select.className='form-control';
       make(select,'option','—').value='';
-      for(const [key,name] of Object.entries(names))make(select,'option',name).value=key;
+      for(const [key,name] of Object.entries(originals))make(select,'option',name).value=key;
       const save=label(make(panel,'button'),()=>t('set'));save.type='button';save.className='btn btn-outline';save.disabled=true;
       select.onchange=()=>{save.disabled=!select.value;};
       save.onclick=async()=>{

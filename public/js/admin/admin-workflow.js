@@ -400,6 +400,21 @@
         if(!result.active)el(body,'p',t('번역 시범 운영이 꺼져 있습니다. 현재 상태만 조회할 수 있습니다.'));
         else if(!result.enabled)el(body,'p',t('새 번역 저장 중지'));
         button(body,t('새로고침'),()=>refresh());
+        const ui=window.WorkLanguages;
+        if(ui&&result.metrics){
+          const section=el(body,'section',null,'translation-metrics');
+          el(section,'strong',ui.t('audience'));
+          el(section,'p',ui.t('adminStats'));
+          const metrics=result.metrics.filter(m=>workId?m.workId===String(workId):m.workId===null);
+          if(!metrics.length)el(section,'p',ui.t('noLive'));
+          for(const m of metrics){
+            const line=el(section,'div');
+            el(line,'bdi',ui.names[m.locale]||m.locale);
+            el(line,'span',ui.t('readers')+' '+m.readers);
+            el(line,'span',ui.t('completion')+' '+(m.completion==null?'—':m.completion+'%'));
+            el(line,'span',ui.t('feedback')+' '+m.reports);
+          }
+        }
         for(const row of rows){
           const item=el(body,'article');
           el(item,'bdi',row.title+' · #'+row.number+' · '+row.locale);

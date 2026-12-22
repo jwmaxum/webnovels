@@ -1,7 +1,7 @@
 (function(){
   'use strict';
   const path='/api/v2/creator/novel-translations';
-  const languages={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية',es:'Español',id:'Bahasa Indonesia',ko:'한국어'};
+  const languages={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية',es:'Español',id:'Bahasa Indonesia',ko:'한국어',fr:'Français',pt:'Português'};
 
   function node(tag,text,classes){
     const el=document.createElement(tag);
@@ -64,7 +64,7 @@
     }
     return terms.map(({source,target})=>source+' = '+target).join('\n');
   }
-  async function translateHere(locale,parts,current,terms,signal,sourceLanguage,context,prior,progress) {
+  async function onDevice(locale,sourceLanguage,signal,action) {
     const tag=code=>code==='zh-Hans'?'zh':code;
     const options={sourceLanguage:tag(sourceLanguage),targetLanguage:tag(locale)};
     let translator;
@@ -77,35 +77,38 @@
       translator=await Promise.race([pending,aborted]).catch(error=>{
         void pending.then(late=>late.destroy?.(),()=>{});throw error;
       });
-      const translatePart=async part=>{
-        if(!current())throw Error();
-        const exact=terms.find(t=>t.source===part);
-        if(exact)return exact.target;
-
-        const protectedPart=protectTerms(part,terms);
-        const run=async value=>(await Promise.race([translator.translate(value,{signal}),aborted])).trim();
-        const output=await run(protectedPart.masked);
-        let translated;
-        try{translated=protectedPart.restore(output);}
-        catch{
-          // Never show damaged marker text. Flag the plain translation for human review.
+      return await action(async (parts,current,terms,context,prior,progress)=>{
+        const translatePart=async part=>{
           if(!current())throw Error();
-          const separated=protectTerms(part,terms,true);
-          const retry=await run(separated.masked);
-          try{translated=separated.restore(retry).trim();}
-          catch{translated=await run(part);}
+          const exact=terms.find(t=>t.source===part);
+          if(exact)return exact.target;
+
+          const protectedPart=protectTerms(part,terms);
+          const run=async value=>(await Promise.race([translator.translate(value,{signal}),aborted])).trim();
+          const output=await run(protectedPart.masked);
+          let translated;
+          try{translated=protectedPart.restore(output);}
+          catch{
+            // Never show damaged marker text. Flag the plain translation for human review.
+            if(!current())throw Error();
+            const separated=protectTerms(part,terms,true);
+            const retry=await run(separated.masked);
+            try{translated=separated.restore(retry).trim();}
+            catch{translated=await run(part);}
+          }
+          if(!translated||translated.length>8000)throw Error();
+          return translated;
+        };
+        if(context){
+          const hint=prior?await Promise.race([prior,aborted]):'';
+          return await window.NovelReview.contextual(parts,hint,translatePart,current,progress,terms);
         }
-        if(!translated||translated.length>8000)throw Error();
-        return translated;
-      };
-      if(context){
-        const hint=prior?await Promise.race([prior,aborted]):'';
-        return await window.NovelReview.contextual(parts,hint,translatePart,current,progress,terms);
-      }
-      const result=[];
-      for(const part of parts){result.push(await translatePart(part));progress?.(result.length);}
-      return result;
-    }catch{
+        const result=[];
+        for(const part of parts){result.push(await translatePart(part));progress?.(result.length);}
+        return result;
+      });
+    }catch(error){
+      if(error?.code&&typeof error.code==='string'&&!signal?.aborted)throw error;
       throw Object.assign(Error('DEVICE_UNAVAILABLE'),{code:signal?.aborted?'DEVICE_CANCELLED':'DEVICE_UNAVAILABLE'});
     }finally{translator?.destroy?.();}
   }
@@ -172,6 +175,8 @@
     async function load(previous){
       const seq=++epoch,state=await get();
       if(!live()||seq!==epoch)return;
+      // Keep the live region connected when a completed batch replaces its controls.
+      if(body.contains(status))body.before(status);
       loaded=true;body.replaceChildren();
       const tools=window.WorkLanguages,{t,label:bind}=tools;
       const settings=node('details',null,'language-preferences');
@@ -199,7 +204,7 @@
         toggle.type='checkbox';toggle.checked=active;
         toggleLabel.append(toggle,bind(node('strong'),()=>t('optIn')));
         settings.append(summary,toggleLabel,bind(node('small'),()=>t('optHint')),choices);
-        const original=report.source?null:select(t('source'),[['','—'],...Object.entries(languages)],choices);
+        const original=report.source?null:select(t('source'),[['','—'],...Object.entries(languages).filter(([code])=>!['fr','pt'].includes(code))],choices);
         const list=node('div',null,'translation-targets'),checks=[];
         const draw=()=>{
           const selected=original?.value||report.source;
@@ -279,7 +284,35 @@
       if(!previous&&waiting.length)previous=waiting[0];
 
       if(!state.episodes?.length){body.append(node('p','공개된 무료 회차가 없습니다.'));say('');return;}
-      if(Number.isSafeInteger(state.remainingCharacters)){
+      const cap=report.allowance;
+      const sourceSize=parts=>parts.reduce((n,s)=>n+[...s].length,0);
+      const fits=(budget,chars,n)=>budget.enabled===true&&chars<=budget.remaining&&n<=budget.jobsLeft;
+      if(cap){
+        const limits=node('div',null,'translation-budget');
+        const meter=node('progress');meter.max=Math.max(1,cap.limit);meter.value=Math.min(cap.used,meter.max);
+        meter.setAttribute('aria-label',t('freeBudget'));
+        limits.append(bind(node('strong'),()=>t('freeBudget')+' · '+cap.remaining+' / '+cap.limit),
+          meter,bind(node('span'),()=>t('jobsLeft')+' '+cap.jobsLeft));
+        if(!fits(cap,1,1))limits.append(bind(node('strong'),()=>t('quotaStop')));
+        body.append(limits);
+      }
+      if(report.metrics&&targets.length){
+        const stats=node('details',null,'translation-metrics');
+        stats.append(bind(node('summary'),()=>t('audience')),bind(node('p'),()=>t('statsHint')));
+        for(const code of targets){
+          const line=node('div'),m=report.metrics.find(r=>r.locale===code);
+          const errors=m?.reports??0;
+          const rate=m?.completion==null?'—':m.completion+'%';
+          line.append(node('bdi',languages[code]),
+            bind(node('span'),()=>t('readers')+' '+(m?.readers??'—')),
+            bind(node('span'),()=>t('completion')+' '+rate),
+            bind(node('span'),()=>t('feedback')+' '+errors));
+          stats.append(line);
+        }
+        body.append(stats);
+      }
+
+      if(!cap&&Number.isSafeInteger(state.remainingCharacters)){
         const limit=node('p');body.append(limit);
         window.GlobalUI?.write(limit,'시범 저장 잔여 한도 {count}자',{count:state.remainingCharacters});
       }
@@ -299,6 +332,95 @@
         editor.replaceChildren();detail().catch(()=>say('회차 번역을 불러오지 못했습니다.'));
       }
       bind(button('',async()=>{if(!dirty||window.confirm(t('discard')))await load({episodeId:episode.value,locale:locale.value});else say('');},tabs),()=>t('refresh'));
+      // Batch work never approves. A saved draft can only be published by reviewing that one episode.
+      function mountBatch(parent,code,revision,glossaryState,readyTerms){
+        const cap=report.allowance;
+        const candidates=report.items.filter(row=>row.locale===code&&row.status==='EMPTY'&&
+          state.episodes.some(e=>String(e.id)===String(row.episodeId)));
+        if(!cap||!fits(cap,1,1)||!state.generationEnabled||candidates.length<2||!window.Translator?.create||!glossaryState())return;
+        const panel=node('details',null,'translation-batch');
+        const list=node('div'),info=node('p'),amount=node('output'),options=[];
+        let plan=null;
+        panel.append(bind(node('summary'),()=>t('batch')+' · '+languages[code]),
+          bind(info,()=>t('batchHint')),list,amount);parent.append(panel);
+        const valid=()=>live()&&revision===epoch;
+        function reset(){
+          plan=null;amount.textContent='';run.hidden=true;prepare.hidden=false;
+          prepare.disabled=!options.some(c=>c.checked);prepare.dataset.keepDisabled=String(prepare.disabled);
+        }
+        for(const row of candidates){
+          const choice=node('input'),label=node('label');
+          choice.type='checkbox';choice.value=String(row.episodeId);choice.onchange=reset;
+          const title=state.episodes.find(e=>String(e.id)===choice.value).title;
+          label.append(choice,node('bdi','#'+row.number+' · '+title));list.append(label);options.push(choice);
+        }
+        const prepare=bind(button('',async()=>{
+          if(dirty||!readyTerms()){say(t('finishFirst'));return;}
+          const items=[];
+          let chars=0;
+          for(const input of options.filter(c=>c.checked)){
+            const choice={episodeId:input.value,locale:code};
+            const d=await get(choice);
+            if(!valid())return;
+            if(d.job||!Array.isArray(d.source)||!d.source.length){say(t('refresh'));return;}
+            const size=sourceSize(d.source);
+            chars+=size;
+            items.push({choice,d,size,number:candidates.find(c=>String(c.episodeId)===input.value).number});
+          }
+          if(!items.length)return;
+          amount.textContent=items.length+' · '+t('characters')+' '+chars+' / '+cap.remaining;
+          if(!fits(cap,chars,items.length)){say(t('quotaStop'));return;}
+          plan={items,terms:JSON.stringify(glossaryState())};prepare.hidden=true;run.hidden=false;
+        },panel),()=>t('estimate'));
+        const run=bind(button('',async()=>{
+          if(!plan||dirty||!readyTerms()){say(t('finishFirst'));return;}
+          const saved=glossaryState();
+          if(plan.terms!==JSON.stringify(saved)){reset();say(t('refresh'));return;}
+          const controller=new AbortController(),stop=bind(node('button',null,'btn btn-outline'),()=>t('stop'));
+          stop.type='button';stop.onclick=()=>controller.abort();status.before(stop);
+          const active=()=>valid()&&!controller.signal.aborted;
+          const timer=setTimeout(()=>controller.abort(),1200000);
+          const {items}=plan,done=[];
+          let failure='';
+          try{
+            await onDevice(code,sourceLanguage,controller.signal,async translate=>{
+              let last;
+              for(const {choice,d,number,size} of items){
+                if(!active())break;
+                const fresh=await get();
+                if(!active())break;
+                if(!fresh.generationEnabled||!Number.isSafeInteger(fresh.remainingCharacters)||fresh.remainingCharacters<size){
+                  failure=t('quotaStop');break;
+                }
+                const caption=t('working')+' · '+languages[code]+' #'+number+' ('+(done.length+1)+'/'+items.length+')';
+                say(caption);
+                const segments=await translate(d.source,active,saved.terms,true,
+                  last?.number===number-1?last.tail:'',count=>{if(active())say(caption+' · '+count+'/'+d.source.length);});
+                if(!active())break;
+                await post('create-draft',{...choice,versionId:d.versionId,consentRevision:d.consentRevision,
+                  glossaryVersion:d.glossaryVersion,segments});
+                done.push(choice);
+                last={number,tail:d.source.at(-1)};
+              }
+            });
+          }catch(error){
+            failure=['TRANSLATION_PILOT_LIMIT','TRANSLATION_BUDGET_OR_PROVIDER_DISABLED'].includes(error.code)
+              ?t('quotaStop'):t('batchStopped');
+          }finally{clearTimeout(timer);stop.remove();}
+          if(!valid())return;
+          if(controller.signal.aborted)failure=t('batchStopped');
+          reset();
+          await load(done[0]||{episodeId:episode.value,locale:code});
+          say(t('draftCount')+' '+done.length+' / '+items.length+(failure?' · '+failure:''));
+        },panel,'btn btn-primary'),()=>t('runBatch'));
+        reset();
+        if(typeof window.Translator.availability==='function'){
+          const tag=s=>s==='zh-Hans'?'zh':s;
+          void window.Translator.availability({sourceLanguage:tag(sourceLanguage),targetLanguage:tag(code)})
+            .then(result=>{if(valid()&&result==='unavailable')panel.hidden=true;}).catch(()=>{});
+        }
+      }
+
       async function detail(){
         const revision=++epoch,selection={episodeId:episode.value,locale:locale.value};
         const data=await get(selection);
@@ -328,6 +450,10 @@
           editor.append(node('p','현재 새 번역을 저장할 수 없습니다. 시범 설정과 남은 한도를 확인하세요.'));
           return;
         }
+        const previousId=window.NovelReview.previousEpisode(state.episodes,selection.episodeId);
+        const priorRow=previousId&&report.items.find(r=>String(r.episodeId)===String(previousId)&&
+          r.locale===selection.locale&&r.status==='LIVE');
+        const approvedRequest=priorRow?get({...selection,episodeId:String(previousId)}).catch(()=>null):null;
         const termsUrl='/api/v2/creator/translation-terms?'+new URLSearchParams({workId,locale:selection.locale});
         const glossary=node('details'),summary=node('summary','작품별 번역 용어집');
         const termLabel=node('label');termLabel.append(bind(node('span'),()=>t('termsInfo')));
@@ -348,6 +474,8 @@
           if(!live()||revision!==epoch)return;
           glossary.open=true;glossary.append(node('p','용어집을 불러오지 못했습니다. 다시 불러오거나 직접 번역하세요.'));
         }
+        const approved=await approvedRequest;
+        if(!live()||revision!==epoch)return;
         if(saved){
           const candidates=window.NovelReview.suggest?.(data.source,sourceLanguage,saved.terms,data.glossaryHints)||[];
           if(candidates.length){
@@ -388,7 +516,13 @@
         }
         if(saved)button('용어집 저장',async()=>{
           const result=await window.WebNovelsAuth.api(termsUrl,{method:'POST',body:JSON.stringify({revision:saved.revision,terms:parseTerms(termsBox.value)})});
-          if(live()&&revision===epoch){setTerms(result);inputs.forEach(checkTerms);refreshChecks();if(checked)checked.checked=false;say('저장한 용어는 다음 기기 번역부터 적용됩니다.');}
+          if(live()&&revision===epoch){
+            setTerms(result);
+            dirty=inputs.some((input,i)=>input.value!==job.segments[i]);
+            earlier=earlier.filter(pair=>!saved.terms.some(term=>term.source===pair.source));
+            inputs.forEach(checkTerms);refreshChecks();if(checked)checked.checked=false;
+            say('저장한 용어는 다음 기기 번역부터 적용됩니다.');
+          }
         },glossary);
         if(data.glossaryHints?.length){
           const hints=node('ul');
@@ -401,6 +535,27 @@
           }
           return true;
         };
+        mountBatch(editor,selection.locale,revision,()=>saved,readyTerms);
+        if(fresh&&cap){
+          const size=sourceSize(data.source);
+          editor.append(bind(node('small'),()=>t('characters')+' '+size+' / '+cap.remaining));
+          if(!fits(cap,size,1)){
+            glossary.hidden=true;editor.append(bind(node('p'),()=>t('quotaStop')));return;
+          }
+        }
+        let earlier=[];
+        if(approved?.job?.state==='APPROVED'&&approved.consentRevision===data.consentRevision&&approved.glossaryVersion===data.glossaryVersion){
+          earlier=window.NovelReview.recurringTerms(approved.source,approved.job.segments,data.source,saved?.terms);
+          if(earlier.length){
+            const terms=node('aside',null,'translation-prior');
+            terms.append(bind(node('strong'),()=>t('priorNames')+' · #'+priorRow.number));
+            for(const pair of earlier){
+              const line=node('div');line.append(node('bdi',pair.source),node('span',' → '),node('bdi',pair.target));terms.append(line);
+            }
+            editor.append(terms);
+          }
+        }
+
         const job=data.job||{state:'DRAFT',segments:data.source.map(()=>'')};
         if(fresh){
           editor.append(bind(node('p'),()=>t('packs')));
@@ -426,7 +581,6 @@
           const useContext=node('input'),contextLabel=node('label'),usePrior=node('input');
           useContext.type=usePrior.type='checkbox';useContext.checked=true;
           contextLabel.append(useContext,bind(node('span'),()=>t('context')));
-          const previousId=window.NovelReview.previousEpisode(state.episodes,selection.episodeId);
           if(window.Translator?.create){
             editor.append(contextLabel);
             if(previousId){
@@ -452,8 +606,9 @@
                 get({episodeId:String(previousId),locale:selection.locale}).then(previous=>
                   previous.consentRevision===data.consentRevision?previous.source?.at(-1)||'':''
                 ).catch(()=>''):null;
-              const translated=await translateHere(selection.locale,data.source,current,saved.terms,controller.signal,sourceLanguage,useContext.checked,prior,
-                count=>{if(current())say(t('working')+' · '+count+' / '+data.source.length);});
+              const translated=await onDevice(selection.locale,sourceLanguage,controller.signal,
+                translate=>translate(data.source,current,saved.terms,useContext.checked,prior,
+                  count=>{if(current())say(t('working')+' · '+count+' / '+data.source.length);}));
               if(current()){
                 dirty=true;translated.forEach((value,i)=>{inputs[i].value=value;checkTerms(inputs[i],i);});refreshChecks();
                 say(t('imported'));
@@ -511,7 +666,10 @@
         };
         function checkTerms(input,index){
           const group=groups[index],warning=group.querySelector('.term-warning');
-          const result=window.NovelReview.inspect(data.source[index],input.value,sourceLanguage,selection.locale,saved?.terms||[]);
+          const nearby=data.source.slice(Math.max(0,index-2),index+3).join(' ');
+          const result=window.NovelReview.inspect(data.source[index],input.value,sourceLanguage,selection.locale,
+            [...(saved?.terms||[]),...earlier],nearby);
+          if(earlier.some(pair=>result.missing.includes(pair.target)))result.issues.push('nameDrift');
           if(result.issues.length)flags.set(index,result);else flags.delete(index);
           group.classList.toggle('translation-flagged',flags.has(index));
           warning.hidden=!flags.has(index);
