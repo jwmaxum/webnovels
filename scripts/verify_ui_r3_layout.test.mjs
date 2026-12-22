@@ -45,7 +45,7 @@ test('discover opens to one search, six genre toggles and works, without seconda
   assert.equal(attr(byId('discoverQuery'),'placeholder'),'Title, author, or keywords');
   assert.deepEqual(nodes.filter(node=>within(node,byId('discoverGenreFilters'))).map(node=>attr(node,'data-genre')),['로맨스','판타지','일상','모험','미스터리','호러']);
   for(const id of ['selectDiscoverSort','discoverResultsCount','discoverActiveFilters','discoverQuery'])assert(within(byId(id),byId('view-discover')),id);
-  assert(nodes.indexOf(byId('discoverWorksGrid')) < nodes.indexOf(byId('translationShelf')));
+  assert(!nodes.some(n=>attr(n,'id')==='translationShelf'));
   const tabs=nodes.filter(n=>attr(n,'data-library-tab'));
   assert.deepEqual(tabs.map(n=>attr(n,'data-library-tab')),['continue','favorites','authors','read']);
   for (const tab of tabs) assert.equal(attr(byId(attr(tab,'aria-controls')),'aria-labelledby'),attr(tab,'id'));

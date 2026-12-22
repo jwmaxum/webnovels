@@ -8,7 +8,6 @@ import {pointsTestEnabled} from '../../server/points-test-api.mjs';
 import {chargingTestEnabled} from '../../server/topups-test-api.mjs';
 import {settlementsTestEnabled,manualPayoutWorkflowEnabled} from '../../server/author-payouts-test-api.mjs';
 import {settlementReadinessEnabled} from '../../server/settlement-readiness-policy.mjs';
-import {novelTranslationEnabled,novelTranslationV2Enabled} from '../../server/novel-translation-api.mjs';
 import {adultSelfAttestationEnabled} from '../../server/adult-confirmation-api.mjs';
 import {walletAuthEnabled} from '../../server/wallet-auth-api.mjs';
 import {cryptoCommerceEnabled} from '../../server/crypto-commerce-api.mjs';
@@ -44,8 +43,9 @@ export function onRequestGet({ env }) {
     adminRoleChangesEnabled: env.ADMIN_ROLE_CHANGES_ENABLED === 'true' };
   config.liveCommerceEnabled = liveCommerceEnabled(env);
   config.freeBetaEnabled = env.FREE_BETA_ENABLED === 'true';
-  config.novelTranslationPilotEnabled = novelTranslationEnabled(env);
-  config.novelTranslationV2Enabled = novelTranslationV2Enabled(env);
+  // Fail closed for cached clients, even if a legacy deployment binding remains.
+  config.novelTranslationPilotEnabled = false;
+  config.novelTranslationV2Enabled = false;
   config.pointsTestEnabled = pointsTestEnabled(env);
   config.chargingTestEnabled = chargingTestEnabled(env);
   config.settlementsTestEnabled = settlementsTestEnabled(env);

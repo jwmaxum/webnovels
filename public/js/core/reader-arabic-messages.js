@@ -2,6 +2,9 @@
 (function () {
   'use strict';
   window.ReaderArabicMessages = Object.freeze({
+    "static.outsideTools": "أدوات ترجمة خارجية",
+    "static.outsideHint": "يعرض WebNovels العمل الأصلي فقط. تُفتح الخدمات الخارجية في علامة تبويب جديدة دون إرسال النص أو الصور أو رابط القراءة تلقائيًا.",
+    "static.outsideTerms": "شارك فقط ما لديك إذن بمشاركته. تسري شروط كل خدمة ورسومها.",
     "static.linkEvm": "ربط محفظة AVAX/ETH/BNB",
     "static.linkTron": "ربط محفظة Tron",
     "static.linkSol": "ربط محفظة Solana",

@@ -57,17 +57,14 @@ test('locale changes update only bound labels, preserve replaced status and isol
  assert.equal(ui.text('original user text'),'original user text');
 });
 
-test('device and manual translation instructions and common failure paths have local copy',()=>{
- for(const key of ['기기에서 자동 번역','기기 번역을 사용할 수 없습니다. 직접 번역해 저장하세요.',
-  '시범 저장 잔여 한도 {count}자','제목과 모든 문단의 번역을 확인하세요.',
+test('common guidance stays localized without publishing the internal translation tools',()=>{
+ for(const key of [
   '관리자 로그인 닫기','원고 버전 비교 및 안전 복구','공개 준비 체크리스트']){
   assert.ok(rows.has(key),key);
  }
- const pilot=read('public/js/creator/creator-novel-translations.js');
- const server=read('server/novel-translation-api.mjs');
- assert.doesNotMatch(pilot+server,/translation\.googleapis\.com|generativelanguage\.googleapis\.com|fetch\s*\(/);
- assert.match(pilot,/window\.Translator\.create/);
- assert.match(server,/store_device_translation/);
+ const html=read('public/index.html'),loader=read('public/js/core/role-modules.js');
+ assert.doesNotMatch(html+loader,/translation-shelf|creator-novel-translations|novel-review|cwNovelTranslations|lorebookGlossaryCheck/);
+ assert.match(html,/readerExternalTools/);
 });
 test('file controls follow site language, preserve native selection and isolate user filenames',()=>{
  const html=read('public/index.html');

@@ -2,7 +2,6 @@ import '../public/js/shared/manuscript-document.js';
 import { publicGrowthCover } from './growth-api.mjs';
 import { attachReaderTranslations, readerLocale, readerMetadataLocalizationEnabled } from './reader-catalog-localization.mjs';
 import { projectWebtoon, webtoonEnabled } from './webtoon-api.mjs';
-import { novelTranslationV2Enabled, withNovelTranslation } from './novel-translation-api.mjs';
 
 const BIGINT_RE = /^[1-9]\d{0,18}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -77,7 +76,7 @@ function projectEntitledEpisode(episode, env, fail) {
   };
 }
 
-export async function entitledEpisodeContent({ result, url, env, db, fail, newSerials = false }) {
+export async function entitledEpisodeContent({ result, env, fail }) {
   if (!result || typeof result !== 'object') fail(503, 'CONTENT_UNAVAILABLE');
   if (result.error === 'EPISODE_LOCKED') {
     return jsonResponse({ error: 'EPISODE_LOCKED', quote: result.quote || null }, 403);
@@ -85,12 +84,11 @@ export async function entitledEpisodeContent({ result, url, env, db, fail, newSe
   if (result.error) {
     fail([400, 401, 403, 404, 409].includes(result.status) ? result.status : 503, result.error);
   }
-  const projected = {
+  return {
     success: true,
     episode: projectEntitledEpisode(result.episode, env, fail),
     ...(result.entitlement ? { entitlement: result.entitlement } : {})
   };
-  return (newSerials || novelTranslationV2Enabled(env)) ? await withNovelTranslation({ result: projected, url, env, db, fail }) : projected;
 }
 
 export async function episodeEntitlementApi({ request, env, actor, db, readBody, fail }) {

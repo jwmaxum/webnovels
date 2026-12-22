@@ -266,7 +266,7 @@
       ${review?'<p data-global-copy>신규 회차는 작가가 발행합니다. 공개본의 수정·삭제는 검토 승인 후 반영됩니다.</p>':work.publication_missing?.length?'<p><span data-global-copy>최초 공개 전 확인:</span> '+work.publication_missing.map(field=>'<span data-global-copy>'+e(field)+'</span>').join(', ')+'</p>':''}</div></header>
       <nav class="studio-work-actions" data-global-copy aria-label="작품 관리"><button type="button" id="cwDrafts" class="btn btn-primary" ${disabled?'disabled':''}>원고 작성</button><button type="button" class="btn btn-outline" data-detail-tab="episodes" ${tab==='episodes'?'aria-current="page"':''}>회차·열람 관리</button><button type="button" class="btn btn-outline" data-detail-tab="settings" ${tab==='settings'?'aria-current="page"':''}>작품 설정</button><button type="button" class="btn btn-outline" id="cwCover" ${disabled?'disabled':''}>썸네일 변경</button></nav>
       ${workspace?'':`<details class="studio-work-more"><summary data-global-copy>추가 관리</summary><div class="cw-toolbar">${secondary}<button type="button" class="btn btn-outline" id="cwFiles" data-global-copy>원고 가져오기</button><button type="button" class="btn btn-outline" id="cwPublications" data-global-copy>발행·예약 관리</button></div></details>`}
-      ${body}${tab==='episodes'&&work.content_type==='NOVEL'&&window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled===true?'<details id="cwNovelTranslations" class="studio-fold"><summary data-global-copy>웹소설 번역 시범</summary></details>':''}<p id="cwMessage" role="status"></p>
+      ${body}<p id="cwMessage" role="status"></p>
       <details class="cw-danger"><summary data-global-copy>삭제·비공개 관리</summary><p>${review ? "발행 이력이 있어 관리자 승인 후 반영됩니다. 원고는 보존됩니다." : "미발행 작품은 관리자 검토 없이 영구 삭제되며 복구할 수 없습니다."}</p>
       <button type="button" class="btn btn-outline" id="cwTrash">${work.trashed_at?(review?'복구 검토 요청':'비공개로 복구'):(review?'삭제 검토 요청':'영구 삭제')}</button>${work.trashed_at && !review ? '<button type="button" class="btn btn-outline" id="cwPurge">영구 삭제</button>' : ""}</details>
       <button type="button" class="btn btn-ghost" id="cwReload" data-global-copy>최신 내용 불러오기 (입력 초기화)</button>`;
@@ -439,7 +439,6 @@
         return mutate('update',data,tab,{writeAfterSave});
       };
       if(tab==='episodes')window.CreatorOperations?.episodes(root().querySelector('#cwEpisodeOperations'),id,current.serial_state);
-      if(tab==='episodes')window.CreatorNovelTranslations?.mount(root().querySelector('#cwNovelTranslations'),current);
       if(tab==='reactions')window.CreatorOperations?.reactions(root().querySelector('#cwReactions'),id);
       if(tab==='settings'){
         const panel=root().querySelector('#cwSerialOperations'),serial=edit?.kind==='operation'?edit:null;

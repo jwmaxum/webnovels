@@ -130,7 +130,6 @@
       // from the discussion to the final paragraph.
       const bounds = body.getBoundingClientRect(), line = readingLine();
       anchor = bounds.top <= line && bounds.top + bounds.height > line ? sample.position : null;
-      if(!webtoon)window.ReaderContent?.translationProgress?.(body,sample.progress);
       save(sample);
     }
     function onScroll() {

@@ -72,7 +72,7 @@ test('novel-translation-api and grand-open-api have zero node:* imports and defa
   assert.equal(ctx.window.WEBNOVELS_CONFIG.grandOpenGateEnabled, false);
 });
 
-test('entitledEpisodeContent denies locked users without calling translation RPC, and attaches approved translation for entitled paid users', async () => {
+test('locked readers stay locked and a paid reader only receives the original even with a legacy language query', async () => {
   const fail = (status, code) => { throw Object.assign(Error(code), { status, code }); };
   let rpcCalls = 0;
 
@@ -87,7 +87,6 @@ test('entitledEpisodeContent denies locked users without calling translation RPC
   assert.equal(lockedResp.status, 403);
   assert.equal(rpcCalls, 0);
 
-  // Entitled (RENTAL/OWN/WUF) paid episode receives equal-entitlement translation automatically
   const unlockedResp = await entitledEpisodeContent({
     result: {
       episode: {
@@ -106,24 +105,17 @@ test('entitledEpisodeContent denies locked users without calling translation RPC
     },
     url: new URL('https://app.test/api/v2/episodes/4812/content?translation=en'),
     env: fullEnv,
-    db: async (rpc, _q, init) => {
-      rpcCalls++;
-      assert.equal(rpc, 'rpc/stage48_episode_translation');
-      assert.equal(init.body.p_episode, '4812');
-      assert.equal(init.body.p_locale, 'en');
-      return [{ locale: 'en', segments: ['Ep 2 Paid EN', 'Arcana body EN'] }];
-    },
+    db: async () => { rpcCalls++; throw Error('Unexpected translation RPC'); },
     fail
   });
-  assert.equal(rpcCalls, 1);
+  assert.equal(rpcCalls, 0);
   assert.equal(unlockedResp.entitlement.grantType, 'RENTAL_72H');
-  assert.deepEqual(unlockedResp.episode.translationLocales, ['en']);
-  assert.equal(unlockedResp.episode.translation.locale, 'en');
-  assert.equal(unlockedResp.episode.translation.title, 'Ep 2 Paid EN');
-  assert.equal(unlockedResp.episode.translation.content, 'Arcana body EN');
+  assert.equal(unlockedResp.episode.content, '아르카나 본문');
+  assert.equal(unlockedResp.episode.translation, undefined);
+  assert.equal(unlockedResp.episode.translationLocales, undefined);
 });
 
-test('creatorNovelTranslation V2 supports lorebook sync-glossary and lorebook-backed episode generation', async () => {
+test('archived pilot contract outside the live router supports lorebook sync-glossary and lorebook-backed episode generation', async () => {
   const fail = (status, code) => { throw Object.assign(Error(code), { status, code }); };
   const rpcCalls = [];
   const db = async (rpc, _q, init) => {

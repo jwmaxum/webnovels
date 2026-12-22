@@ -41,7 +41,7 @@ test('Pages .js config URL returns only public fields, not SPA HTML or bindings'
   assert.equal(context.window.WEBNOVELS_CONFIG.adminWorkflowEnabled, false);
   assert.equal(context.window.WEBNOVELS_CONFIG.adminRoleChangesEnabled, false);
 });
-test('the novel translation pilot publishes only its boolean and requires free serial prerequisites', async () => {
+test('legacy translation flags stay off and never expose credentials', async () => {
   const flags = ['P0_API_ENABLED', 'FREE_BETA_ENABLED', 'NEW_SERIALS_ENABLED', 'AUTHOR_PUBLISH_ENABLED', 'READER_SERVICE_ENABLED', 'NOVEL_TRANSLATION_PILOT_ENABLED'];
   const secret = 'fixture-secret-for-translation';
   for (const disabled of [null, ...flags]) {
@@ -51,7 +51,7 @@ test('the novel translation pilot publishes only its boolean and requires free s
     };
     const source = await onRequest({ request: new Request('https://app.test/api/public-config.js'), env }).text(), context = { window: {} };
     vm.runInNewContext(source, context);
-    assert.equal(context.window.WEBNOVELS_CONFIG.novelTranslationPilotEnabled, disabled === null);
+    assert.equal(context.window.WEBNOVELS_CONFIG.novelTranslationPilotEnabled, false);
     assert(!source.includes(secret)); assert(!source.includes('NOVEL_TRANSLATION_GOOGLE_ACCESS_TOKEN'));
   }
 });

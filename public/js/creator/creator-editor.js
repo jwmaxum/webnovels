@@ -199,7 +199,6 @@
     if ($('lorebookTitleInput')) $('lorebookTitleInput').value = '';
     if ($('lorebookAliasesInput')) $('lorebookAliasesInput').value = '';
     if ($('lorebookSummaryInput')) $('lorebookSummaryInput').value = '';
-    if ($('lorebookGlossaryCheck')) $('lorebookGlossaryCheck').checked = false;
     if ($('btnLorebookClearEdit')) $('btnLorebookClearEdit').hidden = true;
   }
   function renderLorebook() {
@@ -212,7 +211,6 @@
       card.append(title);
       if (entry.aliases?.length) { const al = document.createElement('p'); al.textContent = interfaceCopy('별칭: ') + entry.aliases.join(', '); card.append(al); }
       if (entry.summary) { const sum = document.createElement('p'); sum.textContent = entry.summary; card.append(sum); }
-      if (entry.isGlossaryTerm) { const gl = document.createElement('span'); gl.textContent = interfaceCopy('번역 용어집 포함'); card.append(gl); }
       const editBtn = document.createElement('button'); editBtn.type = 'button'; editBtn.className = 'btn btn-outline btn-sm'; editBtn.textContent = '수정';
       editBtn.onclick = () => {
         editingLorebookId = entry.id;
@@ -220,7 +218,6 @@
         if ($('lorebookTitleInput')) $('lorebookTitleInput').value = entry.title;
         if ($('lorebookAliasesInput')) $('lorebookAliasesInput').value = (entry.aliases || []).join(', ');
         if ($('lorebookSummaryInput')) $('lorebookSummaryInput').value = entry.summary || '';
-        if ($('lorebookGlossaryCheck')) $('lorebookGlossaryCheck').checked = !!entry.isGlossaryTerm;
         if ($('btnLorebookClearEdit')) $('btnLorebookClearEdit').hidden = false;
       };
       const delBtn = document.createElement('button'); delBtn.type = 'button'; delBtn.className = 'btn btn-outline btn-sm'; delBtn.textContent = '삭제';
@@ -258,7 +255,8 @@
       category: $('lorebookCategoryInput')?.value || 'CHARACTER',
       title, aliases,
       summary: $('lorebookSummaryInput')?.value || '',
-      isGlossaryTerm: Boolean($('lorebookGlossaryCheck')?.checked)
+      // Preserve historical flags on edits without offering translation tools for new entries.
+      isGlossaryTerm: !!editingLorebookId && lorebookEntries.some(entry => entry.id === editingLorebookId && entry.isGlossaryTerm === true)
     };
     const res = await window.WebNovelsAuth.api('/api/v2/creator/studio/lorebook', { method: 'POST', body: JSON.stringify(payload) });
     if (actor()?.userId !== user) return null;
@@ -266,7 +264,6 @@
     if ($('lorebookTitleInput')) $('lorebookTitleInput').value = '';
     if ($('lorebookAliasesInput')) $('lorebookAliasesInput').value = '';
     if ($('lorebookSummaryInput')) $('lorebookSummaryInput').value = '';
-    if ($('lorebookGlossaryCheck')) $('lorebookGlossaryCheck').checked = false;
     if ($('btnLorebookClearEdit')) $('btnLorebookClearEdit').hidden = true;
     await loadLorebook(workId);
     if ($('lorebookStatus')) $('lorebookStatus').textContent = interfaceCopy('설정을 저장했습니다.');
@@ -473,7 +470,7 @@
     $('lorebookCategoryFilter')?.addEventListener?.('change', safe(() => loadLorebook()));
     $('btnLorebookReload')?.addEventListener?.('click', safe(() => loadLorebook()));
     $('btnLorebookSave')?.addEventListener?.('click', safe(() => saveLorebookEntry()));
-    $('btnLorebookClearEdit')?.addEventListener?.('click', () => { editingLorebookId = null; if ($('lorebookTitleInput')) $('lorebookTitleInput').value = ''; if ($('lorebookAliasesInput')) $('lorebookAliasesInput').value = ''; if ($('lorebookSummaryInput')) $('lorebookSummaryInput').value = ''; if ($('lorebookGlossaryCheck')) $('lorebookGlossaryCheck').checked = false; if ($('btnLorebookClearEdit')) $('btnLorebookClearEdit').hidden = true; });
+    $('btnLorebookClearEdit')?.addEventListener?.('click', () => { editingLorebookId = null; if ($('lorebookTitleInput')) $('lorebookTitleInput').value = ''; if ($('lorebookAliasesInput')) $('lorebookAliasesInput').value = ''; if ($('lorebookSummaryInput')) $('lorebookSummaryInput').value = ''; if ($('btnLorebookClearEdit')) $('btnLorebookClearEdit').hidden = true; });
     const focusMode = enabled => { const panel = $('creatorTab-new-ep'); if (!panel) return; enabled ? panel.classList.add('draft-focus') : panel.classList.remove('draft-focus'); const button = $('btnDraftFocus'); if (button) { button.textContent = enabled ? '기본 화면으로' : '집중 편집'; button.setAttribute('aria-pressed', String(enabled)); } };
     bind('btnDraftFocus', () => { focusMode(!$('creatorTab-new-ep').classList.contains('draft-focus')); window.CreatorRichEditor?.focus(); });
     document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && engine.current) { e.preventDefault(); if (!e.isComposing) safe(save)(); } if (e.key === 'Escape') focusMode(false); });

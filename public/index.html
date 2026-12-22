@@ -63,9 +63,9 @@
   <link rel="stylesheet" href="/css/compact.css?v=20261214search">
   <link rel="stylesheet" href="/css/collection.css?v=20261216authors">
   <link rel="stylesheet" href="/css/admin-finance.css?v=20261215cf01">
-  <link rel="stylesheet" href="/css/global-ui.css?v=20261211a">
+  <link rel="stylesheet" href="/css/global-ui.css?v=20261222original">
   <link rel="stylesheet" href="/css/file-picker.css?v=20261211files">
-  <link rel="stylesheet" href="/css/work-languages.css?v=20261222gt5">
+  <link rel="stylesheet" href="/css/work-languages.css?v=20261222original">
 </head>
 <body class="theme-default" data-user-role="GUEST" data-active-view="view-home">
   <a class="reader-skip-link" href="#readerMain" data-i18n="static.skip">Skip to content</a>
@@ -430,7 +430,6 @@
             <!-- Discover Works List -->
           </div>
           <nav id="discoverPager" class="discovery-pager" aria-label="검색 결과 페이지" data-i18n-aria-label="static.pagination"></nav>
-          <section id="translationShelf" hidden></section>
         </div>
       </section>
 
@@ -575,7 +574,16 @@
             <div id="readerChapterStatus" class="reader-load-status" role="status" aria-live="polite"></div>
             <h1 class="ep-heading" id="readerHeading" dir="auto">공개 회차 확인 중</h1>
             <p id="readerSourceLanguage" class="small text-muted" hidden></p>
-            <div id="readerNovelTranslation" hidden></div>
+            <details id="readerExternalTools" class="reader-external-tools" hidden>
+              <summary><span data-i18n="static.outsideTools">External translation tools</span></summary>
+              <p id="externalToolsHint" data-i18n="static.outsideHint">WebNovels shows the original work. These services open in a new tab. No text, images or reading links are sent automatically.</p>
+              <div class="reader-external-links">
+                <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="externalToolsHint" translate="no" dir="ltr">Gemini <span aria-hidden="true">↗</span></a>
+                <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="externalToolsHint" translate="no" dir="ltr">ChatGPT <span aria-hidden="true">↗</span></a>
+                <a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="externalToolsHint" translate="no" dir="ltr">Claude <span aria-hidden="true">↗</span></a>
+              </div>
+              <p data-i18n="static.outsideTerms">Only share content you have permission to share. Each service has its own terms and fees.</p>
+            </details>
             <p id="readerProgressStatus" class="text-muted small" role="status" aria-live="polite"></p>
 
             <!-- 1. Web Novel Text Content -->
@@ -835,7 +843,6 @@
                 <details id="draftCopyDetails" class="studio-fold studio-draft-library"><summary>Saved drafts</summary><p class="text-muted small">현재 작성본을 한곳에서 확인하세요. 이전 원고와 복구 사본은 펼쳐서 확인할 수 있습니다.</p><button type="button" id="btnDraftRefresh" class="btn btn-outline btn-sm">Refresh list</button><div id="draftCopies" class="draft-copy-list"></div></details>
                 <details id="creatorLorebookPanel" class="studio-fold studio-lorebook-panel" hidden>
                   <summary>Story notes</summary>
-                  <p class="text-muted small">등장인물·지명·설정·연표와 번역 용어집 대상을 작품별로 관리합니다.</p>
                   <div class="lorebook-toolbar">
                     <select id="lorebookCategoryFilter" aria-label="설정집 분류 필터">
                       <option value="">전체 분류</option>
@@ -859,7 +866,6 @@
                     <input type="text" id="lorebookTitleInput" maxlength="120" placeholder="설정 제목 / 이름" aria-label="설정 제목">
                     <input type="text" id="lorebookAliasesInput" maxlength="200" placeholder="별칭 (쉼표로 구분)" aria-label="설정 별칭">
                     <textarea id="lorebookSummaryInput" rows="3" maxlength="2000" placeholder="상세 설정 설명" aria-label="상세 설정 설명"></textarea>
-                    <label><input type="checkbox" id="lorebookGlossaryCheck"> 다국어 번역 용어집 포함</label>
                     <button type="button" id="btnLorebookSave" class="btn btn-primary btn-sm">설정 저장</button>
                     <button type="button" id="btnLorebookClearEdit" class="btn btn-outline btn-sm" hidden>새 항목 입력</button>
                   </div>
@@ -2562,26 +2568,25 @@
   </div>
 
   <!-- Core Architecture Modules -->
-  <script src="/js/core/reader-static-messages.js?v=20261216reading" defer></script>
+  <script src="/js/core/reader-static-messages.js?v=20261222original" defer></script>
   <script src="/js/core/reader-feature-messages.js?v=20261214return" defer></script>
   <script src="/js/core/reader-shell-messages.js?v=20261106ml01" defer></script>
-  <script src="/js/core/reader-arabic-messages.js?v=20261216reading" defer></script>
-  <script src="/js/core/reader-i18n.js?v=20261222gt" defer></script>
+  <script src="/js/core/reader-arabic-messages.js?v=20261222original" defer></script>
+  <script src="/js/core/reader-i18n.js?v=20261222original" defer></script>
   <script src="/js/core/global-messages.js?v=20261222cover" defer></script>
   <script src="/js/core/global-ui.js?v=20261222gt" defer></script>
   <script src="/js/core/studio-menus.js?v=20261211a" defer></script>
   <script src="/js/core/state.js?v=20261012" defer></script>
   <script src="/js/core/ui-utils.js?v=20261214search" defer></script>
   <script src="/js/core/discovery-insights.js?v=20261216tabs" defer></script>
-  <script src="/js/core/work-languages.js?v=20261222gt5" defer></script>
-  <script src="/js/core/role-modules.js?v=20261222gt5" defer></script>
+  <script src="/js/core/work-languages.js?v=20261222original" defer></script>
+  <script src="/js/core/role-modules.js?v=20261222original" defer></script>
   <script src="/js/core/router.js?v=20261216authors" defer></script>
   <!-- Domain Functional Modules -->
   <script src="/js/shared/manuscript-document.js?v=124" defer></script>
-  <script src="/js/reader/translation-shelf.js?v=20261222gt5" defer></script>
-  <script src="/js/reader/reader-content.js?v=20261222gt5" defer></script>
+  <script src="/js/reader/reader-content.js?v=20261222original" defer></script>
   <script src="/js/reader/reader-catalog.js?v=20261222gt" defer></script>
-  <script src="/js/reader/reader-display.js?v=20261216personal" defer></script>
+  <script src="/js/reader/reader-display.js?v=20261222original" defer></script>
   <script src="/js/shared/live-commerce.js?v=20261214wallet" defer></script>
   <script defer src="/vendor/qrcode-generator/qrcode-2.0.4.js" integrity="sha384-e9EFD6BGC90bkW9aDV5xbbBfzwN7G8YImHao2lfLVKV/hPB0E0go+H3I64h7oHtA" crossorigin="anonymous"></script>
   <script src="/js/reader/purchase-return.js?v=20261211bx3" defer></script>
@@ -2593,9 +2598,9 @@
   <script src="/js/reader/reader-navigator.js?v=20261218pf" defer></script>
   <script src="/js/reader/reader-discovery.js?v=20261218pf" defer></script>
   <script src="/js/reader/reader-webtoon.js?v=20261201points" defer></script>
-  <script src="/js/reader/reader-position.js?v=20261222gt5" defer></script>
+  <script src="/js/reader/reader-position.js?v=20261222original" defer></script>
   <script src="/js/reader/reader-fonts.js?v=20261031r8" defer></script>
-  <script src="/js/reader/reader.js?v=20261222gt" defer></script>
+  <script src="/js/reader/reader.js?v=20261222original" defer></script>
   <script src="/js/reader/reader-unlock-sheet.js?v=20261216viewer" defer></script>
   <script src="/js/reader/reader-hub.js?v=20261214search" defer></script>
   <script src="/js/reader/reader-work-actions.js?v=20261214shelf" defer></script>

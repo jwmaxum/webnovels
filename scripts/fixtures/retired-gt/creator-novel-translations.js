@@ -1,3 +1,4 @@
+// Archived GT-05 fixture. Never served by the website.
 (function(){
   'use strict';
   const path='/api/v2/creator/novel-translations';

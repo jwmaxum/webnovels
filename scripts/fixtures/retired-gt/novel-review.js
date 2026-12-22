@@ -1,3 +1,4 @@
+// Archived GT-05 fixture. Never served by the website.
 // Shared, deterministic review hints. No network access or implicit approval.
 (function (root) {
   'use strict';

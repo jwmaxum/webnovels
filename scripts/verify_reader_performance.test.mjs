@@ -75,7 +75,7 @@ test('PF anonymous cache scope excludes identity, financial routes, localized me
   '/api/v2/reader/hub?action=activity&workId=44',path+'&userId=123',path+'&locale=en',path+'&workId=44',
   path.replace('action=work','action=chapter'),path.replace('44','9999999999999999999')])assert.equal(card(p),null);
  assert.equal(card(path,{},{READER_METADATA_LOCALIZATION_ENABLED:'true'}),null);
- assert.equal(card('/api/v2/growth/seo?workId=44',{},{NOVEL_TRANSLATION_V2_ENABLED:'true'}),null);
+ assert.equal(card('/api/v2/growth/seo?workId=44',{},{NOVEL_TRANSLATION_V2_ENABLED:'true'}).seo,true);
 });
 test('PF cover reuse still requires the approved file and explicitly bypasses the browser cache',async t=>{
  const {get,state}=install(t);

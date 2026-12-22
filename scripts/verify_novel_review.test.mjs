@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import '../public/js/creator/novel-review.js';
+import './fixtures/retired-gt/novel-review.js';
 
-const read=path=>readFileSync(new URL('../public/js/'+path+'.js',import.meta.url),'utf8');
+const read=path=>readFileSync(new URL('./fixtures/retired-gt/'+path.split('/').pop()+'.js',import.meta.url),'utf8');
 const {inspect,previousEpisode,contextual}=globalThis.NovelReview;
 const terms=[{source:'아라',target:'Ara'},{source:'김아라',target:'Kim Ara'}];
 test('GT-03 flags omitted names, repeated terms, negation, numbers, artifacts and missing text',()=>{
@@ -239,39 +239,6 @@ test('GT-04 paused work has no editor, opt-in requires consent, only chosen lang
  await app.find('Save languages').onclick();
  assert.deepEqual(changes[1].targets,['en','es']);
  assert.equal(status.textContent,app.ctx.WorkLanguages.t('settingsSaved'));
-});
-
-test('GT-04 a reader reports only a displayed translation and never submits the manuscript',async()=>{
- const app=studio(),{ctx,root}=app,el=ctx.document.createElement;
- const panel=el('section'),body=el('article');root.append(panel,body);
- const requests=[];
- ctx.WebNovelsAuth.getActor=()=>({userId:'member',reader:{status:'ACTIVE'}});
- ctx.WebNovelsAuth.api=async(path,init)=>{requests.push([path,JSON.parse(init.body)]);return {received:true};};
- ctx.document.createDocumentFragment=()=>el('fragment');
- ctx.document.createTextNode=()=>el('span');
- ctx.ReaderI18n.text=(n,k)=>{n.textContent=k;};
- ctx.ReaderI18n.locale=()=> 'ko';
- ctx.scrollBy=()=>{};
- const proto=Object.getPrototypeOf(panel);
- proto.removeAttribute=function(k){delete this[k];};
- proto.getBoundingClientRect=()=>({top:0,bottom:1});
- vm.runInContext(read('reader/reader-content'),ctx);
- ctx.ReaderContent.mountTranslation({panel,body,original:{version:'v1',content:'private'},locales:['en'],isCurrent:()=>true,
-   load:async()=>({versionId:'v1',translation:{locale:'en',content:'translated',title:'Title',revision:2}})});
- const picker=panel.all().find(n=>n.tagName==='SELECT');
- assert(!app.find('신고 보내기'));picker.value='en';await picker.events.change();
- const send=app.find('신고 보내기');assert(send);
- panel.all().filter(n=>n.tagName==='SELECT').at(-1).value='meaning';
- await send.onclick();await send.onclick();
- const url='/api/v2/reader/translations',hit={action:'read',versionId:'v1',locale:'en',revision:2,completed:false};
- assert.deepEqual(requests,[[url,hit],[url,{locale:'en',revision:2,versionId:'v1',category:'meaning'}]]);
- ctx.scrollY=100;ctx.ReaderContent.translationProgress(body,89);
- ctx.scrollY=120;ctx.ReaderContent.translationProgress(body,90);
- ctx.scrollY=130;ctx.ReaderContent.translationProgress(body,100);
- assert.deepEqual(requests.slice(2),[[url,{...hit,completed:true}]]);
- picker.value='original';await picker.events.change();
- ctx.scrollY=150;ctx.ReaderContent.translationProgress(body,100);
- assert.equal(requests.length,3);assert(panel.children.at(-1).hidden);
 });
 
 test('GT-05 ambiguous Korean, period terms and conflicting prior names',()=>{

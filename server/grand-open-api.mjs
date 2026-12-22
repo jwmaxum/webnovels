@@ -85,7 +85,6 @@ export function evaluateGrandOpenEnvReadiness(env = {}) {
     settlementLedgerV2: env?.SETTLEMENT_LEDGER_V2_ENABLED === 'true',
     adminCmsV2: env?.ADMIN_CMS_V2_ENABLED === 'true',
     opsLifecycleV2: env?.OPS_LIFECYCLE_V2_ENABLED === 'true',
-    novelTranslationV2: env?.NOVEL_TRANSLATION_V2_ENABLED === 'true',
     grandOpenGate: env?.GRAND_OPEN_GATE_ENABLED === 'true'
   };
 
@@ -96,7 +95,6 @@ export function evaluateGrandOpenEnvReadiness(env = {}) {
   if (!flags.creatorStudioV2 || !flags.readerExperienceV2 || !flags.creatorAnalyticsV2 || !flags.settlementLedgerV2 || !flags.adminCmsV2 || !flags.opsLifecycleV2) {
     blockers.push('V2_SURFACE_FLAGS_INACTIVE');
   }
-  if (!flags.novelTranslationV2) blockers.push('NOVEL_TRANSLATION_V2_INACTIVE');
   if (!tron.valid) blockers.push('TREASURY_TRON_INVALID_OR_MISSING');
   if (!solana.valid) blockers.push('TREASURY_SOLANA_INVALID_OR_MISSING');
   if (!evm.valid) blockers.push('TREASURY_EVM_INVALID_OR_MISSING');

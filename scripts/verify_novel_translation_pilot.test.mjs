@@ -262,7 +262,7 @@ test('GT-02 report isolates raw model output, checks version and rejects missing
 
 test('GT-02 local draft import checks the exact source version, consent, language and every segment',async()=>{
  const context={window:{}};
- vm.runInNewContext((await read('public/js/creator/creator-novel-translations.js')).replace('window.CreatorNovelTranslations=', 'window.parsePack=localDraft;window.CreatorNovelTranslations='),context);
+ vm.runInNewContext((await read('scripts/fixtures/retired-gt/creator-novel-translations.js')).replace('window.CreatorNovelTranslations=', 'window.parsePack=localDraft;window.CreatorNovelTranslations='),context);
  const input={workId:'31',episodeId:'311',versionId:version,consentRevision:1,glossaryVersion:2,src:'ko'};
  const pack={...input,format:'webnovels-device-v1',translations:{es:['Lluvia','Una carta'],id:['Hujan','Surat']}};
  const load=(p,locale='es')=>context.window.parsePack(JSON.stringify(p),{...input,locale},['A','B']);
@@ -271,44 +271,6 @@ test('GT-02 local draft import checks the exact source version, consent, languag
  assert.equal(load(pack,'ar'),null);
  for(const k of Object.keys(input))assert.equal(load({...pack,[k]:null}),null);
  for(const es of [[],['A',''],['<img>','B'],['A','B','C'],[1,'B']])assert.equal(load({...pack,translations:{es}}),null);
-});
-
-test('reader switches body language at the same paragraph and keeps original comment anchors',async()=>{
- class Element {
-  constructor(tag,text=''){this.tag=tag;this.children=[];this.dataset={};this.style={};this.events={};this.textContent=text;}
-  append(...nodes){this.children.push(...nodes);}
-  replaceChildren(...nodes){this.children=nodes.flatMap(node=>node.tag==='fragment'?node.children:[node]);}
-  setAttribute(){} removeAttribute(){}
-  addEventListener(type,fn){this.events[type]=fn;}
-  contains(child){return this.children.some(node=>node===child||node.contains?.(child));}
-  getBoundingClientRect(){const top=this.textContent==='Translated first'?35:20;return {top,bottom:top+20};}
- }
- const body=new Element('section'),panel=new Element('div'),heading=new Element('h1','원문 제목'),quotes=[],scrolls=[];
- const context={document:{createElement:tag=>new Element(tag),createDocumentFragment:()=>new Element('fragment'),
-  createTextNode:text=>new Element('text',text)},scrollBy:(x,y)=>scrolls.push([x,y])};
- context.window=context;vm.createContext(context);
- vm.runInContext(await read('public/js/reader/reader-content.js'),context);
- const original={content:'원문 첫 문단\n\n둘째 문단',version};
- context.ReaderContent.render(body,null,original);
- context.ReaderContent.mountTranslation({panel,body,heading,original,locales:['en'],isCurrent:()=>true,
-  load:async()=>({versionId:version,translation:{locale:'en',title:'Translated title',content:'Translated first\n\nSecond'}}),
-  onParagraph:(...args)=>quotes.push(args)});
- const picker=panel.children[0].children[1];picker.value='en';await picker.events.change();
- assert.equal(body.lang,'en');assert.equal(heading.textContent,'Translated title');assert.equal(body.children[0].textContent,'Translated first');
- body.children[0].events.click();assert.deepEqual(quotes,[[0,'원문 첫 문단',version]]);assert.deepEqual(scrolls,[[0,15]]);
- picker.value='original';await picker.events.change();
- context.ReaderI18n={locale:()=> 'ar',text:(node,value)=>{node.textContent=value;}};
- context.ReaderContent.mountTranslation({panel,body,heading,original,locales:['ar'],isCurrent:()=>true,
-  load:async()=>({versionId:version,translation:{locale:'ar',title:'العنوان',content:'البداية'}}),onParagraph:()=>{}});
- await new Promise(resolve=>setImmediate(resolve));
- assert.equal(body.dir,'rtl');assert.equal(heading.lang,'ar');
- panel.querySelector=()=>panel.children[0].children[1];
- heading.textContent='원문 제목';heading.lang='ko';
- context.ReaderContent.syncTranslation(panel);
- assert.equal(heading.textContent,'العنوان');
- const next=panel.children[0].children[1];next.value='original';await next.events.change();
- assert.equal(body.dir,'ltr');
- assert.equal(body.lang,'ko');assert.equal(heading.textContent,'원문 제목');assert.equal(body.children[0].textContent,'원문 첫 문단');
 });
 
 test('pilot API validates origin, roles, locale, glossary and public projection',async()=>{
@@ -332,7 +294,7 @@ test('pilot API validates origin, roles, locale, glossary and public projection'
 });
 test('device glossary prefers longer names and refuses damaged tokens',async()=>{
  const context={window:{}};
- vm.runInNewContext((await read('public/js/creator/creator-novel-translations.js')).replace('window.CreatorNovelTranslations=', 'window.protect=protectTerms;window.CreatorNovelTranslations='),context);
+ vm.runInNewContext((await read('scripts/fixtures/retired-gt/creator-novel-translations.js')).replace('window.CreatorNovelTranslations=', 'window.protect=protectTerms;window.CreatorNovelTranslations='),context);
  const p=context.window.protect('이춘향과 춘향, WNTERM0END',[{source:'춘향',target:'Chunhyang'},{source:'이춘향',target:'Yi Chunhyang'}]);
  assert.equal(p.restore(p.masked),'Yi Chunhyang과 Chunhyang, WNTERM0END');
  const localized=context.window.protect('춘향',[{source:'춘향',target:'Chunhyang'}]);
@@ -358,7 +320,7 @@ test('BX-05 private language labels and review RPCs enforce service grants',asyn
   assert.equal((await db.query('select public.author_translation_review($1,31,false,null) r',[admin])).rows[0].r.source,'ko');
  }finally{await db.exec('reset role');}
 });
-test('BX-05 work language links only target approved episodes, follow locale and ignore stale responses',async()=>{
+test('original language metadata ignores old edition links and stale responses',async()=>{
  const nodes=[],events={};let locale='en',resolveOld;
  const make=()=>{const el={dataset:{},children:[],append(n){this.children.push(n)},replaceChildren(){this.children=[]},
   setAttribute(k,v){this[k]=v},after(n){this.line=n},remove(){this.removed=true}};nodes.push(el);return el;};
@@ -371,16 +333,12 @@ test('BX-05 work language links only target approved episodes, follow locale and
  const tools=window.WorkLanguages,old=tools.reader('31',()=>true);
  await tools.reader('32',()=>true);resolveOld({ok:true,json:async()=>({source:'ja',items:[]})});await old;
  assert.match(panel.children[0].textContent,/한국어/);
- assert.equal(a.line.children.length,2);assert.equal(a.line.children[1].href,'/read/32/1#translation=ar');
- assert.equal(b.line.children[0].textContent,'Original only');
- for(locale of ['ko','ja','zh-Hans','ar','en','es','id','fr']){
-  events['reader:localechange']();assert.equal(b.line.children[0].textContent,tools.t('none'));
-  for(const k of ['queue','restart','CHANGED','LIVE','previous','verify'])assert.notEqual(tools.t(k),k);
+ assert.equal(a.line,undefined);assert.equal(b.line,undefined);
+ assert.equal(panel.children.length,1);
+ for(locale of ['ko','ja','zh-Hans','ar','en','es','id']){
+   events['reader:localechange']();assert.match(panel.children[0].textContent,/한국어/);
  }
- assert.equal(tools.t('queue'),'Translation review');
- context.fetch=async()=>({ok:true,json:async()=>({source:'ko',items:[]})});
- await tools.reader('32',()=>true);assert.equal(a.line.removed,true);
- assert.equal(panel.children[1].textContent,'Original only');
+ assert.equal(panel.children.length,1);
 });
 
 test('GT-01 keeps the declared source on selection, offers six different targets',async()=>{

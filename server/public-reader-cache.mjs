@@ -9,7 +9,7 @@ export function publicCard(request,env) {
   const seo=url.pathname==='/api/v2/growth/seo';
   const locale=q.get('locale')??'ko';
   if (seo) {
-    if (env.PUBLIC_SEARCH_ENABLED!=='true' || env.NOVEL_TRANSLATION_V2_ENABLED==='true') return null;
+    if (env.PUBLIC_SEARCH_ENABLED!=='true') return null;
   } else if (url.pathname!=='/api/v2/catalog' || q.get('action')!=='work' ||
              !['en','ko','ja','zh-Hans','ar','es','id'].includes(locale) ||
              readerMetadataLocalizationEnabled(env,locale)) return null;

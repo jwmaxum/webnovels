@@ -32,7 +32,7 @@ test('index.html exposes Stage 42 lorebook & recurring schedule controls with un
   for (const id of [
     'creatorLorebookPanel', 'lorebookCategoryFilter', 'lorebookSearchInput', 'btnLorebookReload',
     'lorebookStatus', 'lorebookEntryList', 'lorebookCategoryInput', 'lorebookTitleInput',
-    'lorebookAliasesInput', 'lorebookSummaryInput', 'lorebookGlossaryCheck', 'btnLorebookSave',
+    'lorebookAliasesInput', 'lorebookSummaryInput', 'btnLorebookSave',
     'publicationRecurringBox', 'recurringDay0', 'recurringDay6', 'publicationRecurringTime',
     'btnSaveRecurringSchedule', 'btnFillNextRecurringSlot', 'publicationRecurringStatus'
   ]) {
@@ -196,11 +196,11 @@ test('creator-editor.js lorebook and creator-publications.js recurring schedule 
   get('lorebookTitleInput').value = '신규 인물';
   get('lorebookAliasesInput').value = '별칭1, 별칭2';
   get('lorebookSummaryInput').value = '인물 설명';
-  get('lorebookGlossaryCheck').checked = true;
   await ctx.CreatorDraftEditor.saveLorebookEntry();
   const postCall = apiCalls.find(c => c.opts?.method === 'POST');
   assert.equal(JSON.parse(postCall.opts.body).title, '신규 인물');
   assert.deepEqual(JSON.parse(postCall.opts.body).aliases, ['별칭1', '별칭2']);
+  assert.equal(JSON.parse(postCall.opts.body).isGlossaryTerm,false);
 
   // Also test creator-publications.js recurring schedule loading, saving, and fill-next-slot
   const pubElems = new Map();

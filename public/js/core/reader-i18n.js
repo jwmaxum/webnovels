@@ -31,8 +31,11 @@
 
   let current = override ?? deviceLocale();
 
-  // GT-01 covers reading, navigation and translation controls. Other UI uses English.
+  // Spanish and Indonesian reader labels.
   const readingCopy = {
+    'static.outsideTools': ["Herramientas de traducción externas","Alat terjemahan eksternal"],
+    'static.outsideHint': ["WebNovels muestra la obra original. Estos servicios se abren en otra pestaña. No se envían textos, imágenes ni enlaces de lectura automáticamente.","WebNovels menampilkan karya asli. Layanan ini dibuka di tab baru. Teks, gambar, dan tautan baca tidak dikirim otomatis."],
+    'static.outsideTerms': ["Comparte solo contenido que tengas permiso de compartir. Se aplican las condiciones y tarifas de cada servicio.","Hanya bagikan konten yang diizinkan. Ketentuan dan biaya tiap layanan berlaku."],
     'static.language': ["Idioma","Bahasa"],
     'static.languageAuto': ["Automático","Otomatis"],
     'static.skip': ["Ir al contenido","Lewati ke isi"],

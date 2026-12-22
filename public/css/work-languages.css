@@ -1,4 +1,4 @@
-.work-language:not([hidden]), .episode-languages, .translation-queue > div {
+.work-language:not([hidden]) {
   display:flex;
   align-items:center;
   flex-wrap:wrap;
@@ -9,116 +9,14 @@
 .work-language { margin-block:.5rem; font-size:.925rem; }
 .work-language label { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; }
 .work-language label > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-.episode-languages { margin-block:.15rem .6rem; padding-inline:.6rem; }
-.episode-languages a {
-  display:inline-flex;
-  min-height:44px;
-  align-items:center;
-  color:var(--color-primary-800,#8f357c);
-  font-weight:650;
-  text-decoration:underline;
-  text-underline-offset:.2em;
-}
-.translation-queue { padding-block:.6rem; border-block-end:1px solid var(--border-default); }
-.translation-queue > div { margin-block:.45rem; }
-.translation-queue button[aria-pressed=true] { color:white; background:var(--color-primary-800,#8f357c); }
-#cwNovelTranslations :is(button,select), .work-language :is(button,select) {
-  min-height:44px;
-  max-inline-size:100%;
-  white-space:normal;
-  overflow-wrap:anywhere;
-}
-#cwNovelTranslations .translation-checks {
-  display:flex;
-  align-items:center;
-  gap:.4rem .85rem;
-  flex-wrap:wrap;
-  padding:.75rem;
-  margin-block:.7rem;
-  color:var(--text-strong,#121212);
-  background:var(--bg-elevated,#fff);
-  border:1px solid var(--border-strong,#c6cbcd);
-  border-radius:.55rem;
-}
-#cwNovelTranslations .translation-checks label { display:flex; align-items:center; margin:0; min-height:44px; }
-#cwNovelTranslations .translation-checks small { flex:1 0 100%; color:var(--text-secondary,#606567); }
-#cwNovelTranslations .translation-pair[hidden] { display:none; }
-#cwNovelTranslations .translation-flagged { border-inline-start:3px solid #a75312; }
-#cwNovelTranslations .term-warning:not([hidden]) {
-  grid-column:1 / -1;
-  padding:.35rem .65rem;
-  color:#873600;
-  background:#fff2e8;
-  border-radius:.35rem;
-}
-#cwNovelTranslations .translation-pair :is(textarea,p) { line-height:1.65; font-size:1rem; }
-#cwNovelTranslations :is(section,fieldset,label,textarea,select,p) { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
-#cwNovelTranslations .translation-pair {
-  display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-  gap:.6rem 1rem;
-  margin:.65rem 0;
-  padding:.8rem;
-  text-align:start;
-}
-#cwNovelTranslations .translation-pair legend { max-inline-size:100%; }
-#cwNovelTranslations .translation-pair textarea { min-height:7rem; resize:vertical; }
-.translation-reference p { white-space:pre-wrap; }
-.translation-reference:has(strong) { max-block-size:24rem; overflow:auto; padding:1rem; background:var(--bg-subtle,#f9fafa); }
-:is(.translation-queue,.episode-languages,.work-language) :focus-visible { outline:2px solid currentColor; outline-offset:3px; }
-@media (max-width:680px) {
-  #cwNovelTranslations .translation-pair { grid-template-columns:minmax(0,1fr); padding:.55rem; }
-  #cwNovelTranslations :is(select,textarea), .work-language select { font-size:1rem; }
-  .translation-queue button { flex:1 1 9rem; }
-}
-/* GT-04 · optional translation settings and a compact feedback control. */
-#cwNovelTranslations .language-preferences {
-  border:1px solid var(--border-strong,#c6cbcd);border-radius:.55rem;
-  padding:.65rem .85rem;margin-block:.5rem;background:var(--bg-elevated,#fff);
-}
-#cwNovelTranslations .language-preferences summary,
-.translation-report summary { cursor:pointer; min-height:2.5rem; line-height:1.5; padding-block:.55rem; font-weight:650; }
-#cwNovelTranslations .language-preferences label {
-  display:flex; align-items:center; gap:.55rem; min-height:44px; margin:0; cursor:pointer;
-}
-#cwNovelTranslations .language-preferences input[type=checkbox] {
-  flex:none;inline-size:1.1rem;block-size:1.1rem;margin:0;accent-color:var(--color-primary-800,#8f357c);
-}
-#cwNovelTranslations .translation-targets {
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));
-  gap:.4rem;margin-block:.55rem;
-}
-#cwNovelTranslations .translation-targets label {
-  padding-inline:.65rem;border:1px solid var(--border-strong,#c6cbcd);border-radius:.5rem;
-}
-#cwNovelTranslations .translation-targets label:has(:checked) {
-  color:var(--color-primary-900,#4f1d45);border-color:var(--color-primary-800,#8f357c);
-  background:var(--color-primary-50,#feeefa);
-}
-#cwNovelTranslations .language-preferences button {margin-block-start:.45rem;margin-inline-end:.5rem}
-#cwNovelTranslations .term-picks {display:flex;flex-wrap:wrap;align-items:end;gap:.5rem;margin-block:.6rem}
-#cwNovelTranslations .term-picks label {display:grid;gap:.25rem;flex:1 1 11rem}
-#cwNovelTranslations .term-picks :is(input,select), .translation-report select {min-height:44px;max-width:100%;min-width:0;font:inherit;padding-inline:.5rem}
-#cwNovelTranslations .translation-feedback {padding:.65rem;border-inline-start:3px solid currentColor;background:var(--color-primary-50,#feeefa);color:var(--color-primary-900,#4f1d45)}
-.translation-report { flex:1 0 100%;font-size:.9rem;overflow-wrap:anywhere; }
-.translation-report :is(button,select) {margin-inline-end:.45rem;margin-block:.2rem}
-#cwNovelTranslations .language-preferences [hidden], #cwNovelTranslations .term-picks[hidden], #cwNovelTranslations .translation-queue[hidden],
-.translation-report[hidden],.translation-report [hidden] {display:none}
-#cwNovelTranslations :is(button,summary,input,select,textarea):focus-visible,.translation-report :focus-visible {outline:2px solid currentColor;outline-offset:3px}
-#cwNovelTranslations :is(.translation-batch,.translation-budget,.translation-prior),.translation-metrics {
-  margin-block:.75rem;padding:.75rem;border:1px solid var(--border-default,#ecedee);
-  border-radius:.6rem;background:var(--bg-elevated,#fff);overflow-wrap:anywhere;min-inline-size:0
-}
-#cwNovelTranslations .translation-budget {display:flex;align-items:center;gap:.5rem 1rem;flex-wrap:wrap;font-size:.875rem}
-#cwNovelTranslations .translation-budget progress {flex:1 1 6rem;max-inline-size:100%;accent-color:var(--color-primary-800,#8f357c)}
-#cwNovelTranslations .translation-batch label {display:flex;align-items:center;gap:.65rem;min-height:44px;cursor:pointer}
-#cwNovelTranslations .translation-batch input {flex:none}
-#cwNovelTranslations .translation-batch output {display:block;margin-block:.35rem}
-#cwNovelTranslations .translation-batch [hidden] {display:none}
-#cwNovelTranslations .translation-prior div {display:flex;gap:.4rem;flex-wrap:wrap}
-.translation-metrics > div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));gap:.25rem .75rem;
-  padding-block:.55rem;border-block-start:1px solid var(--border-default,#ecedee);font-size:.9rem;font-variant-numeric:tabular-nums}
-.translation-metrics bdi {font-weight:650}
-.translation-metrics p {font-size:.875rem;color:var(--text-secondary,#606567)}
-.translation-metrics summary,#cwNovelTranslations .translation-batch summary {cursor:pointer;line-height:1.45;font-weight:600}
-@media(max-width:520px){.translation-metrics > div {grid-template-columns:repeat(2,minmax(0,1fr))}}
+.reader-external-tools {margin-block:.35rem .75rem;font:normal .9rem/1.5 system-ui,sans-serif;text-align:start;overflow-wrap:anywhere;color:inherit}
+.reader-external-tools[hidden] {display:none}
+.reader-external-tools summary {cursor:pointer;font-weight:600;min-block-size:44px;padding-block:.65rem;width:fit-content;max-width:100%;box-sizing:border-box}
+.reader-external-tools summary span {text-decoration:underline;text-underline-offset:.22em;text-decoration-color:var(--color-primary-600,#e356c6)}
+.reader-external-tools p {margin:0;max-inline-size:65ch;font-size:inherit;line-height:inherit}
+.reader-external-links {display:flex;gap:.5rem;flex-wrap:wrap;margin-block:.65rem}
+.reader-external-links a {min-block-size:44px;padding:.45rem .85rem;border:1px solid currentColor;border-radius:.6rem;display:inline-flex;align-items:center;gap:.4rem;box-sizing:border-box;color:inherit;text-decoration:none;font-weight:600}
+.reader-external-links a:hover {background:var(--color-primary-50,#feeefa);color:var(--color-primary-900,#4f1d45)}
+.reader-external-tools :is(summary,a):focus-visible {outline:2px solid currentColor;outline-offset:3px}
+.is-webtoon .reader-external-tools {margin-inline:1rem}
+@media(max-width:480px){.reader-external-links a {flex:1 1 7rem;justify-content:center}}

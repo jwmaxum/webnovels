@@ -1,5 +1,5 @@
 import { publicCard, publicMetadata } from './public-reader-cache.mjs';
-import { globalPilot } from './global-pilot-api.mjs';
+import { workLanguageApi } from './work-language-api.mjs';
 import {webtoonApi,webtoonEnabled} from './webtoon-api.mjs';
 // Cloudflare-compatible Web API. No Express, SQLite, Node runtime, or client role trust.
 import { creatorWorkApi } from './creator-work-api.mjs';
@@ -13,7 +13,6 @@ import { adminWorkflowApi } from './admin-workflow-api.mjs';
 import { accountApi } from './account-api.mjs';
 import { authorEnrollmentApi } from './author-enrollment-api.mjs';
 import { freeBetaEnrollmentApi } from './free-beta-enrollment-api.mjs';
-import { creatorNovelTranslation } from './novel-translation-api.mjs';
 import { paidEpisodeApi } from './paid-episode-api.mjs';
 import { growthApi } from './growth-api.mjs';
 import {observeOperation} from './beta-operations.mjs';
@@ -207,9 +206,12 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
           path === '/api/v2/creator/operations') {
         return await publicMetadata({request,base,card,revision,context,reply,load:()=>stage8Api({request,env,actor,db,readBody,fail})});
       }
-      if (['/api/v2/reader/work-languages','/api/v2/creator/translation-review','/api/v2/reader/translations','/api/v2/admin/translations','/api/v2/creator/translation-terms'].includes(path)) {
-        return reply(await globalPilot({request,url,env,actor,db,readBody,fail}));
+      if (path === '/api/v2/reader/work-languages' || path === '/api/v2/creator/work-language') {
+        return reply(await workLanguageApi({request,url,actor,db,readBody,fail}));
       }
+      // Old tabs must never be able to publish, read, report or track a translated edition.
+      if (['/api/v2/creator/translation-review','/api/v2/creator/translation-terms','/api/v2/creator/novel-translations',
+           '/api/v2/reader/translations','/api/v2/admin/translations'].includes(path)) fail(410,'FEATURE_RETIRED');
       if (path === '/api/v2/admin/workflow') {
         const result=await adminWorkflowApi({request,env,actor,authenticatedUser,db,readBody,fail,fetchImpl,base,serviceHeaders});
         if(result instanceof Response){result.headers.set('X-Request-ID',requestId);return result;}
@@ -241,9 +243,6 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       }
       if (path === '/api/v2/creator/works' || path.startsWith('/api/v2/creator/works/')) {
         return reply(await creatorWorkApi({ request, env, actor, db, readBody, fail }));
-      }
-      if (path === '/api/v2/creator/novel-translations') {
-        return reply(await creatorNovelTranslation({request,url,env,db,actor:await actor(),readBody,fail,fetchImpl}));
       }
       if (path === '/api/v2/adult-confirmation') {
         return reply(await adultConfirmationApi({ request, env, actor, db, readBody, fail }));

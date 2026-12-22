@@ -2,6 +2,9 @@
 (() => {
   const languages = ['ko', 'en', 'ja', 'zh-Hans'];
   const entries = {
+    outsideTools: ["외부 번역 도구","External translation tools","外部の翻訳ツール","外部翻译工具"],
+    outsideHint: ["WebNovels는 원문만 제공합니다. 아래 서비스는 새 탭에서 열리며 작품 내용과 링크는 자동 전송되지 않습니다.","WebNovels shows the original work. These services open in a new tab. No text, images or reading links are sent automatically.","WebNovelsは原作のみを提供します。外部サービスが新しいタブで開きます。本文、画像、閲覧URLは自動送信されません。","WebNovels 仅提供原作。外部服务将在新标签页中打开，不会自动发送原文、图片或阅读链接。"],
+    outsideTerms: ["공유 권한이 있는 내용만 직접 입력하세요. 각 서비스의 약관과 요금이 적용됩니다.","Only share content you have permission to share. Each service has its own terms and fees.","共有する権利のある内容のみ入力してください。各サービスの規約と料金が適用されます。","请仅输入有权分享的内容。各服务适用各自的条款和费用。"],
     linkEvm: ["EVM (AVAX/ETH/BNB) 연결","Connect AVAX/ETH/BNB Wallet","AVAX/ETH/BNB を接続","连接 AVAX/ETH/BNB 钱包"],
     linkTron: ["Tron 연결","Connect Tron Wallet","Tron を接続","连接 Tron 钱包"],
     linkSol: ["Solana 연결","Connect Solana Wallet","Solana を接続","连接 Solana 钱包"],

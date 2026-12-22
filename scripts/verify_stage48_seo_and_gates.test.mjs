@@ -25,9 +25,9 @@ const seoFetch = items => async (url) => {
   return Response.json({ items });
 };
 
-test('growthSeo omits hreflang when NOVEL_TRANSLATION_V2_ENABLED is false and emits hreflang alternates when enabled', async () => {
+test('legacy translation flags never advertise translated works in HTML or sitemaps', async () => {
   const item = {
-    id: '35',
+    id: '35', translationLocales:['en','ja'],
     title: '다국어 정식 작품',
     description: '한국어 원작 및 다국어 지원 작품',
     lastModified: '2026-11-30T01:00:00Z',
@@ -51,7 +51,6 @@ test('growthSeo omits hreflang when NOVEL_TRANSLATION_V2_ENABLED is false and em
   assert.equal(offXml.includes('xmlns:xhtml'), false);
   assert.equal(offXml.includes('hreflang='), false);
 
-  // Enabled: emits ko, x-default, en, ja hreflang links on share HTML & xhtml:link in sitemap XML
   const onEnv = { ...baseSeoEnv, NOVEL_TRANSLATION_V2_ENABLED: 'true' };
   const onShare = await growthSeo(new Request('https://webnovels.example/share/35'), onEnv, {
     workId: '35',
@@ -59,10 +58,7 @@ test('growthSeo omits hreflang when NOVEL_TRANSLATION_V2_ENABLED is false and em
   });
   const onHtml = await onShare.text();
   assert.equal(onShare.status, 200);
-  assert.ok(onHtml.includes('<link rel="alternate" hreflang="ko" href="https://webnovels.example/works/35">'));
-  assert.ok(onHtml.includes('<link rel="alternate" hreflang="x-default" href="https://webnovels.example/works/35">'));
-  assert.ok(onHtml.includes('<link rel="alternate" hreflang="en" href="https://webnovels.example/works/35?lang=en">'));
-  assert.ok(onHtml.includes('<link rel="alternate" hreflang="ja" href="https://webnovels.example/works/35?lang=ja">'));
+  assert.equal(onHtml,offHtml);
 
   const onSitemap = await growthSeo(
     new Request('https://webnovels.example/sitemaps/0/index.xml'),
@@ -71,10 +67,7 @@ test('growthSeo omits hreflang when NOVEL_TRANSLATION_V2_ENABLED is false and em
   );
   const onXml = await onSitemap.text();
   assert.equal(onSitemap.status, 200);
-  assert.ok(onXml.includes('xmlns:xhtml="http://www.w3.org/1999/xhtml"'));
-  assert.ok(onXml.includes('<xhtml:link rel="alternate" hreflang="ko" href="https://webnovels.example/works/35"/>'));
-  assert.ok(onXml.includes('<xhtml:link rel="alternate" hreflang="en" href="https://webnovels.example/works/35?lang=en"/>'));
-  assert.ok(onXml.includes('<xhtml:link rel="alternate" hreflang="ja" href="https://webnovels.example/works/35?lang=ja"/>'));
+  assert.equal(onXml,offXml);
 });
 
 test('runGrandOpenAudit verifies local repository readiness while safely reporting NO_GO when live env bindings are unset', async () => {
