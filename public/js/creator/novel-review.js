@@ -105,5 +105,37 @@
     }
     return translated;
   }
-  root.NovelReview=Object.freeze({inspect,termsIn,previousEpisode,contextual});
+  // Suggestions stay local. Prefer lorebook entries and repeated proper-name candidates.
+  function suggest(parts,locale,terms=[],hints=[]){
+    const seen=new Set(terms.map(t=>t.source)),counts=new Map();
+    const text=parts.join('\n').slice(0,32000);
+    const record=(name,n=1)=>{
+      if(name?.length>=2&&name.length<=80&&!seen.has(name)&&!/[\p{Cc}<>=]/u.test(name))
+        counts.set(name,(counts.get(name)||0)+n);
+    };
+    for(const entry of hints||[])if(entry?.term&&text.includes(entry.term))record(entry.term,1000);
+    const patterns={
+      ko:/(?<![가-힣])([가-힣]{2,8}?)(?:에게서|에게|에서|으로|이가|이|가|은|는|과|와|의|을|를|에|아|야|입니다)?(?![가-힣])/gu,
+      ja:/([ァ-ヺー]{2,14}|[\p{Script=Han}]{2,6})(?=さん|君|様|は|が|の|を|に|と)/gu,
+      'zh-Hans':/([王李张刘陈杨赵黄周吴徐孙胡朱马郭林成][\p{Script=Han}]{1,2})(?=说|问|道|的|在|[，。：“”])/gu,
+      ar:/(?:قال|قالت|مدينة|السيد|السيدة|يا)\s+([\p{Script=Arabic}]{2,18})/gu
+    };
+    const ignored=new Set(['남자','여자','이름','시간','오늘','사람들','그것','그곳','처음','다음','다시','목소리','기억','이야기','대답','그녀','그날','그때','자신','우리','무엇','당신','이것','내가','거기','사람','The','It','This','When','He','She','They','El','La','Los','Ese','Aku','Dia','Saya','And','But','You']);
+    const inflected=new Set();
+    for(const m of text.matchAll(patterns[locale]||/(?<!\p{L})(\p{Lu}\p{Ll}{1,28})(?!\p{L})/gu)){
+      if(ignored.has(m[1])||/[다요고며]$/u.test(m[1]))continue;
+      if(locale==='ko'&&m[0]!==m[1])inflected.add(m[1]);
+      record(m[1]);
+    }
+    if(locale==='ko'){
+      // Prefer nouns used with particles and full names that also recur without a surname.
+      for(const [key,n] of counts){
+        if(n>=1000)continue;
+        if(key.length===3&&inflected.has(key.slice(1)))counts.set(key,n+10);
+        else if(!inflected.has(key)&&!/(대학(교)?|공원|도시|마을|시장|거리|역|산|강)$/u.test(key))counts.delete(key);
+      }
+    }
+    return [...counts].filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([name])=>name);
+  }
+  root.NovelReview=Object.freeze({suggest,inspect,termsIn,previousEpisode,contextual});
 })(typeof window==='object'?window:globalThis);

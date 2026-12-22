@@ -29,7 +29,18 @@ export async function globalPilot({request,url,env,actor,db,readBody,fail}){
   const who=await actor();
   if(who.author?.status!=='APPROVED')fail(403,'AUTHOR_FORBIDDEN');
   const data=write?await readBody(request):null;
-  if(write){
+  const control=active&&(!write||data?.action==='options'||data?.action==='reopen');
+  if(control&&write){
+   if(!Number.isSafeInteger(data.revision)||data.revision<0)invalid();
+   if(data.action==='options'){
+    if(!exact(data,['action','revision','source','targets','accepted','version'])||
+       data.version!=='device-translation-v1'||typeof data.accepted!=='boolean'||!NOVEL_TRANSLATION_LOCALES.includes(data.source)||
+       !Array.isArray(data.targets)||data.targets.length>6||new Set(data.targets).size!==data.targets.length||
+       data.targets.some(t=>t===data.source||!NOVEL_TRANSLATION_LOCALES.includes(t)))invalid();
+   }else if(!exact(data,['action','episodeId','versionId','locale','revision'])||!uuid(data.versionId)||
+     !NOVEL_TRANSLATION_LOCALES.includes(data.locale)||typeof data.episodeId!=='string'||!/^[1-9]\d{0,18}$/.test(data.episodeId))invalid();
+  }
+  else if(write){
    if(data?.action==='source'){
     if(!exact(data,['action','locale'])||!NOVEL_TRANSLATION_LOCALES.includes(data.locale))invalid();
    }else{
@@ -39,12 +50,19 @@ export async function globalPilot({request,url,env,actor,db,readBody,fail}){
     if(!active||!exact(data,fields)||typeof data.episodeId!=='string'||!/^[1-9]\d{0,18}$/.test(data.episodeId)||!uuid(data.versionId))invalid();
    }
   }
-  const result=await rpc('author_translation_review',{p_user:who.userId,p_work:id,p_v2:v2,p_data:data});
+  const result=await rpc(control?'translation_control':'author_translation_review',{p_user:who.userId,p_work:id,p_v2:v2,p_data:data});
   return active?result:{source:result.source,items:[],pin:null};
  }
  if(url.pathname==='/api/v2/reader/translations'){
-  if(write)fail(405,'METHOD_NOT_ALLOWED');
   if(url.search)invalid();
+  if(write){
+   const who=await actor();
+   if(who.reader?.status!=='ACTIVE')fail(403,'READER_REQUIRED');
+   const data=await readBody(request);
+   if(!exact(data,['versionId','locale','revision','category'])||!uuid(data.versionId)||!NOVEL_TRANSLATION_LOCALES.includes(data.locale)
+     ||!Number.isSafeInteger(data.revision)||data.revision<1||!['meaning','name','missing','wording'].includes(data.category))invalid();
+   return rpc('report_translation',{p_user:who.userId,p_v2:v2,p_data:data});
+  }
   const items=await rpc('pilot_catalog',{p_v2:v2});
   if(!Array.isArray(items))fail(503,'TRANSLATION_UNAVAILABLE');
   return {items:items.map(({workId,title,episodeId,number,locale,translatedTitle,localizedTitle})=>({workId,title,episodeId,number,locale,translatedTitle,localizedTitle}))};

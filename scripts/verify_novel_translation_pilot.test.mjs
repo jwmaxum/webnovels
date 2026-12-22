@@ -40,6 +40,8 @@ before(async()=>{
  await db.exec(await read('database/authoring/032_reader_catalog_localization.sql'));
  for(let i=0;i<2;i++)await db.exec(await read('database/launch/086_translation_review.sql'));
  for(let i=0;i<2;i++)await db.exec(await read('database/launch/114_global_translation_languages.sql'));
+ await db.exec('alter default privileges revoke all on tables from anon,authenticated,service_role');
+ for(let i=0;i<2;i++)await db.exec(await read('database/launch/115_translation_choices.sql'));
  await db.exec(`
   insert into works(id,author_id,status,rating,title,description,genre,published_at)
    values(31,1,'PUBLISHED','ALL','시범 작품','공개 소개',array['판타지'],now()-interval '1 day');
@@ -111,7 +113,7 @@ test('GT-01 adds Spanish and Indonesian drafts, never returns a source-language 
    await submit(api,target,segments);
    const {job}=await api('detail',target);
    assert.equal(job.state,'DRAFT');
-   assert.deepEqual(await publicRows('311',locale),locale==='es'?[]:[{locale:'es',segments:null}]);
+   assert.deepEqual(await publicRows('311',locale),locale==='es'?[]:[{locale:'es',revision:3,segments:null}]);
    await api('approve',{...target,versionId:version,revision:job.revision,segments,reviewed:true});
    assert.deepEqual((await publicRows('311',locale)).find(x=>x.locale===locale).segments,segments);
   }
@@ -136,7 +138,7 @@ test('reserves once across concurrent calls, reviews exact revision and serves o
  await assert.rejects(api('approve',{...payload,reviewed:true}),{code:'TRANSLATION_REVISION_CHANGED'});
  assert.deepEqual(await publicRows(),[]);
  await api('approve',{...payload,reviewed:true,revision:saved.revision,segments:['Title','Opening','Dialogue','Second']});
- assert.deepEqual(await publicRows(),[{locale:'en',segments:['Title','Opening','Dialogue','Second']}]);
+ assert.deepEqual(await publicRows(),[{locale:'en',revision:saved.revision+1,segments:['Title','Opening','Dialogue','Second']}]);
  const result={episode:{id:'311',versionId:version,title:'원문 제목',content:text}};
  const localized=await withNovelTranslation({result,url:new URL('?translation=en',origin),env,db:rpc,fail});
  assert.equal(localized.episode.content,text);
@@ -144,7 +146,7 @@ test('reserves once across concurrent calls, reviews exact revision and serves o
  assert.equal(localized.episode.translation.title,'Title');
  const ar={...episode,locale:'ar'},segments=['العنوان','البداية','حوار','النهاية'];
  const arabic=caller();await submit(arabic,ar,segments);
- assert.deepEqual(await publicRows('311','ar'),[{locale:'en',segments:null}]);
+ assert.deepEqual(await publicRows('311','ar'),[{locale:'en',revision:saved.revision+1,segments:null}]);
  await db.query("select public.device_terms($1,31,'ar',$2)",[admin,JSON.stringify({revision:0,terms:[{source:'시범 작품',target:'رواية'}]})]);
  const review=await arabic('detail',ar);
  await arabic('approve',{...ar,versionId:version,revision:review.job.revision,segments,reviewed:true});
@@ -410,4 +412,68 @@ test('BX-05 authors can fill unknown source once, never overwrite a published la
   await db.exec("update authoring.work_state set visibility='PRIVATE' where work_id=31");
   assert.equal((await db.query('select public.work_language_menu(31,false,true) r')).rows[0].r.status,404);
  }finally{await db.exec('rollback');}
+});
+
+test('GT-04 opt-in, target revocation, reports, correction, republishing and grants',async()=>{
+ const control=async(data=null,user=admin)=>(await db.query('select public.translation_control($1,31,false,$2) x',[user,data])).rows[0].x;
+ const flag=async(data,user=reader)=>(await db.query('select public.report_translation($1,false,$2) x',[user,data])).rows[0].x;
+ const options={action:'options',targets:['en'],source:'ko',accepted:true,version:'device-translation-v1',revision:0};
+ for(const role of ['anon','authenticated','service_role']){
+  await db.exec('set role '+role);
+  try{
+   await assert.rejects(db.query('select * from authoring.translation_feedback'),/permission denied/);
+   if(role==='service_role')assert((await control()).options);
+   else {await assert.rejects(control(),/permission denied/);await assert.rejects(flag({}),/permission denied/);}
+  }finally{await db.exec('reset role');}
+ }
+ await db.exec('begin');
+ try{
+  await db.exec("delete from authoring.novel_translation_works where work_id=31; update authoring.novel_translation_settings set enabled=true, character_limit=2000");
+  assert.deepEqual((await control()).options.targets,[]);
+  assert.equal((await control(options,reader)).status,404);
+  assert.equal((await control({...options,accepted:false})).status,403);
+  for(const targets of [['xx'],['en','en'],['ko']])assert.equal((await control({...options,targets})).status,400);
+  assert((await control(options)).saved);assert.equal((await control(options)).status,409);
+  const api=caller();
+  await assert.rejects(api('detail',{...episode,locale:'es'}),{status:400});
+  assert.equal((await submit(api)).state,'DRAFT');
+  assert.deepEqual(await publicRows(),[]);
+  const draft=await api('detail',episode);
+  const approve=async(d)=>api('approve',{...episode,versionId:d.versionId,revision:d.job.revision,segments:d.job.segments,reviewed:true});
+  await approve(draft);
+  const before=await publicRows();assert.equal(before.length,1);
+  const revision=before[0].revision;
+  const feedback={versionId:draft.versionId,locale:'en',category:'missing',revision};
+  assert.equal((await flag({...feedback,revision:revision+1})).status,409);
+  assert.equal((await flag({...feedback,category:'html'})).status,400);
+  assert((await flag(feedback)).received);assert((await flag(feedback)).received);
+  assert.deepEqual((await control()).feedback,[{episodeId:'311',locale:'en',category:'missing',total:1}]);
+  assert((await control({...options,targets:[],revision:1})).saved);assert.deepEqual(await publicRows(),[]);
+  assert.deepEqual((await db.query('select public.pilot_catalog(false) c')).rows[0].c,[]);
+  assert.equal((await flag(feedback)).status,409);
+  assert((await control({...options,revision:2})).saved);
+  const reopen={...episode,action:'reopen',versionId:feedback.versionId,revision};
+  assert.equal((await control(reopen,reader)).status,404);
+  assert.equal((await control(reopen)).state,'DRAFT');
+  assert.equal((await control(reopen)).status,409);assert.deepEqual(await publicRows(),[]);
+  const edit=await api('detail',episode);assert.deepEqual(edit.job.segments,draft.job.segments);
+  edit.job.segments[1]='Corrected';await approve(edit);
+  assert.equal((await publicRows())[0].segments[1],'Corrected');
+  assert.equal((await flag(feedback)).status,409);assert.deepEqual((await control()).feedback,[]);
+ }finally{await db.exec('rollback');}
+});
+
+test('GT-04 report and language selection use server identity and strict inputs',async()=>{
+ const call=async(path,data,who={userId:admin,author:{status:'APPROVED'},reader:{status:'ACTIVE'}})=>globalPilot({
+  request:new Request(origin+path,{method:'POST',headers:{origin}}),url:new URL(origin+path),
+  actor:async()=>who,env,fail,readBody:async()=>data,db:async(name,_,{body})=>({name,body})
+ });
+ const path='/api/v2/creator/translation-review?workId=31',reports='/api/v2/reader/translations';
+ const data={action:'options',revision:0,accepted:true,version:'device-translation-v1',targets:['ar'],source:'ko'};
+ assert.equal((await call(path,data)).name,'rpc/translation_control');
+ for(const targets of [['ko'],['en','en'],['pt']])await assert.rejects(call(path,{...data,targets}),{status:400});
+ const issue={locale:'en',revision:1,versionId:version,category:'name'};
+ assert.equal((await call(reports,issue)).body.p_user,admin);
+ await assert.rejects(call(reports,issue,{}),{status:403});
+ await assert.rejects(call(reports,{...issue,reporter:reader}),{status:400});
 });

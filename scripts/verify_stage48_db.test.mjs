@@ -176,6 +176,19 @@ test('lorebook glossary sync exports only is_glossary_term=true rows and drives 
   const seoLocales = await query('select public.stage48_seo_work_locales($1::bigint[]) result', [[4801, 999999]]);
   assert.deepEqual(seoLocales, { '4801': ['en'] });
 
+  // Install the optional GT-04 projection guards on top of the V2 entitlement functions.
+  for(const file of ['081_global_pilot','082_pin_pilot_source','086_translation_review',
+    '114_global_translation_languages','115_translation_choices']){
+    await db.exec(await read('database/launch/'+file+'.sql'));
+  }
+  const targets=async (revision,langs)=>query('select public.translation_control($1,4801,true,$2::jsonb) result',
+   [admin,j({action:'options',source:'ko',revision,targets:langs,accepted:true,version:'device-translation-v1'})]);
+  assert.equal((await targets(0,['ja'])).saved,true);
+  assert.deepEqual(await query("select public.stage48_episode_translation(4812,$1,'en') result",[paidVer]),[]);
+  assert.deepEqual(await query('select public.stage48_seo_work_locales(array[4801]::bigint[]) result'),{});
+  assert.equal((await targets(1,['en'])).saved,true);
+  assert.equal((await query("select public.stage48_episode_translation(4812,$1,'en') result",[paidVer]))[0].locale,'en');
+
   // Resyncing glossary increments revision without colliding with novel_translation_works constraints
   const sync2 = await query('select public.stage48_sync_lorebook_glossary($1,$2) result', [admin, 4801]);
   assert.equal(sync2.lorebookGlossaryVersion, 2);

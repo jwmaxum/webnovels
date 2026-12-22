@@ -152,7 +152,7 @@ export async function withNovelTranslation({result,url,env,db,fail}){
     if(!Array.isArray(data))return result;
     const available=NOVEL_TRANSLATION_LOCALES.filter(code=>data.some(row=>row?.locale===code));
     const selected=data.find(row=>row?.locale===locale&&Array.isArray(row.segments));
-    const translation=selected?{locale,...projectTranslation(translationSource(episode),selected.segments)}:undefined;
+    const translation=selected?{locale,revision:selected.revision,...projectTranslation(translationSource(episode),selected.segments)}:undefined;
     return {...result,episode:{...episode,translationLocales:available,...(translation?{translation}:{})}};
   }catch{return result;}
 }

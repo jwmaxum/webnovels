@@ -66,7 +66,7 @@ function studio(){
   class Element{
     constructor(tag){
       this.tagName=tag.toUpperCase();this.children=[];this.dataset={};this.events={};this.isConnected=true;
-      this.classList={toggle:()=>{}};this.value='';this.textContent='';
+      this.style={};this.classList={toggle:()=>{}};this.value='';this.textContent='';
     }
     append(...els){for(const el of els){el.parent=this;this.children.push(el);}}
     before(el){if(el.parent)el.remove();this.parent.append(el);}
@@ -76,7 +76,7 @@ function studio(){
     querySelectorAll(){return [];}
     setAttribute(k,v){this[k]=v;}
     addEventListener(k,f){this.events[k]=f;}
-    replaceChildren(){this.children=[];}
+    replaceChildren(...els){this.children=[];this.append(...els);}
     all(){return [this,...this.children.flatMap(e=>e.all())];}
     contains(el){return this.all().includes(el);}
     focus(){active=this;}
@@ -184,4 +184,69 @@ test('GT-03 local comparison counts the two callbacks, detects wrong locale and 
   raw.segments[59]='missing';
   assert.equal(run(raw).periodPair,false);assert.equal(run(raw).matched,61);
   assert.throws(()=>run({...raw,locale:'es'}));assert.throws(()=>run({...raw,versionId:'z'}));
+});
+
+test('GT-04 suggests repeated names locally and omits saved names',()=>{
+ const {suggest}=globalThis.NovelReview;
+ const parts=['산의 기억','아라가 남원에서 배웠다.','아라는 남원에 갔다.','서원'];
+ assert.deepEqual(suggest(parts,'ko',[],[{term:'서원'}]),['서원','아라','남원']);
+ assert(!suggest(parts,'ko',terms).includes('아라'));
+ assert(suggest(['Maria returned.','Maria left.'],'en').includes('Maria'));
+});
+
+test('GT-04 paused work has no editor, opt-in requires consent, only chosen language loads',async()=>{
+ const app=studio(),api=app.ctx.WebNovelsAuth.api;
+ let options={revision:0,consented:false,targets:[]};
+ const changes=[],detail=[];
+ app.ctx.WebNovelsAuth.api=async(path,init)=>{
+  if(path.includes('translation-review')){
+   if(init?.method==='POST'){
+    const data=JSON.parse(init.body);changes.push(data);
+    options={revision:1,consented:true,targets:data.targets};return {saved:true};
+   }
+   return {options,items:[],source:'ko'};
+  }
+  if(path.includes('episodeId='))detail.push(path);
+  return api(path,init);
+ };
+ app.root.open=true;app.root.events.toggle();await tick();
+ assert.equal(app.fields().length,0);assert.equal(detail.length,0);
+ const boxes=app.root.all().filter(n=>n.type==='checkbox');
+ assert.equal(boxes.length,8);
+ boxes[0].checked=true;boxes[0].onchange();
+ boxes.find(c=>c.value==='es').checked=true;
+ await app.find('Save languages').onclick();assert.equal(changes.length,0);
+ boxes.at(-1).checked=true;
+ await app.find('Save languages').onclick();
+ assert.deepEqual(changes[0].targets,['es']);
+ assert.equal(detail.length,1);assert.match(detail[0],/locale=es/);
+ assert.equal(app.fields().length,0);
+ assert.equal(app.root.all().filter(n=>n.lang==='es'&&n.tagName==='TEXTAREA').length,3);
+});
+
+test('GT-04 a reader reports only a displayed translation and never submits the manuscript',async()=>{
+ const app=studio(),{ctx,root}=app,el=ctx.document.createElement;
+ const panel=el('section'),body=el('article');root.append(panel,body);
+ const requests=[];
+ ctx.WebNovelsAuth.getActor=()=>({userId:'member',reader:{status:'ACTIVE'}});
+ ctx.WebNovelsAuth.api=async(path,init)=>{requests.push([path,JSON.parse(init.body)]);return {received:true};};
+ ctx.document.createDocumentFragment=()=>el('fragment');
+ ctx.document.createTextNode=()=>el('span');
+ ctx.ReaderI18n.text=(n,k)=>{n.textContent=k;};
+ ctx.ReaderI18n.locale=()=> 'ko';
+ ctx.scrollBy=()=>{};
+ const proto=Object.getPrototypeOf(panel);
+ proto.removeAttribute=function(k){delete this[k];};
+ proto.getBoundingClientRect=()=>({top:0,bottom:1});
+ vm.runInContext(read('reader/reader-content'),ctx);
+ ctx.ReaderContent.mountTranslation({panel,body,original:{version:'v1',content:'private'},locales:['en'],isCurrent:()=>true,
+   load:async()=>({versionId:'v1',translation:{locale:'en',content:'translated',title:'Title',revision:2}})});
+ const picker=panel.all().find(n=>n.tagName==='SELECT');
+ assert(!app.find('신고 보내기'));picker.value='en';await picker.events.change();
+ const send=app.find('신고 보내기');assert(send);
+ panel.all().filter(n=>n.tagName==='SELECT').at(-1).value='meaning';
+ await send.onclick();await send.onclick();
+ assert.deepEqual(requests,[['/api/v2/reader/translations',{locale:'en',revision:2,versionId:'v1',category:'meaning'}]]);
+ picker.value='original';await picker.events.change();
+ assert(panel.children.at(-1).hidden);
 });

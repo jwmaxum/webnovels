@@ -51,6 +51,36 @@
     let originalTitle=heading?.textContent||'',originalLang=heading?.lang||'ko',hideNotice=notice?.hidden;
     const originalParagraphs=original.content.replace(/\r\n?/g,'\n').split('\n\n');
     let seq=0,manual=false,shown=null,preference=window.ReaderI18n?.locale?.();
+    const feedback=document.createElement('details');
+    feedback.hidden=true;feedback.className='translation-report';
+    function updateFeedback(locale,revision){
+      const ui=window.WorkLanguages,auth=window.WebNovelsAuth;
+      feedback.hidden=true;feedback.replaceChildren();
+      if(!ui||!Number.isInteger(revision)||auth?.getActor?.()?.reader?.status!=='ACTIVE')return;
+      const summary=ui.label(document.createElement('summary'),()=>ui.t('reportIssue'));
+      const choices=document.createElement('select'),send=ui.label(document.createElement('button'),()=>ui.t('sendIssue'));
+      choices.setAttribute('aria-label',ui.t('reportIssue'));send.type='button';send.className='btn btn-outline';
+      for(const key of ['meaning','name','missing','wording']){
+        const option=ui.label(document.createElement('option'),()=>ui.t(key));option.value=key;choices.append(option);
+      }
+      const result=document.createElement('span');result.setAttribute('role','status');
+      const turn=seq;
+      send.onclick=async()=>{
+        if(turn!==seq||!isCurrent()||send.disabled)return;
+        send.disabled=true;
+        try{
+          const reply=await auth.api('/api/v2/reader/translations',{method:'POST',body:JSON.stringify({
+            versionId:original.version,locale,revision,category:choices.value
+          })});
+          if(turn!==seq||!isCurrent())return;
+          if(!reply?.received)throw Error();
+          choices.hidden=true;send.hidden=true;ui.label(result,()=>ui.t('sentIssue'));
+        }catch{
+          if(turn===seq&&isCurrent()){send.disabled=false;ui.label(result,()=>ui.t('unavailable'));}
+        }
+      };
+      feedback.open=false;feedback.append(summary,choices,send,result);feedback.hidden=false;
+    }
     const quick=document.createElement('button');quick.type='button';quick.className='btn btn-outline';
     let last=available[0];
     const updateQuick=()=>{
@@ -64,6 +94,7 @@
     const show=async()=>{
       const request=++seq,locale=select.value;
       let snapshot=original,title=originalTitle,lang=originalCode(),message='';
+      feedback.hidden=true;
       if(locale!=='original'){
         text(status,'번역을 불러오는 중입니다.');
         try {
@@ -82,6 +113,7 @@
       render(body,null,snapshot,(index,_paragraph,version)=>onParagraph(index,originalParagraphs[index]||'',version));
       body.lang=lang;body.dir=lang==='ar'?'rtl':'ltr';
       shown=select.value==='original'?null:{title,lang};
+      if(shown)updateFeedback(lang,snapshot.revision);
       if(heading){heading.textContent=shown?.title??originalTitle;heading.lang=shown?.lang??originalLang;heading.dir='auto';}
       if(notice)notice.hidden=!!shown||hideNotice;
       if(top!==undefined&&body.children[anchor])window.scrollBy(0,body.children[anchor].getBoundingClientRect().top-top);
@@ -101,7 +133,7 @@
       const target=available.includes(next)?next:'original';
       if(select.value!==target){select.value=target;void show();}
     });
-    label.append(title,select);panel.replaceChildren(label,quick,status);updateQuick();panel.hidden=false;
+    label.append(title,select);panel.replaceChildren(label,quick,status,feedback);updateQuick();panel.hidden=false;
     const requested=window.PilotShelf?.requested?.();
     const preferred=available.includes(requested)?requested:window.ReaderI18n?.locale?.();
     manual=available.includes(requested);
