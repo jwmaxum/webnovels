@@ -1,6 +1,6 @@
 // Only approved current episode titles are returned. Editorial IDs always come from the CMS.
 (() => {
-  const languages={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية'};
+  const languages={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية',es:'Español',id:'Bahasa Indonesia',ko:'한국어'};
   const t=key=>window.GlobalUI.text(key);
   const enabled=()=>window.WEBNOVELS_CONFIG?.novelTranslationPilotEnabled||window.WEBNOVELS_CONFIG?.novelTranslationV2Enabled;
   const add=(parent,tag,text)=>{

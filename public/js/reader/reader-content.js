@@ -32,17 +32,19 @@
   }
   const controllers=new WeakMap();
   function syncTranslation(panel){controllers.get(panel?.querySelector?.('select'))?.();}
-  function mountTranslation({panel,body,heading,original,locales,load,isCurrent,onParagraph}) {
-    const names={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية'};
+  function mountTranslation({panel,body,heading,original,locales,load,isCurrent,onParagraph,sourceLanguage}) {
+    const names={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية',es:'Español',id:'Bahasa Indonesia',ko:'한국어'};
+    const originalCode=()=>sourceLanguage?.()||original.originalLanguage||'ko';
     const available=Object.keys(names).filter(locale=>locales.includes(locale));
     if(!panel||!available.length)return;
     const label=document.createElement('label'),title=document.createElement('span'),select=document.createElement('select');
     const status=document.createElement('p');status.setAttribute('role','status');status.className='small text-muted';
     const text=(element,key)=>{if(window.ReaderI18n)window.ReaderI18n.text(element,key);else element.textContent=key;};
     text(title,'본문 언어');select.className='form-control';
+    let originalOption;
     for(const locale of ['original',...available]){
       const option=document.createElement('option');option.value=locale;
-      if(locale==='original')text(option,'한국어 원문');else{option.lang=locale;option.textContent=names[locale];}
+      if(locale==='original')originalOption=option;else{option.lang=locale;option.textContent=names[locale];}
       select.append(option);
     }
     const notice=document.getElementById?.('readerSourceLanguage');
@@ -51,11 +53,17 @@
     let seq=0,manual=false,shown=null,preference=window.ReaderI18n?.locale?.();
     const quick=document.createElement('button');quick.type='button';quick.className='btn btn-outline';
     let last=available[0];
-    const updateQuick=()=>text(quick,select.value==='original'?'번역문으로 전환':'한국어 원문 보기');
+    const updateQuick=()=>{
+      const source=originalCode();
+      originalOption.textContent=names[source]||source;
+      originalOption.lang=source;
+      if(select.value==='original')text(quick,'번역문으로 전환');
+      else{quick.removeAttribute?.('data-i18n');quick.textContent='↩ '+originalOption.textContent;}
+    };
     quick.addEventListener('click',()=>{manual=true;select.value=select.value==='original'?last:'original';return show();});
     const show=async()=>{
       const request=++seq,locale=select.value;
-      let snapshot=original,title=originalTitle,lang='ko',message='';
+      let snapshot=original,title=originalTitle,lang=originalCode(),message='';
       if(locale!=='original'){
         text(status,'번역을 불러오는 중입니다.');
         try {
@@ -73,7 +81,7 @@
       const top=body.children[anchor]?.getBoundingClientRect().top;
       render(body,null,snapshot,(index,_paragraph,version)=>onParagraph(index,originalParagraphs[index]||'',version));
       body.lang=lang;body.dir=lang==='ar'?'rtl':'ltr';
-      shown=lang==='ko'?null:{title,lang};
+      shown=select.value==='original'?null:{title,lang};
       if(heading){heading.textContent=shown?.title??originalTitle;heading.lang=shown?.lang??originalLang;heading.dir='auto';}
       if(notice)notice.hidden=!!shown||hideNotice;
       if(top!==undefined&&body.children[anchor])window.scrollBy(0,body.children[anchor].getBoundingClientRect().top-top);
@@ -83,6 +91,8 @@
     // Metadata may refresh twice on a language change. Keep an explicit reading choice.
     controllers.set(select,()=>{
       originalTitle=heading?.textContent||'';originalLang=heading?.lang||'ko';hideNotice=notice?.hidden;
+      updateQuick();
+      if(!shown){body.lang=originalCode();body.dir=body.lang==='ar'?'rtl':'ltr';}
       if(shown&&heading){heading.textContent=shown.title;heading.lang=shown.lang;}
       if(shown&&notice)notice.hidden=true;
       const next=window.ReaderI18n?.locale?.();

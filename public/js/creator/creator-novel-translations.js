@@ -1,7 +1,7 @@
 (function(){
   'use strict';
   const path='/api/v2/creator/novel-translations';
-  const languages={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية'};
+  const languages={en:'English',ja:'日本語','zh-Hans':'简体中文',ar:'العربية',es:'Español',id:'Bahasa Indonesia',ko:'한국어'};
 
   function node(tag,text,classes){
     const el=document.createElement(tag);
@@ -49,8 +49,9 @@
       seen.add(source);return {source,target};
     });
   }
-  async function translateHere(locale,parts,current,terms,signal) {
-    const options={sourceLanguage:'ko',targetLanguage:locale==='zh-Hans'?'zh':locale};
+  async function translateHere(locale,parts,current,terms,signal,sourceLanguage) {
+    const tag=code=>code==='zh-Hans'?'zh':code;
+    const options={sourceLanguage:tag(sourceLanguage),targetLanguage:tag(locale)};
     let translator;
     try {
       if(!window.Translator?.create)throw Error();
@@ -86,6 +87,17 @@
     }catch{
       throw Object.assign(Error('DEVICE_UNAVAILABLE'),{code:signal?.aborted?'DEVICE_CANCELLED':'DEVICE_UNAVAILABLE'});
     }finally{translator?.destroy?.();}
+  }
+  // Load into a blank form only. Saving and publication remain separate owner actions.
+  function localDraft(json,context,source){
+    const pack=JSON.parse(json);
+    if(pack?.format!=='webnovels-device-v1'||
+       ['workId','episodeId','versionId','consentRevision','glossaryVersion','src'].some(k=>pack[k]!==context[k])||
+       !Object.hasOwn(pack.translations||{},context.locale))return null;
+    const rows=pack.translations[context.locale];
+    return Array.isArray(rows)&&rows.length===source.length&&rows.every(s=>
+      typeof s==='string'&&s.trim()&&s.length<=8000&&!/[\u0000-\u001f\u007f<>]/u.test(s)
+    )?rows:null;
   }
   function mount(root,work){
     if(!root||work.content_type!=='NOVEL')return;
@@ -191,10 +203,11 @@ const queue=node('section',null,'translation-queue');
         window.GlobalUI?.write(limit,'시범 저장 잔여 한도 {count}자',{count:state.remainingCharacters});
       }
       const episode=select('회차',state.episodes.map(ep=>[ep.id,'#'+ep.number+' · '+ep.title]),body);
-      const locale=select('번역 언어',Object.entries(languages),body);
+      const sourceLanguage=Object.hasOwn(languages,report.source)?report.source:'ko';
+      const locale=select('번역 언어',Object.entries(languages).filter(([code])=>code!==sourceLanguage),body);
       if(previous&&state.episodes.some(ep=>String(ep.id)===previous.episodeId))episode.value=previous.episodeId;
       const preferred=previous?.locale||window.ReaderI18n?.locale?.();
-      if(Object.hasOwn(languages,preferred))locale.value=preferred;
+      if(preferred!==sourceLanguage&&Object.hasOwn(languages,preferred))locale.value=preferred;
       const editor=node('section');body.append(editor);
       let selected=[episode.value,locale.value],dirty=false;
       editor.addEventListener('input',()=>{dirty=true;});
@@ -267,6 +280,25 @@ const queue=node('section',null,'translation-queue');
         const job=data.job||{state:'DRAFT',segments:data.source.map(()=>'')};
         if(fresh){
           editor.append(node('p','기기에서만 번역합니다. 언어 파일을 내려받을 수 있습니다. 유료 API는 사용하지 않습니다.'));
+          const importLabel=node('label'),file=node('input',null,'form-control');
+          importLabel.append(bind(node('span'),()=>t('importDraft')),file);
+          file.type='file';file.accept='.json,application/json';
+          file.onchange=async()=>{
+            const picked=file.files?.[0];file.value='';
+            if(!picked||busy||!live()||revision!==epoch)return;
+            try{
+              if(!picked.size||picked.size>2000000)throw Error();
+              const json=await picked.text();
+              if(!live()||revision!==epoch||busy)return;
+              if(inputs.some(input=>input.value.trim())){say(t('occupied'));return;}
+              const rows=localDraft(json,{workId,...selection,versionId:data.versionId,src:sourceLanguage,
+                consentRevision:data.consentRevision,glossaryVersion:data.glossaryVersion},data.source);
+              if(!rows)throw Error();
+              rows.forEach((value,i)=>{inputs[i].value=value;checkTerms(inputs[i],i);});
+              dirty=true;say(t('imported'));
+            }catch{if(live()&&revision===epoch)say(t('importError'));}
+          };
+          editor.append(importLabel);
           if(window.Translator?.create)button('기기에서 자동 번역',async()=>{
             if(!readyTerms())return;
             if(inputs.some(input=>input.value.trim())){say('입력한 번역을 보호하기 위해 자동 채우기를 중단했습니다.');return;}
@@ -278,7 +310,7 @@ const queue=node('section',null,'translation-queue');
             say('기기에서 번역 중입니다. 처음에는 언어 파일 준비에 시간이 걸릴 수 있습니다.');
             inputs.forEach(input=>{input.readOnly=true;});
             try{
-              const translated=await translateHere(selection.locale,data.source,current,saved.terms,controller.signal);
+              const translated=await translateHere(selection.locale,data.source,current,saved.terms,controller.signal,sourceLanguage);
               if(current()){
                 dirty=true;translated.forEach((value,i)=>{inputs[i].value=value;checkTerms(inputs[i],i);});
                 say('번역을 확인하고 초안을 저장하세요.');
@@ -299,7 +331,7 @@ const queue=node('section',null,'translation-queue');
         }
         const inputs=data.source.map((original,index)=>{
           const group=node('fieldset',null,'studio-settings-required translation-pair');
-          const source=node('p',original);source.lang='ko';source.dir='auto';source.translate=false;
+          const source=node('p',original);source.lang=sourceLanguage;source.dir='auto';source.translate=false;
           group.append(node('legend',index===0?'회차 제목':(window.GlobalUI?.text('텍스트')||'Passage')+' '+index),source);
           const label=node('label','번역문'),input=node('textarea',null,'form-control');
           input.lang=selection.locale;input.dir=selection.locale==='ar'?'rtl':'ltr';input.translate=false;

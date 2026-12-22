@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const languageNames = Object.freeze({en: 'English', ko: '한국어', ja: '日本語', 'zh-Hans': '简体中文', ar: 'العربية'});
+  const languageNames = Object.freeze({en: 'English', ko: '한국어', ja: '日本語', 'zh-Hans': '简体中文', ar: 'العربية', es: 'Español', id: 'Bahasa Indonesia'});
   const locales = Object.freeze(Object.keys(languageNames));
   const defaultLocale = 'en';
   const preference = 'webnovels_reader_locale';
@@ -31,11 +31,135 @@
 
   let current = override ?? deviceLocale();
 
+  // GT-01 covers reading, navigation and translation controls. Other UI uses English.
+  const readingCopy = {
+    'static.language': ["Idioma","Bahasa"],
+    'static.languageAuto': ["Automático","Otomatis"],
+    'static.skip': ["Ir al contenido","Lewati ke isi"],
+    'static.homeLink': ["Ir al inicio","Ke beranda"],
+    'static.mainMenu': ["Menú principal","Menu utama"],
+    'static.home': ["Inicio","Beranda"],
+    'static.novels': ["Novelas web","Novel web"],
+    'static.webtoons': ["Webtoons","Webtoon"],
+    'static.recommendations': ["Recomendaciones","Rekomendasi"],
+    'static.ranking': ["Clasificación","Peringkat"],
+    'static.newWorks': ["Novedades","Karya baru"],
+    'static.latest': ["Recientes","Terbaru"],
+    'static.completed': ["Finalizadas","Tamat"],
+    'static.discover': ["Explorar","Jelajahi"],
+    'static.library': ["Mi biblioteca","Perpustakaan saya"],
+    'static.favorites': ["Favoritos","Favorit"],
+    'static.following': ["Siguiendo","Mengikuti"],
+    'static.sliceOfLife': ["Vida cotidiana","Kehidupan sehari-hari"],
+    'static.adventure': ["Aventura","Petualangan"],
+    'static.mystery': ["Misterio","Misteri"],
+    'static.readHistory': ["Leídas","Sudah dibaca"],
+    'static.readEpisode': ["Episodio {number} · {progress}% leído","Episode {number} · {progress}% dibaca"],
+    'static.romance': ["Romance","Romansa"],
+    'static.fantasy': ["Fantasía","Fantasi"],
+    'static.horror': ["Terror","Horor"],
+    'static.search': ["Buscar","Cari"],
+    'static.workSearch': ["Buscar obras","Cari karya"],
+    'static.searchByTitleOrAuthor': ["Título, autor o palabra clave","Judul, penulis, atau kata kunci"],
+    'static.login': ["Iniciar sesión","Masuk"],
+    'static.readerNav': ["Navegación","Navigasi pembaca"],
+    'static.mobileNav': ["Menú móvil","Menu seluler"],
+    'static.continueReading': ["Seguir leyendo","Lanjutkan membaca"],
+    'static.loadingWork': ["Cargando obra…","Memuat karya…"],
+    'static.exploreAll': ["Explorar todas las obras","Jelajahi semua karya"],
+    'static.editorsPicks': ["Selección editorial","Pilihan editor"],
+    'static.latestNovels': ["Últimas novelas","Novel terbaru"],
+    'static.latestWebtoons': ["Últimos webtoons","Webtoon terbaru"],
+    'static.allNovels': ["Todas las novelas","Semua novel"],
+    'static.allWebtoons': ["Todos los webtoons","Semua webtoon"],
+    'static.loadingCatalog': ["Cargando catálogo…","Memuat katalog…"],
+    'static.popularWeek': ["Populares esta semana","Populer minggu ini"],
+    'static.genre': ["Género","Genre"],
+    'static.all': ["Todas","Semua"],
+    'static.allAges': ["Para todos los públicos","Semua umur"],
+    'static.ongoing': ["En curso","Sedang berlangsung"],
+    'static.viewAll': ["Ver todo","Lihat semua"],
+    'static.clearFilters': ["Quitar filtros","Hapus filter"],
+    'static.backToList': ["Volver a la lista","Kembali ke daftar"],
+    'static.detail': ["Detalles","Detail"],
+    'static.loadingAuthor': ["Cargando autor…","Memuat penulis…"],
+    'static.synopsis': ["Sinopsis","Sinopsis"],
+    'static.loadingEpisodes': ["Cargando episodios…","Memuat episode…"],
+    'static.addFavorite': ["Añadir a favoritos","Tambahkan ke favorit"],
+    'static.removeFavorite': ["Quitar de favoritos","Hapus dari favorit"],
+    'static.followAuthor': ["Seguir al autor","Ikuti penulis"],
+    'static.unfollowAuthor': ["Dejar de seguir","Berhenti mengikuti"],
+    'static.publishedEpisodes': ["Episodios publicados","Episode terbit"],
+    'static.shareWork': ["Compartir obra","Bagikan karya"],
+    'static.copyWorkLink': ["Copiar enlace","Salin tautan"],
+    'static.workLinkCopied': ["Enlace copiado","Tautan disalin"],
+    'static.backToWork': ["Volver a la obra","Kembali ke karya"],
+    'static.episodeList': ["Episodios","Daftar episode"],
+    'static.readingSettings': ["Preferencias de lectura","Pengaturan membaca"],
+    'static.episodeNav': ["Navegación entre episodios","Navigasi episode"],
+    'static.previousEpisode': ["Episodio anterior","Episode sebelumnya"],
+    'static.nextEpisode': ["Siguiente episodio","Episode berikutnya"],
+    'static.comments': ["Comentarios","Komentar"],
+    'static.closeReadingSettings': ["Cerrar preferencias","Tutup pengaturan"],
+    'static.readingTheme': ["Tema de lectura","Tema baca"],
+    'static.dark': ["Oscuro","Gelap"],
+    'static.oled': ["Negro","Hitam"],
+    'static.sepia': ["Sepia","Sepia"],
+    'static.white': ["Blanco","Putih"],
+    'static.textFont': ["Tipografía","Jenis huruf"],
+    'static.serif': ["Con remates","Serif"],
+    'static.sans': ["Sin remates","Sans serif"],
+    'static.textSize': ["Tamaño de letra","Ukuran huruf"],
+    'static.smaller': ["Reducir","Perkecil"],
+    'static.larger': ["Ampliar","Perbesar"],
+    'static.lineSpacing': ["Interlineado","Jarak baris"],
+    'static.lineNarrow': ["Estrecho","Rapat"],
+    'static.lineNormal': ["Normal","Normal"],
+    'static.lineWide': ["Amplio","Lebar"],
+    'static.textMargins': ["Márgenes","Margin"],
+    'static.marginFull': ["Ancho completo","Lebar penuh"],
+    'static.marginNormal': ["Normal","Normal"],
+    'static.marginWide': ["Amplios","Lebar"],
+    'static.paragraphGap': ["Espacio entre párrafos","Jarak paragraf"],
+    'static.gapTight': ["Reducido","Rapat"],
+    'static.gapNormal': ["Normal","Normal"],
+    'static.gapWide': ["Amplio","Lebar"],
+    'static.loginAndSignup': ["Iniciar sesión o registrarse","Masuk atau daftar"],
+    'static.readerSignup': ["Registro de lector","Daftar pembaca"],
+    'static.authorSignup': ["Registro de autor","Daftar penulis"],
+    'static.email': ["Correo electrónico","Email"],
+    'static.password': ["Contraseña","Kata sandi"],
+    'static.nickname': ["Apodo","Nama panggilan"],
+    'static.myAccount': ["Mi cuenta","Akun saya"],
+    'static.topUp': ["Recargar","Isi saldo"],
+    'static.homePricingSummary': ["Miembros: episodios 1 y 2 gratis · Desde el 3 con puntos","Anggota: episode 1–2 gratis · Mulai episode 3 pakai poin"],
+    'static.episodePricingNotice': ["Precio por episodio","Harga episode"],
+    'static.episodePricingIntro': ["Los miembros leen gratis los dos primeros episodios de cada novela o webtoon. Desde el tercero, cada episodio se desbloquea con puntos.","Anggota dapat membaca dua episode pertama tiap novel atau webtoon secara gratis. Mulai episode ketiga, gunakan poin untuk membuka tiap episode."],
+    '본문 언어': ["Idioma de lectura","Bahasa bacaan"],
+    '번역 언어': ["Idioma de traducción","Bahasa terjemahan"],
+    '번역문으로 전환': ["Leer traducción","Baca terjemahan"],
+    '번역을 불러오는 중입니다.': ["Cargando traducción…","Memuat terjemahan…"],
+    '번역을 불러오지 못해 원문을 표시합니다.': ["No se pudo cargar la traducción. Se muestra el original.","Terjemahan gagal dimuat. Teks asli ditampilkan."],
+    '원문 · {language}': ["Original · {language}","Asli · {language}"],
+    '모든 번역 언어': ["Todos los idiomas","Semua bahasa"],
+    '작품을 찾을 수 없습니다.': ["No se encontró la obra.","Karya tidak ditemukan."],
+    '이메일을 입력해주세요.': ["Escribe tu correo electrónico.","Masukkan email Anda."],
+    '회원 무료': ["Gratis para miembros","Gratis untuk anggota"],
+    '포인트 열람': ["Leer con puntos","Baca dengan poin"],
+    '저장': ["Guardar","Simpan"],
+    '취소': ["Cancelar","Batal"],
+    '닫기': ["Cerrar","Tutup"]
+  };
+  function extra(key) {
+    const column = current === 'es' ? 0 : current === 'id' ? 1 : -1;
+    return column < 0 ? undefined : owned(readingCopy, key)?.[column];
+  }
+
   function t(key, values = {}) {
     const catalogs = [window.ReaderStaticMessages, window.ReaderFeatureMessages, window.ReaderShellMessages];
     const translation = locale => catalogs.map(catalog => owned(owned(catalog, locale), key))
       .find(entry => typeof entry === 'string');
-    const text = (current === 'ar' ? owned(window.ReaderArabicMessages, key) : translation(current))
+    const text = extra(key) ?? (current === 'ar' ? owned(window.ReaderArabicMessages, key) : translation(current))
       ?? (window.GlobalUI?.has(key) ? window.GlobalUI.text(key) : undefined)
       ?? translation(defaultLocale);
     return (text ?? String(key)).replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g,
@@ -133,7 +257,7 @@
   const language = code => owned(languageNames, code) ?? '';
 
   window.ReaderI18n = Object.freeze({
-    locales, locale: () => current, setLocale, apply, t, text, language, syncDocumentLanguage,
+    locales, locale: () => current, setLocale, extra, apply, t, text, language, syncDocumentLanguage,
     number: (value, options) => new Intl.NumberFormat(current, options).format(value),
     work: item => display(workKey(item), item),
     episode: (workId, item) => display(episodeKey(workId, item), item),

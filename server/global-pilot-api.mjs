@@ -31,7 +31,7 @@ export async function globalPilot({request,url,env,actor,db,readBody,fail}){
   const data=write?await readBody(request):null;
   if(write){
    if(data?.action==='source'){
-    if(!exact(data,['action','locale'])||!['ko',...NOVEL_TRANSLATION_LOCALES].includes(data.locale))invalid();
+    if(!exact(data,['action','locale'])||!NOVEL_TRANSLATION_LOCALES.includes(data.locale))invalid();
    }else{
     const fields=['action','episodeId','versionId'];
     if(data?.action==='previous'&&NOVEL_TRANSLATION_LOCALES.includes(data.locale))fields.push('locale');

@@ -11,7 +11,7 @@ export function publicCard(request,env) {
   if (seo) {
     if (env.PUBLIC_SEARCH_ENABLED!=='true' || env.NOVEL_TRANSLATION_V2_ENABLED==='true') return null;
   } else if (url.pathname!=='/api/v2/catalog' || q.get('action')!=='work' ||
-             !['en','ko','ja','zh-Hans','ar'].includes(locale) ||
+             !['en','ko','ja','zh-Hans','ar','es','id'].includes(locale) ||
              readerMetadataLocalizationEnabled(env,locale)) return null;
   const allowed=seo?['workId']:['action','workId','locale'];
   for (const key of q.keys()) if (!allowed.includes(key) || q.getAll(key).length!==1) return null;

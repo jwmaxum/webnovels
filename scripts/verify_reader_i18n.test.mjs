@@ -5,7 +5,8 @@ import {readFileSync} from 'node:fs';
 import {parse} from 'parse5';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-const languages = ['en','ko','ja','zh-Hans','ar'];
+const catalogLanguages = ['en','ko','ja','zh-Hans','ar'];
+const languages = [...catalogLanguages, 'es', 'id'];
 const scripts = ['reader-static-messages','reader-feature-messages','reader-shell-messages','reader-arabic-messages','reader-i18n'];
 
 function element(attributes = {}) {
@@ -56,7 +57,7 @@ test('all static reader bindings have five strings, preserve child controls and 
   }
   visit(markup);
   assert(keys.size > 120);
-  for (const key of keys) for (const language of languages) {
+  for (const key of keys) for (const language of catalogLanguages) {
     const catalog = language === 'ar' ? context.ReaderArabicMessages : context.ReaderStaticMessages[language];
     assert.equal(typeof catalog[key], 'string', `${language}: ${key}`);
   }
@@ -83,6 +84,18 @@ test('language change updates both controls and accessible text while preserving
   }
   assert.equal(f.api.setLocale('en<script>'),false);
   assert.deepEqual(f.writes,languages.map(locale=>['webnovels_reader_locale',locale]));
+});
+
+test('GT-01 localizes reader navigation and falls back to English for missing keys',()=>{
+  for(const [tag,lang,home,body] of [['es-MX','es','Inicio','Idioma de lectura'],['id-ID','id','Beranda','Bahasa bacaan']]){
+    const f=fixture('auto',{languages:[tag]});
+    assert.equal(f.api.locale(),lang);
+    assert.equal(f.api.t('static.home'),home);
+    assert.equal(f.api.t('본문 언어'),body);
+    assert.equal(f.api.t('static.walletEvm'),f.context.ReaderStaticMessages.en['static.walletEvm']);
+    assert.equal(f.document.documentElement.dir,'ltr');
+    assert.equal(f.api.language(lang),lang==='es'?'Español':'Bahasa Indonesia');
+  }
 });
 
 test('device locale uses preference order, regional variants and English fallback', () => {

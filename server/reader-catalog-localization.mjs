@@ -1,4 +1,4 @@
-const locales = new Set(['en', 'ko', 'ja', 'zh-Hans', 'ar']);
+const locales = new Set(['en', 'ko', 'ja', 'zh-Hans', 'ar', 'es', 'id']);
 // Arabic is a reader interface locale; approved catalog metadata has its own rollout.
 const translatedLocales = new Set(['en', 'ja', 'zh-Hans']);
 const validId = value => typeof value === 'string' && /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;

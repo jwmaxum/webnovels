@@ -39,6 +39,7 @@ before(async()=>{
  for(let i=0;i<2;i++)await db.exec(await read('database/launch/082_pin_pilot_source.sql'));
  await db.exec(await read('database/authoring/032_reader_catalog_localization.sql'));
  for(let i=0;i<2;i++)await db.exec(await read('database/launch/086_translation_review.sql'));
+ for(let i=0;i<2;i++)await db.exec(await read('database/launch/114_global_translation_languages.sql'));
  await db.exec(`
   insert into works(id,author_id,status,rating,title,description,genre,published_at)
    values(31,1,'PUBLISHED','ALL','시범 작품','공개 소개',array['판타지'],now()-interval '1 day');
@@ -98,6 +99,25 @@ test('requires exact owner, device consent, current free source and budget',asyn
  assert.deepEqual(await publicRows(),[]);
 });
 
+test('GT-01 adds Spanish and Indonesian drafts, never returns a source-language job or an unapproved text',async()=>{
+ await db.exec('begin');
+ try{
+  await db.exec('update authoring.novel_translation_settings set enabled=true,character_limit=500');
+  const api=caller();
+  await assert.rejects(api('detail',{...episode,locale:'ko'}),{code:'TRANSLATION_INVALID_REQUEST'});
+  for(const locale of ['es','id']){
+   const target={...episode,locale};
+   const segments=locale==='es'?['Título','Inicio','Diálogo','Fin']:['Judul','Awal','Dialog','Akhir'];
+   await submit(api,target,segments);
+   const {job}=await api('detail',target);
+   assert.equal(job.state,'DRAFT');
+   assert.deepEqual(await publicRows('311',locale),locale==='es'?[]:[{locale:'es',segments:null}]);
+   await api('approve',{...target,versionId:version,revision:job.revision,segments,reviewed:true});
+   assert.deepEqual((await publicRows('311',locale)).find(x=>x.locale===locale).segments,segments);
+  }
+ }finally{await db.exec('rollback');}
+});
+
 test('reserves once across concurrent calls, reviews exact revision and serves only approved current head',async()=>{
  await db.exec('update authoring.novel_translation_settings set enabled=true,character_limit=500');
  const api=caller();
@@ -137,7 +157,7 @@ test('reserves once across concurrent calls, reviews exact revision and serves o
  assert.equal((await catalog())[0].localizedTitle,'رواية');
  assert.equal((await manage(reader)).status,403);
  const report=await manage(admin);
- assert.equal(report.items.length,4);
+ assert.deepEqual(report.items.map(i=>i.locale).sort(),['ar','en','es','id','ja','zh-Hans']);
  const approved=report.items.find(r=>r.locale==='ar');
  assert.equal(approved.live,true);
  const hold={jobId:approved.jobId,requestId:crypto.randomUUID(),held:true,reason:'Check names'};
@@ -220,6 +240,34 @@ test('invalid submissions roll back quota, valid local submissions never call a 
  assert.equal(await used(),before);
  await submit(api,selection);
  assert.ok(await used()>before);assert.equal(calls,0);assert.deepEqual(await publicRows(),[]);
+});
+
+test('GT-02 report isolates raw model output, checks version and rejects missing segments',async()=>{
+ const {review}=await import('./review_device_translations.mjs');
+ const source={src:'ko',source:['A','B'],number:1,workId:'32',versionId:'v'};
+ const raw=(model,locale)=>({model,locale,seconds:1,versionId:'v',segments:['<script>','text']});
+ const draft=Object.fromEntries(['ja','en','zh-Hans','es','id','ar'].map(l=>[l,['C','D']]));
+ const result=review(source,raw,draft);
+ assert.equal(result.stats.length,12);
+ assert(!result.html.includes('<script>'));assert(result.html.includes('&lt;script&gt;'));
+ assert.match(result.html,/lang="ar" dir="rtl"/);
+ assert.equal(result.pack.translations.es[1],'D');
+ assert(!('source' in result.pack));
+ assert.throws(()=>review(source,(m,l)=>({...raw(m,l),versionId:'old'})));
+ assert.throws(()=>review(source,raw,{...draft,ja:['C']}));
+});
+
+test('GT-02 local draft import checks the exact source version, consent, language and every segment',async()=>{
+ const context={window:{}};
+ vm.runInNewContext((await read('public/js/creator/creator-novel-translations.js')).replace('window.CreatorNovelTranslations=', 'window.parsePack=localDraft;window.CreatorNovelTranslations='),context);
+ const input={workId:'31',episodeId:'311',versionId:version,consentRevision:1,glossaryVersion:2,src:'ko'};
+ const pack={...input,format:'webnovels-device-v1',translations:{es:['Lluvia','Una carta'],id:['Hujan','Surat']}};
+ const load=(p,locale='es')=>context.window.parsePack(JSON.stringify(p),{...input,locale},['A','B']);
+ assert.equal(load(pack)[1],'Una carta');
+ assert.equal(load(pack,'id')[0],'Hujan');
+ assert.equal(load(pack,'ar'),null);
+ for(const k of Object.keys(input))assert.equal(load({...pack,[k]:null}),null);
+ for(const es of [[],['A',''],['<img>','B'],['A','B','C'],[1,'B']])assert.equal(load({...pack,translations:{es}}),null);
 });
 
 test('reader switches body language at the same paragraph and keeps original comment anchors',async()=>{
@@ -322,7 +370,7 @@ test('BX-05 work language links only target approved episodes, follow locale and
  assert.match(panel.children[0].textContent,/한국어/);
  assert.equal(a.line.children.length,2);assert.equal(a.line.children[1].href,'/read/32/1#translation=ar');
  assert.equal(b.line.children[0].textContent,'Original only');
- for(locale of ['ko','ja','zh-Hans','ar','en','fr']){
+ for(locale of ['ko','ja','zh-Hans','ar','en','es','id','fr']){
   events['reader:localechange']();assert.equal(b.line.children[0].textContent,tools.t('none'));
   for(const k of ['queue','restart','CHANGED','LIVE','previous','verify'])assert.notEqual(tools.t(k),k);
  }
@@ -330,6 +378,23 @@ test('BX-05 work language links only target approved episodes, follow locale and
  context.fetch=async()=>({ok:true,json:async()=>({source:'ko',items:[]})});
  await tools.reader('32',()=>true);assert.equal(a.line.removed,true);
  assert.equal(panel.children[1].textContent,'Original only');
+});
+
+test('GT-01 keeps the declared source on selection, offers six different targets',async()=>{
+ for(const locale of ['es','id']){
+  await db.exec('begin');
+  try{
+   await db.exec('update authoring.novel_translation_works set selected=false where work_id=31');
+   const review=async data=>(await db.query('select public.author_translation_review($1,31,false,$2) r',[admin,data])).rows[0].r;
+   assert.equal((await review({action:'source',locale})).source,locale);
+   await db.exec('update authoring.novel_translation_works set selected=true where work_id=31');
+   assert.equal((await review(null)).source,locale);
+   const targets=(await db.query('select distinct locale from authoring.pilot_progress(false) where work_id=31')).rows;
+   assert.equal(targets.length,6);
+   assert(targets.some(x=>x.locale==='ko'));
+   assert(!targets.some(x=>x.locale===locale));
+  }finally{await db.exec('rollback');}
+ }
 });
 
 test('BX-05 authors can fill unknown source once, never overwrite a published label or access another author',async()=>{

@@ -1,7 +1,7 @@
 // Only bind interface copy. Never send page text to a translation service.
 (() => {
   'use strict';
-  const columns = {ko:0,en:1,ja:2,'zh-Hans':3,ar:4};
+  const columns = {ko:0,en:1,ja:2,'zh-Hans':3,ar:4,es:1,id:1};
   const rows = new Map(window.GlobalMessages.map(row => [row[0],row]));
   // Reuse existing reader copy only when every language has a reviewed entry.
   for(const catalog of [window.ReaderStaticMessages,window.ReaderShellMessages,window.ReaderFeatureMessages]){
@@ -23,7 +23,7 @@
   }
   const locale = () => window.ReaderI18n?.locale() || 'en';
   const text = (source,values) => {
-    const template=rows.get(source)?.[columns[locale()]] ?? source;
+    const template=window.ReaderI18n?.extra?.(source) ?? rows.get(source)?.[columns[locale()]] ?? source;
     return values ? template.replace(/\{(\w+)\}/g,(match,key)=>Object.hasOwn(values,key)
       ? (locale()==='ar'?'\u2068'+values[key]+'\u2069':String(values[key])) : match) : template;
   };

@@ -1547,12 +1547,12 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
   // 4. 웹툰 vs 웹소설 분기 렌더링
   const textBodyEl = document.getElementById('readerBody');
   const webtoonViewerEl = document.getElementById('readerWebtoonViewer');
-  if(!translationLocales.length&&window.WorkLanguages){
+  if(window.WorkLanguages){
     window.WorkLanguages.lookup(work.id).then(({source})=>{
       if(!valid())return;
       declaredSource=Object.hasOwn(window.WorkLanguages.names,source)?source:null;
       const lang=declaredSource||work.originalLanguage||work.localization?.sourceLocale;
-      if(textBodyEl){textBodyEl.lang=lang||'und';textBodyEl.dir=lang==='ar'?'rtl':lang?'ltr':'auto';}
+      if(textBodyEl&&!translationLocales.length){textBodyEl.lang=lang||'und';textBodyEl.dir=lang==='ar'?'rtl':lang?'ltr':'auto';}
       updateTitles(work,ep);
     }).catch(()=>{});
   }
@@ -1595,6 +1595,7 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
         const user=window.WebNovelsAuth?.getActor()?.userId;
         window.ReaderContent.mountTranslation?.({panel:document.getElementById('readerNovelTranslation'),body:textBodyEl,
           heading:document.getElementById('readerHeading'),original,locales:translationLocales,
+          sourceLanguage:()=>declaredSource||work.originalLanguage||work.localization?.sourceLocale,
           load:async locale=>(await loadContent(locale)).episode,onParagraph,
           isCurrent:()=>valid()&&window.WebNovelsAuth?.getActor()?.userId===user});
       }
