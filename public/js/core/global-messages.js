@@ -1,5 +1,9 @@
 // Fixed interface copy: Korean source, English, Japanese, Simplified Chinese, Arabic.
 window.GlobalMessages = [
+  ["표지를 저장하고 있습니다.","Saving cover…","表紙を保存しています…","正在保存封面…","جارٍ حفظ الغلاف…"],
+  ["표지 저장 결과를 확인하지 못했습니다. 같은 파일로 다시 시도해주세요.","We couldn’t confirm the save. Retry with the same file.","保存結果を確認できませんでした。同じファイルで再試行してください。","无法确认是否保存成功。请使用同一文件重试。","تعذر تأكيد حفظ الغلاف. أعد المحاولة بالملف نفسه."],
+  ["표지를 변환하지 못했습니다. JPEG 또는 PNG 파일로 다시 시도해주세요.","Couldn’t process the cover. Try a JPEG or PNG file.","表紙を変換できませんでした。JPEG または PNG で再試行してください。","无法处理封面。请使用 JPEG 或 PNG 文件重试。","تعذرت معالجة الغلاف. أعد المحاولة بملف JPEG أو PNG."],
+  ["파일 이름을 짧게 변경한 뒤 다시 선택해주세요.","Shorten the file name and select it again.","ファイル名を短くして再度選択してください。","请缩短文件名并重新选择。","اختصر اسم الملف وحدده مجددًا."],
   ["첫 표지는 저장하면 바로 등록됩니다.","Your first cover is applied as soon as you save it.","最初の表紙は保存するとすぐに反映されます。","首次上传的封面保存后立即生效。","يُعتمد الغلاف الأول فور حفظه."],
   ["새 표지는 관리자 승인 후 기존 표지를 대체합니다.","Your new cover replaces the current one after admin approval.","新しい表紙は管理者の承認後に現在の表紙と差し替えられます。","管理员批准后，新封面将替换当前封面。","يحل الغلاف الجديد محل الغلاف الحالي بعد موافقة الإدارة."],
   ["검토 알림","Review alerts","審査通知","审核通知","إشعارات المراجعة"],

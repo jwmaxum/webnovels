@@ -4,7 +4,7 @@ function setup(){
  const elements=new Map(),saved=new Map(),calls=[],nav=['import','cover','export'].map(fileSection=>({dataset:{fileSection},setAttribute(k,v){this[k]=v;}}));let uid='u',id=0;
  function element(tag='div'){return {tag,children:[],value:'',textContent:'',disabled:false,checked:false,style:{},append(...items){this.children.push(...items);},replaceChildren(){this.children=[];this.textContent='';},setAttribute(){},click(){calls.push({download:this.download});},getContext:()=>({clearRect(){},fillRect(){},drawImage(bitmap){calls.push({bitmap});}})};}
  const get=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
- const c={WEBNOVELS_CONFIG:{authorFilesEnabled:true,authorRecoveryEnabled:true},fflate,DOMParser,TextDecoder,TextEncoder,btoa,Blob,URL,Uint8Array,crypto:{randomUUID:()=>String(++id)},setTimeout(){},
+ const c={WEBNOVELS_CONFIG:{authorFilesEnabled:true,authorRecoveryEnabled:true},fflate,DOMParser,TextDecoder,TextEncoder,btoa,atob,Blob,AbortSignal,URL,Uint8Array,crypto:{randomUUID:()=>String(++id)},setTimeout(){},
   document:{readyState:'complete',getElementById:get,createElement:element,createTextNode:text=>({text}),querySelectorAll:()=>nav},openModal(){},closeModal(){},confirm:()=>true,
   DraftStore:{saveFileJob:async j=>saved.set(j.key,structuredClone(j)),fileJobs:async(u,w)=>[...saved.values()].filter(j=>j.userId===u&&j.workId===w)},
   WebNovelsAuth:{getActor:()=>uid?{userId:uid,author:{id:1,status:'APPROVED'}}:null,api:async(path,options)=>{calls.push({path,options});if(path.startsWith('/api/v2/creator/works/'))return {work:{id:'10',title:'작품',version:'1'}};if(path.includes('/import?'))return {draft:{id:'imported'}};return {files:[]};}},
@@ -28,10 +28,51 @@ test('an author restores the declined original for recropping without uploading 
  assert.match(get('creatorFilesMessage').textContent,/Crop again/);assert.equal(get('creatorCoverSave').disabled,false);
  assert.ok(paths.includes('/api/v2/creator/works/10?review=old'));
  const submissions=[];
- c.WebNovelsAuth.api=async(path,opts)=>{if(path.includes('/files/cover?'))submissions.push(JSON.parse(opts.body));return {reviewRequired:true,changeId:'new'};};
+ c.WebNovelsAuth.api=async(path,opts)=>{if(path.includes('/files/cover?'))submissions.push(opts.headers);return {reviewRequired:true,changeId:'new'};};
  get('creatorCoverCanvas').toBlob=done=>done(new Blob(['cropped']));
  await get('creatorCoverSave').onclick();
- assert.equal(submissions[0].reviewOf,'old');
+ assert.equal(submissions[0]['X-Review-Of'],'old');
+});
+
+test('a queued base64 cover can resume as binary without changing the id, version or crop',async()=>{
+ const {c,get,saved}=setup(),writes=[];
+ const prev=c.WebNovelsAuth.api;
+ c.WebNovelsAuth.api=async(path,options)=>{
+  if(!path.includes('/files/cover?'))return prev(path,options);
+  writes.push(options);return {reviewRequired:true,changeId:'replacement'};
+ };
+ const savedJob={key:'u:old',workId:'10',userId:'u',requestId:'old',kind:'cover',state:'ERROR',confirmed:true,locked:true,filename:'retry.png',
+  payload:{filename:'retry.png',version:'1',bytes:btoa('saved'),cropped:btoa('crop')}};
+ saved.set(savedJob.key,savedJob);
+ await c.CreatorFiles.open('10',{section:'cover'});
+ const retry=get('creatorImportList').children[0].children.find(node=>node.textContent.includes('재시도'));
+ await retry.onclick();
+ assert.equal(writes[0].headers['Idempotency-Key'],'old');
+ assert.equal(writes[0].headers['X-Work-Version'],'1');
+ assert.equal(await writes[0].body.text(),'savedcrop');
+ assert.equal(saved.get(savedJob.key).state,'IN_REVIEW');
+});
+test('a failed save followed by a different crop starts a new request and retains the previous job',async()=>{
+ const {c,get,saved}=setup(),keys=[];
+ const prev=c.WebNovelsAuth.api;
+ c.CreatorFileImage={dimensions(){}};c.createImageBitmap=async()=>({width:600,height:900,close(){}});
+ c.WebNovelsAuth.api=async(path,options)=>{
+  if(!path.includes('/files/cover?'))return prev(path,options);
+  keys.push(options.headers['Idempotency-Key']);
+  assert.ok(get('creatorCoverX').disabled);
+  if(keys.length===1)throw new TypeError('Connection lost');
+  return {coverFileId:'one',version:'2'};
+ };
+ get('creatorCoverCanvas').toBlob=done=>done(new Blob(['crop'+get('creatorCoverX').value]));
+ await c.CreatorFiles.open('10',{section:'cover'});
+ await get('creatorCoverInput').onchange({target:{files:[file('new.png','raw')]}});
+ await get('creatorCoverSave').onclick();
+ assert.match(get('creatorFilesMessage').textContent,/저장 결과/);
+ assert.equal(get('creatorCoverX').disabled,false);
+ get('creatorCoverX').value='80';get('creatorCoverX').oninput();
+ await get('creatorCoverSave').onclick();
+ assert.notEqual(keys[0],keys[1]);assert.equal(saved.size,2);
+ assert.deepEqual([...saved.values()].map(j=>j.state),['ERROR','COMMITTED']);
 });
 
 for (const reviewed of [false, true]) {
@@ -42,7 +83,7 @@ for (const reviewed of [false, true]) {
   c.WebNovelsAuth.api=async(path,options)=>{
    if(path.includes('/works/'))return {work:{id:'10',version:'7',hasPublicationHistory:!reviewed,cover_image:reviewed?'/covers/previous.jpg':'/images/cover-placeholder.png?v=1'},changeRequests:changes};
    if(path.includes('/files/cover?')){
-    writes.push(JSON.parse(options.body));
+    writes.push(options);
     return reviewed?{reviewRequired:true,changeId:'change-1'}:{coverFileId:'file-1',version:'8'};
    }
    return previous(path,options);
@@ -56,7 +97,11 @@ for (const reviewed of [false, true]) {
   assert.equal(get('creatorCoverSave').textContent,reviewed?'표지 변경 검토 요청':'표지 저장');
   await get('creatorCoverInput').onchange({target:{files:[file('cover.png','original')]}});
   await Promise.all([get('creatorCoverSave').onclick(),get('creatorCoverSave').onclick()]);
-  assert.equal(writes.length,1);assert.equal(writes[0].version,'7');
+  assert.equal(writes.length,1);assert.equal(writes[0].headers['X-Work-Version'],'7');
+  assert.equal(writes[0].headers['Content-Type'],'application/octet-stream');
+  assert.equal(writes[0].headers['X-Original-Size'],'8');
+  assert.equal(await writes[0].body.text(),'originalcropped');
+  assert.ok(writes[0].signal);
   assert.equal([...saved.values()][0].state,reviewed?'IN_REVIEW':'COMMITTED');
   assert.equal(get('creatorCoverSave').disabled,true);
   assert.equal(get('creatorCoverSave').textContent,'표지 변경 검토 요청');
@@ -79,6 +124,28 @@ for (const reviewed of [false, true]) {
   }
  });
 }
+
+test('failed first cover can be retried from Save with the same upload key, including on a published work',async()=>{
+ const {c,get,saved}=setup(),writes=[];
+ c.CreatorFileImage={dimensions(){}};c.createImageBitmap=async()=>({width:600,height:900,close(){}});
+ c.WebNovelsAuth.api=async(path,options)=>{
+  if(path.includes('/works/'))return {work:{id:'45',version:'6',hasRegisteredCover:false,hasPublicationHistory:true}};
+  if(path.includes('/files/cover?')){
+   writes.push(options);if(writes.length===1)throw Error('AUTH_UNAVAILABLE');
+   return {coverFileId:'one',version:'7'};
+  }
+  return {files:[]};
+ };
+ get('creatorCoverCanvas').toBlob=done=>done(new Blob(['crop']));
+ await c.CreatorFiles.open('45',{section:'cover'});
+ await get('creatorCoverInput').onchange({target:{files:[file('새 표지.png','data')]}});
+ await get('creatorCoverSave').onclick();
+ assert.equal(get('creatorCoverSave').disabled,false);
+ await get('creatorCoverSave').onclick();
+ assert.equal(writes.length,2);assert.equal(writes[0].headers['Idempotency-Key'],writes[1].headers['Idempotency-Key']);
+ assert.equal(saved.size,1);assert.equal([...saved.values()][0].state,'COMMITTED');
+ assert.match(get('creatorFilesMessage').textContent,/반영했습니다/);
+});
 
 test('cover shortcut opens only the cover section; switching tools preserves import jobs without executing them',async()=>{
  const s=setup();await s.c.CreatorFiles.open('10');await s.get('creatorFileInput').onchange({target:{files:[file('원고.txt','보존할 내용')]}});

@@ -14,12 +14,53 @@ function setup({denied=false,failedUpload=false,committed=false,review=false}={}
   if(path.includes('/sign/'))return Response.json({signedURL:'/object/sign/'+file.bucket+'/'+file.key+'?token=test'});
   if(init.method==='POST'){if(failedUpload)return new Response('',{status:503});if(objects.has(path))return new Response('',{status:409});objects.set(path,init.body);return Response.json({});}
   return objects.has(path)?new Response(objects.get(path)):new Response('',{status:404});};
- const run=(action='import',{body=payload,bindings=env,method='POST',origin='https://app.test',id='',who={userId:uid,author:{status:'APPROVED'}}}={})=>creatorFileApi({request:new Request('https://app.test/api/v2/creator/files/'+action+(id?'/'+id:'')+'?workId=10',{method,headers:{Origin:origin,'Content-Type':'application/json','Idempotency-Key':key},...(method==='POST'?{body:JSON.stringify(body)}:{})}),env:bindings,actor:async()=>who,db,fetchImpl,base:'https://example.supabase.co',serviceHeaders:{apikey:'server-test'},fail:(status,code)=>{throw Object.assign(Error(code),{status,code});}});
+ const run=(action='import',{body=payload,raw,headers={},bindings=env,method='POST',origin='https://app.test',id='',who={userId:uid,author:{status:'APPROVED'}}}={})=>creatorFileApi({request:new Request('https://app.test/api/v2/creator/files/'+action+(id?'/'+id:'')+'?workId=10',{method,headers:{Origin:origin,'Content-Type':'application/json','Idempotency-Key':key,...headers},...(method==='POST'?{body:raw??JSON.stringify(body)}:{})}),env:bindings,actor:async()=>who,db,fetchImpl,base:'https://example.supabase.co',serviceHeaders:{apikey:'server-test'},fail:(status,code)=>{throw Object.assign(Error(code),{status,code});}});
  return {calls,run,objects};
 }
 test('import validates owner before upload and commits only after durable storage acknowledgement',async()=>{
  const s=setup();assert.equal((await s.run()).draft.id,draft);assert.deepEqual(s.calls.map(c=>c.rpc||'storage'),['authorize','get','prepare','storage','commit']);assert.equal(s.calls[1].body.p_user_id,uid);
  const failure=setup({failedUpload:true});await assert.rejects(failure.run(),e=>e.code==='STORAGE_UPLOAD_FAILED');assert.ok(!failure.calls.some(c=>c.rpc==='commit'));
+});
+
+function binaryCover(size=720000){
+ const png=length=>{
+  const data=Buffer.alloc(length,77);
+  Buffer.from([137,80,78,71,13,10,26,10]).copy(data);data.writeUInt32BE(0x49484452,12);
+  data.writeUInt32BE(600,16);data.writeUInt32BE(900,20);return data;
+ };
+ const original=png(size),crop=png(820000),jpeg=Buffer.from([255,216,255,217]);
+ const raw=Buffer.concat([original,crop]);
+ const headers={'Content-Type':'application/octet-stream','X-Original-Size':String(size),
+   'X-File-Name':encodeURIComponent('첫 표지.png'),'X-Work-Version':'6'};
+ const bindings={...env,AUTHOR_PUBLICATION_REVIEW_ENABLED:'true',IMAGE_PROCESSOR_SHARED_SECRET:'e'.repeat(64),
+   IMAGE_PROCESSOR:{fetch:async req=>{assert.equal(new URL(req.url).pathname,'/cover');assert.deepEqual(Buffer.from(await req.arrayBuffer()),crop);return new Response(jpeg);}}};
+ return {original,crop,jpeg,options:{raw,headers,bindings}};
+}
+test('binary cover preserves original bytes, transforms only crop and uses server review decision',async()=>{
+ const {original,jpeg,options}=binaryCover();
+ for(const review of [false,true]){
+  const s=setup({review});
+  if(review)options.headers['X-Review-Of']=draft;
+  const result=await s.run('cover',options);
+  assert.equal(!!result.reviewRequired,review);
+  assert.deepEqual(s.calls.map(c=>c.rpc||'storage'),['authorize','prepare','storage','storage','commit']);
+  const data=s.calls[1].body.p_data;
+  assert.equal(data.filename,'첫 표지.png');assert.equal(data.version,'6');assert.equal(data.kind,'COVER');
+  assert.deepEqual(Buffer.from(s.calls[2].body),original);assert.deepEqual(Buffer.from(s.calls[3].body),jpeg);
+  assert.deepEqual(s.calls.at(-1).body.p_data,review?{reviewOf:draft}:{});
+ }
+});
+test('binary cover rejects invalid boundaries, filenames, review references and unauthorized writes',async()=>{
+ const {options}=binaryCover(150),s=setup();
+ for(const h of [{'X-Original-Size':'0'},{'X-Original-Size':'4194305'},{'X-Original-Size':'1e1'},{'X-Original-Size':'900000'},
+    {'X-Work-Version':'0'},{'X-File-Name':'a%2Fb.png'},{'X-File-Name':'%zz'},{'X-Review-Of':'not-a-uuid'}]){
+  await assert.rejects(s.run('cover',{...options,headers:{...options.headers,...h}}),e=>[400,413].includes(e.status));
+ }
+ await assert.rejects(s.run('cover',{...options,raw:Buffer.alloc(2097303)}),{status:413});
+ await assert.rejects(s.run('cover',{...options,origin:'https://other.test'}),{status:403});
+ await assert.rejects(s.run('import',options),{status:415});
+ await assert.rejects(setup({denied:true}).run('cover',options),{status:404});
+ assert.ok(s.calls.every(call=>call.rpc==='authorize'));
 });
 test('HWPX server checks the bounded private package and retains immutable original bytes after ownership',async()=>{
  const bytes=hwpx(),body={...payload,filename:'한글.hwpx',bytes:Buffer.from(bytes).toString('base64')},s=setup();await s.run('import',{body});

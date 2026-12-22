@@ -41,7 +41,9 @@
 
 - [fflate](https://github.com/101arrowz/fflate) **0.8.3**, MIT: 브라우저/Node에서 ZIP 스트림 및 ZIP 내보내기에 사용한다. 브라우저 배포본과 LICENSE는 `public/vendor/fflate/`에 고정 복사했다. CDN 실행 의존성은 없다.
 - [xmldom](https://github.com/xmldom/xmldom) **0.9.12**, MIT: Node 테스트에서 실제 XML 파싱을 위한 devDependency다. 브라우저/서버 운영 변환 경로에는 포함하지 않는다.
-- 표지 서버 재인코딩은 [Cloudflare Images binding](https://developers.cloudflare.com/images/optimization/binding/)의 `input(stream).transform(...).output({format:'image/jpeg'})`를 사용한다. `env.IMAGES`가 없으면 503으로 중단한다. 클라이언트 Canvas 결과만 신뢰해 공개하는 fallback은 없다.
+- 표지 재인코딩은 [Cloudflare Images binding](https://developers.cloudflare.com/images/optimization/binding/) 또는 Pages의 비공개 `IMAGE_PROCESSOR` 서비스 바인딩이 담당한다. 둘 다 사용할 수 없으면 503으로 중단한다. Canvas 결과를 그대로 공개하지 않는다.
+- 표지는 `application/octet-stream` 본문에 원본과 600×900 잘라낸 이미지를 순서대로 담는다. `X-Original-Size`는 원본 바이트 수, `X-Work-Version`은 작품 버전, `X-File-Name`은 URL 인코딩한 파일명이다. 반려 후 다시 제출할 때만 `X-Review-Of`를 추가한다. 서버는 수신 바이트 수, 두 이미지 규격, 소유권과 버전을 확인한다. 기존 JSON 요청과 기기에 남은 base64 작업도 지원한다.
+- 응답이 끊기면 같은 선택·자르기 상태에서 저장 버튼으로 동일한 요청 ID를 재사용한다. 다른 파일이나 자르기 영역을 선택하면 새 ID를 사용한다. 최초 표지와 기존 표지 교체의 구분은 서버의 `has_registered_cover`와 저장 결과를 따른다.
 - IndexedDB·TextDecoder·DOMParser·Canvas·createImageBitmap·Web Crypto 등 실제 브라우저 지원과 모바일 동작은 실환경 인수 대상이다.
 
 ## 저장·취소·복구

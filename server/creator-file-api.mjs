@@ -11,6 +11,33 @@ async function limited(request,limit,fail){
  while(true){const {value,done}=await reader.read();if(done)break;length+=value.length;if(length>limit){await reader.cancel();fail(413,'FILE_TOO_LARGE');}chunks.push(value);}
  const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return bytes;
 }
+const ORIGINAL_LIMIT=4*1024*1024, CROP_LIMIT=2*1024*1024;
+// Cover body = original bytes followed by the selected crop. Bound streamed bytes
+// independently of all client headers, including Content-Length.
+function coverHeaders(headers,fail){
+ const size=headers.get('X-Original-Size');
+ if(!/^[1-9]\d{0,6}$/.test(size)||Number(size)>ORIGINAL_LIMIT)fail(400,'INVALID_FILE');
+ let filename;
+ try{filename=decodeURIComponent(headers.get('X-File-Name')||'');}catch{fail(400,'INVALID_FILENAME');}
+ if(!filename.trim()||/[\x00-\x1f\x7f/\\]/.test(filename))fail(400,'INVALID_FILENAME');
+ const version=headers.get('X-Work-Version');
+ if(!decimal(version))fail(400,'INVALID_VERSION');
+ return {size:Number(size),body:{filename,version,...(headers.has('X-Review-Of')?{reviewOf:headers.get('X-Review-Of')}:{})}};
+}
+function decode(value,max,fail){
+ if(typeof value!=='string'||value.length>Math.ceil(max/3)*4||!/^[A-Za-z0-9+/]*={0,2}$/.test(value))fail(400,'INVALID_FILE');
+ let bytes;
+ try{
+  if(typeof Uint8Array.fromBase64==='function')bytes=Uint8Array.fromBase64(value);
+  else{
+   const raw=atob(value);
+   bytes=new Uint8Array(raw.length);
+   for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+  }
+ }catch{fail(400,'INVALID_FILE');}
+ if(!bytes.length||bytes.length>max)fail(413,'FILE_TOO_LARGE');
+ return bytes;
+}
 export async function creatorFileApi({request,env,actor,db,fetchImpl,base,serviceHeaders,fail,context}){
  if(env.AUTHOR_FILES_ENABLED!=='true'||env.AUTHOR_DRAFTS_ENABLED!=='true'||env.AUTHOR_WORKS_ENABLED!=='true')fail(503,'AUTHOR_FILES_NOT_ACTIVATED');
  const url=new URL(request.url),match=url.pathname.match(/^\/api\/v2\/creator\/files(?:\/(import|cover|export|read|cancel|public-cover|review-image)(?:\/([^/]+))?)?$/);
@@ -59,16 +86,25 @@ export async function creatorFileApi({request,env,actor,db,fetchImpl,base,servic
  if(request.headers.get('origin')!==url.origin)fail(403,'ORIGIN_REQUIRED');
  if(action==='cancel'&&id)return rpc('cancel');
  if(id)fail(404,'NOT_FOUND');const key=request.headers.get('Idempotency-Key');if(!UUID.test(key||''))fail(400,'IDEMPOTENCY_KEY_REQUIRED');
- if(!request.headers.get('content-type')?.includes('application/json'))fail(415,'JSON_REQUIRED');
- let body;try{body=JSON.parse(new TextDecoder().decode(await limited(request,9000000,fail)));}catch(e){if(e.status)throw e;fail(400,'INVALID_JSON');}
+ const type=request.headers.get('content-type')?.split(';',1)[0].trim().toLowerCase();
+ const binary=action==='cover'&&type==='application/octet-stream'?coverHeaders(request.headers,fail):null;
+ let body=binary?.body;
+ if(!binary){
+  if(type!=='application/json')fail(415,'JSON_REQUIRED');
+  try{body=JSON.parse(new TextDecoder().decode(await limited(request,9000000,fail)));}catch(e){if(e.status)throw e;fail(400,'INVALID_JSON');}
+ }
  const allowed=action==='import'?['filename','bytes','draftId','title','content','order','batchId']:['filename','bytes','cropped','version','reviewOf'];
  if(body && typeof body==='object' && 'reviewOf' in body && (action!=='cover'||env.AUTHOR_PUBLICATION_REVIEW_ENABLED!=='true'
    ||typeof body.reviewOf!=='string'||!UUID.test(body.reviewOf)))fail(400,'INVALID_FIELD');
  if(!body||Array.isArray(body)||Object.keys(body).some(k=>!allowed.includes(k))||typeof body.filename!=='string'||body.filename.length>255)fail(400,'INVALID_FIELD');
- function decode(value,max){if(typeof value!=='string'||value.length>Math.ceil(max/3)*4||!/^[A-Za-z0-9+/]*={0,2}$/.test(value))fail(400,'INVALID_FILE');let bytes;try{bytes=Uint8Array.from(atob(value),c=>c.charCodeAt(0));}catch{fail(400,'INVALID_FILE');}if(!bytes.length||bytes.length>max)fail(413,'FILE_TOO_LARGE');return bytes;}
- const original=decode(body.bytes,action==='import'?2097152:4194304);
- // Verify ownership before any external storage or image processing.
+ // Verify ownership before processing or saving the images.
  await rpc('authorize');
+ let original,cropped;
+ if(binary){
+  const bytes=await limited(request,binary.size+CROP_LIMIT,fail);
+  if(bytes.length<=binary.size)fail(400,'INVALID_FILE');
+  original=bytes.subarray(0,binary.size);cropped=bytes.subarray(binary.size);
+ }else original=decode(body.bytes,action==='import'?2097152:ORIGINAL_LIMIT,fail);
  if(action==='import'){
   const owned=await db('rpc/creator_works',{}, {method:'POST',body:{p_user_id:who.userId,p_action:'get',p_work_id:workId}});
   if(owned?.error)fail([403,404].includes(owned.status)?owned.status:503,owned.error);
@@ -88,7 +124,7 @@ export async function creatorFileApi({request,env,actor,db,fetchImpl,base,servic
  }else{
   if(!decimal(body.version))fail(400,'INVALID_VERSION');
   if(!imageProcessorReady(env))fail(503,'IMAGE_PROCESSOR_NOT_CONFIGURED');
-  const cropped=decode(body.cropped,2097152);let info;
+  cropped??=decode(body.cropped,CROP_LIMIT,fail);let info;
   try{globalThis.CreatorFileImage.dimensions(original);info=globalThis.CreatorFileImage.dimensions(cropped);}catch(e){fail(400,e.message);}
   if(info.width!==600||info.height!==900)fail(400,'COVER_CROP_REQUIRED');
   try{derivative=await limited(await coverImage(env,cropped),2097152,fail);}catch(e){if(e.status)throw e;fail(503,'IMAGE_PROCESSING_FAILED');}
