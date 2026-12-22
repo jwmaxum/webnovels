@@ -1671,6 +1671,11 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
   }
   if(!valid())return;
   document.getElementById('view-reader')?.setAttribute('data-reader-font-state',fontState);
+  const returning = window.ReaderPosition?.takeReturn?.(session, isWebtoon ? webtoonViewerEl : textBodyEl, isWebtoon);
+  if (returning && !movedWhileWaiting) {
+    savedPosition = returning;
+    positionChanged = positionUnavailable = false;
+  }
   const restored=movedWhileWaiting?'USER_MOVED':window.ReaderPosition?.restore(isWebtoon?webtoonViewerEl:textBodyEl,savedPosition,versionId);
   const progressStatus=document.getElementById('readerProgressStatus');
   if(progressStatus){

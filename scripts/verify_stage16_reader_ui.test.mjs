@@ -69,6 +69,123 @@ function fixture() {
     async runTimers(){const pending=[...timers.values()];timers.clear();pending.forEach(fn=>fn());await ticks();}};
 }
 
+// Simulate a single mobile tab. Recreate the JS context with the same storage
+// to cover OS eviction while the user is in another application.
+function mobile(storage=new Map()){
+  const f=fixture(), c=f.context, frames=new Map(), listeners=new Map();
+  c.sessionStorage={getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)};
+  c.document.addEventListener=(name,fn)=>listeners.set(name,fn);
+  c.document.removeEventListener=(name,fn)=>{if(listeners.get(name)===fn)listeners.delete(name);};
+  c.requestAnimationFrame=fn=>{frames.set(1,fn);return 1;};
+  c.cancelAnimationFrame=id=>frames.delete(id);
+  const panel=f.node('readerExternalTools'),copy=f.node('copy'),hint={},link=f.node('link');
+  panel.cloneNode=()=>copy;
+  copy.querySelector=()=>hint;
+  copy.querySelectorAll=()=>[link];
+  copy.removeEventListener=panel.removeEventListener=function(name){delete this[name];};
+  const closed=[];
+  c.closeModal=name=>closed.push(name);
+  return {...f,storage,closed,copy,link,hint,listeners,
+    launch(target=copy){target.click({currentTarget:target,target:{closest:()=>link}});},
+    visibility(hidden){c.document.hidden=hidden;listeners.get('visibilitychange')?.();},
+    paint(){const callbacks=[...frames.values()];frames.clear();callbacks.forEach(fn=>fn());}};
+}
+
+test('settings launches from the current paragraph and a visibility/pageshow pair restores once after rotation',async()=>{
+  const f=mobile(),c=f.context;
+  await c.openReaderDirect('10',5);
+  assert.equal(f.node('readerSettingsTools').children[0],f.copy);
+  assert.equal(f.copy.id,'readerSettingsExternalTools');
+  assert.equal(f.link.attributes['aria-describedby'],f.hint.id);
+  c.scrollY=1354;f.events.get('scroll')();
+  f.launch();
+  assert.deepEqual(f.closed,['modalReaderSettings']);
+  assert.equal(f.storage.size,1);
+  const saved=JSON.parse([...f.storage.values()][0]);
+  assert.deepEqual(saved.position,{versionId:version,paragraphIndex:1,offset:.25});
+  assert.deepEqual(Object.keys(saved).sort(),['at','episodeId','number','position','userId','workId']);
+  f.visibility(true);f.events.get('pagehide')();
+  c.scrollY=0;f.events.get('scroll')();
+  f.node('readerBody').children[1].getBoundingClientRect=()=>({top:800-c.scrollY,height:600,bottom:1400-c.scrollY});
+  f.visibility(false);f.events.get('pageshow')();f.paint();
+  assert.equal(c.scrollY,854);
+  assert.equal(c.location.pathname,'/read/10/5');
+  assert.equal(f.storage.size,0);
+  await f.scroll(854);assert.equal(f.writes.length,1);
+  assert.equal(f.writes[0].data.position.paragraphIndex,1);
+  c.ReaderSession.leave('view-home');
+  assert.equal(f.node('readerSettingsTools').hidden,true);
+  assert.equal(f.listeners.size,0);
+  assert.equal(f.events.has('pageshow'),false);
+});
+
+test('a discarded tab prefers its one-use location over stale server activity only after the body is authorized',async()=>{
+  const f=mobile();await f.context.openReaderDirect('10',5);await f.scroll(1354);
+  f.visibility(true);
+  const denied=mobile(f.storage);
+  denied.context.WebNovelsAuth.api=async()=>{throw Error('LOCKED');};
+  await denied.context.openReaderDirect('10',5,false);
+  assert.equal(denied.context.scrollY,0);assert.equal(denied.node('readerBody').children.length,0);
+  const restored=mobile(f.storage);
+  restored.context.location.pathname='/read/10/5';
+  restored.context.ReaderHub.activity=async()=>({readingHistory:[{workId:'10',episodeNumber:5,
+    position:{versionId:version,paragraphIndex:0,offset:.25}}]});
+  await restored.context.openReaderDirect('10',5,false);
+  assert.equal(restored.context.scrollY,1354);assert.equal(restored.storage.size,0);
+  assert.equal(restored.paths.length,0);assert.equal(restored.writes.length,0);
+  await restored.context.openReaderDirect('10',5,false);assert.equal(restored.context.scrollY,354);
+});
+
+test('foreign, expired, malformed and stale edition return locations cannot move the reader',async()=>{
+  const f=mobile();await f.context.openReaderDirect('10',5);await f.scroll(1354);f.visibility(true);
+  const [[key,raw]]=f.storage,original=JSON.parse(raw);
+  for(const change of [{userId:'someone'}, {workId:'20'}, {number:9}, {episodeId:'106'}, {at:1},
+    {position:{...original.position,versionId:'different'}},{position:{...original.position,offset:1.2}},
+    {position:{...original.position,paragraphIndex:9}},{position:{versionId:version,panelIndex:1,offset:.5}},null]){
+    const g=mobile(new Map([[key,change?JSON.stringify({...original,...change}):'{broken']]));
+    await g.context.openReaderDirect('10',5,false);
+    assert.equal(g.context.scrollY,0);assert.equal(g.writes.length,0);assert.equal(g.storage.size,0);
+  }
+});
+
+test('the title links remember the last reading line but a gesture or navigation cancels a late resume',async()=>{
+  const f=mobile(),c=f.context;await c.openReaderDirect('10',5);
+  await f.scroll(1354);await f.scroll(0);f.launch(f.node('readerExternalTools'));
+  f.visibility(true);f.visibility(false);f.paint();assert.equal(c.scrollY,1354);
+  f.visibility(true);c.scrollY=0;f.visibility(false);f.listeners.get('touchstart')();
+  await f.scroll(700);f.paint();assert.equal(c.scrollY,700);
+  f.visibility(true);f.visibility(false);await c.openReaderDirect('10',9);f.paint();
+  assert.equal(c.scrollY,0);assert.equal(f.storage.size,0);
+  assert.equal(c.location.pathname,'/read/10/9');
+});
+
+test('storage denial still allows an in-memory return and account changes suppress a pending correction',async()=>{
+  const f=mobile(),c=f.context;
+  Object.defineProperty(c,'sessionStorage',{get(){throw Error('blocked');}});
+  await c.openReaderDirect('10',5);await f.scroll(600);
+  f.events.get('pagehide')();c.scrollY=0;f.events.get('pageshow')();f.paint();
+  assert.equal(c.scrollY,600);
+  f.visibility(true);c.scrollY=0;f.visibility(false);f.setAccount('reader-b');f.paint();
+  assert.equal(c.scrollY,0);assert.equal(f.writes.length,1);
+});
+
+test('webtoon returns to a reserved cut at the same fraction without counting undecoded images',async()=>{
+  const f=mobile(),c=f.context;let height=1000;
+  c.WebNovelsAuth.api=async()=>({versionId:version,episode:{webtoon:{panels:[{},{}]}}});
+  const root=f.node('readerWebtoonViewer');
+  const panels=[0,1].map(i=>({dataset:{panelIndex:String(i),loaded:'false'},
+    getBoundingClientRect:()=>({top:200+i*height-c.scrollY,bottom:200+(i+1)*height-c.scrollY,height})}));
+  root.querySelectorAll=selector=>selector==='.webtoon-panel'?panels:[];
+  root.getBoundingClientRect=()=>({top:200-c.scrollY,height:2*height});
+  c.ReaderWebtoon={render(){},reset(){}};
+  await c.openReaderDirect('10',5);await f.scroll(1354);f.visibility(true);
+  assert.deepEqual(JSON.parse([...f.storage.values()][0]).position,{versionId:version,panelIndex:1,offset:.25});
+  c.scrollY=0;height=800;f.visibility(false);f.paint();
+  assert.equal(c.scrollY,1104);assert.equal(f.writes.length,0);
+  panels[1].dataset.loaded='true';await f.scroll(1120);
+  assert.equal(f.writes.length,1);assert.equal(f.writes[0].data.position.panelIndex,1);
+});
+
 test('published gaps drive navigation and opening never writes a zero or loads the full catalog',async()=>{
   const f=fixture();await f.context.openReaderDirect('10',5);
   assert.equal(f.writes.length,0);assert.equal(f.paths.at(-1),'/read/10/5');

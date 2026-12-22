@@ -37,7 +37,7 @@
   window.ReaderSession = Object.freeze({begin, valid, leave, reset, commentTicket, commentValid,
     get current() { return valid(current) ? current : null; }});
 
-  function measure(body, versionId, webtoon = false) {
+  function measure(body, versionId, webtoon = false, allowReservedPanel = false) {
     if (!body?.getBoundingClientRect) return null;
     const panels=webtoon?Array.from(body.querySelectorAll('.webtoon-panel')).filter(p=>p.dataset?.panelIndex!==undefined&&typeof p.getBoundingClientRect==='function'):[];
     if (webtoon && !panels.length && Array.from(body.querySelectorAll('img')).some(img => !img.complete || !img.naturalHeight)) return null;
@@ -50,7 +50,7 @@
       const paragraphs = webtoon?panels:Array.from(body.querySelectorAll('.reader-paragraph'));
       const paragraph = paragraphs.find(item => item.getBoundingClientRect().bottom > line) || paragraphs.at(-1);
       if (paragraph) {
-        if(webtoon&&paragraph.dataset.loaded==='false')return null;
+        if(webtoon&&paragraph.dataset.loaded==='false'&&!allowReservedPanel)return null;
         const rect = paragraph.getBoundingClientRect(), index = Number(webtoon?paragraph.dataset.panelIndex:paragraph.dataset.paragraphIndex);
         if (Number.isInteger(index) && index >= 0) position = {versionId, [webtoon?'panelIndex':'paragraphIndex']: index,
           offset: Math.round(clamp((line - rect.top) / Math.max(rect.height, 1)) * 10000) / 10000};
@@ -79,18 +79,87 @@
     return Math.min(Math.floor(window.innerHeight / 2), Math.max(96, height + 12));
   }
 
+  // A backgrounded tab can be discarded before the progress POST completes.
+  // Keep one short-lived location, never a copy of a chapter or a provider URL.
+  const returnKey = 'webnovels.reader.return.v1';
+  function forgetReturn() {
+    try { window.sessionStorage?.removeItem(returnKey); } catch { /* Storage may be disabled. */ }
+  }
+  function rememberReturn(session, position) {
+    if (!valid(session) || !session.userId || !session.episode?.id || session.positionBlocked) return;
+    try {
+      window.sessionStorage?.setItem(returnKey, JSON.stringify({
+        at: Date.now(), userId: session.userId, workId: session.workId, episodeId: session.episode.id,
+        number: session.episodeNumber, position
+      }));
+    } catch { /* A still-mounted viewer also holds its location in memory. */ }
+  }
+  // Only called after access has been checked and the current edition has rendered.
+  function takeReturn(session, body, webtoon) {
+    if (!valid(session) || !session.userId || !session.episode?.id) return null;
+    try {
+      const raw = window.sessionStorage?.getItem(returnKey);
+      if (!raw) return null;
+      forgetReturn();
+      const mark = JSON.parse(raw), p = mark?.position;
+      if (!Number.isSafeInteger(mark?.at) || mark.at > Date.now() || Date.now() - mark.at > 86400000 ||
+          mark.userId !== session.userId || mark.workId !== session.workId ||
+          mark.episodeId !== session.episode.id || mark.number !== session.episodeNumber ||
+          !session.versionId || p?.versionId !== session.versionId ||
+          !Number.isFinite(p.offset) || p.offset < 0 || p.offset > 1) return null;
+      const field = webtoon ? 'panelIndex' : 'paragraphIndex';
+      if (!Number.isSafeInteger(p[field]) || p[field] < 0 ||
+          !Array.from(body.querySelectorAll(webtoon ? '.webtoon-panel' : '.reader-paragraph'))
+            .some(el => Number(el.dataset[field]) === p[field])) return null;
+      return {versionId: session.versionId, [field]: p[field], offset: p.offset};
+    } catch { return null; }
+  }
+
+  // Reuse the translated, no-referrer links in settings without moving the reader to the heading.
+  function bindTools(checkpoint) {
+    const tools = document.getElementById('readerExternalTools');
+    const slot = document.getElementById('readerSettingsTools');
+    const copy = slot && tools?.cloneNode?.(true);
+    if (copy) {
+      copy.id = 'readerSettingsExternalTools';
+      copy.open = false;
+      copy.querySelector('#externalToolsHint').id = 'readerSettingsToolsHint';
+      for (const link of copy.querySelectorAll('a')) link.setAttribute('aria-describedby', 'readerSettingsToolsHint');
+      slot.replaceChildren(copy);
+      slot.hidden = false;
+    }
+    function leaving(event) {
+      if (event.defaultPrevented || !event.target.closest?.('a[href]')) return;
+      checkpoint(true);
+      if (event.currentTarget === copy) window.closeModal?.('modalReaderSettings');
+    }
+    tools?.addEventListener?.('click', leaving);
+    copy?.addEventListener('click', leaving);
+    return () => {
+      tools?.removeEventListener?.('click', leaving);
+      if (copy) {
+        copy.removeEventListener('click', leaving);
+        slot.hidden = true;
+        slot.replaceChildren();
+      }
+    };
+  }
+
   function follow(body, versionId, webtoon, initial, valid, save) {
     const header = document.getElementById('readerHeader');
     const fullscreen = document.getElementById('btnReaderFullscreen');
     const root = document.documentElement;
     let anchor = initial, lastTop = window.scrollY, pivot = lastTop;
     let dirty = false, timer = null, disposed = false;
+    const session = window.ReaderSession.current;
+    let lastReading = initial, pendingReturn = null, paused = false, frame = null;
     const current = () => !disposed && valid();
     const reveal = () => {
       pivot = window.scrollY;
       header?.classList?.remove('is-folded');
     };
     function onKey(event) {
+      interrupt();
       if (event.key === 'Escape' || event.key === 'Tab') reveal();
     }
     function screenLabel() {
@@ -130,11 +199,13 @@
       // from the discussion to the final paragraph.
       const bounds = body.getBoundingClientRect(), line = readingLine();
       anchor = bounds.top <= line && bounds.top + bounds.height > line ? sample.position : null;
+      if (anchor) lastReading = anchor;
       save(sample);
     }
     function onScroll() {
       const top = window.scrollY;
-      if (!current() || top === lastTop) return;
+      if (!current() || paused || top === lastTop) return;
+      if (pendingReturn) cancelReturn();
       lastTop = top;
       if (top <= 72 || top < pivot - 12 || header?.contains?.(document.activeElement)) reveal();
       else if (header?.classList?.contains('is-folded')) pivot = Math.max(top, pivot);
@@ -147,13 +218,58 @@
       clearTimeout(timer);
       timer = setTimeout(flush, 500);
     }
+    function checkpoint(fromLink = false) {
+      if (!current() || paused || session?.positionBlocked) return;
+      const rect = body.getBoundingClientRect(), line = readingLine();
+      if (rect.top <= line && rect.top + rect.height > line) {
+        // An undecoded panel has reserved geometry. It must never count as a read.
+        pendingReturn = measure(body, versionId, webtoon, true)?.position || null;
+      } else if (fromLink && rect.top > line && lastReading) {
+        // The reader scrolled up solely to reach the tools under the title.
+        pendingReturn = lastReading;
+        dirty = false;
+      }
+      if (pendingReturn) rememberReturn(session, pendingReturn);
+      flush();
+    }
+    function suspend() {
+      if (frame !== null) { window.cancelAnimationFrame(frame); frame = null; }
+      if (paused || !current()) return;
+      if (!pendingReturn) checkpoint();
+      paused = true;
+    }
+    function cancelReturn() {
+      if (frame !== null) { window.cancelAnimationFrame(frame); frame = null; }
+      if (pendingReturn) forgetReturn();
+      pendingReturn = null;
+      paused = false;
+    }
+    function resume() {
+      if (!paused || document.hidden || frame !== null || !current()) return;
+      if (!pendingReturn || session?.positionBlocked) { cancelReturn(); return; }
+      // Let the browser finish restoring the viewport before applying the logical location.
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
+        if (!current() || document.hidden) return;
+        if (!session?.positionBlocked && restore(body, pendingReturn, versionId, true) === 'RESTORED') {
+          anchor = lastReading = pendingReturn;
+          lastTop = pivot = window.scrollY;
+        }
+        cancelReturn();
+        if (webtoon && dirty) flush();
+      });
+    }
     function background() {
-      if (document.hidden) flush();
+      if (document.hidden) suspend();
+      else resume();
+    }
+    function interrupt() {
+      if (!document.hidden && (paused || pendingReturn)) cancelReturn();
     }
     // A reflow can follow font loading, a settings change or device rotation.
     // Never fight a user scroll, or turn an automatic correction into progress.
     function realign() {
-      if (!current() || !anchor || dirty || window.scrollY !== lastTop) return;
+      if (paused || !current() || !anchor || dirty || window.scrollY !== lastTop) return;
       restore(body, anchor, versionId, true);
       lastTop = window.scrollY;
       pivot = lastTop;
@@ -162,7 +278,7 @@
     resize?.observe(body);
     if (body.parentElement) resize?.observe(body.parentElement);
     const decoded = webtoon && typeof MutationObserver === 'function'
-      ? new MutationObserver(() => { if (dirty && timer === null) flush(); }) : null;
+      ? new MutationObserver(() => { if (!paused && dirty && timer === null) flush(); }) : null;
     decoded?.observe(body, {subtree:true, attributes:true, attributeFilter:['data-loaded']});
     screenLabel();
     fullscreen?.addEventListener?.('click', toggleScreen);
@@ -170,11 +286,17 @@
     header?.addEventListener?.('focusin', reveal);
     document.addEventListener?.('keydown', onKey);
     document.addEventListener?.('visibilitychange', background);
+    const unbindTools = bindTools(checkpoint);
+    const gestures = ['touchstart', 'pointerdown', 'wheel'];
+    for (const name of gestures) document.addEventListener?.(name, interrupt, {capture:true, passive:true});
     window.addEventListener('reader:localechange', screenLabel);
-    window.addEventListener('pagehide', flush);
+    window.addEventListener('pagehide', suspend);
+    window.addEventListener('pageshow', resume);
     window.addEventListener('scroll', onScroll, {passive:true});
     return () => {
-      flush();
+      if (!paused) flush();
+      cancelReturn();
+      unbindTools();
       disposed = true;
       resize?.disconnect();
       decoded?.disconnect();
@@ -185,12 +307,14 @@
       header?.removeEventListener?.('focusin', reveal);
       document.removeEventListener?.('keydown', onKey);
       document.removeEventListener?.('visibilitychange', background);
+      for (const name of gestures) document.removeEventListener?.(name, interrupt, true);
       window.removeEventListener('reader:localechange', screenLabel);
-      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('pagehide', suspend);
+      window.removeEventListener('pageshow', resume);
       window.removeEventListener('scroll', onScroll);
     };
   }
-  window.ReaderPosition = Object.freeze({measure, restore, follow});
+  window.ReaderPosition = Object.freeze({measure, restore, follow, takeReturn});
 })();
 
 (function() {
