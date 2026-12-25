@@ -18,6 +18,31 @@ function unwrapRpc(res, fail) {
   return res;
 }
 
+// Limit the operations homepage to counts. It must not receive author names,
+// destinations, transaction hashes or reader order IDs from the detailed report.
+async function stabilitySummary(db, userId, now, fail) {
+  const checked = new Date(now());
+  const kst = new Date(checked.getTime() + 9 * 3600000);
+  const to = kst.toISOString().slice(0,7);
+  const from = new Date(Date.UTC(kst.getUTCFullYear(),kst.getUTCMonth()-1,1)).toISOString().slice(0,7);
+  const report = unwrapRpc(await db('rpc/admin_commerce_audit',{},{
+    method:'POST',body:{p_admin:userId,p_from:from,p_to:to}
+  }),fail);
+  const first=report.firstDeposit?.status, third=report.third?.status;
+  const {authors,orphanDebits}=report.spend||{};
+  if (!['WAITING','OBSERVED','MATCHED','MISMATCH'].includes(first) ||
+      !['WAITING','MATCHED','MISMATCH'].includes(third) ||
+      !Number.isSafeInteger(orphanDebits) || orphanDebits<0 ||
+      !Array.isArray(authors) || !Array.isArray(report.statements) ||
+      authors.some(row=>!['MATCHED','ESTIMATED','MISMATCH'].includes(row?.status)) ||
+      report.statements.some(row=>!['MATCH','MANUAL','WAIT','LEDGER','QUOTE','PROOF'].includes(row?.check))) {
+    fail(503,'RECONCILIATION_INCOMPLETE');
+  }
+  return {checkedAt:checked.toISOString(),from,to,first,third,orphanDebits,
+    allocations:authors.filter(row=>row.status==='MISMATCH').length,
+    proofs:report.statements.filter(row=>['LEDGER','QUOTE','PROOF'].includes(row.check)).length};
+}
+
 export async function settlementLedgerApi({ request, env, actor, db, readBody, fail, fetchImpl = fetch, now = () => Date.now() }) {
   if (!settlementLedgerV2Enabled(env)) {
     fail(503, 'SETTLEMENT_LEDGER_V2_NOT_ACTIVATED');
@@ -161,6 +186,7 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         const report=params.get('report');
         const keys=report==='dashboard'?['report','from','to']:['report'];
         if([...params.keys()].some(k=>!keys.includes(k)||params.getAll(k).length!==1))fail(400,'INVALID_QUERY');
+        if(report==='stability')return stabilitySummary(db,who.userId,now,fail);
         if(report==='watch')return unwrapRpc(await db('rpc/admin_watch_alerts',{},{
           method:'POST',body:{p_admin:who.userId}
         }),fail);

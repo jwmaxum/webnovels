@@ -285,35 +285,106 @@
       }
     }
   }
+  // The ledger snapshot is substantially heavier than the watch checkpoint.
+  // One request on entry, then once every five minutes while the page is visible.
   function watchAlerts(isCurrent){
     if(own()?.role!=='SUPER_ADMIN')return;
     const box=el(root(),'section',null,'admin-watch-alert');
     const status=copyLabel(box,'p','입금 감시 확인 중');
-    status.setAttribute('role','status');
+    const service=el(box,'p'), ledger=el(box,'p');
+    const controls=el(box,'div',null,'admin-watch-controls');
+    const retry=button(controls,interfaceCopy('다시 확인'),()=>refresh(true));
+    link(controls,interfaceCopy('입금 감시·거래 대조 보기'),'/admin/finance?tab=payouts','btn btn-outline btn-sm');
     const metrics=el(box,'div');
-    link(box,interfaceCopy('입금 감시·거래 대조 보기'),'/admin/finance?tab=payouts','btn btn-outline btn-sm');
     const valid=()=>isCurrent()&&own()?.role==='SUPER_ADMIN'&&box.isConnected!==false;
-    async function refresh(){
+    const endpoint='/api/v2/admin/settlement/reconcile?report=';
+    const stale=(time,minutes)=>{
+      const age=Date.now()-Date.parse(time);
+      return !Number.isFinite(age)||age>minutes*60000||age< -60000;
+    };
+    let checkedLedger=0, busy=false;
+    function message(node,warning,text){
       if(!valid())return;
+      node.setAttribute('role',warning?'alert':'status');
+      node.className=warning?'reserve-warning':'';
+      if(node.textContent!==text)node.textContent=text;
+    }
+    async function checkLedger(force){
+      if(!force&&checkedLedger&&Date.now()-checkedLedger<300000)return;
       try{
-        const result=await window.WebNovelsAuth.api('/api/v2/admin/settlement/reconcile?report=watch');
+        const report=await window.WebNovelsAuth.api(endpoint+'stability');
         if(!valid())return;
-        if(!Array.isArray(result?.delayed)||!Number.isFinite(Date.parse(result.checkedAt)))throw Error('INVALID_HEALTH');
+        const {first,third,orphanDebits,allocations,proofs}=report;
+        if(stale(report.checkedAt,5)||![orphanDebits,allocations,proofs].every(v=>Number.isSafeInteger(v)&&v>=0)||
+           !['MATCHED','MISMATCH','OBSERVED','WAITING'].includes(first)||!['MATCHED','MISMATCH','WAITING'].includes(third))throw Error('INCOMPLETE_LEDGER');
+        checkedLedger=Date.now();
+        const issues=[];
+        if(first==='MISMATCH')issues.push(interfaceCopy('첫 충전 대조 불일치'));
+        if(third==='MISMATCH')issues.push(interfaceCopy('3화 차감 불일치'));
+        if(orphanDebits)issues.push(interfaceCopy('구매와 연결되지 않은 차감')+' '+orphanDebits);
+        if(allocations)issues.push(interfaceCopy('작가 배분 불일치')+' '+allocations);
+        if(proofs)issues.push(interfaceCopy('정산 확인 필요')+' '+proofs);
+        const waiting=first!=='MATCHED'||third!=='MATCHED';
+        const summary=issues.length?issues.join(' · '):interfaceCopy(waiting?'첫 충전 또는 3화 구매 대기':'포인트 장부 대조 일치');
+        const time=new Date(report.checkedAt).toLocaleTimeString(window.ReaderI18n?.locale?.()||'en');
+        message(ledger,!!issues.length,summary+' · '+report.from+' – '+report.to+' · '+time);
+      }catch{
+        checkedLedger=0;
+        message(ledger,true,interfaceCopy('포인트 장부 확인 불가'));
+      }
+    }
+    async function checkService(){
+      if(!window.fetch)return;
+      try{
+        const started=Date.now();
+        const [site,account]=await Promise.all(['/api/v2/health','/api/v2/accounts/health'].map(async path=>{
+          const r=await window.fetch(path,{credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000)});
+          if(!r.ok)throw Error('UNAVAILABLE');
+          return r.json();
+        }));
+        if(site.status!=='ok'||account.status!=='ok'||account.scope!=='accounts'||account.authorWorkspaceReady!==true)throw Error('NOT_READY');
+        const elapsed=Date.now()-started;
+        message(service,elapsed>3000,interfaceCopy(elapsed>3000?'서비스 응답 지연':'서비스·계정 연결 정상')+' · '+elapsed+' ms');
+      }catch{message(service,true,interfaceCopy('서비스·계정 연결 확인 필요'));}
+    }
+    async function checkWatch(){
+      try{
+        const result=await window.WebNovelsAuth.api(endpoint+'watch');
+        if(!valid())return;
+        if(!Array.isArray(result?.delayed)||stale(result.checkedAt,3))throw Error('INVALID_HEALTH');
+        const ops=result.operations;
         const delayed=result.delayed.filter(n=>n!=='BSC');
-        const warning=delayed.length>0;
-        box.className=warning?'reserve-warning':'reserve-ok';
-        status.setAttribute('role',warning?'alert':'status');
-        status.textContent=(warning?interfaceCopy('입금 감시 지연 · ')+delayed.join(', ')+interfaceCopy(' 신규 주문 일시 중지'):interfaceCopy('충전 지원 네트워크 입금 감시 정상'))+
-          (result.delayed.includes('BSC')?interfaceCopy(' · 기존 BSC 입금 감시 지연'):'')+' · '+new Date(result.checkedAt).toLocaleTimeString(window.ReaderI18n?.locale?.()||'en')+interfaceCopy(' 확인');
+        const issues=[];
+        if(delayed.length)issues.push(interfaceCopy('입금 감시 지연 · ')+delayed.join(', ')+interfaceCopy(' 신규 주문 일시 중지'));
+        if(ops){
+          if(stale(ops.checkedAt,15))issues.push(interfaceCopy('운영 점검 갱신 지연'));
+          if(ops.audit==='MISMATCH')issues.push(interfaceCopy('첫 충전 대조 불일치'));
+          if(ops.audit==='RETRY')issues.push(interfaceCopy('체인 재확인 대기'));
+          if(ops.incidents?.some(i=>i.failed))issues.push(interfaceCopy('메일 발송 실패'));
+          if(ops.analyticsError)issues.push(interfaceCopy('통계 조회 실패'));
+          if(!stale(ops.metrics?.end,90)&&ops.metrics?.rows?.some(row=>row.exceeded>0))issues.push(interfaceCopy('Cloudflare CPU 한도 초과'));
+        }
         watchMetrics(metrics,result.workers,result.webhooks);
-        operationStatus(metrics,result.operations);
+        operationStatus(metrics,ops);
+        const text=issues.length?issues.join(' · '):interfaceCopy('충전 지원 네트워크 입금 감시 정상');
+        message(status,!!issues.length,text+(result.delayed.includes('BSC')?interfaceCopy(' · 기존 BSC 입금 감시 지연'):'')+
+          ' · '+new Date(result.checkedAt).toLocaleTimeString(window.ReaderI18n?.locale?.()||'en'));
       }catch{
         if(!valid())return;
         metrics.replaceChildren();
-        box.className='reserve-warning';status.setAttribute('role','alert');
-        status.textContent=interfaceCopy('입금 감시 상태를 확인할 수 없습니다. 잠시 후 다시 확인합니다.');
+        message(status,true,interfaceCopy('입금 감시 상태를 확인할 수 없습니다. 잠시 후 다시 확인합니다.'));
       }
-      if(valid())watchTimer=window.setTimeout?.(refresh,60000);
+    }
+    async function refresh(force=false){
+      if(!valid()||busy)return;
+      window.clearTimeout?.(watchTimer);
+      busy=true;retry.disabled=true;
+      try{
+        if(force||!document.hidden)await Promise.all([checkWatch(),checkService(),checkLedger(force)]);
+      }finally{
+        busy=false;retry.disabled=false;
+        if(valid())watchTimer=window.setTimeout?.(refresh,60000);
+      }
     }
     void refresh();
   }

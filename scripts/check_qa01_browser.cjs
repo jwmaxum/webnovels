@@ -1,7 +1,7 @@
 // Local-only acceptance test. Playwright intercepts all traffic, including the Auth SDK.
 // Use the same Playwright installation as check_global_mobile.cjs.
 
-const {chromium}=require('playwright');
+const {chromium,firefox,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'), path=require('node:path');
 const root=path.resolve(__dirname,'../public');
@@ -16,7 +16,7 @@ const config={supabaseUrl:db,supabaseAnonKey:'sb_publishable_local_qa',readerDis
 const user={id:readerActor.userId,aud:'authenticated',role:'authenticated',email:'read@qa.invalid',app_metadata:{},user_metadata:{},created_at:new Date().toISOString()};
 const session={access_token:['{}',JSON.stringify({sub:user.id,exp:Math.floor(Date.now()/1000)+3600,role:'authenticated'}),'qa'].map(x=>Buffer.from(x).toString('base64url')).join('.'),token_type:'bearer',expires_in:3600,refresh_token:'qa',user};
 async function setup(browser,locale,width){
- const context=await browser.newContext({locale,viewport:{width,height:850},serviceWorkers:'block',reducedMotion:'reduce'});
+ const context=await browser.newContext({locale,hasTouch:true,isMobile:browser.browserType().name()!=='firefox',viewport:{width,height:850},serviceWorkers:'block',reducedMotion:'reduce'});
  const actor=structuredClone(readerActor);
  const events=[],errors=[];
  await context.routeWebSocket('**/*',ws=>ws.close());
@@ -35,6 +35,19 @@ async function setup(browser,locale,width){
    if(p==='/auth/v1/signup'||p==='/auth/v1/token')return json(session);
    if(p==='/auth/v1/user')return json(user);
    if(p==='/auth/v1/logout')return json({});
+   if(p==='/api/v2/accounts/health')return json({status:'ok',scope:'accounts',authorWorkspaceReady:true});
+   if(p==='/api/v2/admin/settlement/reconcile'){
+     if(url.searchParams.get('report')==='stability'){
+       events.push('snapshot');
+       return json({first:'MATCHED',third:'MATCHED',orphanDebits:events.filter(e=>e==='snapshot').length===1?2:0,allocations:0,proofs:0,
+         checkedAt:new Date().toISOString(),from:'2026-11',to:'2026-12'});
+     }
+     if(url.searchParams.get('report')==='watch' && events.filter(e=>e===p).length>2){
+       return json({checkedAt:new Date().toISOString(),delayed:[],workers:[],
+         operations:{checkedAt:new Date().toISOString(),mailEnabled:true,incidents:[],audit:'MATCHED'}});
+     }
+     return json({},503);
+   }
    if(p==='/api/v2/health')return json({status:'ok'});
    if(p==='/api/v2/admin/operations' && action==='dashboard')return json({works:4,readers:10,authors:2,pendingReviews:3,pendingReports:0,failedSchedules:0});
    if(p==='/api/v2/admin/cms/work-queues')return json({queues:{publicationChanges:3,support:1,deposits:0,payouts:2}});
@@ -47,8 +60,10 @@ async function setup(browser,locale,width){
      return json({works:[privateWork],work:privateWork});
    }
    if(p==='/api/v2/creator/works/84')return json({work:privateWork,episodes:[],changeRequests:[]});
+   if(p==='/api/v2/creator/files')return json({files:[]});
    if(p==='/api/v2/creator/files/cover'){
-     if(req.method()!=='POST' || !req.postDataBuffer()?.length)errors.push('Missing cover upload');
+     const size=Number(req.headers()['x-original-size']);
+     if(req.method()!=='POST'||!(size>0)||!req.headers()['idempotency-key'])errors.push('Missing cover headers');
      return events.filter(e=>e===p).length>1
        ?json({reviewRequired:true,reviewId:'00000000-0000-4000-8000-000000000085'})
        :json({coverFileId:'00000000-0000-4000-8000-000000000084',version:2,reviewRequired:false});
@@ -77,7 +92,21 @@ async function staff(p,events,actor) {
  await p.locator('#cwCreateForm button[type=submit]').click();
  await p.getByText('Saving settings keeps visibility unchanged.',{exact:false}).waitFor();
  await layout(p,'en','studio');
+ // WebKit can omit a Blob in intercepted postData. Check the actual binary
+ // payload at the browser's fetch boundary without serializing any image.
+ await p.evaluate(()=>{
+   const send=window.fetch;
+   window.coverUploads=[];
+   window.fetch=function(url,options){
+     if(String(url).includes('/api/v2/creator/files/cover?')){
+       const size=Number(new Headers(options.headers).get('x-original-size'));
+       window.coverUploads.push(options.body instanceof Blob && size>0 && options.body.size>size);
+     }
+     return send.apply(this,arguments);
+   };
+ });
  await p.locator('#cwCover').click();
+ await p.locator('#creatorCoverCanvas').waitFor();
  const input=p.locator('#creatorCoverInput');
  await input.waitFor({state:'attached'});
  for (const replace of [false,true]) {
@@ -97,14 +126,20 @@ async function staff(p,events,actor) {
    await p.locator('#creatorFilesMessage').filter({hasText:replace?'Cover change submitted':'New cover applied'}).waitFor();
  }
  assert.equal(events.filter(e=>e==='/api/v2/creator/files/cover').length,2);
+ assert.deepEqual(await p.evaluate(()=>window.coverUploads),[true,true]);
  Object.assign(actor,{reader:null,author:null,admin:{id:1,nickname:'Aurora',role:'SUPER_ADMIN',is_active:true}});
  await p.goto(origin+'/admin');
  await p.locator('#view-admin-cms').waitFor();
  await p.getByText('Pending reviews: 3',{exact:true}).waitFor();
  await layout(p,'en','operations');
+ await p.getByText('Debits without a purchase 2',{exact:false}).waitFor();
  const dashboard=await p.locator('#view-admin-cms').innerText();
  assert.match(dashboard,/Deposit monitoring unavailable/);
  assert.deepEqual(dashboard.split('\n').filter(s=>s!=='한국어' && /undefined|[가-힣]/.test(s)),[]);
+ await p.locator('.admin-watch-controls button').click();
+ await p.getByText('Point ledger reconciled',{exact:false}).waitFor();
+ assert.equal(events.filter(e=>e==='snapshot').length,2);
+ assert.doesNotMatch(await p.locator('.admin-watch-alert').innerText(),/Debits without a purchase|Deposit monitoring unavailable/);
  await p.locator('a[href*="tab=cases"][href*="PENDING"]').first().click();
  await p.waitForURL(/\/admin\/inbox\?.*status=PENDING/);
  assert.ok(events.includes('/api/v2/admin/cms/work-queues'));
@@ -156,8 +191,12 @@ async function run(browser,locale,width) {
 }
 
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const matrix=process.argv.includes('--matrix');
+ for(const engine of matrix?[chromium,firefox,webkit]:[chromium]){
+ const browser=await engine.launch({headless:true});
+ console.log(engine.name(),browser.version());
  try{
    for(const [locale,width] of [['ko',360],['ja',390],['zh-Hans',375],['ar',360],['en',390]])await run(browser,locale,width);
  }finally{await browser.close();}
+ }
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -499,3 +499,42 @@ test('super admin sees active network delays and an unavailable check never look
   assert.match(root.textContent,/입금 감시 정상/);
   app.api.reset();await timer();assert.equal(root.textContent,'');
 });
+test('QA-02: fresh watch results cannot hide an audit failure, stale monitor, or ledger issue',async()=>{
+  const now=new Date().toISOString();
+  let health={checkedAt:now,delayed:[],operations:{checkedAt:now,audit:'MISMATCH',mailEnabled:true,incidents:[]}};
+  let checks=0;
+  const app=setup({handler:url=>{
+    if(url.includes('report=watch'))return health;
+    if(url.includes('report=stability')){
+      checks++;
+      return {checkedAt:now,from:'2026-11',to:'2026-12',first:'MATCHED',third:'MATCHED',orphanDebits:2,allocations:1,proofs:0};
+    }
+    return {queues:{}};
+  }});
+  app.context.WEBNOVELS_CONFIG.adminCmsV2Enabled=true;
+  let tick;
+  app.context.setTimeout=fn=>{tick=fn;};
+  await app.api.openRoute('/admin',false);
+  const root=app.nodes.adminOperationsContent;
+  assert.doesNotMatch(root.textContent,/입금 감시 정상/);
+  assert.match(root.textContent,/첫 충전 대조 불일치/);
+  assert.match(root.textContent,/연결되지 않은 차감.*2/);
+  assert.equal(checks,1);
+  health.operations.audit='MATCHED';
+  health.operations.checkedAt=new Date(Date.now()-16*60000).toISOString();
+  await tick();
+  assert.doesNotMatch(root.textContent,/입금 감시 정상/);
+  assert.match(root.textContent,/운영 점검 갱신 지연/);
+  assert.equal(checks,1);
+  health={delayed:[],checkedAt:'2000-01-01T00:00:00Z'};
+  await tick();
+  assert.doesNotMatch(root.textContent,/입금 감시 정상/);
+  app.api.reset();await tick();assert.equal(root.textContent,'');
+});
+
+test('QA-02: no financial health probes run as a delegated admin',async()=>{
+  const app=setup({permissions:['OPERATIONS_READ']});
+  app.context.WEBNOVELS_CONFIG.adminCmsV2Enabled=true;
+  await app.api.openRoute('/admin',false);
+  assert.ok(!app.calls.some(c=>c.url.includes('/settlement/')));
+});

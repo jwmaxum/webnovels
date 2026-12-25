@@ -1,5 +1,16 @@
 // Fixed interface copy: Korean source, English, Japanese, Simplified Chinese, Arabic.
 window.GlobalMessages = [
+  ["3화 차감 불일치","Episode 3 debit mismatch","第3話の引き落とし不一致","第3话扣款不符","خصم الحلقة الثالثة غير مطابق"],
+  ["구매와 연결되지 않은 차감","Debits without a purchase","購入に紐づかない引き落とし","无关联购买的扣款","خصومات بلا عملية شراء"],
+  ["작가 배분 불일치","Author share discrepancies","作家配分の不一致","作者分成不符","فروق في حصص المؤلفين"],
+  ["정산 확인 필요","Payouts to verify","要確認の支払い","待核对结算","دفعات تحتاج إلى تحقق"],
+  ["첫 충전 또는 3화 구매 대기","Waiting for the first top-up or episode 3 purchase","初回チャージまたは第3話の購入待ち","等待首次充值或购买第3话","بانتظار أول شحن أو شراء الحلقة الثالثة"],
+  ["포인트 장부 대조 일치","Point ledger reconciled","ポイント台帳の照合完了","积分账簿核对一致","سجل النقاط متطابق"],
+  ["포인트 장부 확인 불가","Point ledger unavailable","ポイント台帳を確認できません","无法核对积分账簿","تعذر التحقق من سجل النقاط"],
+  ["서비스 응답 지연","Slow service response","サービス応答遅延","服务响应慢","استجابة الخدمة بطيئة"],
+  ["서비스·계정 연결 정상","Service and account APIs reachable","サービス・アカウント接続正常","服务与账户接口正常","الخدمة والحسابات متاحة"],
+  ["서비스·계정 연결 확인 필요","Check service and account APIs","サービス・アカウント接続要確認","请检查服务和账户接口","تحقق من اتصال الخدمة والحسابات"],
+  ["Cloudflare CPU 한도 초과","Cloudflare CPU limit exceeded","Cloudflare CPU 上限超過","已超出 Cloudflare CPU 限制","تجاوز حد المعالج في Cloudflare"],
   ["조회하지 못했습니다. 다시 시도해주세요.","Could not load the data. Try again.","データを読み込めませんでした。もう一度お試しください。","加载失败，请重试。","تعذر تحميل البيانات. حاول مجددًا."],
   ["작가","Authors","作家","作者","المؤلفون"],
   ["독자","Readers","読者","读者","القرّاء"],

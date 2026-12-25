@@ -447,3 +447,31 @@ test('only active super admins can read revenue or change the global unit price'
   assert.equal(calls.pop().name,'admin_watch_alerts');
   assert.equal((await sub(jsonReq(path+'?report=watch'),baseEnv)).status,403);
 });
+test('QA-02 compact reconciliation exposes counts only, fails closed and never writes',async()=>{
+  const path='/api/v2/admin/settlement/reconcile?report=stability';
+  const calls=[];
+  const snapshot={
+    firstDeposit:{status:'MATCHED',orderId:'internal'},third:{status:'MISMATCH'},
+    spend:{orphanDebits:2,authors:[{status:'MISMATCH',author:'internal'},{status:'ESTIMATED'}]},
+    statements:[{check:'PROOF',tx:'internal'},{check:'MATCH'},{check:'WAIT'},{check:'MANUAL'}]
+  };
+  const client=adminRole=>createSecureApi({fetchImpl:makeFetch({adminRole,rpcHandler:(name,body)=>{
+    calls.push({name,body});return Response.json(snapshot);
+  }})});
+  const api=client('SUPER_ADMIN');
+  assert.equal((await client('SUB_ADMIN')(jsonReq(path),baseEnv)).status,403);
+  assert.equal((await api(jsonReq(path+'&from=2020-02'),baseEnv)).status,400);
+  assert.equal(calls.length,0);
+  const response=await api(jsonReq(path),baseEnv);
+  assert.equal(response.status,200);
+  const report=await response.json();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].name,'admin_commerce_audit');
+  assert.deepEqual(calls[0].body,{p_admin:uid,p_from:report.from,p_to:report.to});
+  assert.match(report.to,/^\d{4}-\d{2}$/);
+  assert.ok(Number.isFinite(Date.parse(report.checkedAt)));
+  const {checkedAt,from,to,...summary}=report;
+  assert.deepEqual(summary,{first:'MATCHED',third:'MISMATCH',orphanDebits:2,allocations:1,proofs:1});
+  snapshot.spend.orphanDebits=null;
+  assert.equal((await api(jsonReq(path),baseEnv)).status,503);
+});
