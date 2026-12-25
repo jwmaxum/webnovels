@@ -41,6 +41,8 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     const review=(who,data)=>query('select public.crypto_watch_review($1,$2) result',[who,data]);
     const summary=()=>query('select public.crypto_member_summary($1) result',[reader]);
     await load('100_watch_operations.sql');
+    await load('103_watch_webhooks.sql');
+    await load('118_watch_cadence.sql');
     const plan=()=>query("select public.crypto_watch_claim('HISTORY') result");
     for(let i=0;i<2;i++){
       const idle=await plan();

@@ -11,11 +11,21 @@ const txId = /^0x[0-9a-f]{64}$/i;
 const hex = value => '0x' + value.toString(16);
 const requireValue = condition => { if (!condition) throw Error('INVALID_CHAIN_RESPONSE'); };
 
-export async function scanEvm(network, cursor, rpc) {
+export async function scanEvm(network, cursor, rpc, session={}) {
   const config = EVM_NETWORKS[network];
-  requireValue(Number(await rpc('eth_chainId', [])) === config.id);
   const block = (height, full=false) => rpc('eth_getBlockByNumber',[height,full]);
-  const finalized = await block('finalized');
+  const group=calls=>rpc.batch?rpc.batch(calls):Promise.all(calls.map(([name,args])=>rpc(name,args)));
+  // Never reuse mutable chain data across invocations. On catch-up pages keep
+  // the same finalized target and its native account state, recheck each cursor.
+  let previous;
+  if(!session.finalized){
+    const [chain,tip,prior]=await group([['eth_chainId',[]],['eth_getBlockByNumber',['finalized',false]],
+      ...(cursor?[['eth_getBlockByNumber',[hex(cursor.height),false]]]:[])]);
+    requireValue(Number(chain)===config.id);
+    session.finalized=tip;
+    previous=prior;
+  }else if(cursor)previous=await block(hex(cursor.height));
+  const finalized=session.finalized;
   requireValue(finalized && txId.test(finalized.hash) && Number.isSafeInteger(Number(finalized.number)));
   const finalizedHeight = Number(finalized.number);
   const coins = Object.values(assets).filter(a=>a.network === network);
@@ -24,9 +34,8 @@ export async function scanEvm(network, cursor, rpc) {
   if (!cursor) return {next:position(await at(head)),events:[]};
   const start = cursor.height;
   if (head < start) throw Error('FINALIZED_HEAD_BEHIND');
-  const previous = await block(hex(start));
-  requireValue(previous?.hash === cursor.hash);
-  if (head === start) return {next:cursor,events:[],caughtUp:true};
+  requireValue(Number(previous?.number)===start && previous?.hash === cursor.hash);
+  if (head === start) {const {catchUp,...next}=cursor;return {next,events:[],caughtUp:true};}
   let end = Math.min(start + config.span, head);
   const native = coins.find(a=>!a.contractAddress);
   const events = [];
@@ -44,11 +53,11 @@ export async function scanEvm(network, cursor, rpc) {
   if (native) {
     // An EOA with the same nonce, empty code and unchanged balance at both ends
     // cannot have received a positive native transfer without a corresponding debit.
-    const snapshot = async h => Promise.all(['eth_getBalance','eth_getTransactionCount','eth_getCode']
-      .map(method=>rpc(method,[treasury,hex(h)])));
+    const snapshot = h => group(['eth_getBalance','eth_getTransactionCount','eth_getCode']
+      .map(method=>[method,[treasury,hex(h)]]));
     // A quiet interval up to the finalized tip proves every shorter prefix quiet.
     // Looking up the tip also works on nodes that prune historical account state.
-    const [a,b]=await Promise.all([cursor.nativeState??snapshot(start),snapshot(head)]);
+    const [a,b]=await Promise.all([cursor.nativeState??snapshot(start),session.headState??=snapshot(head)]);
     nativeState=b;
     requireValue([...a.slice(0,2),...b.slice(0,2)].every(x=>/^0x[0-9a-f]+$/i.test(x)) &&
       [a[2],b[2]].every(x=>/^0x[0-9a-f]*$/i.test(x)));
@@ -75,7 +84,7 @@ export async function scanEvm(network, cursor, rpc) {
           events.push(event(full,native,tx.hash,tx.from.toLowerCase(),BigInt(tx.value)));
           direct+=BigInt(tx.value);
         }
-        const after=await snapshot(h);
+        const after=h===head?b:await snapshot(h);
         nativeState=after;
         if (after[1]!==a[1] || a[2]!=='0x' || after[2]!=='0x' || BigInt(after[0])-BigInt(a[0])!==direct) {
           // Reconcile internal transfers before checkpointing this block. An unavailable
@@ -132,5 +141,5 @@ export async function scanEvm(network, cursor, rpc) {
     else groups.set(key,event(canonical,coin,row.transactionHash,sender,units));
   }
   events.push(...groups.values());
-  return {next:{...position(await at(end)),...(nativeState?{nativeState}:{})},events,caughtUp:end===head};
+  return {next:{...position(await at(end)),...(end<head?{catchUp:true}:{}),...(nativeState?{nativeState}:{})},events,caughtUp:end===head};
 }

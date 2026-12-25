@@ -777,6 +777,13 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   await db.exec('reset role');
   const hooks=await source('launch/103_watch_webhooks');
   await db.exec(hooks);await db.exec(hooks);
+  const cadence=await source('launch/118_watch_cadence');
+  await db.exec(cadence);await db.exec(cadence);
+  for(const role of ['anon','authenticated']){
+    await db.exec('set role '+role);
+    await assert.rejects(claim('ETH'),/permission denied/);
+    await db.exec('reset role');
+  }
   const signal=(key,kind='INBOUND',chain='SOLANA')=>one('select public.crypto_watch_signal($1,$2,$3) r',[chain,key.repeat(64),kind]).then(v=>v.r);
   for(const role of ['anon','authenticated','service_role']){
     await db.exec('reset role; set role '+role);
@@ -818,6 +825,25 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   assert.equal(await claim('HOOK_SOLANA'),null);
   assert.ok((await status(admin)).operations.audit);
   assert.ok(!JSON.stringify((await status(admin)).webhooks).includes('c'.repeat(64)));
+  // Roll back only the synthetic scheduling fixtures, leaving the original scenario intact.
+  await db.exec("reset role;begin;delete from authoring.crypto_watch_runs;update authoring.watch_hook_channels set last_candidate=null");
+  await db.exec("insert into authoring.crypto_watch_cursors(stream,position) values('SOLANA','{}'),('TRON','{}'),('ETH','{}'),('AVAX_C','{}') on conflict do nothing");
+  // Isolate the idle case from orders created in earlier scenarios.
+  await db.exec("update authoring.crypto_watch_cursors set position=jsonb_build_object('ms',extract(epoch from now()+interval '1 year')*1000),updated_at=now()");
+  await db.exec("insert into authoring.crypto_watch_runs(stream,focused,started_at,ended_at,outcome) select stream,false,now()-interval '130 seconds',now(),'OK' from authoring.crypto_watch_cursors where stream<>'BSC';set role service_role");
+  for(const name of ['ETH','AVAX_C','HISTORY','HOOK_ETH','BSC'])assert.equal(await claim(name),null);
+  assert.equal(await signal('e'),true);
+  const fast=await claim('HISTORY');
+  assert.equal(fast.network,'SOLANA');assert.equal(await claim('HOOK_SOLANA'),null);
+  await db.exec("reset role; update authoring.crypto_watch_runs set started_at=now()-interval '91 seconds' where ended_at is null;set role service_role");
+  const retriedLease=await claim('HISTORY');assert.equal(retriedLease.network,'SOLANA');
+  assert.equal(await finish(fast,'OK'),false);assert.equal(await finish(retriedLease,'OK'),true);
+  await db.exec("reset role;update authoring.crypto_watch_runs set started_at=now()-interval '301 seconds' where stream='ETH';set role service_role");
+  const missingHook=await claim('ETH');
+  assert.equal(missingHook.focused,false);assert.equal(await finish(missingHook,'OK'),true);
+  await db.exec("reset role;update authoring.crypto_watch_cursors set position=position||jsonb_build_object('catchUp',true) where stream='AVAX_C'; set role service_role");
+  assert.equal((await claim('AVAX_C')).network,'AVAX_C');
+  await db.exec('rollback');
   }
   const missing=await check(admin);
   assert.equal(missing.third.status,'WAITING');

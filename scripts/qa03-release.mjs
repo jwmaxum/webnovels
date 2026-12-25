@@ -6,7 +6,7 @@ import {auditPublicRelease} from './check_qa02_delivery.mjs';
 
 const site='https://webnovels.uk';
 const valid=sha=>/^[a-f0-9]{40}$/.test(sha);
-export async function verifyRelease({sha,latest,fetchImpl=fetch,pause=sleep,attempts=28,audit=auditPublicRelease}) {
+export async function verifyRelease({sha,latest,fetchImpl=fetch,pause=sleep,attempts=46,audit=auditPublicRelease}) {
   if(!valid(sha))throw Error('INVALID_RELEASE');
   const get=async path=>{
     const response=await fetchImpl(site+path,{method:'GET',cache:'no-store',credentials:'omit',

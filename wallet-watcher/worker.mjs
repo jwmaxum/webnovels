@@ -45,7 +45,7 @@ export function watcherRpc(network,configured,request=json) {
   // Per-invocation only. Keep a throttled host out of subsequent methods on this tick.
   const avoided=new Set();
   let ethCheck;
-  return async(method,params)=>{
+  const rpc=async(method,params)=>{
     const errors=[];
     let retry=0;
     const hosts=watcherRpcEndpoints(network,method,configured);
@@ -70,14 +70,74 @@ export function watcherRpc(network,configured,request=json) {
     }
     throw Object.assign(Error([network,method,...errors].join('_')),{retry});
   };
+  // Only homogeneous reads on the configured chain. Unsupported batch endpoints
+  // switch to the original per-method path for the rest of this invocation.
+  if(network==='ETH'||network==='AVAX_C'){
+    let supported=true;
+    rpc.batch=async calls=>{
+      const singles=()=>Promise.all(calls.map(([name,args])=>rpc(name,args)));
+      if(!supported)return singles();
+      const endpoint=watcherRpcEndpoints(network,calls[0][0],configured)[0];
+      if(avoided.has(endpoint))return singles();
+      const body=calls.map(([method,params],i)=>({jsonrpc:'2.0',id:i+1,method,params}));
+      let data;
+      try{
+        data=await request(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      }catch(error){
+        if(/^HTTP_(400|405|413|415|422)$/.test(error.message)){
+          supported=false;
+          return singles();
+        }
+        if(/^HTTP_(429|403|5\d\d)$/.test(error.message)){
+          avoided.add(endpoint);
+          if(watcherRpcEndpoints(network,calls[0][0],configured).length>1){
+            try{return await singles();}catch(fallback){
+              if(fallback.message==='BUDGET')throw fallback;
+              error.retry=Math.max(error.retry||0,fallback.retry||0);
+            }
+          }
+        }
+        throw error;
+      }
+      if(!Array.isArray(data)&&[-32600,-32601].includes(data?.error?.code)){
+        supported=false;
+        return singles();
+      }
+      if(!Array.isArray(data)||data.length!==calls.length)throw Error('INVALID_RPC_BATCH');
+      const values=new Map();
+      for(const row of data){
+        if(row?.jsonrpc!=='2.0'||!Number.isInteger(row.id)||row.id<1||row.id>calls.length||
+          values.has(row.id)||row.error||row.result==null)throw Error('INVALID_RPC_BATCH');
+        values.set(row.id,row.result);
+      }
+      return body.map(x=>values.get(x.id));
+    };
+  }
+  return rpc;
 }
-export async function runWatcher({network,db,scan,position}) {
+export async function runWatcher({network,db,scan,position,focused=true}) {
   if(position===undefined)({position}=await db('crypto_watch_cursor',{p_stream:network}));
   // Finish an interrupted window AND a complete current window. Three pages
   // alone would leave the same address pending on every subsequent idle tick.
   const limit=network==='SOLANA' && position?.end ? 5 : network==='TRON' ? 4 : 3;
+  // Empty intermediate history pages can share one CAS. Any observed transfer
+  // still has to be written durably before its checkpoint can move.
+  const compact=!focused && (network==='TRON'||network==='SOLANA');
+  let saved=position;
+  async function checkpoint(next){
+    const current=await db('crypto_watch_cursor',{p_stream:network,p_old:saved,p_next:next});
+    if(!current.applied)return false;
+    saved=next;
+    return true;
+  }
   for(let step=0;step<limit;step++){
-    const {events,next,caughtUp}=await scan(position);
+    let result;
+    try{result=await scan(position);}
+    catch(error){
+      if(saved!==position)await checkpoint(position);
+      throw error;
+    }
+    const {events,next,caughtUp}=result;
     const assetsByHash=new Map();
     for(const {hash,asset} of events){
       if(!assetsByHash.has(hash))assetsByHash.set(hash,new Set());
@@ -88,9 +148,9 @@ export async function runWatcher({network,db,scan,position}) {
       const result=await db('crypto_watch_observe',{p_event:compound?{...event,sender:null,review:'MULTIPLE_ASSETS'}:event});
       if(!['DUPLICATE','ALREADY_HANDLED','CREDITED','REVIEW'].includes(result?.status))throw Error('OBSERVATION_NOT_RECORDED');
     }
-    const current=await db('crypto_watch_cursor',{p_stream:network,p_old:position,p_next:next});
-    if(!current.applied) return false;
-    if(caughtUp || !position || JSON.stringify(next)===JSON.stringify(position))break;
+    const done=caughtUp || !position || step+1===limit || JSON.stringify(next)===JSON.stringify(position);
+    if((!compact || events.length || done || next.page || !next.end) && !await checkpoint(next))return false;
+    if(done)break;
     position=next;
   }
   return true;
@@ -161,8 +221,9 @@ async function runNetwork(env, signal) {
     throw Error('WATCH_CONFIGURATION_REQUIRED');
   const endpoint=env[rpcVar[network]]||defaults[network];
   const solanaPublic=network==='SOLANA' && publicSolana.includes(endpoint.replace(/\/$/,''));
-  const rpc=fixedHead(watcherRpc(network,env[rpcVar[network]],solanaPublic?paced(request,400):request),
-    network==='SOLANA'?['getGenesisHash','getSlot','getBlockTime']:['eth_chainId']);
+  const call=watcherRpc(network,env[rpcVar[network]],solanaPublic?paced(request,400):request);
+  const rpc=network==='SOLANA'?fixedHead(call,['getGenesisHash','getSlot','getBlockTime']):call;
+  const session={};
   const tronBase=endpoint.replace(/\/$/,'');
   const solidBase=env.CRYPTO_RPC_TRON_SOLIDITY_URL?.replace(/\/$/,'')||tronBase;
   const tronRequest=tronBase===defaults.TRON?paced(request,1100):request;
@@ -174,10 +235,10 @@ async function runNetwork(env, signal) {
     }
     return tronRequest(target+path,init);
   },['/walletsolidity/getnowblock']);
-  const scan=cursor=>network==='TRON'?scanTron(cursor,tron):network==='SOLANA'?scanSolana(cursor,rpc):scanEvm(network,cursor,rpc);
+  const scan=cursor=>network==='TRON'?scanTron(cursor,tron):network==='SOLANA'?scanSolana(cursor,rpc):scanEvm(network,cursor,rpc,session);
   let outcome='OK',retry=0;
   try{
-    if(!await runWatcher({network,db,scan,position}))outcome='INTERRUPTED';
+    if(!await runWatcher({network,db,scan,position,focused:claim.focused}))outcome='INTERRUPTED';
   }catch(error){
     outcome=classify(error);retry=error.retry||0;
   }

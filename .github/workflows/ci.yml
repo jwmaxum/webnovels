@@ -9,8 +9,31 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: webnovels-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: '.node-version'
+        cache: 'npm'
+    - run: npm ci
+    - run: npm run ci:shard -- ${{ matrix.shard }}
+
   build-and-test:
+    needs: [release, native-settlement-recovery]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -30,14 +53,14 @@ jobs:
     - name: Reject high and critical dependency advisories
       run: npm audit --audit-level=high
 
-    - name: Verify release contracts, Functions bundle and build
-      run: npm run build
+    - name: Compile after all release and recovery checks
+      run: npm run build:compile
 
   verify-production:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'jwmaxum/webnovels'
     needs: build-and-test
     runs-on: ubuntu-24.04
-    timeout-minutes: 14
+    timeout-minutes: 19
     steps:
     - uses: actions/checkout@v7
       with:
