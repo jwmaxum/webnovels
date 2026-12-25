@@ -6,7 +6,7 @@ import {operationReadiness} from '../server/live-commerce-operations.mjs';
 import {liveCommercePolicy,depositInstructions} from '../server/live-commerce-policy.mjs';
 import {configureAuth} from './configure_stage35_auth.mjs';
 try{
- const env=access.loadEnv();let sourceRef=null;try{sourceRef=access.connection(env).ref;}catch{}
+ const env=access.loadEnv();let sourceRef=null;try{sourceRef=access.connection(env).ref;}catch{ sourceRef=null; }
  const target=await inspectRestoreTarget({sourceRef,targetRef:env.SUPABASE_RESTORE_TARGET_REF?.trim()||null,token:env.SUPABASE_ACCESS_TOKEN});
  let auth={status:'NOT_CHECKED'};
  try{const r=await configureAuth({env});auth={status:'READ_ONLY_CHECKED',siteHostname:r.siteHostname,publicRedirectsReady:r.publicRedirectsReady,smtpConfigured:r.smtpReady,deliveryVerified:false};}catch{auth={status:'CONFIGURATION_NOT_VERIFIED',deliveryVerified:false};}

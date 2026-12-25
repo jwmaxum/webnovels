@@ -15,14 +15,14 @@
     start:['Create a top-up order or select a pending one. Once credited, you can review the purchase.','새 충전 주문을 만들거나 대기 중인 주문을 선택하세요. 지급 후 구매 금액을 다시 확인합니다.','新しい注文を作成するか、保留中の注文を選んでください。反映後に購入金額を確認できます。','创建充值订单或选择待处理订单。到账后可重新确认购买金额。','أنشئ طلب شحن أو اختر طلبًا معلقًا. يمكنك مراجعة السعر بعد إضافة النقاط.']
   };
   const text=k=>words[k][['en','ko','ja','zh','ar'].indexOf((window.ReaderI18n?.locale?.()||'en').split('-')[0])]||words[k][0];
-  let memory;
+  let memory, memoryOnly=false;
   function save(value){
     memory=value;
-    try{if(value)sessionStorage.setItem(key,JSON.stringify(value));else sessionStorage.removeItem(key);}catch{}
+    try{if(value)sessionStorage.setItem(key,JSON.stringify(value));else sessionStorage.removeItem(key);memoryOnly=false;}catch{ memoryOnly=true; }
   }
   function current(){
     let v=memory;
-    try{v=JSON.parse(sessionStorage.getItem(key)||'null');}catch{}
+    if(!memoryOnly) try{v=JSON.parse(sessionStorage.getItem(key)||'null');}catch{ v=memory; }
     if(!v)return null;
     const age=Date.now()-v.at;
     if(!owner()||v.owner!==owner()||!id(v.work)||!(v.episode===null||id(v.episode))||

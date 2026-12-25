@@ -3,7 +3,7 @@ import {growthEnabled,publicSearchEnabled,measurementEnabled,publicGrowthCover,s
 import {SECURITY_HEADERS} from './security-headers.mjs';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function canonicalOrigin(env){
- try{const u=new URL(env.GROWTH_CANONICAL_ORIGIN);if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.pathname==='/'&&!u.search&&!u.hash)return u.origin;}catch{}
+ try{const u=new URL(env.GROWTH_CANONICAL_ORIGIN);if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.pathname==='/'&&!u.search&&!u.hash)return u.origin;}catch{ return null; }
  return null;
 }
 function publicCover(value,env,canonical){

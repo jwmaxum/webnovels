@@ -19,7 +19,7 @@ export function publicGrowthCover(value,env){
   if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)return null;
   if(u.origin===s.origin&&u.pathname.startsWith('/storage/v1/object/public/authoring-covers/'))return u.href;
   if(u.origin===env.GROWTH_CANONICAL_ORIGIN&&/^\/images\/[A-Za-z0-9_./-]+$/.test(u.pathname))return u.href;
- }catch{}return null;
+ }catch{ return null; }return null;
 }
 const policyKeys=['hypothesis','control','type','startsAt','endsAt','minEpisodes','minCharacters','minReaders','minFavorites','minCompletionSample','minCompletionRate','costBudgetKrw'];
 export function validGrowthPolicy(p){

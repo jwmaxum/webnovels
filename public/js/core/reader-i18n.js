@@ -15,7 +15,7 @@
     const stored = window.localStorage.getItem(preference);
     if (stored === 'auto') override = null;
     else if (locales.includes(stored)) override = stored;
-  } catch { /* Use the device language without storage. */ }
+  } catch { /* Use the device language without storage. */ override=null; }
 
   function deviceLocale() {
     const browser = window.navigator;
@@ -194,7 +194,7 @@
     override = locale === 'auto' ? null : locale;
     try {
       window.localStorage.setItem(preference, locale);
-    } catch { /* Session selection still applies. */ }
+    } catch { /* Session selection still applies. */ globalThis.window?.recordUiFallback?.('locale-save'); }
     return updateLocale();
   }
 

@@ -559,7 +559,7 @@
       refresh();
       let q;
       try { q = await sheet.fetchQuote({workId:work.id, episodeNumber:n}); }
-      catch { /* Keep the regular next-episode route available for a retry. */ }
+      catch { /* Keep the regular next-episode route available for a retry. */ q=null; }
       busy = false;
       present(q, notice);
     }

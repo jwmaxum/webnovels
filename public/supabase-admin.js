@@ -36,7 +36,7 @@ function captureSupabaseRecoveryUrl() {
     if (errCode && (search.get('auth') === 'recovery' || searchType === 'recovery' || hashType === 'recovery' || errCode === 'otp_expired')) {
       pendingSupabaseRecoveryError = { code: errCode, description: errDesc };
     }
-  } catch (e) {}
+  } catch (e) { return; }
 }
 
 // ---- Supabase 클라이언트 초기화 ----
@@ -513,7 +513,7 @@ async function recordWorkReadingView(workId, episodeNumber) {
     // 1. Supabase RPC increment_work_view 원자적 호출
     try {
       await supabaseClient.rpc('increment_work_view', { p_work_id: Number(workId) });
-    } catch (e) {}
+    } catch (e) { globalThis.window?.recordUiFallback?.('view-count'); }
 
     // 2. episodes view_count 증가
     if (episodeNumber) {
@@ -831,7 +831,7 @@ async function fetchSubAdmins() {
       if (!rpcErr && Array.isArray(rpcData)) {
         // RPC returned empty array, but check direct table as well
       }
-    } catch (e) {}
+    } catch (e) { globalThis.window?.recordUiFallback?.('admin-directory'); }
 
     // 2. Direct table query
     const { data, error } = await supabaseClient
@@ -873,25 +873,12 @@ async function updateSubAdminPermissions(subAdminId, permissions) {
 async function deleteSubAdmin(subAdminId) {
   if (!supabaseClient) initSupabaseAdmin();
   if (!supabaseClient) return { success: false, error: 'DB 미연결' };
+  // A failed or uncertain RPC must not be retried as a raw table deletion.
   try {
-    // 1. Try RPC delete_sub_admin first
-    try {
-      const { data: rpcRes, error: rpcErr } = await supabaseClient.rpc('delete_sub_admin', {
-        p_id: String(subAdminId)
-      });
-      if (!rpcErr && rpcRes?.success) return { success: true };
-    } catch (e) {}
-
-    // 2. Direct delete fallback
-    const { data, error } = await supabaseClient
-      .from('admin_users')
-      .delete()
-      .eq('id', subAdminId);
-    if (error) throw error;
-    return { success: true, data };
-  } catch (err) {
-    return { success: false, error: err.message };
-  }
+    const {data,error}=await supabaseClient.rpc('delete_sub_admin',{p_id:String(subAdminId)});
+    if(!error && data?.success===true) return {success:true};
+  } catch { return {success:false,error:'ADMIN_UPDATE_UNCONFIRMED'}; }
+  return {success:false,error:'ADMIN_UPDATE_UNCONFIRMED'};
 }
 
 // ============================================================
@@ -1043,7 +1030,7 @@ async function recordAuditLogInDB(action, targetType, targetId, newData = {}) {
       new_data: newData,
       ip_address: '127.0.0.1'
     });
-  } catch (e) {}
+  } catch (e) { return false; }
 }
 
 // ============================================================
@@ -1160,9 +1147,9 @@ async function fetchCreatorReaderAnalytics(authorId) {
   if (!supabaseClient) initSupabaseAdmin();
   if (!supabaseClient) return { completionRate: 0, avgProgress: 0, events: [], episodeRows: [] };
   try {
-    const { data: works, error: worksError } = await supabaseClient.from('works').select('id, title, episodes(id, episode_number, title)').eq('author_id', Number(authorId));
+    const { data: works, error: worksError } = await supabaseClient.from('works').select('id, title, episodes(id, episode_number, title)').eq('author_id', String(authorId));
     if (worksError) throw worksError;
-    const episodeRows = (works || []).flatMap(work => (work.episodes || []).map(episode => ({ ...episode, workTitle: work.title })));
+    const episodeRows = (works || []).flatMap(work => (work.episodes || []).map(episode => ({ ...episode, workId: work.id, workTitle: work.title })));
     const ids = episodeRows.map(episode => episode.id);
     if (!ids.length) return { completionRate: 0, avgProgress: 0, events: [], episodeRows: [] };
     const { data: events, error } = await supabaseClient.from('reader_events').select('episode_id,event_type,progress,occurred_at').in('episode_id', ids).order('occurred_at', { ascending: false }).limit(5000);

@@ -26,8 +26,8 @@ async function lookup(request,base,parts) {
 }
 
 async function save(entry,response,context) {
-  const done=entry.cache.put(entry.key,response).catch(()=>{});
-  if (context?.waitUntil) context.waitUntil(done);
+  const done=entry.cache.put(entry.key,response);
+  if (context?.waitUntil) context.waitUntil(done.catch(()=>false));
   else await done;
 }
 
@@ -47,13 +47,14 @@ export async function publicMetadata({request,base,card,revision,context,load,re
         return hit;
       }
     }
-  } catch { /* Fetch fresh data on edge errors. Never reuse another version. */ }
+  } catch { /* Fetch fresh data on edge errors. Never reuse another version. */ entry=null; }
   const data=await load(), response=reply(data);
+  response.headers.set('X-Public-Cache','BYPASS');
   if (entry && valid(data)) {
     try {
       await save(entry,Response.json(data,{headers:{'Cache-Control':'public, max-age=30'}}),context);
       response.headers.set('X-Public-Cache','MISS');
-    } catch { /* Cache availability must not block reading. */ }
+    } catch { /* Cache availability must not block reading. */ response.headers.set('X-Public-Cache','BYPASS'); }
   }
   return response;
 }
@@ -68,7 +69,7 @@ export async function approvedCover({request,base,id,context,load,fail}) {
       entry=await lookup(request,base,['cover',id]);
       if (entry.stored?.status===200 && entry.stored.headers.get('Content-Type')==='image/jpeg')
         return image(entry.stored.body,'HIT');
-    } catch { /* Read the approved object from storage. */ }
+    } catch { /* Read the approved object from storage. */ entry=null; }
   }
   const result=await load();
   if (!result.ok) fail(503,'STORAGE_UNAVAILABLE');
@@ -76,7 +77,7 @@ export async function approvedCover({request,base,id,context,load,fail}) {
     try {
       const copy=new Response(result.clone().body,{headers:{'Content-Type':'image/jpeg','Cache-Control':'public, max-age=3600'}});
       await save(entry,copy,context);
-    } catch { /* The response stream remains available to the reader. */ }
+    } catch { /* The response stream remains available to the reader. */ entry=null; }
   }
   return image(result.body,entry?'MISS':'BYPASS');
 }

@@ -347,7 +347,7 @@
           cleaned.delete('error_description');
           const qs = cleaned.toString();
           window.history.replaceState(window.history.state, '', (location.pathname || '/') + (qs ? '?' + qs : ''));
-        } catch {}
+        } catch { globalThis.window?.recordUiFallback?.('recovery-cleanup'); }
       };
       const recoveryError = (typeof takeSupabaseRecoveryError === 'function' ? takeSupabaseRecoveryError() : null) || (() => {
         const errCode = hashParams.get('error_code') || searchParams.get('error_code') || hashParams.get('error') || searchParams.get('error');

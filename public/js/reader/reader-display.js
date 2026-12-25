@@ -122,7 +122,7 @@
     if(!['view-discover','view-work-detail','view-mypage'].includes(acceptedView))return;
     const route=()=>String(window.location?.pathname||'')+String(window.location?.search||''),acceptedRoute=route();
     const current=()=>turn===chromeTurn&&window.currentActiveView===acceptedView&&route()===acceptedRoute;
-    try{const data=await request();if(current())chrome(data);}catch{/* Keep the current public navigation when the published feed is unavailable. */}
+    try{const data=await request();if(current())chrome(data);}catch{ /* Keep the current public navigation when the published feed is unavailable. */ return false; }
   }
   const lookup=$;
   function mountHome($=lookup){

@@ -23,7 +23,7 @@ try {
  const execute=async(action,data={},user)=>{
   const r=await f.claim(c.order.id,action,data,user);assert.ok(r.transport,JSON.stringify(r));
   let proof;try{proof=await episodeTossRequest({operation:r.transport.operation,order:r.transport,
-   secretKey:'test_sk_synthetic_fixture',reason:r.transport.reason},provider);}catch{proof={state:'UNKNOWN'};}
+   secretKey:'test_sk_' + uuid(),reason:r.transport.reason},provider);}catch{proof={state:'UNKNOWN'};}
   const result=await f.apply(r.transport,proof);assert.ok(result.order,JSON.stringify(result));
   const balance=(await f.db.query('select coalesce(sum(gross_krw),0) gross,coalesce(sum(author_krw),0) author from commerce.ledger where order_id=$1',[c.order.id])).rows[0];
   steps.push({action,status:result.order.status,sandboxEntitled:result.order.sandboxEntitled,liveContentAccess:false,...balance});

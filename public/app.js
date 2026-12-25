@@ -434,7 +434,7 @@ async function initWebNovelsApp() {
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
       window.lucide.createIcons();
     }
-  } catch (e) {}
+  } catch (e) { globalThis.window?.recordUiFallback?.('icons'); }
 
   // Account portals enter immediately; legacy public routes still need the catalog.
   const initialRoute = typeof initRouteHandler === 'function'
@@ -488,7 +488,7 @@ async function initWebNovelsApp() {
         }
       }
       }
-    } catch(err) {}
+    } catch(err) { globalThis.window?.recordUiFallback?.('catalog-bootstrap'); }
   }
 
   // Event-Driven 실시간 데이터 변경 리스너 등록

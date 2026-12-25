@@ -49,7 +49,7 @@
    const key=user+':'+workId+':'+pref.measurementSince;if(referrals.has(key))return;
    await api('reader','referral',{workId:String(workId),source:'SHARE'});
    if(valid())referrals.add(key);
-  }catch{}finally{referralFlights.delete(pending);}
+  }catch{ return; }finally{referralFlights.delete(pending);}
  }
  async function home(){
   stopObservations();

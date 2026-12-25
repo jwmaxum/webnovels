@@ -94,4 +94,11 @@ if (typeof window !== 'undefined') {
   window.userPoints = userPoints;
   window.adminWorkFilterState = adminWorkFilterState;
   window.syncUserActivityToStorage = syncUserActivityToStorage;
+  // Session-only diagnostic counts. Never collect exception text, identifiers or URLs.
+  const counts = Object.create(null);
+  window.recordUiFallback = code => {
+    if (/^[a-z-]{1,32}$/.test(code) && (counts[code] || Object.keys(counts).length < 32))
+      counts[code] = Math.min((counts[code] || 0) + 1, 999);
+  };
+  window.uiFallbackCounts = () => ({ ...counts });
 }

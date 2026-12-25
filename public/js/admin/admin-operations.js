@@ -121,9 +121,9 @@
       members: '독자와 작가의 계정 상태 및 지원 이력을 구분해 확인하세요.', finance: '충전 입금을 대조하고 작가의 정산 승인과 송금 기록을 관리합니다.',
       inbox: '신고, 공개본 변경, 원고 복구와 문의를 업무별로 처리하세요. 최초 발행은 작가가 직접 진행합니다.', settings: '서비스 운영 조건과 외부 연결, 운영 권한 및 처리 기록을 관리하세요.'
     };
-    if (description) description.textContent = descriptions[group?.key] || interfaceCopy('주소와 접근 권한을 확인해 주세요.');
+    if (description) description.textContent = interfaceCopy(descriptions[group?.key] || '주소와 접근 권한을 확인해 주세요.');
     const identity = document.getElementById('adminConsoleIdentity');
-    if (identity) identity.textContent = `${own()?.nickname || '관리자'} · ${own()?.role === 'SUPER_ADMIN' ? '최고 관리자' : '업무 관리자'}`;
+    if (identity) identity.textContent = `${own()?.nickname || interfaceCopy('관리자')} · ${interfaceCopy(own()?.role === 'SUPER_ADMIN' ? '최고 관리자' : '업무 관리자')}`;
     const form = document.getElementById('adminGlobalSearch'), input = document.getElementById('adminGlobalSearchInput'), results = document.getElementById('adminGlobalSearchResults');
     if (results) { results.replaceChildren(); results.hidden = true; }
     if (form && input && results) form.onsubmit = async event => {
@@ -144,7 +144,7 @@
           for (const match of jumpData?.matches || []) {
             link(results, `[${match.kind}] ${match.label} (${match.detail})`, match.href); count++;
           }
-        } catch { }
+        } catch { copyLabel(results, 'p', '조회하지 못했습니다. 다시 시도해주세요.'); return; }
       }
       if (!count) copyLabel(results, 'p', '일치하는 메뉴가 없습니다. 회원·작품 검색은 각 업무 화면에서 이용해 주세요.');
     };
@@ -157,7 +157,7 @@
   function dashboardTotals(parent, result) {
     for (const [key, label] of [['works', '작품'], ['readers', '독자'], ['authors', '작가'],
     ['pendingReviews', '대기 검수'], ['pendingReports', '대기 신고'], ['failedSchedules', '예약 실패']])
-      el(parent, 'p', `${label}: ${result[key]}`);
+      el(parent, 'p', `${interfaceCopy(label)}: ${result?.[key] ?? '—'}`);
   }
   let refreshFinance = null;
   function clearFinance() {
@@ -291,7 +291,7 @@
     const status=copyLabel(box,'p','입금 감시 확인 중');
     status.setAttribute('role','status');
     const metrics=el(box,'div');
-    link(box,'입금 감시·거래 대조 보기','/admin/finance?tab=payouts','btn btn-outline btn-sm');
+    link(box,interfaceCopy('입금 감시·거래 대조 보기'),'/admin/finance?tab=payouts','btn btn-outline btn-sm');
     const valid=()=>isCurrent()&&own()?.role==='SUPER_ADMIN'&&box.isConnected!==false;
     async function refresh(){
       if(!valid())return;
@@ -337,8 +337,9 @@
           if (!allowed || !Object.hasOwn(queues, key)) continue;
           const count = queues[key];
           if (!Number.isSafeInteger(count) || count < 0) throw Error('INVALID_QUEUE_COUNT');
-          const card = link(cards, label, href, 'admin-overview-card');
-          el(card, 'strong', count.toLocaleString(window.ReaderI18n?.locale?.() || 'ko-KR') + '건');
+          const card = link(cards, interfaceCopy(label), href, 'admin-overview-card');
+          const locale = window.ReaderI18n?.locale?.() || 'ko-KR';
+          el(card, 'strong', count.toLocaleString(locale) + (locale.startsWith('ko') ? '건' : ''));
         }
         status.textContent = '';
         if (!cards.children.length) section.hidden = true;
@@ -587,7 +588,7 @@
       }
       if (page === 'dashboard' && window.WEBNOVELS_CONFIG?.adminCmsV2Enabled === true) {
         root().replaceChildren();
-        el(root(), 'h3', '운영 현황');
+        copyLabel(root(), 'h3', '운영 현황');
         const queues = [workQueues(isCurrent)];
         watchAlerts(isCurrent);
         if (canRead('content-pages') && window.AdminDisplay?.renderVerificationQueue) {

@@ -294,7 +294,7 @@
         if (!active()) return;
         totals=new Map(data.updates.map(item=>[item.authorId,item]));
         for (const [id,node] of rows) paint(id,node);
-      } catch { /* The author list and per-author catalog remain usable. */ }
+      } catch { /* The author list and per-author catalog remain usable. */ globalThis.window?.recordUiFallback?.('author-updates'); }
       finally { pending=false; }
     }
     showUpdates=load;

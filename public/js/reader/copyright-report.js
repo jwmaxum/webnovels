@@ -38,7 +38,7 @@
   async function memberToken(){
     try{
       if(window.WebNovelsAdmin?.init())return (await supabaseClient.auth.getSession()).data?.session?.access_token;
-    }catch{ /* Guest intake remains available during authentication outages. */ }
+    }catch{ /* Guest intake remains available during authentication outages. */ return null; }
   }
   async function memberCall(path,options={}){
     const member=await memberToken(),headers={...options.headers};

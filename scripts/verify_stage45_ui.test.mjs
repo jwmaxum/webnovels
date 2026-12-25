@@ -160,7 +160,13 @@ for(const [network,currency,contract] of routes)test('admin approves and reconci
   const qrPanel=()=>root.querySelectorAll('details').find(e=>e.className==='transfer-qr');
   assert.equal(qrPanel(),undefined);
   const approve=btn('정산 승인');assert.ok(approve);
+  // Simulate a privacy setting that prevents reading a previous transfer receipt.
+  // A warning must be visible before the operator decides whether to transfer.
+  const readReceipt=ctx.sessionStorage.getItem;
+  ctx.sessionStorage.getItem=()=>{throw Error('storage blocked');};
   await approve.click();
+  assert.match(root.textContent,/cannot save the transaction hash/);
+  ctx.sessionStorage.getItem=readReceipt;
   assert.ok(btn('송금·확인 대기 1건'));
   assert.deepEqual(writes[0],{action:'approve',statementId:statement.id});
   assert.ok(!btn('신청 취소'));assert.ok(root.textContent.includes(sender));assert.ok(root.textContent.includes(contract));

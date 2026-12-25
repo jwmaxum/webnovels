@@ -199,7 +199,7 @@
         if (value) state.walletSelection = {owner, tier: tierSelect.value, asset: assetSelect.value};
         else delete state.walletSelection;
         window.history.replaceState(state, '');
-      } catch { /* The mounted form also keeps the selection when history is unavailable. */ }
+      } catch { /* The mounted form also keeps the selection when history is unavailable. */ globalThis.window?.recordUiFallback?.('wallet-resume'); }
     }
     const selectedTier = choice ? quotes.tiers.find(t => t.code === choice.tier)
       : quotes.tiers.find(t => t.recommended) || quotes.tiers[0];

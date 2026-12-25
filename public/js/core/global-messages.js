@@ -1,5 +1,10 @@
 // Fixed interface copy: Korean source, English, Japanese, Simplified Chinese, Arabic.
 window.GlobalMessages = [
+  ["조회하지 못했습니다. 다시 시도해주세요.","Could not load the data. Try again.","データを読み込めませんでした。もう一度お試しください。","加载失败，请重试。","تعذر تحميل البيانات. حاول مجددًا."],
+  ["작가","Authors","作家","作者","المؤلفون"],
+  ["독자","Readers","読者","读者","القرّاء"],
+  ["운영 현황","Operations overview","運営状況","运营概览","نظرة عامة على العمليات"],
+  ["관리자","Admin","管理者","管理员","المسؤول"],
   ["표지를 저장하고 있습니다.","Saving cover…","表紙を保存しています…","正在保存封面…","جارٍ حفظ الغلاف…"],
   ["표지 저장 결과를 확인하지 못했습니다. 같은 파일로 다시 시도해주세요.","We couldn’t confirm the save. Retry with the same file.","保存結果を確認できませんでした。同じファイルで再試行してください。","无法确认是否保存成功。请使用同一文件重试。","تعذر تأكيد حفظ الغلاف. أعد المحاولة بالملف نفسه."],
   ["표지를 변환하지 못했습니다. JPEG 또는 PNG 파일로 다시 시도해주세요.","Couldn’t process the cover. Try a JPEG or PNG file.","表紙を変換できませんでした。JPEG または PNG で再試行してください。","无法处理封面。请使用 JPEG 或 PNG 文件重试。","تعذرت معالجة الغلاف. أعد المحاولة بملف JPEG أو PNG."],

@@ -164,7 +164,7 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
     if ('contentType' in data && !['NOVEL','WEBTOON'].includes(data.contentType)) fail(400,'INVALID_FIELD');
     if (action==='create' && 'contentType' in data && !webtoonEnabled(env)) {
       let registrationReady=false;
-      try { registrationReady=await db('rpc/launch_work_registration_ready',{}, {method:'POST',body:{}})===true; } catch {}
+      try { registrationReady=await db('rpc/launch_work_registration_ready',{}, {method:'POST',body:{}})===true; } catch { registrationReady=false; }
       if(!registrationReady)fail(503,'WORK_REGISTRATION_NOT_ACTIVATED');
     }
     if ('title' in data && (typeof data.title !== 'string' || !data.title.trim() || data.title.trim().length>200)) fail(400, 'INVALID_FIELD');
@@ -189,7 +189,7 @@ export async function creatorWorkApi({ request, env, actor, db, readBody, fail, 
       cleanupPending=result.objects.length>0 && (await db('rpc/creator_works',{}, {method:'POST',body:{
         p_user_id:who.userId,p_action:'purge-ack',p_work_id:id
       }}))?.ack!==true;
-    } catch { /* The database transaction has already committed. */ }
+    } catch { /* The database transaction has already committed. */ cleanupPending=true; }
     return {deleted:true,cleanupPending};
   }
   return action === 'get' ? {...result, distributionEnabled:env.AUTHOR_DISTRIBUTION_ENABLED === 'true'} : result;

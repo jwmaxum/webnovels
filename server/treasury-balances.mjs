@@ -95,7 +95,7 @@ function tronReader(call) {
       const block=await call('/walletsolidity/getnowblock',{});
       const n=block?.block_header?.raw_data?.number;
       if(Number.isSafeInteger(n)&&n>0)height=String(n);
-    } catch { /* Still show the balance, but defer reconciliation. */ }
+    } catch { /* Still show the balance, but defer reconciliation. */ height=null; }
     const result = await call('/walletsolidity/triggerconstantcontract', {
       owner_address: address, contract_address: asset.contractAddress, visible: true,
       function_selector: 'balanceOf(address)', parameter: tronAccountParameter(address)
@@ -144,7 +144,7 @@ async function networkBalances(network, env, fetchImpl, now) {
           status: 'OK', balance: formatUnitsDecimal(units, asset.decimals),
           observedAt: new Date(now()).toISOString(), height
         });
-      } catch { /* A single missing asset can use the fallback independently. */ }
+      } catch { /* A single missing asset can use the fallback independently. */ return; }
     }));
     if (values.size === rows.length) break;
   }

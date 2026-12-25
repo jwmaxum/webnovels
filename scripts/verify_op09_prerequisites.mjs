@@ -11,7 +11,7 @@ try{
   const root=await realpath('scratch/op09/inputs'),file=await realpath(resolve(env.OP09_PAYOUT_RECEIPT_FILE));
   if(!file.startsWith(root+sep)||(await stat(file)).size>8192)throw Error();order=JSON.parse(await readFile(file,'utf8'));
  }
- const payout=await probePayoutTest({env,order});let sourceRef=null;try{sourceRef=connection(env).ref;}catch{}
+ const payout=await probePayoutTest({env,order});let sourceRef=null;try{sourceRef=connection(env).ref;}catch{ sourceRef=null; }
  const target=await inspectRestoreTarget({sourceRef,targetRef:env.SUPABASE_RESTORE_TARGET_REF?.trim()||null,token:env.SUPABASE_ACCESS_TOKEN});
  const report={stage:'OP-09',checkedAt:new Date().toISOString(),payout,restore:{status:target.status,blockers:target.blockers,emptyTargetVerified:target.emptyTargetVerified,restoreExecuted:false,hostedRestoreAccepted:false},liveReady:false};
  await writeFile('scratch/op09/prerequisites.json',JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report));

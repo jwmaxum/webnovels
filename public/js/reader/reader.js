@@ -521,7 +521,7 @@ async function renderGoldenBest() {
   let works = [];
   try {
     if (window.WebNovelsAdmin?.fetchGoldenBestFromDB) works = await window.WebNovelsAdmin.fetchGoldenBestFromDB();
-  } catch (_) {}
+  } catch (_) { works=[]; }
   const publicWorks = getPublishedWorks();
   works = works.flatMap(row => {
     const work = publicWorks.find(item => String(item.id) === String(row.id));
@@ -907,7 +907,7 @@ async function renderLibraryContent(skipRemote = false) {
   let savedUser = null;
   try {
     savedUser = JSON.parse(localStorage.getItem('webnovels_user') || 'null');
-  } catch (e) {}
+  } catch (e) { savedUser=null; }
 
   let history = [];
   try {
@@ -945,13 +945,14 @@ async function renderLibraryContent(skipRemote = false) {
     try {
       const userIdent = savedUser.username || savedUser.email || savedUser.id;
       const remote = await window.WebNovelsAdmin.fetchReaderActivity(userIdent);
-      if (remote && typeof syncUserActivityToStorage === 'function') {
-        syncUserActivityToStorage(remote);
+      if (remote) {
+        // Render the response even if this browser cannot update its local cache.
+        history = remote.readingHistory || [];
+        favs = (remote.favorites || []).map(Number);
+        subAuthors = remote.subscribedCreators || remote.subscribedAuthors || [];
         try {
-          history = JSON.parse(localStorage.getItem('webnovels_reading_history') || '[]');
-          favs = JSON.parse(localStorage.getItem('webnovels_favorites') || '[]').map(Number);
-          subAuthors = JSON.parse((localStorage.getItem('webnovels_subscribed_creators') || localStorage.getItem('webnovels_subscribed_authors')) || '[]');
-        } catch(e) {}
+          if (typeof syncUserActivityToStorage === 'function') syncUserActivityToStorage(remote);
+        } catch { window.recordUiFallback?.('library-cache'); }
       }
     } catch (err) {
       console.warn('[renderLibraryContent Remote Fetch Error]', err);
@@ -1244,7 +1245,7 @@ window.openWorkDetailDirect = function(workId, shouldPushState = true, didRefres
   if (shouldPushState) {
     const targetUrl = `/works/${work.id}`;
     if (window.location.pathname !== targetUrl) {
-      try { window.history.pushState({ path: targetUrl }, '', targetUrl); } catch (e) {}
+      try { window.history.pushState({ path: targetUrl }, '', targetUrl); } catch (e) { globalThis.window?.recordUiFallback?.('work-navigation'); }
     }
   }
 };
@@ -1627,7 +1628,7 @@ window.openReaderDirect = async function(workId, epNumber, shouldPushState = tru
       if (valid() && window.currentActiveView === 'view-reader' && request === titleRequest) {
         updateTitles(result.work, result.episode);
       }
-    } catch { /* Keep the original title when translated metadata is unavailable. */ }
+    } catch { /* Keep the original title when translated metadata is unavailable. */ return; }
   };
   for(const id of ['btnReaderEpisodes','btnReaderEpisodeList']){
     const button=document.getElementById(id);if(!button)continue;
@@ -1831,7 +1832,7 @@ class ReaderPreferencesStore {
         const legacyFont = localStorage.getItem('webnovels_reader_font_size');
         if (legacyFont) this.pref.fontSize = Number(legacyFont) || 18;
       }
-    } catch (_) {}
+    } catch (_) { this.pref={...DEFAULT_READER_PREFERENCES}; }
   }
 
   feedback(key, retry) {
@@ -1900,9 +1901,9 @@ class ReaderPreferencesStore {
       const savedUser = JSON.parse(localStorage.getItem('webnovels_user') || 'null');
       const userIdent = savedUser?.username || savedUser?.email || savedUser?.id;
       if (userIdent && window.WebNovelsAdmin?.saveReaderPreferences) {
-        window.WebNovelsAdmin.saveReaderPreferences(userIdent, this.pref).catch(() => {});
+        window.WebNovelsAdmin.saveReaderPreferences(userIdent, this.pref).catch(() => this.feedback('local'));
       }
-    } catch (_) {}
+    } catch (_) { this.feedback('local'); }
   }
 
   async syncRemote(identifier) {
@@ -1915,7 +1916,7 @@ class ReaderPreferencesStore {
         if (revision !== this.revision || window.WebNovelsAuth?.getActor()?.userId !== identifier) return;
         this.pref={...DEFAULT_READER_PREFERENCES,...activity.preferences};
         this.apply();
-      } catch { /* Existing local view remains usable while remote settings fail. */ }
+      } catch { /* Existing local view remains usable while remote settings fail. */ if (revision===this.revision && window.WebNovelsAuth?.getActor()?.userId===identifier) this.feedback('local'); }
       return;
     }
     if (!identifier || !window.WebNovelsAdmin?.fetchReaderPreferences) return;
@@ -1926,7 +1927,7 @@ class ReaderPreferencesStore {
         this.save();
         this.apply();
       }
-    } catch (_) {}
+    } catch (_) { globalThis.window?.recordUiFallback?.('preferences-read'); }
   }
 
   apply() {
@@ -2624,7 +2625,7 @@ window.loadEpisodeComments = async function(workId, episodeId) {
     // 최상위 댓글과 대댓글 분리
     let rootComments = comments.filter(c => !c.parent_id);
     let activeCreator = null;
-    try { activeCreator = JSON.parse(localStorage.getItem('webnovels_creator') || localStorage.getItem('webnovels_author') || 'null'); } catch (_) {}
+    try { activeCreator = JSON.parse(localStorage.getItem('webnovels_creator') || localStorage.getItem('webnovels_author') || 'null'); } catch (_) { activeCreator=null; }
     const canModerate = !window.ReaderHub?.active() && !!activeCreator && (String(activeCreator.id || activeCreator.authorId || activeCreator.creatorId) === String(activeWork?.authorId || activeWork?.author_id) || String(activeCreator.pen_name || activeCreator.penName) === String(activeWork?.author));
     const replyMap = {};
     comments.filter(c => c.parent_id).forEach(r => {
@@ -2821,7 +2822,7 @@ window.handleReaderCommentSubmit = async function(workId, episodeId) {
   if (window.WebNovelsAdmin?.fetchWorkCommentPolicy) {
     try {
       policy = await window.WebNovelsAdmin.fetchWorkCommentPolicy(workId);
-    } catch (_) {}
+    } catch (_) { return showToast((globalThis.window?.GlobalUI?.literal ?? String)('조회하지 못했습니다. 다시 시도해주세요.')); }
   }
 
   if (policy) {
@@ -2837,7 +2838,7 @@ window.handleReaderCommentSubmit = async function(workId, episodeId) {
       let readHistory = [];
       try {
         readHistory = JSON.parse(localStorage.getItem('webnovels_reading_history') || '[]');
-      } catch (_) {}
+      } catch (_) { readHistory=[]; }
       const readEpsForWork = new Set(
         readHistory.filter(h => Number(h.workId || h.work_id) === Number(workId)).map(h => Number(h.epNum || h.episodeNumber || h.ep_num))
       );

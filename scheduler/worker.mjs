@@ -48,7 +48,7 @@ export default {
       }catch(error){status=503;throw error;}
       finally{if(env.BETA_OPERATIONS_ENABLED==='true')try{await invoke('record_beta_operation',{
         p_request:crypto.randomUUID(),p_area:'SCHEDULER',p_status:status,p_duration:Math.min(60000,Math.max(0,Date.now()-start))
-      });}catch{/* Telemetry failure must not retry publication. */}}
+      });}catch{ /* Telemetry failure must not retry publication. */ console.warn('BETA_OPERATION_RECORD_UNAVAILABLE'); }}
     })());
     if(env.GROWTH_SERVICE_ENABLED==='true')jobs.push(invoke('run_growth_evaluations'));
     if(env.GROWTH_SERVICE_ENABLED==='true'&&env.GROWTH_MEASUREMENT_ENABLED==='true')jobs.push(invoke('prune_growth_measurements'));

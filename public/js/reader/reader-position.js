@@ -83,7 +83,7 @@
   // Keep one short-lived location, never a copy of a chapter or a provider URL.
   const returnKey = 'webnovels.reader.return.v1';
   function forgetReturn() {
-    try { window.sessionStorage?.removeItem(returnKey); } catch { /* Storage may be disabled. */ }
+    try { window.sessionStorage?.removeItem(returnKey); } catch { /* Storage may be disabled. */ globalThis.window?.recordUiFallback?.('position-clear'); }
   }
   function rememberReturn(session, position) {
     if (!valid(session) || !session.userId || !session.episode?.id || session.positionBlocked) return;
@@ -92,7 +92,7 @@
         at: Date.now(), userId: session.userId, workId: session.workId, episodeId: session.episode.id,
         number: session.episodeNumber, position
       }));
-    } catch { /* A still-mounted viewer also holds its location in memory. */ }
+    } catch { /* A still-mounted viewer also holds its location in memory. */ globalThis.window?.recordUiFallback?.('position-save'); }
   }
   // Only called after access has been checked and the current edition has rendered.
   function takeReturn(session, body, webtoon) {

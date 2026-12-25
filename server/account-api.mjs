@@ -96,7 +96,7 @@ export async function accountApi(request,env,{fetchImpl=fetch,topupsProviderTran
       if(request.method!=='GET')fail(405,'METHOD_NOT_ALLOWED');
       const authorWorkspaceReady=!!actor.author&&await workspaceReady();
       let multiFormatWorksEnabled=false;
-      if(authorWorkspaceReady)try{multiFormatWorksEnabled=await rpc('launch_work_registration_ready')===true;}catch{}
+      if(authorWorkspaceReady)try{multiFormatWorksEnabled=await rpc('launch_work_registration_ready')===true;}catch{ multiFormatWorksEnabled=false; }
       return reply({...actor,accountServiceReady:true,accountServiceOnly:true,
         authorWorkspaceReady,multiFormatWorksEnabled});
     }

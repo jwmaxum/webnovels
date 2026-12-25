@@ -65,7 +65,7 @@ export async function reauthenticate({password,user,rpc,remote,admin,fail}){
   if(session.user?.id!==user.id||!session.access_token||session.user?.factors?.some(factor=>factor.status==='verified'))fail(403,'SETTLEMENT_REAUTH_REQUIRED');
  }finally{
   // Revoke this check session only, without logging out the user's current session.
-  if(session.access_token)try{await remote('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});}catch{}
+  if(session.access_token)try{await remote('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});}catch{ console.warn('SETTLEMENT_REAUTH_CLEANUP_UNAVAILABLE'); }
  }
 }
 const fields=(data,keys,fail)=>{if(Object.keys(data).some(key=>!keys.includes(key)))fail(400,'INVALID_SETTLEMENT_DETAILS');};

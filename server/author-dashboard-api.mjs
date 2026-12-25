@@ -65,6 +65,6 @@ export async function authorDashboardApi({request,env,actor,user,rpc,remote,fail
     return await call(action,bankData);
   } finally {
     // Revoke only this password-check session, never the author's existing login.
-    if(session.access_token)try{await remote('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});}catch{}
+    if(session.access_token)try{await remote('/auth/v1/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});}catch{ console.warn('AUTHOR_REAUTH_CLEANUP_UNAVAILABLE'); }
   }
 }

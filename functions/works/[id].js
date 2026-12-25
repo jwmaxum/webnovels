@@ -21,6 +21,6 @@ export async function onRequest({request,env,params,next}){
         .replace('</head>',()=>head+'</head>');
       headers.delete('X-Robots-Tag');
     }
-  }catch{ /* A metadata outage must never block reading. */ }
+  }catch{ /* A metadata outage must never block reading. */ headers.set('X-Robots-Tag','noindex, follow'); }
   return new Response(request.method==='HEAD'?null:html,{headers});
 }

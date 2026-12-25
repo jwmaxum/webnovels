@@ -54,7 +54,7 @@
       const img = document.createElement('img');
       img.dataset.workCover = workCover; img.className = 'cw-cover'; img.alt = node.textContent + ' 표지';
       img.src = url; node.replaceWith(img);
-    } catch { /* Keep the work title visible if the owner preview is unavailable. */ }
+    } catch { /* Keep the work title visible if the owner preview is unavailable. */ if(validRequest(seq,user) && node.isConnected) node.dataset.previewUnavailable='true'; }
   }
   function loadPrivateCovers(seq, user) {
     root().querySelectorAll('[data-private-cover]').forEach(node => loadPrivateCover(node, seq, user));
@@ -258,7 +258,7 @@
       ${distributionEnabled?'<div id="cwDistributionPanel"></div>':''}
       ${window.CreatorOperations?.active()?'<div id="cwSerialOperations"></div>':''}
       ${work.visibility==='PUBLIC'&&!disabled?'<button type="button" class="btn btn-outline" id="cwPrivate">공개 중단 검토 요청</button>':''}
-      <p>${review?'작품 정보 수정은 검토 승인 후 공개본에 반영됩니다. 비공개 원고는 계속 작성할 수 있습니다.':'설정 저장은 공개 여부를 바꾸지 않습니다. 저장된 초안은 원고 작성·불러오기에서 확인할 수 있습니다.'}</p>`;
+      <p data-global-copy>${review?'작품 정보 수정은 검토 승인 후 공개본에 반영됩니다. 비공개 원고는 계속 작성할 수 있습니다.':'설정 저장은 공개 여부를 바꾸지 않습니다. 저장된 초안은 원고 작성·불러오기에서 확인할 수 있습니다.'}</p>`;
     else if(tab==='reactions')body=window.CreatorOperations?.active()?'<div id="cwReactions"></div>':'<p data-global-copy>댓글·독자 반응 관리 기능은 준비 중입니다.</p>';
     else body=`<h4><span data-global-copy>회차·예약 목록 ·</span> ${episodes.length}</h4>${window.CreatorOperations?.active()?'<div id="cwEpisodeOperations"></div>':episodes.length?`<ol class="cw-episodes">${episodes.map(ep=>`<li>${e(ep.episode_number)}화 · ${e(ep.title)} <span>${e({DRAFT:'비공개',PUBLISHED:'공개',SCHEDULED:'예약'}[ep.status]||ep.status)}</span>${ep.scheduled_at?' · 예약 '+e(ep.scheduled_at):''}</li>`).join('')}</ol>`:'<p data-global-copy>아직 작성한 회차가 없습니다. 원고 작성에서 글을 쓰거나 저장한 원고를 불러올 수 있습니다.</p>'}`;
     return `<button type="button" class="btn btn-ghost" id="cwBack" data-global-copy>← 내 작품</button><header class="cw-card studio-work-summary">${cover(work)}<div class="studio-work-heading"><h3>${e(work.title)}</h3><p>${workMeta(work)}</p>
@@ -267,7 +267,7 @@
       <nav class="studio-work-actions" data-global-copy aria-label="작품 관리"><button type="button" id="cwDrafts" class="btn btn-primary" ${disabled?'disabled':''}>원고 작성</button><button type="button" class="btn btn-outline" data-detail-tab="episodes" ${tab==='episodes'?'aria-current="page"':''}>회차·열람 관리</button><button type="button" class="btn btn-outline" data-detail-tab="settings" ${tab==='settings'?'aria-current="page"':''}>작품 설정</button><button type="button" class="btn btn-outline" id="cwCover" ${disabled?'disabled':''}>썸네일 변경</button></nav>
       ${workspace?'':`<details class="studio-work-more"><summary data-global-copy>추가 관리</summary><div class="cw-toolbar">${secondary}<button type="button" class="btn btn-outline" id="cwFiles" data-global-copy>원고 가져오기</button><button type="button" class="btn btn-outline" id="cwPublications" data-global-copy>발행·예약 관리</button></div></details>`}
       ${body}<p id="cwMessage" role="status"></p>
-      <details class="cw-danger"><summary data-global-copy>삭제·비공개 관리</summary><p>${review ? "발행 이력이 있어 관리자 승인 후 반영됩니다. 원고는 보존됩니다." : "미발행 작품은 관리자 검토 없이 영구 삭제되며 복구할 수 없습니다."}</p>
+      <details class="cw-danger"><summary data-global-copy>삭제·비공개 관리</summary><p data-global-copy>${review ? "발행 이력이 있어 관리자 승인 후 반영됩니다. 원고는 보존됩니다." : "미발행 작품은 관리자 검토 없이 영구 삭제되며 복구할 수 없습니다."}</p>
       <button type="button" class="btn btn-outline" id="cwTrash">${work.trashed_at?(review?'복구 검토 요청':'비공개로 복구'):(review?'삭제 검토 요청':'영구 삭제')}</button>${work.trashed_at && !review ? '<button type="button" class="btn btn-outline" id="cwPurge">영구 삭제</button>' : ""}</details>
       <button type="button" class="btn btn-ghost" id="cwReload" data-global-copy>최신 내용 불러오기 (입력 초기화)</button>`;
   }

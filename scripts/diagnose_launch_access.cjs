@@ -6,7 +6,7 @@ async function main() {
   const env = loadEnv();
   const report = { checkedAt: new Date().toISOString(), management: await managementProbe(env), dataApi: {}, production: {} };
   let target;
-  try { target = connection(env); } catch { /* reported by managementProbe */ }
+  try { target = connection(env); } catch { /* reported by managementProbe */ target=null; }
   if (target) {
     for (const [name, key] of [['publishable', env.NEXT_PUBLIC_SUPABASE_ANON_KEY],
       ['server', env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY]]) {

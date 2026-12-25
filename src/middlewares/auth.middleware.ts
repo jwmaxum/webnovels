@@ -62,9 +62,7 @@ export function optionalAuthenticateToken(req: AuthRequest, res: Response, next:
     try {
       const decoded = jwt.verify(token, JWT_SECRET) as any;
       req.user = decoded;
-    } catch (e) {
-      // optional, continue as guest
-    }
+    } catch (e) { delete req.user; }
   }
   next();
 }

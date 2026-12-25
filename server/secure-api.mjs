@@ -284,7 +284,7 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
         const who=await actor();let multiFormatWorksEnabled=webtoonEnabled(env);
         if(who.author&&!multiFormatWorksEnabled)try {
           multiFormatWorksEnabled=await db('rpc/launch_work_registration_ready',{}, {method:'POST',body:{}})===true;
-        }catch{}
+        }catch{ multiFormatWorksEnabled=false; }
         return reply({...who,multiFormatWorksEnabled:!!who.author&&multiFormatWorksEnabled});
       }
       // Superseded endpoints cannot bypass the versioned creator and administrator RPCs.

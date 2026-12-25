@@ -41,7 +41,7 @@ export async function processPayoutTest({id,operation='query',actorId,env,rpc,fe
  try{
   const values=await valuesFrom(claim,env),args={order:claim.job,...values};
   observation=operation==='create'?await payoutsTossTestRequest({...args,operation},fetchImpl):await reconcilePayoutTest(args,fetchImpl);
- }catch{/* Persist uncertainty without logging secrets, raw responses, or author details. */}
+ }catch{ /* Persist uncertainty without logging secrets, raw responses, or author details. */ observation={state:'UNKNOWN'}; }
  const result=await runtime(rpc,'observe',{id,leaseId:claim.leaseId,observation});
  return {claimed:true,...safeResult(result)};
 }

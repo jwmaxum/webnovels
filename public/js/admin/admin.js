@@ -114,7 +114,7 @@ window.openReaderDetailModal = async function(readerId) {
     try {
       const { data } = await window.supabaseClient.from('readers').select('*').eq('id', readerId).single();
       if (data) reader = data;
-    } catch(e) {}
+    } catch(e) { reader=null; }
   }
   if (!reader) {
     showToast((globalThis.window?.GlobalUI?.literal ?? String)('독자 회원 정보를 찾을 수 없습니다.'));
@@ -1320,7 +1320,7 @@ window.switchAdminSubTab = function(tabName, shouldPushState = true) {
   if (shouldPushState) {
     const targetUrl = tabName === 'dashboard' ? '/admin' : `/admin/${tabName}`;
     if (window.location.pathname !== targetUrl) {
-      try { window.history.pushState({ path: targetUrl }, '', targetUrl); } catch (e) {}
+      try { window.history.pushState({ path: targetUrl }, '', targetUrl); } catch (e) { globalThis.window?.recordUiFallback?.('admin-navigation'); }
     }
   }
 

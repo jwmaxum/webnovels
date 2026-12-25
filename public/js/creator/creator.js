@@ -63,7 +63,7 @@ window.switchCreatorTab = function(tabKey, shouldPushState = true) {
     const subRoute = tabUrlMap[tabKey] || tabKey;
     const targetUrl = `/creator/${subRoute}`;
     if (window.location.pathname !== targetUrl) {
-      try { window.history.pushState({ path: targetUrl }, '', targetUrl); } catch (e) {}
+      try { window.history.pushState({ path: targetUrl }, '', targetUrl); } catch (e) { globalThis.window?.recordUiFallback?.('studio-navigation'); }
     }
   }
   if (tabKey === 'works') window.CreatorWorks?.loadFromRoute();
@@ -249,7 +249,7 @@ window.configureWorkCommentPolicy = async function(workId) {
   if (window.WebNovelsAdmin?.fetchWorkCommentPolicy) {
     try {
       policy = await window.WebNovelsAdmin.fetchWorkCommentPolicy(targetWorkId);
-    } catch (_) {}
+    } catch (_) { return window.showToast?.((globalThis.window?.GlobalUI?.literal ?? String)('조회하지 못했습니다. 다시 시도해주세요.')); }
   }
 
   const enabledCheck = document.getElementById('policyCommentsEnabled');
@@ -465,64 +465,60 @@ window.renderCreatorEarningLedger = function() {
 // ============================================================
 // [Step 6 - improve6.md] 심층 독자 분석(Deep Reader Analytics) 시각화 엔진
 // ============================================================
+let creatorAnalyticsRequest = 0;
 window.loadCreatorReaderAnalyticsVisuals = async function(selectedWorkId = null) {
-  const authorStr = localStorage.getItem('webnovels_creator') || localStorage.getItem('webnovels_author') || localStorage.getItem('webnovels_user');
-  let aId = 1;
-  let penName = '판타지마스터';
-  try {
-    const parsed = JSON.parse(authorStr || '{}');
-    aId = parsed.creatorId || parsed.authorId || parsed.id || 1;
-    penName = parsed.penName || parsed.pen_name || parsed.username || penName;
-  } catch(e) {}
-
-  // 1. 작가 소유 작품 목록 추출 및 셀렉터 채우기
-  const allWorks = (typeof SAMPLE_WORKS !== 'undefined' ? SAMPLE_WORKS : []);
-  const authorWorks = allWorks.filter(w => {
-    return Number(w.authorId) === Number(aId) || w.author === penName || (w.author && w.author.includes(penName));
-  });
-  const works = authorWorks.length > 0 ? authorWorks : allWorks.slice(0, 3);
+  const request = ++creatorAnalyticsRequest;
+  const actor = window.WebNovelsAuth?.getActor();
+  const aId = actor?.author?.id;
+  if (!actor?.userId || !aId || actor.author.status !== 'APPROVED') return;
+  const works = (typeof SAMPLE_WORKS !== 'undefined' ? SAMPLE_WORKS : [])
+    .filter(work => String(work.authorId ?? work.author_id) === String(aId));
+  if (!works.length) return;
 
   const workSelect = document.getElementById('creatorAnalyticsWorkSelect');
-  if (workSelect && workSelect.options.length <= 1) {
-    workSelect.innerHTML = works.map((w, idx) => `
-      <option value="${w.id}" ${idx === 0 ? 'selected' : ''}>${escapeCreatorHtml(w.title)} (${escapeHtml(w.genre || '장르')})</option>
-    `).join('');
+  const currentWorkId = String(selectedWorkId ?? works[0].id);
+  if (workSelect) {
+    workSelect.replaceChildren(...works.map(work => {
+      const option = document.createElement('option');
+      option.value = String(work.id);
+      option.textContent = work.title;
+      option.selected = option.value === currentWorkId;
+      return option;
+    }));
   }
+  const currentWork = works.find(w => String(w.id) === currentWorkId);
+  if (!currentWork) return;
+  let episodes = Array.isArray(currentWork.episodes) ? currentWork.episodes : [];
 
-  const currentWorkId = Number(selectedWorkId || workSelect?.value || (works[0]?.id || 1));
-  const currentWork = works.find(w => Number(w.id) === currentWorkId) || works[0];
-  const episodes = (currentWork && Array.isArray(currentWork.episodes)) ? currentWork.episodes : [
-    { id: 101, episodeNumber: 1, title: '제 1 화: 새로운 시작' },
-    { id: 102, episodeNumber: 2, title: '제 2 화: 미지의 문' },
-    { id: 103, episodeNumber: 3, title: '제 3 화: 각성의 순간' },
-    { id: 104, episodeNumber: 4, title: '제 4 화: 시련과 선택' },
-    { id: 105, episodeNumber: 5, title: '제 5 화: 결전의 전조' },
-    { id: 106, episodeNumber: 6, title: '제 6 화: 새로운 동료' }
-  ];
-
-  // 2. DB / Local 독자 이벤트 수집
+  // Use only server events for episodes in the selected work.
   let rawEvents = [];
   if (window.WebNovelsAdmin?.fetchCreatorReaderAnalytics) {
     try {
       const res = await window.WebNovelsAdmin.fetchCreatorReaderAnalytics(aId);
       if (res && Array.isArray(res.events)) {
         rawEvents = res.events;
+        if (Array.isArray(res.episodeRows)) {
+          episodes = res.episodeRows.filter(ep => String(ep.workId) === currentWorkId)
+            .map(ep => ({ ...ep, episodeNumber: ep.episode_number }));
+        }
       }
     } catch (e) {
-      console.warn('[loadCreatorReaderAnalyticsVisuals API Error]', e);
+      window.recordUiFallback?.('author-analytics');
     }
   }
 
-  // 로컬 스토리지에 기록된 최근 이벤트 병합
-  const localEvents = JSON.parse(localStorage.getItem(`reader_events_work_${currentWorkId}`) || '[]');
-  let combinedEvents = [...localEvents, ...rawEvents];
+  const latest = window.WebNovelsAuth?.getActor();
+  if (request !== creatorAnalyticsRequest || latest?.userId !== actor.userId ||
+      latest.author?.id !== aId || latest.author.status !== 'APPROVED') return;
+  const episodeIds = new Set(episodes.filter(ep => ep.id != null).map(ep => String(ep.id)));
+  const combinedEvents = rawEvents.filter(event => episodeIds.has(String(event.episode_id)));
 
   // 3. 상단 핵심 KPI 계산 (Supabase DB reader_events 실제 데이터 기반)
   const openEvents = combinedEvents.filter(e => e.event_type === 'OPEN');
   const completeEvents = combinedEvents.filter(e => e.event_type === 'COMPLETE');
-  const completionRate = openEvents.length > 0 ? Math.round((completeEvents.length / openEvents.length) * 100) : 0;
+  const completionRate = openEvents.length > 0 ? Math.min(100, Math.round((completeEvents.length / openEvents.length) * 100)) : 0;
   const avgProgress = combinedEvents.length > 0
-    ? Math.round(combinedEvents.reduce((acc, cur) => acc + (Number(cur.progress) || 50), 0) / combinedEvents.length)
+    ? Math.round(combinedEvents.reduce((acc, cur) => acc + (Number(cur.progress) || 0), 0) / combinedEvents.length)
     : 0;
 
   const elComp = document.getElementById('creatorCompletionRate');
@@ -557,13 +553,17 @@ function renderReaderFunnelChart(events, episodes) {
   const getEpOpenCount = (ep) => {
     if (!ep) return 0;
     const key = ep.id || ep.episodeNumber;
-    return events.filter(e => String(e.episode_id) === String(key) && e.event_type === 'OPEN').length || 1;
+    return events.filter(e => String(e.episode_id) === String(key) && e.event_type === 'OPEN').length;
   };
 
-  const count1 = Math.max(1, getEpOpenCount(ep1));
-  const count3 = ep3 ? getEpOpenCount(ep3) : Math.round(count1 * 0.7);
-  const count5 = ep5 ? getEpOpenCount(ep5) : Math.round(count1 * 0.5);
-  const countLatest = epLatest ? getEpOpenCount(epLatest) : Math.round(count1 * 0.38);
+  const count1 = getEpOpenCount(ep1);
+  if (!count1) {
+    container.textContent = '—';
+    return;
+  }
+  const count3 = getEpOpenCount(ep3);
+  const count5 = getEpOpenCount(ep5);
+  const countLatest = getEpOpenCount(epLatest);
 
   const steps = [
     { label: '1화 독자 유입 (Start)', count: count1, pct: 100, dropPct: 0, color: '#38BDF8', note: '초기 유입 기준점' },
@@ -572,7 +572,8 @@ function renderReaderFunnelChart(events, episodes) {
     { label: '최신화 정주행 (Latest)', count: countLatest, pct: Math.min(100, Math.round((countLatest / count1) * 100)), dropPct: Math.max(0, Math.round((count5 / count1) * 100) - Math.round((countLatest / count1) * 100)), color: '#10B981', note: '다음 유료 회차 열람 전' }
   ];
 
-  container.innerHTML = steps.map(step => `
+  const milestones = [ep1, ep3, ep5, epLatest];
+  container.innerHTML = steps.filter((_, i) => milestones[i] && milestones.indexOf(milestones[i]) === i).map(step => `
     <div class="funnel-step-row p-3 glass-panel" style="border-radius:10px; background:var(--bg-subtle); border:1px solid var(--border-color);">
       <div class="flex-between mb-2" style="display:flex; justify-content:space-between; align-items:center;">
         <div style="display:flex; align-items:center; gap:8px;">
@@ -614,9 +615,9 @@ function renderEpisodeCompletionList(events, episodes) {
       <tbody>
         ${sortedEps.map(ep => {
           const key = ep.id || ep.episodeNumber;
-          const opens = events.filter(e => String(e.episode_id) === String(key) && e.event_type === 'OPEN').length || 1;
+          const opens = events.filter(e => String(e.episode_id) === String(key) && e.event_type === 'OPEN').length;
           const completes = events.filter(e => String(e.episode_id) === String(key) && e.event_type === 'COMPLETE').length;
-          const rate = Math.min(100, Math.round((completes / opens) * 100));
+          const rate = opens ? Math.min(100, Math.round((completes / opens) * 100)) : 0;
 
           const isKiller = rate >= 78;
           const isWarning = rate < 50;

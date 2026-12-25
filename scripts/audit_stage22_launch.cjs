@@ -33,7 +33,7 @@ async function audit(output='artifacts/stage22-launch-readiness.json'){
  const url=new URL(origin);if(url.protocol!=='https:'||url.username||url.password||url.port||url.pathname!=='/'||url.search||url.hash)throw Error('INVALID_LAUNCH_ORIGIN');
  report.runtime={origin:url.origin,healthStatus:null,healthCode:'UNAVAILABLE'};
  try{const r=await fetch(new URL('/api/v2/health',url),{signal:AbortSignal.timeout(20000),redirect:'error'});report.runtime.healthStatus=r.status;
-  const body=await r.json();const code=body.error||body.status;if(/^[A-Za-z0-9_]+$/.test(code||''))report.runtime.healthCode=code;}catch{}
+  const body=await r.json();const code=body.error||body.status;if(/^[A-Za-z0-9_]+$/.test(code||''))report.runtime.healthCode=code;}catch{ report.runtime.healthCode='UNAVAILABLE'; }
  Object.assign(report,assess(report));
  fs.mkdirSync('artifacts',{recursive:true});fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n');
  console.log(JSON.stringify({checkedAt:report.checkedAt,decision:report.decision,authUsers:report.database?.auth_users,

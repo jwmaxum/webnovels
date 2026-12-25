@@ -46,7 +46,7 @@ export function buildAuthPatch(current,env={}){
 }
 export function summarizeAuthConfig(current){
  if(!object(current))fail('AUTH_CONFIG_INVALID');
- let siteHostname=null;try{siteHostname=new URL(current.site_url).hostname;}catch{}
+ let siteHostname=null;try{siteHostname=new URL(current.site_url).hostname;}catch{ siteHostname=null; }
  const redirects=list(current),smtpReady=!!(current.smtp_host&&current.smtp_user&&current.smtp_pass&&current.smtp_admin_email&&current.smtp_port);
  const site=current.site_url?.replace(/\/$/,'');const publicRedirectsReady=approvedSites.has(site)&&redirectPatterns(site).every(p=>redirects.includes(p));
  const emailConfirmationRequired=current.mailer_autoconfirm===false,signupDisabled=current.disable_signup===true;

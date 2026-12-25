@@ -73,7 +73,7 @@ export async function evaluateBetaEvidence(input, { candidate, origin: expectedO
       const age = now - Date.parse(row.observedAt);
       if (!Number.isFinite(age) || age < 0 || age > 14 * 86400000) reject('EVIDENCE_STALE');
       let proofValid = false;
-      try { proofValid = await verifyProof(row.proof); } catch { /* Safe rejection without file content. */ }
+      try { proofValid = await verifyProof(row.proof); } catch { /* Safe rejection without file content. */ proofValid=false; }
       if (!proofValid) reject('EVIDENCE_PROOF_MISMATCH');
     }
     gates.push({ id: gate.id, issue: gate.issue, scenarios: gate.scenarios, status: valid ? 'PASS' : 'BLOCKED' });

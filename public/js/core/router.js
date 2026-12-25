@@ -188,10 +188,10 @@ function switchWebNovelsView(viewId, activeLink, shouldPushState = true, options
     else if (viewId === 'view-admin-cms') targetPath = '/admin';
 
     if (targetPath && !window.location.pathname.startsWith(targetPath)) {
-      try { window.history.pushState({ view: viewId, path: targetPath }, '', targetPath); } catch(e) {}
+      try { window.history.pushState({ view: viewId, path: targetPath }, '', targetPath); } catch(e) { globalThis.window?.recordUiFallback?.('navigation'); }
     }
   } else if (viewId === 'view-creator' && !/^\/(creator|author)(\/|$)/.test(window.location.pathname)) {
-    try { window.history.replaceState({ view: viewId, path: '/creator' }, '', '/creator'); } catch(e) {}
+    try { window.history.replaceState({ view: viewId, path: '/creator' }, '', '/creator'); } catch(e) { globalThis.window?.recordUiFallback?.('navigation'); }
   }
 
   syncReaderNavigation(viewId);
@@ -382,7 +382,7 @@ function navigateTo(path, pushState = true) {
   if (pushState && window.location.pathname + window.location.search !== path) {
     try {
       window.history.pushState({ path }, '', path);
-    } catch (e) {}
+    } catch (e) { globalThis.window?.recordUiFallback?.('navigation'); }
   }
   return resolveRoute(path, false);
 }
@@ -442,7 +442,7 @@ function openAccountHome({ restore = false } = {}) {
   // Readers keep the public home on restoration; explicit login opens their library.
   if (restore && !actor.admin && !actor.author) return resolveRoute(currentPath, true);
   if (restore) {
-    try { window.history.replaceState({ path: destination }, '', destination); } catch (e) {}
+    try { window.history.replaceState({ path: destination }, '', destination); } catch (e) { globalThis.window?.recordUiFallback?.('navigation'); }
     return resolveRoute(destination, true);
   }
   return navigateTo(destination);
@@ -484,7 +484,7 @@ function openLibraryTabDirect(tabName, shouldPushState = true) {
   if (shouldPushState) {
     const targetUrl = tabName === 'continue' ? '/library' : `/library/${tabName}`;
     if (window.location.pathname !== targetUrl) {
-      try { window.history.pushState({ path: targetUrl }, '', targetUrl); } catch (e) {}
+      try { window.history.pushState({ path: targetUrl }, '', targetUrl); } catch (e) { globalThis.window?.recordUiFallback?.('navigation'); }
     }
   }
   const revision=routeRevision,route=window.location.pathname+window.location.search;
@@ -561,7 +561,7 @@ window.openTopContinueReading = function() {
   let history = [];
   try {
     history = JSON.parse(localStorage.getItem('webnovels_reading_history') || '[]');
-  } catch (e) {}
+  } catch (e) { history=[]; }
 
   if (history && history.length > 0) {
     const latest = history[0];

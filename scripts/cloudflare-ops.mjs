@@ -23,7 +23,7 @@ async function sampleSong(account,token,seconds,probe){
   await new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>reject(Error('TAIL_TIMEOUT')),10000);
    socket.onmessage=({data})=>{
-    try{sample.record(JSON.parse(typeof data==='string'?data:new TextDecoder().decode(data)));}catch{/* Discard unknown events. */}
+    try{sample.record(JSON.parse(typeof data==='string'?data:new TextDecoder().decode(data)));}catch{ /* Discard unknown events. */ return; }
    };
    socket.onerror=()=>{clearTimeout(timer);reject(Error('TAIL_ACCESS'));};
    socket.onopen=()=>{clearTimeout(timer);socket.send(JSON.stringify({debug:false}));resolve();};

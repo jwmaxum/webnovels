@@ -440,7 +440,7 @@
         const badge = message('a', () => t('{platform}에서 연재 중 ↗', { platform }), 'btn btn-outline btn-sm');
         badge.href = url.href; badge.target = '_blank'; badge.rel = 'noopener noreferrer';
         localized(badge, () => t('{platform} 연재 페이지, 새 탭', { platform }), 'aria-label'); el.append(badge);
-      } catch { /* Invalid public links are omitted. */ }
+      } catch { /* Invalid public links are omitted. */ continue; }
     }
   }
   function detailStatus(message) {

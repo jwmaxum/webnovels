@@ -112,7 +112,7 @@
         while(group.some(s=>s.includes(token)))token=String(Number(token)+1);
         let together='';
         try{together=await run(group.join(' '+token+' '));}
-        catch{ /* A group may exceed the device limit. Retry its individual rows. */ }
+        catch{ /* A group may exceed the device limit. Retry its individual rows. */ together=''; }
         if(!active())throw Error('DEVICE_CANCELLED');
         const result=together.split(token).map(s=>s.trim());
         if(result.length===group.length&&result.every((s,j)=>s&&s.length<=8000&&

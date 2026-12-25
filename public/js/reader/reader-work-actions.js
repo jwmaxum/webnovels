@@ -125,9 +125,7 @@
     try {
       const latest = flags(state, await window.ReaderHub.activity(force));
       if (isCurrent(state)) state.saved = latest;
-    } catch {
-      // Keep the state unknown. The next press retries the read before any write.
-    } finally {
+    } catch { if (isCurrent(state)) state.saved = null; } finally {
       state.busy = false;
       if (isCurrent(state)) render(state);
     }

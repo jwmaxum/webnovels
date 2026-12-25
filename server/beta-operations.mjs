@@ -28,7 +28,7 @@ export async function observeOperation(request,env,next,{fetchImpl=fetch,now=Dat
  const save=async()=>{
   try{const result=await fetchImpl(new URL('/rest/v1/rpc/record_beta_operation',base),{method:'POST',redirect:'manual',
    signal:AbortSignal.timeout(2000),headers:{apikey:secret,...(secret.startsWith('eyJ')?{Authorization:'Bearer '+secret}:{}),'Content-Type':'application/json'},
-   body:JSON.stringify(payload)});await result.body?.cancel();}catch{/* Observation loss must never undo a successful save. */}
+   body:JSON.stringify(payload)});await result.body?.cancel();}catch{ /* Observation loss must never undo a successful save. */ return false; }
  };
  const pending=save();if(context?.waitUntil)context.waitUntil(pending);else await pending;
  return response;

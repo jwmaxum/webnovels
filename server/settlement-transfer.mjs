@@ -31,7 +31,7 @@ async function postJson(url, data, fetchImpl, fail) {
     const response = await fetchImpl(url, {method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
       headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
     if (response.ok) return await response.json();
-  } catch { /* Keep RPC errors free of provider credentials or response bodies. */ }
+  } catch { /* Keep RPC errors free of provider credentials or response bodies. */ return fail(503,'CHAIN_RPC_UNAVAILABLE'); }
   fail(503,'CHAIN_RPC_UNAVAILABLE');
 }
 
