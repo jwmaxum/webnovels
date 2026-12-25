@@ -71,6 +71,8 @@ export function watcherRpc(network,configured,request=json) {
     }
     throw Object.assign(Error([network,method,...errors].join('_')),{retry});
   };
+  // Alchemy Free limits each Ethereum log query to ten inclusive blocks.
+  if(network==='ETH' && /^https:\/\/eth-mainnet\.g\.alchemy\.com\//i.test(configured))rpc.logSpan=10;
   // Only homogeneous reads on the configured chain. Unsupported batch endpoints
   // switch to the original per-method path for the rest of this invocation.
   if(network==='ETH'||network==='AVAX_C'){

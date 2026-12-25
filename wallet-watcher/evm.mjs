@@ -116,7 +116,7 @@ export async function scanEvm(network, cursor, rpc, session={}) {
   }
   const tokens=new Map(coins.filter(a=>a.contractAddress).map(a=>[a.contractAddress.toLowerCase(),a]));
   const logs=[];
-  const logSpan=network==='AVAX_C'?100:config.span;
+  const logSpan=network==='AVAX_C'?100:(rpc.logSpan??config.span);
   for(let from=start+1;from<=end;from+=logSpan){
     const page=await rpc('eth_getLogs',[{fromBlock:hex(from),toBlock:hex(Math.min(end,from+logSpan-1)),address:[...tokens.keys()],
       topics:[transfer,null,'0x'+treasury.slice(2).padStart(64,'0')]}]);
