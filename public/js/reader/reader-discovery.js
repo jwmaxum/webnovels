@@ -392,7 +392,7 @@
       renderCatalogHome($,{summary,recent,summaryFailed,recentFailed,hasRecent,optional,genreAtStart});
       window.ReaderDisplay?.syncHome();
     };
-    const loadSummary = window.ReaderCatalog.home(false,Boolean(window.ReaderDisplay)).then(result => {
+    const loadSummary = window.ReaderCatalog.home(false,Boolean(window.ReaderDisplay),true).then(result => {
       if (!valid()) return; summary = result; render(); if (!window.ReaderDisplay) window.GrowthStudio?.home();
     }, () => { if (valid()) { summaryFailed = true; render(); } });
     const loadRecent = hasRecent ? window.ReaderCatalog.list({ type: 'NOVEL', sort: 'latest', limit: 6 }).then(result => {

@@ -103,6 +103,9 @@ test('QA-03 an overlapping anonymous home read uses one pending request, never a
  const load=()=>window.ReaderCatalog.home(false,true);
  await Promise.all([load(),load(),load()]);assert.equal(count,1);
  await load();assert.equal(count,2);
+ const old=load();
+ await Promise.all([old,window.ReaderCatalog.home(false,true,true),load()]);
+ assert.equal(count,4);
  window.WebNovelsAuth={getActor:()=>({userId:1}),api:async()=>{throw Error('separate');}};
  await assert.rejects(load(),/separate/);
 });

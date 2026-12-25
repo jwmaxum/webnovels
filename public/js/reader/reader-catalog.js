@@ -42,7 +42,10 @@
     }
     if (action !== 'home') return anonymous(path);
     if (!pendingHomes.has(path)) {
-      pendingHomes.set(path, anonymous(path).finally(() => pendingHomes.delete(path)));
+      const current = anonymous(path).finally(() => {
+        if (pendingHomes.get(path) === current) pendingHomes.delete(path);
+      });
+      pendingHomes.set(path, current);
     }
     return pendingHomes.get(path);
   }
@@ -67,7 +70,8 @@
     if (!Array.isArray(result.works)) throw Error('CATALOG_UNAVAILABLE');
     return { ...result, works: result.works.map(row => mapWork(row, locale)) };
   }
-  async function home(guest = false, separate = false) {
+  async function home(guest = false, separate = false, restart = false) {
+    if (restart) pendingHomes.clear();
     const locale = selectedLocale();
     const result = await request('home', separate ? { layout:'separate' } : {}, locale, guest);
     if (!result.sections) throw Error('CATALOG_UNAVAILABLE');
