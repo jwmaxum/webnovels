@@ -1,3 +1,4 @@
+import {monitor} from './reliability.mjs';
 import {cpuReport} from './metrics.mjs';
 import {verifyOnchainDeposit} from '../server/crypto-onchain.mjs';
 import {CRYPTO_PAYMENT_ASSETS} from '../server/crypto-oracle.mjs';
@@ -63,7 +64,7 @@ export async function pollOperations(env,request=fetch,db=operationsDb(env,reque
   try{result.p_sent=await emailIncident(env,task.incident,request);}catch{result.p_sent=false;}
  }
  if(task.receipt)result.p_audit=await auditReceipt(task.receipt,env,request);
- if(task.needsMetrics&&env.CF_ANALYTICS_READ_TOKEN&&env.CF_ACCOUNT_ID){
+ if(task.needsMetrics&&!env.QA03_MONITOR&&env.CF_ANALYTICS_READ_TOKEN&&env.CF_ACCOUNT_ID){
   try{
    const report=await cpuReport(env.CF_ACCOUNT_ID,env.CF_ANALYTICS_READ_TOKEN,request);
    await db('watch_ops_metrics',{p_kind:'cpu',p_report:report});result.p_analytics_error=false;
@@ -76,7 +77,10 @@ export async function pollOperations(env,request=fetch,db=operationsDb(env,reque
 export default {
  async scheduled(event,env){
   event.noRetry?.();
-  try{await pollOperations(env);}
+  try{
+   const checks=await Promise.allSettled([pollOperations(env),monitor(env,fetch,Date.now(),data=>operationsDb(env)('watch_ops_metrics',{p_kind:'cpu',p_report:data}))]);
+   for(const check of checks)if(check.status==='rejected')throw check.reason;
+  }
   catch(e){throw Error(/^OPS_(DATABASE|CONFIG|MAIL_FAILED|METRICS_FAILED|STALE)$/.test(e.message)?e.message:'OPS_FAILED');}
  },
  fetch(){return new Response(null,{status:404});}

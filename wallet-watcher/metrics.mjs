@@ -1,8 +1,9 @@
 // Only fixed Worker names are eligible for the cross-service operational report.
 const workers=['song-food','webnovels-wallet-eth','webnovels-wallet-avax-c','webnovels-wallet-bsc',
  'webnovels-wallet-history','webnovels-wallet-ops','webnovels-authoring-scheduler','webnovels-image-processor','pages-worker--webnovels-production'];
-const query=`query Cpu($id:string!,$start:Time!,$end:Time!){
+const query=`query Cpu($id:string!,$start:Time!,$end:Time!,$today:Time!){
  viewer {accounts(filter:{accountTag:$id}){
+  day:workersInvocationsAdaptive(limit:1,filter:{datetime_geq:$today,datetime_lt:$end}){sum{requests}}
   all:workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$start,datetime_lt:$end}){
    dimensions{scriptName} sum{requests} quantiles{cpuTimeP50 cpuTimeP99}}
   over:workersInvocationsAdaptive(limit:1000,filter:{datetime_geq:$start,datetime_lt:$end,status:"exceededResources"}){
@@ -12,7 +13,7 @@ const query=`query Cpu($id:string!,$start:Time!,$end:Time!){
 export async function cpuReport(account,key,request=fetch,now=Date.now()){
  const iso=ms=>new Date(ms).toISOString().slice(0,19)+'Z';
  const end=now-120000;
- const variables={id:account,start:iso(end-86400000),end:iso(end)};
+ const variables={id:account,start:iso(end-86400000),end:iso(end),today:iso(end).slice(0,10)+'T00:00:00Z'};
  const r=await request('https://api.cloudflare.com/client/v4/graphql',{method:'POST',redirect:'manual',
   headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({query,variables}),signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error('METRICS_HTTP');
@@ -28,7 +29,8 @@ export async function cpuReport(account,key,request=fetch,now=Date.now()){
   return {name,requests,exceeded,p50:mid/1000,p99:high/1000};
  });
  if(!rows.length)throw Error('METRICS_EMPTY');
- return {end:variables.end,rows:rows.sort((a,b)=>b.exceeded-a.exceeded||b.requests-a.requests)};
+ const daily=accountData.day?.[0]?.sum?.requests;
+ return {daily:Number.isSafeInteger(daily)&&daily>=0&&variables.today.slice(0,10)===iso(now).slice(0,10)?daily:null,end:variables.end,rows:rows.sort((a,b)=>b.exceeded-a.exceeded||b.requests-a.requests)};
 }
 
 const groups=['mutation','platform','framework','missing','home','catalogue','page'];

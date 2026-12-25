@@ -18,6 +18,24 @@ function unwrapRpc(res, fail) {
   return res;
 }
 
+async function readReliability(store){
+ if(!store)return null;
+ try{
+  const state=await store.get('qa03:v1','json');
+  if(!state||!Number.isSafeInteger(state.time)||!Array.isArray(state.history))return null;
+  const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+  const times=r=>({health:count(r.health),accounts:count(r.accounts),home:count(r.home)});
+  const report=state.report;
+  return {at:state.time,active:!!state.active,failed:!!(state.failed||state.quota?.failed),
+   lastMail:Math.max(count(state.lastMail)||0,count(state.quota?.lastMail)||0),
+   daily:count(report?.daily),measured:count(report?.at),
+   peak:report?.rows?.length?Math.max(...report.rows.map(r=>Number.isFinite(r.p99)?r.p99:0)):null,
+   exceeded:report?.rows?.some(r=>r.exceeded>0)===true,
+   history:state.history.slice(-24).map(row=>({time:count(row.time),checks:count(row.checks),
+    failures:count(row.failures),slow:count(row.slow),...times(row)}))};
+ }catch{return null;}
+}
+
 // Limit the operations homepage to counts. It must not receive author names,
 // destinations, transaction hashes or reader order IDs from the detailed report.
 async function stabilitySummary(db, userId, now, fail) {
@@ -187,9 +205,13 @@ export async function settlementLedgerApi({ request, env, actor, db, readBody, f
         const keys=report==='dashboard'?['report','from','to']:['report'];
         if([...params.keys()].some(k=>!keys.includes(k)||params.getAll(k).length!==1))fail(400,'INVALID_QUERY');
         if(report==='stability')return stabilitySummary(db,who.userId,now,fail);
-        if(report==='watch')return unwrapRpc(await db('rpc/admin_watch_alerts',{},{
-          method:'POST',body:{p_admin:who.userId}
-        }),fail);
+        if(report==='watch'){
+          const [watch,reliability]=await Promise.all([
+            db('rpc/admin_watch_alerts',{},{method:'POST',body:{p_admin:who.userId}}),
+            readReliability(env.QA03_MONITOR)
+          ]);
+          return {...unwrapRpc(watch,fail),reliability};
+        }
         if(report==='rate')return unwrapRpc(await db('rpc/admin_episode_rate',{},{
           method:'POST',body:{p_admin:who.userId,p_points:null,p_revision:null}
         }),fail);

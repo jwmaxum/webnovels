@@ -287,6 +287,43 @@
   }
   // The ledger snapshot is substantially heavier than the watch checkpoint.
   // One request on entry, then once every five minutes while the page is visible.
+  function reliabilityStatus(host,data){
+    const locale=window.ReaderI18n?.locale?.()||'en';
+    if(!data||!Number.isFinite(data.at)||Date.now()-data.at>900000||data.at>Date.now()+60000){
+      copyLabel(host,'strong','서비스 점검 기록 확인 필요').className='reserve-warning';
+      return;
+    }
+    const date=t=>new Date(t).toLocaleString(locale);
+    const n=v=>Number.isFinite(v)?v.toLocaleString(locale):'—';
+    const summary=el(host,'details');
+    const row=(label,warning)=>{
+      const element=el(host,'p',label);
+      if(warning){element.className='reserve-warning';element.setAttribute('role','alert');}
+    };
+    const total=data.history.reduce((sum,item)=>sum+item.failures,0);
+    el(summary,'summary',interfaceCopy('최근 24시간 API 최대 응답 시간')+' · '+date(data.at)+' · '+interfaceCopy('실패 횟수')+' '+n(total));
+    if(data.active)row(interfaceCopy('서비스 응답 지연 또는 장애'),true);
+    if(data.failed)row(interfaceCopy('메일 발송 실패'),true);
+    if(data.lastMail)row(interfaceCopy('최근 발송')+' · '+date(data.lastMail),false);
+    const fresh=data.measured&&Date.now()-data.measured<90*60000;
+    const sameDay=fresh&&new Date(data.measured).toISOString().slice(0,10)===new Date().toISOString().slice(0,10);
+    if(fresh){
+      const count=sameDay?data.daily:null;
+      row(interfaceCopy('계정 요청 수 · UTC 자정부터')+' '+n(count)+' / '+n(100000)+' · CPU P99 (24h) '+n(data.peak)+' ms · '+date(data.measured),
+        count==null||count>=80000||data.peak>=8||data.exceeded);
+      if(data.exceeded)row(interfaceCopy('Cloudflare CPU 한도 초과'),true);
+    }else row(interfaceCopy('사용량 집계 확인 필요'),true);
+    const scroll=el(summary,'div',null,'finance-scroll');
+    const table=el(scroll,'table'),head=el(el(table,'thead'),'tr'),body=el(table,'tbody');
+    for(const title of ['점검 시각','API (ms)','계정 (ms)','홈 (ms)','3초 초과','실패 횟수','점검 횟수']){
+      el(head,'th',interfaceCopy(title)).scope='col';
+    }
+    for(const item of data.history.slice().reverse()){
+      const tr=el(body,'tr');
+      el(tr,'th',date(item.time)).scope='row';
+      for(const k of ['health','accounts','home','slow','failures','checks'])el(tr,'td',n(item[k]));
+    }
+  }
   function watchAlerts(isCurrent){
     if(own()?.role!=='SUPER_ADMIN')return;
     const box=el(root(),'section',null,'admin-watch-alert');
@@ -366,6 +403,7 @@
         }
         watchMetrics(metrics,result.workers,result.webhooks);
         operationStatus(metrics,ops);
+        reliabilityStatus(metrics,result.reliability);
         const text=issues.length?issues.join(' · '):interfaceCopy('충전 지원 네트워크 입금 감시 정상');
         message(status,!!issues.length,text+(result.delayed.includes('BSC')?interfaceCopy(' · 기존 BSC 입금 감시 지연'):'')+
           ' · '+new Date(result.checkedAt).toLocaleTimeString(window.ReaderI18n?.locale?.()||'en'));

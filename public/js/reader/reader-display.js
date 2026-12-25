@@ -64,10 +64,25 @@
       item.href!==''&&!safeHref(item.href)||typeof item.enabled!=='boolean'||item.startsAt!==null&&!date(item.startsAt)||item.endsAt!==null&&!date(item.endsAt)))throw Error('INVALID_DISPLAY');
     return value;
   }
-  async function request({type='ALL',offset=0}={}){
+  const pending = new Map();
+  async function request({type='ALL',offset=0}={},owner){
     const locale = window.ReaderI18n?.locale() || 'ko';
     const params = new URLSearchParams({offset:String(offset),type});
     if (locale !== 'ko') params.set('locale', locale);
+    if(!owner)return loadDisplay(type,offset,locale,params);
+    const key=params.toString(),previous=pending.get(key);
+    // A new refresh from the same consumer supersedes an older navigation.
+    if(previous&&!previous.owners.has(owner)){
+      previous.owners.add(owner);return previous.promise;
+    }
+    const entry={owners:new Set([owner])};
+    entry.promise=loadDisplay(type,offset,locale,params).finally(()=>{
+      if(pending.get(key)===entry)pending.delete(key);
+    });
+    pending.set(key,entry);
+    return entry.promise;
+  }
+  async function loadDisplay(type,offset,locale,params){
     const response=await fetch('/api/v2/display?'+params,{credentials:'omit',cache:'no-store',redirect:'error'});
     if(!response.ok)throw Error('DISPLAY_UNAVAILABLE');
     const data = validate(await response.json(),{type,offset});
@@ -122,7 +137,7 @@
     if(!['view-discover','view-work-detail','view-mypage'].includes(acceptedView))return;
     const route=()=>String(window.location?.pathname||'')+String(window.location?.search||''),acceptedRoute=route();
     const current=()=>turn===chromeTurn&&window.currentActiveView===acceptedView&&route()===acceptedRoute;
-    try{const data=await request();if(current())chrome(data);}catch{ /* Keep the current public navigation when the published feed is unavailable. */ return false; }
+    try{const data=await request({},'chrome');if(current())chrome(data);}catch{ /* Keep the current public navigation when the published feed is unavailable. */ return false; }
   }
   const lookup=$;
   function mountHome($=lookup){
@@ -247,7 +262,7 @@
     for(const key of ['hero','recommendations','notice']){parts[key].replaceChildren();parts[key].hidden=true;}
     parts.status.replaceChildren();parts.status.hidden=false;status(parts.status,'관리자가 선정한 추천을 불러오는 중입니다.');parts.root.setAttribute('aria-busy','true');
     const current=()=>turn===homeTurn&&view('view-home');
-    try{const data=await request();if(!current())return;homeData=data;renderHome(data,parts);chrome(data);}
+    try{const data=await request({},'home');if(!current())return;homeData=data;renderHome(data,parts);chrome(data);}
     catch{if(current()){parts.status.replaceChildren();status(parts.status,'편집 추천을 불러오지 못했습니다.');retry(parts.status,home);}}
     finally{if(current())parts.root.setAttribute('aria-busy','false');}
   }

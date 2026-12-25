@@ -32,3 +32,5 @@ scratch/
 .dev.vars
 .dev.vars.*
 .wrangler/
+
+/public/qa03-release.json

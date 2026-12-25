@@ -25,6 +25,7 @@
     if (typeof locale === 'string') window.ReaderI18n?.rememberWork?.(item, locale);
     return item;
   }
+  const pendingHomes = new Map();
   async function request(action, values = {}, locale = selectedLocale(), guest = false) {
     if (!active()) throw Error('READER_DISCOVERY_NOT_ACTIVATED');
     const params = new URLSearchParams({ action });
@@ -39,6 +40,13 @@
     if (!guest && window.WEBNOVELS_CONFIG?.adultSelfAttestationEnabled === true && window.WebNovelsAuth?.getActor()) {
       return window.WebNovelsAuth.api(path);
     }
+    if (action !== 'home') return anonymous(path);
+    if (!pendingHomes.has(path)) {
+      pendingHomes.set(path, anonymous(path).finally(() => pendingHomes.delete(path)));
+    }
+    return pendingHomes.get(path);
+  }
+  async function anonymous(path) {
     const response = await fetch(path, { credentials: 'omit', cache: 'no-store' });
     const result = await response.json();
     if (!response.ok) {

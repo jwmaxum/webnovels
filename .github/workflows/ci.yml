@@ -33,6 +33,23 @@ jobs:
     - name: Verify release contracts, Functions bundle and build
       run: npm run build
 
+  verify-production:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'jwmaxum/webnovels'
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: '.node-version'
+    - name: Verify deployed revision, assets and public APIs
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: node scripts/qa03-release.mjs verify
+
   native-settlement-recovery:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

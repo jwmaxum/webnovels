@@ -1,3 +1,4 @@
+import {publicHomeRequest,publicHome} from './public-home.mjs';
 import { publicCard, publicMetadata } from './public-reader-cache.mjs';
 import { workLanguageApi } from './work-language-api.mjs';
 import {webtoonApi,webtoonEnabled} from './webtoon-api.mjs';
@@ -128,6 +129,7 @@ export function createSecureApi({ fetchImpl = fetch, now = () => Date.now(), top
       if (newSerials) {
         if (!webtoonEnabled(env) || env.AUTHOR_PUBLICATION_REVIEW_ENABLED !== 'true' || env.AUTHOR_RICH_TEXT_ENABLED !== 'true')
           fail(503, 'NEW_SERIAL_CONFIGURATION_REQUIRED');
+        if (publicHomeRequest(request,url,env)) return await publicHome({request,url,env,base,context,db,reply,fail});
         if (card) {
           const state = await db('rpc/reader_public_revision', {}, {method:'POST', body:{p_work:card.id}});
           if (state?.ready !== true) fail(503, 'NEW_SERIAL_MIGRATION_REQUIRED');

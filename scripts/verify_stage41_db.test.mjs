@@ -1154,6 +1154,13 @@ test('PF scoped public queries preserve cards, restrict revisions and invalidate
  await db.exec("create or replace function public.new_serials_ready() returns boolean language sql stable as $$select true$$");
  await db.exec(sql);await db.exec(sql);
  assert.deepEqual(await rows(),before);
+ const homeSQL=await readFile(new URL('../database/launch/117_public_home.sql',import.meta.url),'utf8');
+ await db.exec(homeSQL);await db.exec(homeSQL);
+ const home=(rev=null,stage38=true)=>query('select public.qa03_public_home($1,false,$2) result',[stage38,rev]);
+ const initial=await home();
+ assert.deepEqual(initial.catalog.sections,(await query("select public.stage38_catalog(null,'home','{}') result")).sections);
+ assert.equal((await home(initial.revision)).catalog,null);
+ assert.deepEqual((await home(null,false)).catalog.sections,(await query("select public.stage18_catalog('home','{}') result")).sections);
  const revision=(work=id)=>query('select public.reader_public_revision($1) result',[work]);
  const meta=()=>query("select public.public_search_metadata($1) result",[args]);
  assert.equal((await meta()).items[0].id,id);
@@ -1161,6 +1168,8 @@ test('PF scoped public queries preserve cards, restrict revisions and invalidate
   await db.exec('set role '+role);
   try{
    await assert.rejects(db.query("select * from authoring.reader_work_rows_at(now(),false,1)"),/permission denied/);
+   if(role==='service_role')assert.equal((await home()).revision,initial.revision);
+   else await assert.rejects(home(),/permission denied/);
    if(role==='service_role')assert.match((await revision()).revision,/^[a-f0-9]{32}$/);
    else await assert.rejects(revision(),/permission denied/);
   }finally{await db.exec('reset role');}
@@ -1169,14 +1178,18 @@ test('PF scoped public queries preserve cards, restrict revisions and invalidate
  assert.equal((await revision()).revision,v);
  await db.query("update public.works set title=title||' latest' where id=$1",[id]);
  assert.notEqual((await revision()).revision,v);
+ assert.notEqual((await home(initial.revision)).revision,initial.revision);
  assert.match((await meta()).items[0].title,/ latest$/);
  const published=(await revision()).revision;
  await db.query("update public.episodes set view_count=coalesce(view_count,0)+1 where id=$1",[epIds.get(1)]);
  assert.notEqual((await revision()).revision,published);
  await db.query('update authoring.work_state set trashed_at=now() where work_id=$1',[id]);
  assert.equal((await revision()).revision,null);
+ const hidden=await home(initial.revision);
+ assert.ok(!Object.values(hidden.catalog.sections).flat().some(item=>String(item.id)===id));
  assert.equal((await meta()).items.length,0);
  assert.equal((await rows())[1].status,404);
  await db.exec("create or replace function public.new_serials_ready() returns boolean language sql stable as $$select false$$");
  assert.deepEqual(await revision(),{ready:false});
+ assert.deepEqual(await home(initial.revision),{ready:false});
 });
