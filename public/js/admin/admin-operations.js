@@ -208,10 +208,58 @@
     void load();
   }
   let watchTimer;
-  function watchMetrics(host,workers,webhooks){
+  function watchOverview(host,workers,data,locale){
+    const n=v=>Number.isFinite(v)?v.toLocaleString(locale,{maximumFractionDigits:3}):'—';
+    const date=ms=>new Date(ms).toLocaleString(locale,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    const grid=el(host,'div',null,'watch-grid');
+    const live=workers.filter(w=>!w.paused);
+    const blocked=live.filter(w=>w.delayed);
+    const chains=el(grid,'div',null,'watch-metric'+(blocked.length?' watch-problem':''));
+    copyLabel(chains,'strong','신규 충전 가능 네트워크');
+    el(chains,'div',n(live.length-blocked.length)+' / '+n(live.length));
+    if(blocked.length)el(chains,'small',interfaceCopy('신규 주문 중지')+' · '+blocked.map(w=>w.network).join(', '));
+    if(!data||!Number.isFinite(data.at)||Date.now()-data.at>900000||data.at>Date.now()+60000)return;
+    const measured=data.measured;
+    const fresh=Number.isFinite(measured)&&Date.now()-measured<90*60000&&measured<=Date.now()+60000;
+    const sameDay=fresh&&new Date(measured).toISOString().slice(0,10)===new Date().toISOString().slice(0,10);
+    const count=sameDay&&Number.isSafeInteger(data.daily)?data.daily:null;
+    const quota=el(grid,'div',null,'watch-metric'+(count==null||count>=80000?' watch-problem':''));
+    const label=interfaceCopy('무료 요청 사용량');
+    el(quota,'strong',label);
+    el(quota,'div',n(count)+' / '+n(100000));
+    if(count!==null){
+      const meter=el(quota,'progress');
+      meter.max=100000;meter.value=Math.min(count,100000);
+      meter.setAttribute('aria-label',label);
+      el(quota,'small',interfaceCopy('계정 전체 · UTC 자정부터')+' · '+date(measured));
+    }else copyLabel(quota,'small','사용량 집계 확인 필요');
+    const dataSet=data.comparison;
+    if(!dataSet?.rows?.length)return;
+    const state=dataSet.unavailable?'비교 자료 확인 필요':dataSet.complete?'24시간 비교 완료':'24시간 집계 중';
+    const wrap=el(host,'details',null,'watch-compare');
+    el(wrap,'summary',interfaceCopy('배포 전후 CPU')+' · '+interfaceCopy(state));
+    el(wrap,'p',interfaceCopy('배포 전 24시간')+' · '+date(dataSet.cut-86400000)+' – '+date(dataSet.cut));
+    el(wrap,'p',interfaceCopy('배포 후')+' · '+date(dataSet.cut)+' – '+date(dataSet.end));
+    const scroll=el(wrap,'div',null,'finance-scroll');
+    const table=el(scroll,'table'),head=el(el(table,'thead'),'tr'),body=el(table,'tbody');
+    table.setAttribute('aria-label',interfaceCopy('배포 전후 CPU'));
+    for(const label of ['대상','배포 전 24시간','배포 후','CPU 변화율','요청 수 · 전 / 후','한도 초과 · 전 / 후']){
+      el(head,'th',interfaceCopy(label)+(['배포 전 24시간','배포 후'].includes(label)?' · P99 (ms)':'')).scope='col';
+    }
+    for(const {name,before,after} of dataSet.rows){
+      const tr=el(body,'tr');
+      el(tr,'th',name.replace('webnovels-wallet-','')).scope='row';
+      const delta=dataSet.complete&&before?.p99>0&&after?(after.p99/before.p99-1)
+        .toLocaleString(locale,{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}):'—';
+      for(const value of [n(before?.p99),n(after?.p99),delta,n(before?.requests)+' / '+n(after?.requests),
+        n(before?.exceeded)+' / '+n(after?.exceeded)])el(tr,'td',value).dir='ltr';
+    }
+  }
+  function watchMetrics(host,workers,webhooks,data){
     host.replaceChildren();
     if(!Array.isArray(workers))return;
     const locale=window.ReaderI18n?.locale?.()||'en';
+    watchOverview(host,workers,data,locale);
     const time=value=>Number.isFinite(Date.parse(value))?new Date(value).toLocaleString(locale,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
     const reasons={LIMIT:'RPC 요청 제한',DENIED:'RPC 접근 거부',INTERRUPTED:'작업 중단',DB:'DB',TIMEOUT:'RPC 응답 지연',INVALID:'응답 검증 실패',BUDGET:'호출 한도 도달',PROVIDER:'RPC 오류'};
     const grid=el(host,'div',null,'watch-grid');
@@ -227,6 +275,7 @@
       function value(label,text){copyLabel(dl,'dt',label);el(dl,'dd',text);}
       if(!paused){
         const rate=w.attempts>0?(w.errors/w.attempts).toLocaleString(locale,{style:'percent',maximumFractionDigits:1})+' ('+w.errors+'/'+w.attempts+')':'—';
+        value('주문 상태',interfaceCopy(w.delayed?'신규 주문 중지':'신규 주문 가능'));
         value('24시간 오류율',rate);
         const minutes=Number.isFinite(w.lagSeconds)?Math.floor(w.lagSeconds/60).toLocaleString(locale):'—';
         value('체인 지연(분)',minutes);
@@ -306,11 +355,8 @@
     if(data.failed)row(interfaceCopy('메일 발송 실패'),true);
     if(data.lastMail)row(interfaceCopy('최근 발송')+' · '+date(data.lastMail),false);
     const fresh=data.measured&&Date.now()-data.measured<90*60000;
-    const sameDay=fresh&&new Date(data.measured).toISOString().slice(0,10)===new Date().toISOString().slice(0,10);
     if(fresh){
-      const count=sameDay?data.daily:null;
-      row(interfaceCopy('계정 요청 수 · UTC 자정부터')+' '+n(count)+' / '+n(100000)+' · CPU P99 (24h) '+n(data.peak)+' ms · '+date(data.measured),
-        count==null||count>=80000||data.peak>=8||data.exceeded);
+      row('WebNovels · CPU P99 (24h) '+n(data.peak)+' ms · '+date(data.measured),data.peak==null||data.peak>=8||data.exceeded);
       if(data.exceeded)row(interfaceCopy('Cloudflare CPU 한도 초과'),true);
     }else row(interfaceCopy('사용량 집계 확인 필요'),true);
     const scroll=el(summary,'div',null,'finance-scroll');
@@ -401,7 +447,7 @@
           if(ops.analyticsError)issues.push(interfaceCopy('통계 조회 실패'));
           if(!stale(ops.metrics?.end,90)&&ops.metrics?.rows?.some(row=>row.exceeded>0))issues.push(interfaceCopy('Cloudflare CPU 한도 초과'));
         }
-        watchMetrics(metrics,result.workers,result.webhooks);
+        watchMetrics(metrics,result.workers,result.webhooks,result.reliability);
         operationStatus(metrics,ops);
         reliabilityStatus(metrics,result.reliability);
         const text=issues.length?issues.join(' · '):interfaceCopy('충전 지원 네트워크 입금 감시 정상');

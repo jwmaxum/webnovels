@@ -10,10 +10,11 @@ const query=`query Cpu($id:string!,$start:Time!,$end:Time!,$today:Time!){
    dimensions{scriptName} sum{requests}}
  }}
 }`;
-export async function cpuReport(account,key,request=fetch,now=Date.now()){
+export async function cpuReport(account,key,request=fetch,now=Date.now(),from){
  const iso=ms=>new Date(ms).toISOString().slice(0,19)+'Z';
  const end=now-120000;
- const variables={id:account,start:iso(end-86400000),end:iso(end),today:iso(end).slice(0,10)+'T00:00:00Z'};
+ if(from!==undefined&&(!Number.isSafeInteger(from)||from>=end||end-from>86400000))throw Error('METRICS_WINDOW');
+ const variables={id:account,start:iso(from??end-86400000),end:iso(end),today:iso(end).slice(0,10)+'T00:00:00Z'};
  const r=await request('https://api.cloudflare.com/client/v4/graphql',{method:'POST',redirect:'manual',
   headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({query,variables}),signal:AbortSignal.timeout(12000)});
  if(!r.ok)throw Error('METRICS_HTTP');

@@ -1,6 +1,7 @@
 // Cloudflare-compatible Web API for Stage 45: Crypto/KRW settlement ledger,
 // OP-16 retroactive reconciliation, automated tax statements, and bank/wallet payouts.
 // Zero node:* imports.
+import {publicComparison} from '../wallet-watcher/comparison.mjs';
 import { fetchKstCryptoQuotes } from './crypto-oracle.mjs';
 import { normalizePayoutHash, payoutAsset, payoutTreasuries, verifySettlementTransfer } from './settlement-transfer.mjs';
 
@@ -28,6 +29,7 @@ async function readReliability(store){
   const report=state.report;
   return {at:state.time,active:!!state.active,failed:!!(state.failed||state.quota?.failed),
    lastMail:Math.max(count(state.lastMail)||0,count(state.quota?.lastMail)||0),
+   comparison:publicComparison(state.comparison),
    daily:count(report?.daily),measured:count(report?.at),
    peak:report?.rows?.length?Math.max(...report.rows.map(r=>Number.isFinite(r.p99)?r.p99:0)):null,
    exceeded:report?.rows?.some(r=>r.exceeded>0)===true,

@@ -49,7 +49,8 @@ export function watcherRpc(network,configured,request=json) {
     const errors=[];
     let retry=0;
     const hosts=watcherRpcEndpoints(network,method,configured);
-    for(const endpoint of hosts.sort((a,b)=>Number(avoided.has(a))-Number(avoided.has(b)))) {
+    for(const endpoint of hosts){
+      if(avoided.has(endpoint))continue;
       try {
         if(network==='ETH' && endpoint==='https://eth.drpc.org' && method!=='eth_chainId'){
           ethCheck??=request(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
@@ -177,8 +178,8 @@ function fixedHead(call,names){
 
 // Serialize public history requests within one invocation. Calls for the
 // two token inventories otherwise hit the same provider concurrently.
-function paced(call,interval){
-  let next=0,tail=Promise.resolve();
+function paced(call,interval,initial=0){
+  let next=initial?Date.now()+initial:0,tail=Promise.resolve();
   return (...args)=>{
     const result=tail.then(async()=>{
       const wait=next-Date.now();
@@ -190,6 +191,29 @@ function paced(call,interval){
     return result;
   };
 }
+// Only the public TronGrid origin receives the key. Never forward it to the
+// dedicated solid-block provider or follow a redirect. Spread anonymous
+// history reads away from the top of the minute on the shared endpoint.
+export function tronHistory(env,request,pace=paced){
+  const check=value=>{
+    const url=new URL(value);
+    if(url.protocol!=='https:'||url.username||url.password||url.hash||url.search)
+      throw Error('WATCH_CONFIGURATION_REQUIRED');
+    return url.href.replace(/\/$/,'');
+  };
+  const history=check(env.CRYPTO_RPC_TRON_URL||defaults.TRON);
+  const solid=check(env.CRYPTO_RPC_TRON_SOLIDITY_URL||history);
+  const key=env.TRONGRID_API_KEY?.trim();
+  const grid=pace(request,key?1100:1600,key?0:2500+Math.floor(Math.random()*4500));
+  return fixedHead((path,body)=>{
+    const target=path.startsWith('/walletsolidity/')?solid:history;
+    const init=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
+    if(target!==defaults.TRON)return request(target+path,init);
+    if(key)init.headers={...init.headers,'TRON-PRO-API-KEY':key};
+    return grid(target+path,init);
+  },['/walletsolidity/getnowblock']);
+}
+
 async function runNetwork(env, signal) {
   const worker=env.WATCH_NETWORK;
   if(worker==='BSC')return;
@@ -224,17 +248,7 @@ async function runNetwork(env, signal) {
   const call=watcherRpc(network,env[rpcVar[network]],solanaPublic?paced(request,400):request);
   const rpc=network==='SOLANA'?fixedHead(call,['getGenesisHash','getSlot','getBlockTime']):call;
   const session={};
-  const tronBase=endpoint.replace(/\/$/,'');
-  const solidBase=env.CRYPTO_RPC_TRON_SOLIDITY_URL?.replace(/\/$/,'')||tronBase;
-  const tronRequest=tronBase===defaults.TRON?paced(request,1100):request;
-  const tron=fixedHead((path,body)=>{
-    const target=path.startsWith('/walletsolidity/')?solidBase:tronBase;
-    const init=body?post(body):{};
-    if(target===defaults.TRON && env.TRONGRID_API_KEY){
-      init.headers={...init.headers,'TRON-PRO-API-KEY':env.TRONGRID_API_KEY};
-    }
-    return tronRequest(target+path,init);
-  },['/walletsolidity/getnowblock']);
+  const tron=network==='TRON'?tronHistory(env,request):null;
   const scan=cursor=>network==='TRON'?scanTron(cursor,tron):network==='SOLANA'?scanSolana(cursor,rpc):scanEvm(network,cursor,rpc,session);
   let outcome='OK',retry=0;
   try{

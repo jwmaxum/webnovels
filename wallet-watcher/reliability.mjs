@@ -1,3 +1,4 @@
+import {comparison} from './comparison.mjs';
 import {cpuReport} from './metrics.mjs';
 
 const routes={health:'/api/v2/health',accounts:'/api/v2/accounts/health',
@@ -31,7 +32,7 @@ export function usage(report){
 // Two consecutive observations open or clear an incident. Separate service and
 // quota states prevent a persistent CPU warning from masking a site outage.
 function transition(prev,reasons,now){
- const gap=!prev||now-prev.time>12*60000;
+ const gap=!Number.isSafeInteger(prev?.time)||!Array.isArray(prev.reasons)||!Number.isSafeInteger(prev.streak)||now-prev.time>12*60000;
  const streak=(gap||Boolean(prev.reasons.length)!==Boolean(reasons.length))?1:prev.streak+1;
  const notified=!!prev?.notified;
  const active=streak>=2?!!reasons.length:!!prev?.active;
@@ -108,6 +109,10 @@ export async function monitor(env,request=fetch,now=Date.now(),onReport){
  }
  const state=advance(prev,sample,configured?usage(report):[],now);
  state.report=configured?report:null;
+ // Keep a comparison outage separate from current usage and service alerts.
+ const cut=Date.parse(env.QA05_COMPARE_FROM);
+ const firstWindow=Number.isFinite(cut)&&cut<now-120000&&prev?.comparison?.cut!==cut;
+ state.comparison=configured&&(due||firstWindow)?await comparison(env,prev?.comparison,request,now):prev?.comparison??null;
  if(!configured||midnight)state.quota=prev?.quota??state.quota;
  if(!state.pending)state.lastAttempt=0;
  await notify(env,state,'service',request,now);

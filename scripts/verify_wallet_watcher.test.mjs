@@ -43,6 +43,7 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     await load('100_watch_operations.sql');
     await load('103_watch_webhooks.sql');
     await load('118_watch_cadence.sql');
+    await load('119_watch_protection.sql');
     const plan=()=>query("select public.crypto_watch_claim('HISTORY') result");
     for(let i=0;i<2;i++){
       const idle=await plan();
@@ -58,6 +59,8 @@ test('confirmed deposits, replay, ambiguity, manual decision and ACLs in Postgre
     assert.equal(focused.focused,true);
     assert.equal(await plan(),null);
     await query("select public.crypto_watch_finish($1,'LIMIT',200) result",[focused.id]);
+    // The original 110 s focused-order shortcut must not retry early.
+    await db.exec("update authoring.crypto_watch_runs set started_at=started_at-interval '2 minutes',ended_at=ended_at-interval '2 minutes',retry_at=retry_at-interval '2 minutes' where stream='TRON'");
     assert.equal(await plan(),null);
     assert.ok((await summary()).watchStartedAt.TRON);
     await assert.rejects(obs(event('a',{confirmations:1})),/INVALID_CONFIRMED/);

@@ -845,6 +845,44 @@ test('domestic and foreign authors request with their own signed ETH, Avalanche 
   assert.equal((await claim('AVAX_C')).network,'AVAX_C');
   await db.exec('rollback');
   }
+  // QA-05: only new orders on the affected chain close. A background scan
+  // must still be able to claim and acknowledge work while checkout is stopped.
+  const protection=await source('launch/119_watch_protection');
+  await db.exec('reset role');
+  await db.exec(await source('launch/037_wallet_watch_availability'));
+  await db.exec(await source('launch/076_pause_bsc_checkout'));
+  await db.exec(protection);await db.exec(protection);
+  const suspended=async n=>(await one("select exists(select from authoring.delayed_wallet_networks() x where x=$1) as blocked",[n])).blocked;
+  for(const role of ['anon','authenticated','service_role']){
+    await db.exec('set role '+role);
+    if(role!=='service_role')await assert.rejects(claim('HISTORY'),/permission denied/);
+    await assert.rejects(suspended('TRON'),/permission denied/);
+    await db.exec('reset role');
+  }
+  await db.exec('begin;delete from authoring.crypto_watch_runs');
+  await db.exec("update authoring.crypto_watch_cursors set position=jsonb_build_object('ms',extract(epoch from now())*1000),updated_at=now() where stream in ('TRON','SOLANA')");
+  await db.exec("insert into authoring.crypto_watch_cursors(stream,position) select n,jsonb_build_object('ms',extract(epoch from now())*1000) from unnest(array['TRON','SOLANA']) n on conflict do nothing");
+  const failures=async minutes=>db.query("insert into authoring.crypto_watch_runs(stream,started_at,ended_at,focused,outcome) values ('TRON',now()-make_interval(mins=>$1),now(),true,'LIMIT')",[minutes]);
+  await failures(4);await failures(3);assert.equal(await suspended('TRON'),false);
+  await failures(2);assert.equal(await suspended('TRON'),true);assert.equal(await suspended('SOLANA'),false);
+  await db.exec("update authoring.crypto_watch_runs set retry_at=now()+interval '1 minute' where stream='TRON';set role service_role");
+  assert.ok((await status(admin)).delayed.includes('TRON'));
+  const delayedOrder=await one("select public.crypto_create_order($1,'{\"network\":\"TRON\"}'::jsonb) r",[reader]);
+  assert.equal(delayedOrder.r.error,'DEPOSIT_TRACKER_DELAYED');
+  const readerStatus=async()=>(await one('select public.crypto_member_summary($1) r',[reader])).r;
+  assert.ok((await readerStatus()).watchDelayedNetworks.includes('TRON'));
+  const otherChain=await claim('HISTORY');
+  assert.equal(otherChain.network,'SOLANA');
+  assert.equal(await finish(otherChain,'OK'),true);
+  assert.equal(await claim('HISTORY'),null);
+  await db.exec("reset role;update authoring.crypto_watch_runs set retry_at=now()-interval '1 second' where stream='TRON';set role service_role");
+  const recoveredTron=await claim('HISTORY');assert.equal(recoveredTron.network,'TRON');
+  assert.equal(await finish(recoveredTron,'OK'),true);
+  assert.ok(!(await status(admin)).delayed.includes('TRON'));
+  assert.ok(!(await readerStatus()).watchDelayedNetworks.includes('TRON'));
+  await db.exec("reset role;update authoring.crypto_watch_cursors set updated_at=now()-interval '9 minutes' where stream='TRON'");
+  assert.equal(await suspended('TRON'),true);
+  await db.exec('rollback;set role service_role');
   const missing=await check(admin);
   assert.equal(missing.third.status,'WAITING');
   assert.equal(missing.firstDeposit.status,'WAITING');
