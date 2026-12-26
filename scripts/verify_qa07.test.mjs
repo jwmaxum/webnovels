@@ -11,6 +11,10 @@ function quiet(network,calls,mode){
   const body=JSON.parse(init.body);
   const methods=Array.isArray(body)?body:[body];
   calls.push(methods.map(x=>x.method));
+  // Avalanche's public API caps the sum of all eth_getLogs ranges in one POST.
+  const span=methods.filter(m=>m.method==='eth_getLogs').reduce((n,m)=>
+   n+Number(m.params[0].toBlock)-Number(m.params[0].fromBlock)+1,0);
+  if(network==='AVAX_C'&&span>100)return methods.map(({id})=>({id,jsonrpc:'2.0',error:{code:-32602}}));
   const results=methods.map(({method,params,id})=>{
    let result;
    if(method==='eth_chainId')result=network==='ETH'?'0x1':'0xa86a';
@@ -37,7 +41,7 @@ for(const network of ['ETH','AVAX_C'])test(network+' groups log pages with the f
  const result=await scanEvm(network,cursor,quiet(network,calls));
  assert.deepEqual(result.events,[]);
  assert.equal(result.next.height,network==='ETH'?126:298);
- assert.equal(calls.length,3);
+ assert.equal(calls.length,network==='ETH'?3:4);
  assert.equal(calls.flat().filter(m=>m==='eth_getLogs').length,network==='ETH'?3:2);
  for(const mode of ['error','missing','outside']){
   await assert.rejects(scanEvm(network,cursor,quiet(network,[],mode)),/INVALID_RPC_BATCH|INVALID_CHAIN_RESPONSE/);

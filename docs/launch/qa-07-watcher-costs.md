@@ -24,10 +24,14 @@
 
 ## 처리 비용 개선
 
-- Ethereum과 Avalanche의 로그를 최대 세 페이지씩 묶고 마지막 묶음에서 확인 위치의 블록 헤더를 함께 조회한다. 합성 무입금 표본에서 ETH 26블록은 HTTP 6회에서 3회, AVAX_C 198블록은 5회에서 3회로 줄었다. 개별 RPC의 과금 단위와 실제 CPU 절감률은 이 수치로 추산하지 않는다.
+- Ethereum의 로그는 최대 세 페이지씩 묶고 Avalanche는 HTTP 요청 한 건당 한 페이지(합계 최대 100블록)로 제한한다. 마지막 묶음에서 확인 위치의 블록 헤더를 함께 조회한다. 합성 무입금 표본에서 ETH 26블록은 HTTP 6회에서 3회, AVAX_C 198블록은 5회에서 4회로 줄었다. 개별 RPC의 과금 단위와 실제 CPU 절감률은 이 수치로 추산하지 않는다.
 - [Alchemy 무료 ETH 조회 범위](https://www.alchemy.com/docs/chains/ethereum/ethereum-api-endpoints/eth-get-logs)인 10블록을 유지한다. 묶음 내 응답 순서와 무관하게 ID별로 복원한다. 응답 누락, 잘못된 범위, 오류, 블록 해시 불일치 시 해당 구간의 최종 위치를 저장하지 않는다. 기존 제한 대응과 재시도 대기 시간은 유지한다.
 - TRON은 [확정 블록 헤더](https://developers.tron.network/reference/getblock-2)만 요청한다. 공개 헤더 응답 한 건은 542바이트였다. TRX와 USDT 입금 목록 조회 및 개별 증빙 대조는 유지한다. Solana는 지연과 실패가 없으며 확인 방식에 변경이 없다.
 - 감시 주기, 결제 가능 여부, 포인트 계산과 지급, 알림의 8ms 기준, Cron 수와 [Cloudflare 무료 플랜](https://developers.cloudflare.com/workers/platform/limits/)은 유지한다. CPU P99는 99번째 백분위수다. 실제 리소스 초과는 별도 상태 코드로 집계한다.
+
+## Avalanche 운영 중 확인한 제한
+
+2026-12-26 01:10 UTC 첫 최적화 배포 후 Avalanche에서 INVALID가 두 번 발생했다. 공개 노드가 여러 로그 필터의 요청 범위를 합산해 -32602를 반환했다. 01:12:45 UTC에 해당 Worker만 이전 버전으로 복구했다. 합성 필터로 200블록 거부와 100블록 성공을 확인하고 같은 제한을 회귀 테스트에 추가했다. 오류 구간은 다음 정상 실행에서 기존 확인 위치부터 조회한다.
 
 ## 재점검
 

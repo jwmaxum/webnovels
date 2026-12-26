@@ -126,9 +126,11 @@ export async function scanEvm(network, cursor, rpc, session={}) {
     requests.push(['eth_getLogs',[{fromBlock:hex(from),toBlock:hex(Math.min(end,from+logSpan-1)),address:[...tokens.keys()],
       topics:[transfer,null,'0x'+treasury.slice(2).padStart(64,'0')]}]]);
   }
+  // Avalanche counts blocks across all log filters in a single HTTP request.
+  const pagesPerBatch=network==='AVAX_C'?1:3;
   let last;
-  for(let i=0;i<requests.length;i+=3){
-    const batch=requests.slice(i,i+3);
+  for(let i=0;i<requests.length;i+=pagesPerBatch){
+    const batch=requests.slice(i,i+pagesPerBatch);
     const final=i+batch.length===requests.length;
     if(final)batch.push(['eth_getBlockByNumber',[hex(end),false]]);
     const pages=await group(batch);
