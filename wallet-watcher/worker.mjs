@@ -213,7 +213,7 @@ export function tronHistory(env,request,pace=paced){
     if(target!==defaults.TRON)return request(target+path,init);
     if(key)init.headers={...init.headers,'TRON-PRO-API-KEY':key};
     return grid(target+path,init);
-  },['/walletsolidity/getnowblock']);
+  },['/walletsolidity/getblock']);
 }
 
 async function runNetwork(env, signal) {

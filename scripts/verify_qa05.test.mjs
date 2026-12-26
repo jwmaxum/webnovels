@@ -82,7 +82,7 @@ test('TRON routes both history methods through TronGrid only and never passes a 
  const tron=tronHistory({TRONGRID_API_KEY:'fixture',CRYPTO_RPC_TRON_SOLIDITY_URL:'https://solid.example'},async(url,init)=>{
    sent.push([url,init.headers?.['TRON-PRO-API-KEY']]);return {};
  },x=>x);
- await tron('/walletsolidity/getnowblock',{});
+ await tron('/walletsolidity/getblock',{detail:false});
  await tron('/v1/accounts/example/transactions');await tron('/v1/accounts/example/transactions/trc20');
  assert.deepEqual(sent.map(x=>x[1]),[undefined,'fixture','fixture']);
  assert.equal(new URL(sent[1][0]).origin,'https://api.trongrid.io');

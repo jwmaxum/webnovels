@@ -50,7 +50,11 @@ async function period(env,request,from,end){
  if(!response.ok)throw Error('WATCH_QUERY_FAILED');
  const totals=await response.json();
  if(!Array.isArray(totals))throw Error('WATCH_QUERY_FAILED');
- const warnings=rows.filter(r=>r.p99>=8||r.exceeded>0).map(r=>r.name);
+ const flagged=rows.filter(r=>r.p99>=8||r.exceeded>0);
+ const otherWorkers=flagged.filter(r=>!r.name.includes('webnovels')).map(r=>r.name);
+ const warnings=flagged.filter(r=>r.name.includes('webnovels')).map(r=>r.name);
+ const resourceExceeded=rows.filter(r=>r.name.includes('webnovels')&&r.exceeded>0).map(r=>r.name);
+ const recovered=[];
  for(const name of required)if(!rows.some(r=>r.name===name))warnings.push('MISSING_'+name);
  if(daily===null||daily>=80000)warnings.push('DAILY_REQUESTS');
  const networks=streams.map(stream=>{
@@ -61,11 +65,12 @@ async function period(env,request,from,end){
     !runs||ok+limited+denied>runs||streak>runs-ok||ok&&!Number.isFinite(Date.parse(lastOk)))throw Error('INVALID_COUNTS');
   const state=streak>=3?'FAILED':!lastOk||end-Date.parse(lastOk)>480000?'STALE':
    streak?'RETRY':runs>ok?'RECOVERED':'OK';
-  if(state!=='OK'||gap>480)warnings.push(stream);
+  if(state==='RECOVERED')recovered.push(stream);
+  if((state!=='OK'&&state!=='RECOVERED')||gap>480)warnings.push(stream);
   return {stream,runs,ok,limited,denied,other:runs-ok-limited-denied,streak,lastOk,lastError,gap,state};
  });
  return {start:new Date(from).toISOString(),end:new Date(end).toISOString(),complete:end-from===day,
-  daily,rows,networks,warnings};
+  daily,rows,networks,warnings,recovered,resourceExceeded,otherWorkers};
 }
 
 export async function collect(env,request=fetch,now=Date.now(),release=qa05){

@@ -18,7 +18,7 @@ function observation(asset,hash,units,time,sender,review) {
     units:String(units),time:new Date(time).toISOString(),sender,review,confirmations:asset.minConfirmations};
 }
 export async function scanTron(cursor,call) {
-  const head=await call('/walletsolidity/getnowblock',{});
+  const head=await call('/walletsolidity/getblock',{detail:false});
   const safe=head?.block_header?.raw_data?.timestamp-60000;
   ensure(Number.isSafeInteger(safe)&&safe>0);
   if(!cursor) return {next:{ms:safe,floor:safe},events:[]};

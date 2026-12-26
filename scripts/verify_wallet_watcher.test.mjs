@@ -222,14 +222,14 @@ test('CF-01 paused and idle ticks skip chain reads; a focused TRON run reads the
     assert.equal(init.headers?.['TRON-PRO-API-KEY'],'fixture-grid');
     assert.ok(!init.headers?.apikey);
     if(limited)return new Response(null,{status:429,headers:{'Retry-After':'175'}});
-    if(pathname.endsWith('getnowblock'))return Response.json({block_header:{raw_data:{timestamp:now+60000}}});
+    if(pathname.endsWith('getblock'))return Response.json({block_header:{raw_data:{timestamp:now+60000}}});
     return Response.json({success:true,data:[]});
   });
   const tick=(worker,extra)=>watcher.scheduled({noRetry(){disabledRetries++;}},{WATCH_NETWORK:worker,SUPABASE_URL:'https://fixture.supabase.co',SUPABASE_SECRET_KEY:'fixture',TRONGRID_API_KEY:'fixture-grid',...extra});
   await tick('BSC');assert.equal(calls.length,0);
   await tick('HISTORY');assert.equal(calls.length,1);
   due=true;await tick('HISTORY');
-  assert.equal(calls.filter(p=>p.endsWith('getnowblock')).length,1);
+  assert.equal(calls.filter(p=>p.endsWith('getblock')).length,1);
   assert.equal(starts.length,3);
   assert.ok(starts[1]-starts[0]>=1000 && starts[2]-starts[1]>=1000);
   assert.equal(calls.filter(p=>p.endsWith('crypto_watch_cursor')).length,2);
@@ -306,7 +306,7 @@ test('ETH finalized canonical token logs use actual sender, and a changed checkp
 test('Tron uses solid receipts and verifies native recipient, Solana sends unproven balance movements to review',async()=>{
   const hash='d'.repeat(64),now=Date.now(),source='TNPeeaaFB7K9cmo4uQpcU32zGK8G1NYqeL';
   const tron=async path=>{
-    if(path.includes('getnowblock'))return {block_header:{raw_data:{timestamp:now+60000}}};
+    if(path.includes('getblock'))return {block_header:{raw_data:{timestamp:now+60000}}};
     if(path.includes('/v1/'))return {success:true,data:[{txID:hash}]};
     if(path.includes('gettransactioninfobyid'))return {id:hash,blockTimeStamp:now-1000};
     return {txID:hash,ret:[{contractRet:'SUCCESS'}],raw_data:{contract:[{type:'TransferContract',parameter:{value:{to_address:wallets.TRON,owner_address:source,amount:25}}}]}};

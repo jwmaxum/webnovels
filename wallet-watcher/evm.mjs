@@ -41,7 +41,9 @@ export async function scanEvm(network, cursor, rpc, session={}) {
   const events = [];
   let nativeState;
   async function at(height,full=false) {
-    const b=await block(hex(height),full);
+    return checkedBlock(await block(hex(height),full),height);
+  }
+  function checkedBlock(b,height) {
     requireValue(Number(b?.number)===height && txId.test(b.hash) && Number(b.timestamp)>0);
     return b;
   }
@@ -117,14 +119,34 @@ export async function scanEvm(network, cursor, rpc, session={}) {
   const tokens=new Map(coins.filter(a=>a.contractAddress).map(a=>[a.contractAddress.toLowerCase(),a]));
   const logs=[];
   const logSpan=network==='AVAX_C'?100:(rpc.logSpan??config.span);
+  // Keep the provider's per-query block limits. Group at most three pages
+  // with the checkpoint header so even a single-request fallback is bounded.
+  const requests=[];
   for(let from=start+1;from<=end;from+=logSpan){
-    const page=await rpc('eth_getLogs',[{fromBlock:hex(from),toBlock:hex(Math.min(end,from+logSpan-1)),address:[...tokens.keys()],
-      topics:[transfer,null,'0x'+treasury.slice(2).padStart(64,'0')]}]);
-    requireValue(Array.isArray(page));
-    logs.push(...page);
+    requests.push(['eth_getLogs',[{fromBlock:hex(from),toBlock:hex(Math.min(end,from+logSpan-1)),address:[...tokens.keys()],
+      topics:[transfer,null,'0x'+treasury.slice(2).padStart(64,'0')]}]]);
+  }
+  let last;
+  for(let i=0;i<requests.length;i+=3){
+    const batch=requests.slice(i,i+3);
+    const final=i+batch.length===requests.length;
+    if(final)batch.push(['eth_getBlockByNumber',[hex(end),false]]);
+    const pages=await group(batch);
+    requireValue(pages.length===batch.length);
+    if(final)last=checkedBlock(pages.pop(),end);
+    for(const [index,page] of pages.entries()){
+      const {fromBlock,toBlock}=batch[index][1][0];
+      requireValue(Array.isArray(page));
+      for(const row of page){
+        const height=Number(row?.blockNumber);
+        requireValue(Number.isSafeInteger(height)&&height>=Number(fromBlock)&&height<=Number(toBlock));
+        logs.push(row);
+      }
+    }
   }
   const groups=new Map(), seen=new Set();
   for(const row of logs) {
+    requireValue(typeof row.address==='string'&&Array.isArray(row.topics));
     const coin=tokens.get(row.address.toLowerCase()),height=Number(row.blockNumber);
     requireValue(coin && row.removed!==true && height>start && height<=end && row.topics.length===3 &&
       row.topics[0]===transfer && /^0x0{24}[a-f0-9]{40}$/i.test(row.topics[1]) &&
@@ -132,7 +154,7 @@ export async function scanEvm(network, cursor, rpc, session={}) {
     const identity=row.transactionHash+':'+row.logIndex;
     requireValue(/^0x[0-9a-f]+$/i.test(row.logIndex) && !seen.has(identity)); seen.add(identity);
     const units=BigInt(row.data); if(!units) continue;
-    const canonical=await at(height);
+    const canonical=height===end?last:await at(height);
     requireValue(canonical.hash===row.blockHash);
     const key=coin.code+':'+row.transactionHash, sender='0x'+row.topics[1].slice(-40).toLowerCase();
     if(sender===treasury)continue;
@@ -141,5 +163,5 @@ export async function scanEvm(network, cursor, rpc, session={}) {
     else groups.set(key,event(canonical,coin,row.transactionHash,sender,units));
   }
   events.push(...groups.values());
-  return {next:{...position(await at(end)),...(end<head?{catchUp:true}:{}),...(nativeState?{nativeState}:{})},events,caughtUp:end===head};
+  return {next:{...position(last),...(end<head?{catchUp:true}:{}),...(nativeState?{nativeState}:{})},events,caughtUp:end===head};
 }
